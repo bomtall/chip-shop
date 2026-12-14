@@ -3,7 +3,7 @@ import pwd
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict
+from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -17,9 +17,7 @@ SPACE_MARKER = ".fryer-space"
 GUARDED_SPACES: tuple[Env, ...] = ("prod", "test")
 
 
-class Settings(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
+class Settings(FrozenModel):
     env: Env
     path_write: Path | None
     path_read: tuple[Path, ...]

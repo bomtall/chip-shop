@@ -1,14 +1,11 @@
 from typing import Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
+
+from fryer.core.frozen import FrozenModel
 
 
-class _Model(BaseModel):
-    # Profiles are stored and read back, so a misspelt field fails the read
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Moments(_Model):
+class Moments(FrozenModel):
     # Central moments combine exactly and stably across keys (Pébay, 2008), so an
     # asset's mean, deviation, skew and kurtosis need no rescan; raw power sums
     # lose their precision on values as large as prices
@@ -18,7 +15,7 @@ class Moments(_Model):
     m4: float = Field(ge=0)
 
 
-class NumberProfile(_Model):
+class NumberProfile(FrozenModel):
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
     # None when the column holds no values
@@ -27,7 +24,7 @@ class NumberProfile(_Model):
     moments: Moments | None
 
 
-class TimeProfile(_Model):
+class TimeProfile(FrozenModel):
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
     # A date is taken as midnight UTC; None when the column holds no values
@@ -35,7 +32,7 @@ class TimeProfile(_Model):
     latest: AwareDatetime | None
 
 
-class TextProfile(_Model):
+class TextProfile(FrozenModel):
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
     distinct_count: int = Field(ge=0)
@@ -47,7 +44,7 @@ class TextProfile(_Model):
     counts: dict[str, int] | None
 
 
-class FlagProfile(_Model):
+class FlagProfile(FrozenModel):
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
     true_count: int = Field(ge=0)
@@ -57,7 +54,7 @@ class FlagProfile(_Model):
 ColumnProfile = NumberProfile | TimeProfile | TextProfile | FlagProfile
 
 
-class Profile(_Model):
+class Profile(FrozenModel):
     # One key's profile, computed in one pass over its built data
     row_count: int = Field(ge=0)
     columns: dict[str, ColumnProfile]

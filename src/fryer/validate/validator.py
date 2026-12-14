@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
     import polars as pl
@@ -16,10 +16,8 @@ class ValidatorName(StrEnum):
     ROW_COUNT_BOUNDS = auto()
 
 
-class Check(BaseModel):
+class Check(FrozenModel):
     # What every validator returns
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
     validator: ValidatorName
     # None for a check of the whole table, such as its row count
     column: str | None
@@ -42,11 +40,9 @@ class Subject:
     baseline: tuple[Profile, ...]
 
 
-class Validator(BaseModel, ABC):
+class Validator(FrozenModel, ABC):
     # Each validator is a class whose fields are its parameters, so a dataset's
     # config is checked against them when it loads, not when the validator runs
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
     name: ClassVar[ValidatorName]
 
     @abstractmethod

@@ -3,9 +3,11 @@ import pwd
 from typing import TYPE_CHECKING
 
 import pytest
+from pydantic import ValidationError
 
 from fryer.core.settings import (
     SPACE_MARKER,
+    Settings,
     SettingsError,
     current_user,
     load_settings,
@@ -191,3 +193,12 @@ def test_tests_run_beside_other_spaces(tmp_path: Path) -> None:
     refuse_real_spaces(
         environ={"FRYER_PATH_WRITE": str(shared), "FRYER_PATH_READ": str(tmp_path)}
     )
+
+
+def test_settings_refuse_an_unknown_field() -> None:
+    with pytest.raises(ValidationError) as raised:
+        Settings.model_validate(
+            {"env": "dev", "path_write": None, "path_read": (), "path_cache": None}
+        )
+
+    assert "path_cache\n  Extra inputs are not permitted" in str(raised.value)
