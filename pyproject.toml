@@ -51,8 +51,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.flake8-type-checking]
-# pydantic reads a model's field types at runtime, so their imports cannot be moved
-runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+# pydantic reads a model's field types at runtime, so their imports cannot be moved.
+# ruff follows a base class only within one file, so fryer's own base is named too
+runtime-evaluated-base-classes = ["pydantic.BaseModel", "fryer.core.frozen.FrozenModel"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [

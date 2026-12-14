@@ -1,8 +1,9 @@
 from typing import TYPE_CHECKING, NewType, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from fryer.core.declaration import AssetName
+from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -19,9 +20,7 @@ DataId = NewType("DataId", str)
 RunId = NewType("RunId", str)
 
 
-class KeyRef(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
+class KeyRef(FrozenModel):
     asset: AssetName
     key: str = Field(min_length=1)
 
