@@ -17,6 +17,8 @@ from tests.core.declarations import (
     DERIVED,
     FEED_ITEMS,
     MINIMAL,
+    derived,
+    ranged,
     write_declaration,
 )
 
@@ -429,3 +431,55 @@ def test_bad_words_fail(tmp_path: Path, field: str, value: str, expected: str) -
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert f"{field}: {value!r} {expected}" in _problems(path=path)
+
+
+def test_a_start_of_the_wrong_shape_is_refused(tmp_path: Path) -> None:
+    text = ranged(name="example.crimes", step="month", start="2024-5", lag_steps=0)
+    path = write_declaration(directory=tmp_path, name="example.crimes", text=text)
+
+    assert "keys.range: start '2024-5' is not a month key, such as 1995-01" in (
+        _problems(path=path)
+    )
+
+
+@pytest.mark.parametrize(
+    ("reads", "expected"),
+    [
+        (
+            {"example.areas": "latest"},
+            (
+                "an asset built from others needs a same, rollup or all read to give it"
+                " keys; latest only joins the newest key of an input"
+            ),
+        ),
+        (
+            {"example.sales": "all", "example.areas": "same"},
+            "all makes one key, so it cannot be mixed with same or rollup reads",
+        ),
+        (
+            {"example.sales": "all", "example.areas": "rollup"},
+            "all makes one key, so it cannot be mixed with same or rollup reads",
+        ),
+    ],
+    ids=["only latest", "all with same", "all with rollup"],
+)
+def test_reads_that_give_no_sensible_keys_are_refused(
+    tmp_path: Path, reads: dict[str, str], expected: str
+) -> None:
+    text = derived(name="derived.summary", reads=reads)
+    path = write_declaration(directory=tmp_path, name="derived.summary", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_all_with_latest_loads(tmp_path: Path) -> None:
+    text = derived(
+        name="derived.summary",
+        reads={"example.sales": "all", "example.areas": "latest"},
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="derived.summary", text=text)
+    )
+
+    assert declaration.reads == {"example.sales": "all", "example.areas": "latest"}
