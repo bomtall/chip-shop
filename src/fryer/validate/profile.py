@@ -1,7 +1,8 @@
 from typing import Self
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import Field, model_validator
 
+from fryer.core.clock import UtcDatetime
 from fryer.core.frozen import FrozenModel
 
 
@@ -28,8 +29,8 @@ class TimeProfile(FrozenModel):
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
     # A date is taken as midnight UTC; None when the column holds no values
-    earliest: AwareDatetime | None
-    latest: AwareDatetime | None
+    earliest: UtcDatetime | None
+    latest: UtcDatetime | None
 
 
 class TextProfile(FrozenModel):

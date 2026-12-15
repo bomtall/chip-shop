@@ -166,6 +166,7 @@
         "ended_at": {
           "anyOf": [
             {
+              "description": "UTC, written with a Z suffix",
               "format": "date-time",
               "type": "string"
             },
@@ -202,6 +203,7 @@
           "type": "string"
         },
         "started_at": {
+          "description": "UTC, written with a Z suffix",
           "format": "date-time",
           "title": "Started At",
           "type": "string"

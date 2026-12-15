@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Annotated, NewType, NoReturn, get_args, get_or
 import polars as pl
 from pydantic import AwareDatetime
 
+from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.store.interface import ContentHash, DataId, RunId
@@ -71,9 +72,9 @@ class Row(FrozenModel):
 
 class RunRow(Row):
     run: RunId
-    started_at: AwareDatetime
+    started_at: UtcDatetime
     # None for a run that was interrupted before it ended
-    ended_at: AwareDatetime | None
+    ended_at: UtcDatetime | None
     git_sha: str
     # Built from uncommitted code, which only a personal or shared space allows
     git_dirty: bool
@@ -89,8 +90,8 @@ class StepRow(Row):
     asset: AssetName | None
     # None for a step of a whole asset, such as probe or promote
     key: Key | None
-    started_at: AwareDatetime
-    ended_at: AwareDatetime | None
+    started_at: UtcDatetime
+    ended_at: UtcDatetime | None
     bytes_written: int
     # Paid to outside services; zero until a hosted model is used
     spend_gbp: float
@@ -126,10 +127,10 @@ class FetchRow(Row):
     asset: AssetName
     key: Key
     url: str
-    fetched_at: AwareDatetime
+    fetched_at: UtcDatetime
     # What the next probe compares against; None where the source sends none
     etag: str | None
-    last_modified: AwareDatetime | None
+    last_modified: UtcDatetime | None
     content_hash: ContentHash
     bytes: int
     # Raw is named by its bytes alone, so the fetch code is kept as provenance

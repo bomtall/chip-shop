@@ -1070,6 +1070,10 @@ afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 C
 ```python
 class FrozenModel(BaseModel, extra="forbid", frozen=True):  # every model's base; settled in step 2.6a
 
+class Clock(Protocol):                        # the one reader of the system time; settled in step 2.8
+    def now(self) -> datetime: ...            # UTC; SystemClock in use, FrozenClock in tests
+UtcDatetime = Annotated[AwareDatetime, ...]  # every stored or printed time; another offset is refused
+
 class Settings(FrozenModel):                  # FRYER_ENV, FRYER_PATH_WRITE, FRYER_PATH_READ
     env: Env                                  # StrEnum: prod, test, dev; settled in step 2.6b
     path_write: Path | None                   # None for a reader such as the console

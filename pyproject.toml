@@ -74,6 +74,30 @@ runtime-evaluated-base-classes = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "pydantic.BaseModel".msg = "inherit FrozenModel from fryer.core.frozen instead"
+# Only the clock reads the system time, so a test can freeze it and a run records one time.
+# A call on an instance, such as x.now(), cannot be caught by name
+"datetime.datetime.now".msg = "read the time from a Clock in fryer.core.clock"
+"datetime.datetime.utcnow".msg = "read the time from a Clock in fryer.core.clock"
+"datetime.datetime.today".msg = "read the time from a Clock in fryer.core.clock"
+"datetime.date.today".msg = "read the time from a Clock in fryer.core.clock"
+"time.time".msg = "read the time from a Clock in fryer.core.clock"
+"time.time_ns".msg = "read the time from a Clock in fryer.core.clock"
+"time.localtime".msg = "read the time from a Clock in fryer.core.clock"
+"time.gmtime".msg = "read the time from a Clock in fryer.core.clock"
+"time.ctime".msg = "read the time from a Clock in fryer.core.clock"
+"time.asctime".msg = "read the time from a Clock in fryer.core.clock"
+"time.strftime".msg = "read the time from a Clock in fryer.core.clock"
+"time.clock_gettime".msg = "read the time from a Clock in fryer.core.clock"
+"time.clock_gettime_ns".msg = "read the time from a Clock in fryer.core.clock"
+"email.utils.formatdate".msg = "read the time from a Clock in fryer.core.clock"
+"email.utils.localtime".msg = "read the time from a Clock in fryer.core.clock"
+"uuid.uuid1".msg = "read the time from a Clock in fryer.core.clock"
+"uuid.uuid6".msg = "read the time from a Clock in fryer.core.clock"
+"uuid.uuid7".msg = "read the time from a Clock in fryer.core.clock"
+"pydantic.PastDatetime".msg = "read the time from a Clock in fryer.core.clock"
+"pydantic.FutureDatetime".msg = "read the time from a Clock in fryer.core.clock"
+"pydantic.PastDate".msg = "read the time from a Clock in fryer.core.clock"
+"pydantic.FutureDate".msg = "read the time from a Clock in fryer.core.clock"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
@@ -81,4 +105,7 @@ runtime-evaluated-base-classes = [
 ]
 "src/fryer/core/frozen.py" = [
     "TID251", # The one place BaseModel is used, so every other model inherits FrozenModel
+]
+"src/fryer/core/clock.py" = [
+    "TID251", # The one place the system time is read
 ]
