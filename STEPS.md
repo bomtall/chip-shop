@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **2.6a**, waiting for review. Phase 1 and steps 2.1 to 2.6 are merged.
+Current step: **1.6**, waiting for review. Steps 1.1 to 1.5 and 2.1 to 2.6a are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -41,6 +41,7 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 | ☑ | 1.2 | Start from scratch. Remove the old code: `src/`, `tests/`, `notebooks/`, the four root scripts, `requirements.txt`, `TODO.md` and `.env-template`. Start an empty `fryer` package with one test on Python 3.14: a new `pyproject.toml` and lock, uv upgraded and pinned, ruff alone, ty in place of mypy. CI and the hooks call uv directly | `pyproject.toml`: the pins, the build backend, the ruff ignore list. The hook changes in `.pre-commit-config.yaml`. That `machine-setup/` is untouched. The deletions and `uv.lock` are large but mechanical | `ruff check`, `ruff format --check`, `ty check` and the one test pass on 3.14, and every pre-commit hook passes |
 | ☑ | 1.4 | The CI Check job and a non-blocking Python 3.15 job, actions pinned by commit. The offline tests become a pre-commit hook, so one command runs every check. uv installed at the pinned version and checked against its release checksum, in CI and in `machine-setup/setup.sh`. No `justfile`: see the plan's decision 19 | The workflow file; the test hook; the uv install lines in `machine-setup/setup.sh` | `uv sync --locked && uv run pre-commit run --all-files` pass on a fresh clone on 3.14 and 3.15, and in CI; a uv download with the wrong checksum is refused |
 | ☑ | 1.5 | `AGENTS.md` brought up to date with the new commands, and a shorter `README.md` | That the commands in `AGENTS.md` are the ones that now exist | An agent given only the repo runs the checks without help |
+| ◐ | 1.6 | Automated review, as suggestions only: the `review-step` skill holds the review checklist, run with `/review-step` on a branch, a pull request or the whole codebase. The house rules it checks join `AGENTS.md`. No CI job yet: one needs an API key or token as a repo secret | The skill's checklist; the new rules in `AGENTS.md` | `/review-step` reviews a branch and never changes the code |
 
 ## Phase 2: Core model
 
@@ -54,7 +55,7 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 | ☑ | 2.4 | The `Store` interface, its contract tests, and an in-memory fake. The access class is a level of the layout | The six methods; whether anything leaks the layout on disk | The contract tests pass against the fake |
 | ☑ | 2.5 | The ledger export schema (nine tables) and a sample export | Column names and types; this is all the console will ever read | The sample loads and matches the schema |
 | ☑ | 2.6 | The validator, check and profile types | The validator signature; what a profile holds | One trivial validator passes and fails as it should |
-| ◐ | 2.6a | One base for every pydantic model, `FrozenModel`: immutable, and refusing fields it does not know. `Settings` and `KeyRef` gain the refusal they lacked | That no model inherits `BaseModel` directly; the ruff setting naming the new base | Every model refuses a change and an unknown field |
+| ☑ | 2.6a | One base for every pydantic model, `FrozenModel`: immutable, and refusing fields it does not know. `Settings` and `KeyRef` gain the refusal they lacked | That no model inherits `BaseModel` directly; the ruff setting naming the new base | Every model refuses a change and an unknown field |
 | ☐ | 2.7 | The JSON printed by `plan`, `run` and `status` | Field names; these become the console's and CI's input | Schemas exist, with one golden example each |
 | ☐ | 2.8 | The clock: UTC and injectable | That nothing else reads the system time | Tests freeze and advance time |
 | ☐ | 2.9 | Discovering declarations from `datasets/` and validating the graph: dependencies exist, no cycles, privacy flows downstream | The discovery rule (no central list); the error for a cycle | A good graph loads; each kind of bad graph fails clearly |
