@@ -1070,14 +1070,16 @@ afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 C
 **Contracts come first, and are what make the rest parallel.** Phase 2 starts by fixing the interfaces every track codes against, as typed models and protocols with tests but no implementation. They are steps 2.2 to 2.7 in [STEPS.md](STEPS.md). The sketch below is the starting proposal, to be settled in those packages:
 
 ```python
-class Settings(BaseSettings):                 # FRYER_ENV, FRYER_PATH_WRITE, FRYER_PATH_READ
+class FrozenModel(BaseModel, extra="forbid", frozen=True):  # every model's base; settled in step 2.6a
+
+class Settings(FrozenModel):                  # FRYER_ENV, FRYER_PATH_WRITE, FRYER_PATH_READ
     env: Literal["prod", "test", "dev"]
     path_write: Path | None                   # None for a reader such as the console
     path_read: tuple[Path, ...]               # searched in order, after path_write
 
 Format = Literal["table", "bytes", "web_archive", "model", "index"]
 
-class KeyRef(BaseModel, frozen=True):         # one key of one asset
+class KeyRef(FrozenModel):                    # one key of one asset
     asset: str                                # "land_registry.price_paid"
     key: str                                  # "2024"
 
@@ -1089,7 +1091,7 @@ class Store(Protocol):                        # one per access class of one spac
     def resolve(self, *, asset: str, at: RunId | None = None) -> Mapping[str, ContentHash]: ...
     def scan(self, *, asset: str, at: RunId | None = None) -> pl.LazyFrame: ...
 
-class Check(BaseModel, frozen=True):          # what every validator returns; settled in step 2.6
+class Check(FrozenModel):                     # what every validator returns; settled in step 2.6
     validator: ValidatorName                  # an enum, never removed once used
     column: str | None                        # None for a check of the whole table
     passed: bool
@@ -1103,7 +1105,7 @@ class Subject:                                # what a validator judges: one bui
     profile: Profile
     baseline: tuple[Profile, ...]             # previous version and neighbours, for drift
 
-class Validator(BaseModel, ABC):              # one class per validator; its fields are its parameters
+class Validator(FrozenModel, ABC):            # one class per validator; its fields are its parameters
     name: ClassVar[ValidatorName]
     def check(self, *, subject: Subject) -> Check: ...
 ```

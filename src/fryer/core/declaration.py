@@ -3,14 +3,9 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import (
-    AfterValidator,
-    BaseModel,
-    ConfigDict,
-    Field,
-    ValidationError,
-    model_validator,
-)
+from pydantic import AfterValidator, Field, ValidationError, model_validator
+
+from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -90,12 +85,7 @@ KeyMapping = Literal["same", "rollup", "all", "latest"]
 DType = Literal["str", "i64", "f64", "bool", "date", "datetime"]
 
 
-class _Model(BaseModel):
-    # A misspelt field fails the load instead of being ignored
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Column(_Model):
+class Column(FrozenModel):
     dtype: DType
     kind: Identifier | None = None
     map: dict[str, str] | None = None
@@ -108,7 +98,7 @@ class Column(_Model):
         return self
 
 
-class RangeKeys(_Model):
+class RangeKeys(FrozenModel):
     kind: Literal["range"]
     step: Literal["year", "quarter", "month", "day"]
     start: str = Field(min_length=1)
@@ -116,11 +106,11 @@ class RangeKeys(_Model):
     lag_steps: int = Field(default=0, ge=0)
 
 
-class DiscoveredKeys(_Model):
+class DiscoveredKeys(FrozenModel):
     kind: Literal["discovered"]
 
 
-class StaticKeys(_Model):
+class StaticKeys(FrozenModel):
     kind: Literal["static"]
     values: tuple[str, ...] = Field(min_length=1)
 
@@ -132,7 +122,7 @@ class StaticKeys(_Model):
         return self
 
 
-class CollectedKeys(_Model):
+class CollectedKeys(FrozenModel):
     kind: Literal["collected"]
     # A key stays open, and is fetched into, until its window closes at midnight UTC
     window: Literal["day"]
@@ -144,17 +134,17 @@ Keys = Annotated[
 ]
 
 
-class Source(_Model):
+class Source(FrozenModel):
     fetch: Identifier
     url: str | None = None
-    params: dict[str, str | int | float | bool] = {}
+    params: dict[str, str | int | float | bool] = Field(default_factory=dict)
     hosts: tuple[str, ...] = Field(min_length=1)
     terms: str = Field(min_length=1)
     obey_robots: bool = True
     format: Literal["bytes", "web_archive", "model"] = "bytes"
     interval: timedelta = timedelta(days=1)
     # A dependent fetch: an upstream table decides what is fetched, as a feed does
-    reads: dict[AssetName, KeyMapping] = {}
+    reads: dict[AssetName, KeyMapping] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _url_on_declared_host(self) -> Self:
@@ -177,7 +167,7 @@ class Source(_Model):
         return self
 
 
-class Table(_Model):
+class Table(FrozenModel):
     primary_key: tuple[str, ...] = Field(min_length=1)
     # In the order of the source's columns, for a source file without a header row
     columns: dict[Identifier, Column] = Field(min_length=1)
@@ -196,7 +186,7 @@ class Table(_Model):
         return self
 
 
-class Declaration(_Model):
+class Declaration(FrozenModel):
     name: Name
     description: str = Field(min_length=1)
     licence: str = Field(min_length=1)
@@ -207,7 +197,7 @@ class Declaration(_Model):
     verify: Annotated[str, AfterValidator(_verify)] = "full"
     source: Source | None = None
     keys: Keys | None = None
-    reads: dict[AssetName, KeyMapping] = {}
+    reads: dict[AssetName, KeyMapping] = Field(default_factory=dict)
     build: Annotated[str, AfterValidator(_build)] | None = None
     format: Literal["table", "index"] = "table"
     table: Table | None = None

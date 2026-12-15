@@ -4,9 +4,10 @@ from types import NoneType
 from typing import TYPE_CHECKING, Annotated, NewType, NoReturn, get_args, get_origin
 
 import polars as pl
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime
 
 from fryer.core.declaration import AssetName
+from fryer.core.frozen import FrozenModel
 from fryer.store.interface import ContentHash, DataId, RunId
 from fryer.validate.validator import ValidatorName
 
@@ -63,9 +64,9 @@ class VersionStatus(StrEnum):
     REJECTED = auto()
 
 
-class Row(BaseModel):
-    # Every column is named, so a misspelt or missing one fails instead of being null
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class Row(FrozenModel):
+    # Every column must be given, even as None, so none is null by mistake
+    pass
 
 
 class RunRow(Row):
