@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Annotated, NewType, NoReturn, get_args, get_or
 import polars as pl
 from pydantic import AwareDatetime
 
-from fryer.core.declaration import AssetName
+from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.store.interface import ContentHash, DataId, RunId
 from fryer.validate.validator import ValidatorName
@@ -88,7 +88,7 @@ class StepRow(Row):
     # None for a step of the whole run, such as plan or publish
     asset: AssetName | None
     # None for a step of a whole asset, such as probe or promote
-    key: str | None
+    key: Key | None
     started_at: AwareDatetime
     ended_at: AwareDatetime | None
     bytes_written: int
@@ -101,7 +101,7 @@ class StepRow(Row):
 class VersionRow(Row):
     run: RunId
     asset: AssetName
-    key: str
+    key: Key
     content_hash: ContentHash
     data_id: DataId
     # The four parts of the data id, so the console can say which one changed
@@ -117,14 +117,14 @@ class InputRow(Row):
     # Keyed by data id, because the inputs are part of what the data id hashes
     data_id: DataId
     input_asset: AssetName
-    input_key: str
+    input_key: Key
     input_content_hash: ContentHash
 
 
 class FetchRow(Row):
     run: RunId
     asset: AssetName
-    key: str
+    key: Key
     url: str
     fetched_at: AwareDatetime
     # What the next probe compares against; None where the source sends none
@@ -139,7 +139,7 @@ class FetchRow(Row):
 class SnapshotEntryRow(Row):
     run: RunId
     asset: AssetName
-    key: str
+    key: Key
     content_hash: ContentHash
 
 
@@ -157,7 +157,7 @@ class ProfileRow(Row):
 class CheckRow(Row):
     run: RunId
     asset: AssetName
-    key: str
+    key: Key
     content_hash: ContentHash
     validator: ValidatorName
     # None for a check of the whole table, such as its row count
@@ -171,7 +171,7 @@ class CheckRow(Row):
 class WaiverRow(Row):
     run: RunId
     asset: AssetName
-    key: str
+    key: Key
     # A waiver names the content it excuses, so it cannot excuse a later anomaly
     content_hash: ContentHash
     validator: ValidatorName

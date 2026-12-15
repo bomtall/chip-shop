@@ -8,6 +8,7 @@ from fryer.core.frozen import FrozenModel
 if TYPE_CHECKING:
     import polars as pl
 
+    from fryer.core.declaration import AssetName, Key
     from fryer.validate.profile import Profile
 
 
@@ -20,10 +21,10 @@ class Check(FrozenModel):
     # What every validator returns
     validator: ValidatorName
     # None for a check of the whole table, such as its row count
-    column: str | None
+    column_name: str | None
     passed: bool
-    # A number where there is one; a waiver names it, so it must be repeatable
-    measured: float | str | None
+    # Text, as the ledger keeps it; a waiver names it, so it must not vary
+    measured: str | None
     # The rule as a person reads it, for alerts and the console
     expected: str
 
@@ -31,13 +32,18 @@ class Check(FrozenModel):
 @dataclass(frozen=True, kw_only=True)
 class Subject:
     # What a validator judges: one built key, unpublished until it passes
-    asset: str
-    key: str
+    asset: AssetName
+    key: Key
     # Scanned only by validators that need the rows; most read the profile alone
     data: pl.LazyFrame
     profile: Profile
     # The key's previous version and its neighbours, for drift; empty at first
     baseline: tuple[Profile, ...]
+
+
+def measured_text(*, value: float) -> str:
+    # repr gives the shortest text that reads back as the same number
+    return repr(value)
 
 
 class Validator(FrozenModel, ABC):

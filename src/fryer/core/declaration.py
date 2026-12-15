@@ -1,5 +1,6 @@
 import tomllib
 from datetime import timedelta
+from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 from urllib.parse import urlsplit
 
@@ -81,8 +82,50 @@ def _verify(value: str) -> str:
 Name = Annotated[str, AfterValidator(_name)]
 AssetName = Annotated[str, AfterValidator(_readable)]
 Identifier = Annotated[str, AfterValidator(_identifier)]
-KeyMapping = Literal["same", "rollup", "all", "latest"]
-DType = Literal["str", "i64", "f64", "bool", "date", "datetime"]
+# One key of an asset, such as 2024; its format comes from the asset's keys
+Key = Annotated[str, Field(min_length=1)]
+
+
+class KeyMapping(StrEnum):
+    SAME = auto()
+    ROLLUP = auto()
+    ALL = auto()
+    LATEST = auto()
+
+
+class DType(StrEnum):
+    STR = auto()
+    I64 = auto()
+    F64 = auto()
+    BOOL = auto()
+    DATE = auto()
+    DATETIME = auto()
+
+
+class Step(StrEnum):
+    YEAR = auto()
+    QUARTER = auto()
+    MONTH = auto()
+    DAY = auto()
+
+
+class Window(StrEnum):
+    DAY = auto()
+
+
+class Access(StrEnum):
+    OPEN = auto()
+
+
+class SourceFormat(StrEnum):
+    BYTES = auto()
+    WEB_ARCHIVE = auto()
+    MODEL = auto()
+
+
+class AssetFormat(StrEnum):
+    TABLE = auto()
+    INDEX = auto()
 
 
 class Column(FrozenModel):
@@ -92,7 +135,7 @@ class Column(FrozenModel):
 
     @model_validator(mode="after")
     def _map_needs_str(self) -> Self:
-        if self.map is not None and self.dtype != "str":
+        if self.map is not None and self.dtype != DType.STR:
             msg = f"map turns codes into labels, so dtype must be str, not {self.dtype}"
             raise ValueError(msg)
         return self
@@ -100,8 +143,8 @@ class Column(FrozenModel):
 
 class RangeKeys(FrozenModel):
     kind: Literal["range"]
-    step: Literal["year", "quarter", "month", "day"]
-    start: str = Field(min_length=1)
+    step: Step
+    start: Key
     # The newest key is this many steps before today's, for sources that publish late
     lag_steps: int = Field(default=0, ge=0)
 
@@ -112,7 +155,7 @@ class DiscoveredKeys(FrozenModel):
 
 class StaticKeys(FrozenModel):
     kind: Literal["static"]
-    values: tuple[str, ...] = Field(min_length=1)
+    values: tuple[Key, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
     def _unique(self) -> Self:
@@ -125,7 +168,7 @@ class StaticKeys(FrozenModel):
 class CollectedKeys(FrozenModel):
     kind: Literal["collected"]
     # A key stays open, and is fetched into, until its window closes at midnight UTC
-    window: Literal["day"]
+    window: Window
 
 
 Keys = Annotated[
@@ -141,7 +184,7 @@ class Source(FrozenModel):
     hosts: tuple[str, ...] = Field(min_length=1)
     terms: str = Field(min_length=1)
     obey_robots: bool = True
-    format: Literal["bytes", "web_archive", "model"] = "bytes"
+    format: SourceFormat = SourceFormat.BYTES
     interval: timedelta = timedelta(days=1)
     # A dependent fetch: an upstream table decides what is fetched, as a feed does
     reads: dict[AssetName, KeyMapping] = Field(default_factory=dict)
@@ -191,7 +234,7 @@ class Declaration(FrozenModel):
     description: str = Field(min_length=1)
     licence: str = Field(min_length=1)
     attribution: str = Field(min_length=1)
-    access: Literal["open"] = "open"
+    access: Access = Access.OPEN
     # Whether the console may show the data itself, which a source's terms can forbid
     display: bool = True
     verify: Annotated[str, AfterValidator(_verify)] = "full"
@@ -199,7 +242,7 @@ class Declaration(FrozenModel):
     keys: Keys | None = None
     reads: dict[AssetName, KeyMapping] = Field(default_factory=dict)
     build: Annotated[str, AfterValidator(_build)] | None = None
-    format: Literal["table", "index"] = "table"
+    format: AssetFormat = AssetFormat.TABLE
     table: Table | None = None
 
     @model_validator(mode="after")
@@ -232,14 +275,16 @@ class Declaration(FrozenModel):
                 "an asset built from others needs a build function",
             ),
             (
-                fetched and self.format == "index",
+                fetched and self.format == AssetFormat.INDEX,
                 (
                     "an index is built from other assets, so it needs [reads], not"
                     " [source]"
                 ),
             ),
             (
-                self.format == "table" and bool(self.reads) and self.table is None,
+                self.format == AssetFormat.TABLE
+                and bool(self.reads)
+                and self.table is None,
                 "a table built from others needs [table]",
             ),
             (

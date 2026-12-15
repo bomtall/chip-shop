@@ -1,8 +1,14 @@
-from typing import Self
+from typing import Self, override
 
 from pydantic import Field, model_validator
 
-from fryer.validate.validator import Check, Subject, Validator, ValidatorName
+from fryer.validate.validator import (
+    Check,
+    Subject,
+    Validator,
+    ValidatorName,
+    measured_text,
+)
 
 
 class RowCountBounds(Validator):
@@ -18,12 +24,13 @@ class RowCountBounds(Validator):
             raise ValueError(msg)
         return self
 
+    @override
     def check(self, *, subject: Subject) -> Check:
         measured = subject.profile.row_count
         return Check(
             validator=self.name,
-            column=None,
+            column_name=None,
             passed=self.low <= measured <= self.high,
-            measured=measured,
+            measured=measured_text(value=measured),
             expected=f"between {self.low} and {self.high} rows",
         )

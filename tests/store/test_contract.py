@@ -179,6 +179,13 @@ def test_a_key_names_a_real_asset() -> None:
     assert "is not a name" in str(raised.value)
 
 
+def test_a_key_is_not_empty() -> None:
+    with pytest.raises(ValidationError) as raised:
+        KeyRef(asset="example.sales", key="")
+
+    assert "at least 1 character" in str(raised.value)
+
+
 def test_a_key_refuses_an_unknown_field() -> None:
     with pytest.raises(ValidationError) as raised:
         KeyRef.model_validate({"asset": "example.sales", "key": "2024", "year": 2024})

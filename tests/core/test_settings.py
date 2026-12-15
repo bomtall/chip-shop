@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from fryer.core.settings import (
     SPACE_MARKER,
+    Env,
     Settings,
     SettingsError,
     current_user,
@@ -64,6 +65,15 @@ def test_reader_has_no_write_location(tmp_path: Path) -> None:
 
     assert settings.path_write is None
     assert settings.lookup == (prod,)
+
+
+def test_an_empty_write_location_is_none(tmp_path: Path) -> None:
+    environ = {**_environ(env="dev", read=(tmp_path,)), "FRYER_PATH_WRITE": ""}
+
+    settings = load_settings(environ=environ, user="someone")
+
+    assert settings.path_write is None
+    assert settings.env is Env.DEV
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from fryer.core.declaration import CollectedKeys, DeclarationError, load_declaration
+from fryer.core.declaration import (
+    Access,
+    AssetFormat,
+    CollectedKeys,
+    DeclarationError,
+    SourceFormat,
+    load_declaration,
+)
 
 DATASETS = Path(__file__).parents[2] / "datasets"
 
@@ -143,12 +150,13 @@ def test_defaults(tmp_path: Path) -> None:
         path=_write(directory=tmp_path, name="example.sales", text=MINIMAL)
     )
 
-    assert declaration.access == "open"
+    assert declaration.access is Access.OPEN
+    assert declaration.format is AssetFormat.TABLE
     assert declaration.display
     assert declaration.verify == "full"
     assert declaration.source is not None
     assert declaration.source.obey_robots
-    assert declaration.source.format == "bytes"
+    assert declaration.source.format is SourceFormat.BYTES
     assert declaration.source.interval == timedelta(days=1)
 
 
@@ -343,6 +351,13 @@ def test_news_feed_loads(tmp_path: Path) -> None:
             "",
             "named after its asset, so this one must be example.sales.toml",
             id="file name",
+        ),
+        pytest.param(
+            "example.sales",
+            'start = "2020"',
+            'start = ""',
+            "at least 1 character",
+            id="empty key",
         ),
     ],
 )

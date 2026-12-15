@@ -35,6 +35,18 @@ markers = [
     "integration: mark a test that needs external data sources.",
 ]
 addopts = "--cov=fryer --cov-report term-missing"
+# A misspelt marker would put a network test in the offline gate, so markers and config are checked
+strict = true
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+
+[tool.ty.rules]
+# Many validators override one abstract method; a rename must not leave them behind
+missing-override-decorator = "error"
+# An empty string and None often mean different things, as an unset variable and an empty one
+truthiness-test-of-none-union = "error"
 
 [tool.ruff.format]
 # ruff also formats Python inside Markdown; the plan's code sketches are aligned by hand
@@ -52,10 +64,21 @@ ignore = [
 
 [tool.ruff.lint.flake8-type-checking]
 # pydantic reads a model's field types at runtime, so their imports cannot be moved.
-# ruff follows a base class only within one file, so fryer's own base is named too
-runtime-evaluated-base-classes = ["pydantic.BaseModel", "fryer.core.frozen.FrozenModel"]
+# ruff follows a base class only within one file, so every pydantic base that another
+# module subclasses is named too
+runtime-evaluated-base-classes = [
+    "pydantic.BaseModel",
+    "fryer.core.frozen.FrozenModel",
+    "fryer.validate.validator.Validator",
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"pydantic.BaseModel".msg = "inherit FrozenModel from fryer.core.frozen instead"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
     "S101", # Want to use asserts
+]
+"src/fryer/core/frozen.py" = [
+    "TID251", # The one place BaseModel is used, so every other model inherits FrozenModel
 ]

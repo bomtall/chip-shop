@@ -1,20 +1,25 @@
 import os
 import pwd
+from enum import StrEnum, auto
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-Env = Literal["prod", "test", "dev"]
-ENVS: tuple[Env, ...] = ("prod", "test", "dev")
+
+class Env(StrEnum):
+    PROD = auto()
+    TEST = auto()
+    DEV = auto()
+
 
 # The root of each space holds this file, naming the space; machine setup writes it
 SPACE_MARKER = ".fryer-space"
 # Only the matching service account, with the matching FRYER_ENV, may write here
-GUARDED_SPACES: tuple[Env, ...] = ("prod", "test")
+GUARDED_SPACES = frozenset({Env.PROD, Env.TEST})
 
 
 class Settings(FrozenModel):
@@ -39,11 +44,13 @@ def current_user() -> str:
 
 
 def load_settings(*, environ: Mapping[str, str], user: str) -> Settings:
-    env = environ.get("FRYER_ENV")
-    if env not in ENVS:
-        msg = f"FRYER_ENV must be one of {', '.join(ENVS)}, not {env!r}"
+    name = environ.get("FRYER_ENV")
+    if name not in Env:
+        msg = f"FRYER_ENV must be one of {', '.join(Env)}, not {name!r}"
         raise SettingsError(msg)
-    write = environ.get("FRYER_PATH_WRITE")
+    env = Env(name)
+    # Set but empty means no write location, as unset does
+    write = environ.get("FRYER_PATH_WRITE", "")
     path_write = _absolute(name="FRYER_PATH_WRITE", value=write) if write else None
     path_read = tuple(
         _absolute(name="FRYER_PATH_READ", value=value)

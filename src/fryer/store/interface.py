@@ -1,8 +1,6 @@
 from typing import TYPE_CHECKING, NewType, Protocol
 
-from pydantic import Field
-
-from fryer.core.declaration import AssetName
+from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
@@ -22,7 +20,7 @@ RunId = NewType("RunId", str)
 
 class KeyRef(FrozenModel):
     asset: AssetName
-    key: str = Field(min_length=1)
+    key: Key
 
 
 class StoreError(Exception):
@@ -51,11 +49,11 @@ class Store(Protocol):
         ...
 
     def resolve(
-        self, *, asset: str, at: RunId | None = None
-    ) -> Mapping[str, ContentHash]:
+        self, *, asset: AssetName, at: RunId | None = None
+    ) -> Mapping[Key, ContentHash]:
         """Each published key of an asset, as of a run or now."""
         ...
 
-    def scan(self, *, asset: str, at: RunId | None = None) -> pl.LazyFrame:
+    def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame:
         """Every published key of a table asset, as one frame."""
         ...
