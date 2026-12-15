@@ -1,0 +1,304 @@
+import ast
+import hashlib
+from enum import StrEnum, auto
+from importlib.machinery import EXTENSION_SUFFIXES
+from pathlib import Path
+
+from pydantic import Field
+
+from fryer.core.frozen import FrozenModel
+
+# Only fryer's own code is followed; other packages are in the environment hash
+PACKAGE = "fryer"
+
+
+class RefusedModule(StrEnum):
+    # Each imports or runs code by a name built at run time, or reads source and
+    # docstrings, which no reading of the source can follow
+    IMPORTLIB = auto()
+    PKGUTIL = auto()
+    RUNPY = auto()
+    BUILTINS = auto()
+    INSPECT = auto()
+
+
+class RefusedName(StrEnum):
+    IMPORT = "__import__"
+    EXEC = auto()
+    EVAL = auto()
+    COMPILE = auto()
+    # Docstrings are left out of the hash, so reading one as a value is refused
+    DOC = "__doc__"
+    # What a module knows of how it was loaded, which could load or read
+    # something else than the files the hash reads
+    BUILTINS = "__builtins__"
+    LOADER = "__loader__"
+    SPEC = "__spec__"
+    FILE = "__file__"
+    PATH = "__path__"
+    CODE = "__code__"
+    DICT = "__dict__"
+
+
+class CodeHashError(Exception):
+    pass
+
+
+class ReachedCode(FrozenModel):
+    # SHA-256 of every module reached, each by name and by its tree without
+    # docstrings or positions, so a comment or a reformat changes nothing
+    code_hash: str = Field(min_length=64, max_length=64)
+    # By name, so a person can see what was followed
+    modules: tuple[str, ...]
+    # Other files in a reached package, such as a mapping kept beside a build,
+    # by path within the root; a build may read them, so they are hashed too
+    files: tuple[str, ...]
+
+
+def build_module(*, root: Path, build: str) -> str:
+    # A build is written module:function, and the function is defined there
+    module, _, function = build.partition(":")
+    tree = _parse(root=root, module=module)
+    defined = {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    if function not in defined:
+        msg = f"{build}: {function} must be defined with def in {module}"
+        raise CodeHashError(msg)
+    return module
+
+
+def reached_code(*, root: Path, entries: tuple[str, ...]) -> ReachedCode:
+    # root holds the fryer package, read as source and never imported
+    trees: dict[str, ast.Module] = {}
+    waiting = [each for entry in entries for each in _with_parents(module=entry)]
+    while waiting:
+        module = waiting.pop()
+        if module in trees:
+            continue
+        tree = _parse(root=root, module=module)
+        trees[module] = tree
+        waiting += _imports(root=root, module=module, tree=tree)
+    files = sorted(
+        {
+            path
+            for module in trees
+            if _is_package(root=root, module=module)
+            for path in _data_files(directory=root.joinpath(*module.split(".")))
+        }
+    )
+    digest = hashlib.sha256()
+    for module in sorted(trees):
+        digest.update(f"{module}\n{_dump(tree=trees[module])}\n".encode())
+    for path in files:
+        content = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest.update(f"{path.relative_to(root)}\n{content}\n".encode())
+    return ReachedCode(
+        code_hash=digest.hexdigest(),
+        modules=tuple(sorted(trees)),
+        files=tuple(str(path.relative_to(root)) for path in files),
+    )
+
+
+def _data_files(*, directory: Path) -> list[Path]:
+    # Down into plain folders, such as data/, but not into packages, which are
+    # hashed only when reached, nor into Python's own cache
+    found: list[Path] = []
+    for path in sorted(directory.iterdir()):
+        if path.is_file() and path.suffix != ".py":
+            found.append(path)
+        elif (
+            path.is_dir()
+            and path.name != "__pycache__"
+            and not (path / "__init__.py").is_file()
+        ):
+            found += _data_files(directory=path)
+    return found
+
+
+def _parse(*, root: Path, module: str) -> ast.Module:
+    path = _path(root=root, module=module)
+    try:
+        # Bytes, so a byte order mark or a coding line is read as import reads it
+        return ast.parse(path.read_bytes(), filename=str(path))
+    except (OSError, SyntaxError, ValueError) as error:
+        msg = f"{module} cannot be read as Python: {error}"
+        raise CodeHashError(msg) from error
+
+
+def _path(*, root: Path, module: str) -> Path:
+    parts = module.split(".")
+    if parts[0] != PACKAGE:
+        msg = f"{module} is not a module in {PACKAGE}"
+        raise CodeHashError(msg)
+    base = root.joinpath(*parts)
+    # Import prefers a compiled extension to the source the hash would read
+    if any(
+        Path(f"{place}{suffix}").exists()
+        for place in (base, base / "__init__")
+        for suffix in EXTENSION_SUFFIXES
+    ):
+        msg = f"{module} has a compiled extension beside its source; remove it"
+        raise CodeHashError(msg)
+    found = [
+        path
+        for path in (base.with_suffix(".py"), base / "__init__.py")
+        if path.is_file()
+    ]
+    if len(found) > 1:
+        msg = f"{module} is both a module and a package; keep one"
+        raise CodeHashError(msg)
+    if found:
+        return found[0]
+    if base.is_dir():
+        msg = f"{module} is a package without __init__.py; add one"
+        raise CodeHashError(msg)
+    msg = f"{module} is not a module in {PACKAGE}"
+    raise CodeHashError(msg)
+
+
+def _is_package(*, root: Path, module: str) -> bool:
+    return (root.joinpath(*module.split(".")) / "__init__.py").is_file()
+
+
+def _is_module(*, root: Path, module: str) -> bool:
+    base = root.joinpath(*module.split("."))
+    return base.with_suffix(".py").is_file() or (base / "__init__.py").is_file()
+
+
+def _with_parents(*, module: str) -> list[str]:
+    # Importing a module runs every package above it
+    parts = module.split(".")
+    return [".".join(parts[:end]) for end in range(1, len(parts) + 1)]
+
+
+def _imports(*, root: Path, module: str, tree: ast.Module) -> list[str]:
+    package = (
+        module if _is_package(root=root, module=module) else module.rpartition(".")[0]
+    )
+    # The fryer modules each local name stands for, to follow attributes such as
+    # fryer.clean.text.tidy, which reach a module no import statement names
+    bound: dict[str, str] = {}
+    found: list[str] = []
+    # Every import is followed, even one made only for type checking: the hash
+    # may say code changed when it could not, never the other way round
+    for node in ast.walk(tree):
+        _refuse_dynamic(module=module, node=node)
+        match node:
+            case ast.Import():
+                for alias in node.names:
+                    found.append(alias.name)
+                    if alias.asname is None:
+                        top = alias.name.partition(".")[0]
+                        bound[top] = top
+                    else:
+                        bound[alias.asname] = alias.name
+            case ast.ImportFrom():
+                base = _absolute(package=package, node=node)
+                _refuse_star(module=module, base=base, node=node)
+                found.append(base)
+                for alias in node.names:
+                    # A name imported from a package may be a module of its own
+                    full = f"{base}.{alias.name}"
+                    if _first_party(name=full) and _is_module(root=root, module=full):
+                        found.append(full)
+                        bound[alias.asname or alias.name] = full
+            case _:
+                pass
+    found += _attributes(root=root, tree=tree, bound=bound)
+    return [
+        each
+        for name in found
+        if _first_party(name=name)
+        for each in _with_parents(module=name)
+    ]
+
+
+def _attributes(*, root: Path, tree: ast.Module, bound: dict[str, str]) -> list[str]:
+    found: list[str] = []
+    for node in ast.walk(tree):
+        chain = _chain(node=node)
+        if chain is None or chain[0] not in bound:
+            continue
+        parts = [*bound[chain[0]].split("."), *chain[1:]]
+        found += [
+            name
+            for end in range(1, len(parts) + 1)
+            if _is_module(root=root, module=(name := ".".join(parts[:end])))
+        ]
+    return found
+
+
+def _chain(*, node: ast.AST) -> list[str] | None:
+    # a.b.c as ["a", "b", "c"], for an attribute chain that starts at a name
+    names: list[str] = []
+    while isinstance(node, ast.Attribute):
+        names.append(node.attr)
+        node = node.value
+    if not (names and isinstance(node, ast.Name)):
+        return None
+    return [node.id, *reversed(names)]
+
+
+def _first_party(*, name: str) -> bool:
+    return name.partition(".")[0] == PACKAGE
+
+
+def _absolute(*, package: str, node: ast.ImportFrom) -> str:
+    # One dot is the module's own package, each further dot the one above
+    parts = package.split(".")[: len(package.split(".")) - node.level + 1]
+    if node.level == 0:
+        parts = []
+    if node.module is not None:
+        parts.append(node.module)
+    return ".".join(parts)
+
+
+def _refuse_star(*, module: str, base: str, node: ast.ImportFrom) -> None:
+    # A star import loads whatever __all__ names, which the hash would not follow
+    if _first_party(name=base) and any(alias.name == "*" for alias in node.names):
+        msg = f"{module} imports * from {base}; name what it uses instead"
+        raise CodeHashError(msg)
+
+
+def _refuse_dynamic(*, module: str, node: ast.AST) -> None:
+    match node:
+        case ast.Import(names=names):
+            used = [alias.name.partition(".")[0] for alias in names]
+        case ast.ImportFrom(module=imported, level=0) if imported is not None:
+            used = [imported.partition(".")[0]]
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            used = [name]
+        case _:
+            return
+    refused = [name for name in used if name in RefusedModule or name in RefusedName]
+    if isinstance(node, ast.Attribute) and _chain(node=node) == ["sys", "modules"]:
+        refused.append("sys.modules")
+    if refused:
+        msg = (
+            f"{module} uses {refused[0]}, which the code hash cannot follow, so"
+            " builds may not use it"
+        )
+        raise CodeHashError(msg)
+
+
+def _dump(*, tree: ast.Module) -> str:
+    # Docstrings of modules and functions are documentation; dropping them
+    # keeps a reworded one from changing the hash, as a comment would not.
+    # A class's is kept: pydantic writes it into a model's schema
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef):
+            body = node.body
+            if body and _is_docstring(node=body[0]):
+                node.body = body[1:] or [ast.Pass()]
+    return ast.dump(tree, annotate_fields=True, include_attributes=False)
+
+
+def _is_docstring(*, node: ast.stmt) -> bool:
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    )
