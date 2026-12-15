@@ -3,6 +3,7 @@ from enum import StrEnum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fryer.core.ids import ContentHash, RunId
 from fryer.run.output import (
     OUTPUTS,
     AssetFreshness,
@@ -20,7 +21,6 @@ from fryer.run.output import (
     StatusOutput,
     output_json,
 )
-from fryer.store.interface import ContentHash, RunId
 from fryer.store.ledger_export import RunOutcome, RunRow, StepOutcome
 from fryer.validate.validator import Check, ValidatorName, measured_text
 from tests.store.sample_export import (

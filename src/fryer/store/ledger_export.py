@@ -9,7 +9,7 @@ from pydantic import AwareDatetime
 from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
-from fryer.store.interface import ContentHash, DataId, RunId
+from fryer.core.ids import ContentHash, DataId, RunId
 from fryer.validate.validator import ValidatorName
 
 if TYPE_CHECKING:

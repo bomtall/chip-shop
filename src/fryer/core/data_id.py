@@ -1,0 +1,101 @@
+import hashlib
+import json
+import platform
+import shutil
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+from fryer.core.frozen import FrozenModel
+from fryer.core.ids import DataId, Digest
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from fryer.core.declaration import AssetName, Declaration, Key
+    from fryer.core.ids import ContentHash
+
+# Fields that cannot change what a key contains, so changing one rebuilds nothing.
+# Validators and their thresholds are among them, so tuning a threshold does not
+# send every key back through promotion
+LEFT_OUT = frozenset({"description", "licence", "attribution", "display", "verify"})
+LEFT_OUT_OF_TABLE = frozenset({"suites", "validators"})
+
+
+class DataIdParts(FrozenModel):
+    # Kept apart in the ledger, so the console can say which one changed
+    code_hash: Digest
+    config_hash: Digest
+    environment_hash: Digest
+    inputs_hash: Digest
+
+
+class DataIdError(Exception):
+    pass
+
+
+def data_id(*, parts: DataIdParts) -> DataId:
+    return DataId(_hash_json(value=parts.model_dump()))
+
+
+def config_hash(*, declaration: Declaration) -> str:
+    exclude: dict[str, bool | set[str]] = {
+        **dict.fromkeys(LEFT_OUT, True),
+        "table": set(LEFT_OUT_OF_TABLE),
+    }
+    config = declaration.model_dump(mode="json", exclude=exclude)
+    if config["table"] is not None:
+        # A file without a header row is read by position, so the order of the
+        # columns is content; a list keeps it where sorting the keys would not
+        config["table"]["columns"] = [
+            [name, column] for name, column in config["table"]["columns"].items()
+        ]
+    return _hash_json(value=config)
+
+
+def environment_hash(*, export: str, python: str) -> str:
+    return _hash_json(value={"export": export, "python": python})
+
+
+def locked_export(*, project: Path) -> str:
+    # The runtime packages, pinned with their hashes; dev and test tools are left
+    # out, so a ruff upgrade changes nothing. No header, which names the command
+    uv = shutil.which("uv")
+    if uv is None:
+        msg = "uv is not on PATH, so the locked packages cannot be listed"
+        raise DataIdError(msg)
+    return subprocess.run(  # noqa: S603 - a fixed command, with no input from outside
+        [uv, "export", "--frozen", "--no-dev", "--hashes", "--no-header"],
+        cwd=project,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def interpreter() -> str:
+    # The lock is the same everywhere, but the wheels it installs, and so the
+    # native code that runs, differ by platform and by a free-threaded build
+    return (
+        f"{sys.implementation.name} {platform.python_version()}{sys.abiflags}"
+        f" {platform.system()} {platform.machine()}"
+    )
+
+
+def inputs_hash(*, inputs: Mapping[AssetName, Mapping[Key, ContentHash]]) -> str:
+    # By the content of each input, not its data id, so an input rebuilt to the
+    # same data changes nothing downstream
+    return _hash_json(
+        value=sorted(
+            [asset, key, content]
+            for asset, keys in inputs.items()
+            for key, content in keys.items()
+        )
+    )
+
+
+def _hash_json(*, value: object) -> str:
+    # One canonical text: sorted keys, no spaces, so equal values hash equally
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()
