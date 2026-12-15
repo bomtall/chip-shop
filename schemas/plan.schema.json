@@ -66,6 +66,7 @@
       "type": "array"
     },
     "planned_at": {
+      "description": "UTC, written with a Z suffix",
       "format": "date-time",
       "title": "Planned At",
       "type": "string"

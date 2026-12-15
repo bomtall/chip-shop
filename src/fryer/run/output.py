@@ -2,8 +2,9 @@ from collections import Counter
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
-from pydantic import AfterValidator, AwareDatetime, Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
+from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.store.interface import ContentHash, RunId
@@ -36,7 +37,7 @@ class PlannedKey(FrozenModel):
 
 class PlanOutput(FrozenModel):
     # Which keys are expected depends on the time, so a plan says when it was true
-    planned_at: AwareDatetime
+    planned_at: UtcDatetime
     # Every expected key, current ones too, in the order a run takes them
     keys: tuple[PlannedKey, ...]
 
@@ -123,12 +124,12 @@ class AssetFreshness(FrozenModel):
     asset: AssetName
     newest_key: Key
     # When a run last published new content for it
-    changed_at: AwareDatetime
+    changed_at: UtcDatetime
 
 
 class StatusOutput(FrozenModel):
     # Freshness is judged against this time
-    checked_at: AwareDatetime
+    checked_at: UtcDatetime
     # None in a space that has never run
     last_run: RunRow | None
     held: tuple[HeldKey, ...]
