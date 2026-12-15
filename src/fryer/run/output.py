@@ -7,7 +7,7 @@ from pydantic import AfterValidator, Field, model_validator
 from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
-from fryer.store.interface import ContentHash, RunId
+from fryer.core.ids import ContentHash, RunId
 from fryer.store.ledger_export import RunRow, StepOutcome
 from fryer.validate.validator import Check
 

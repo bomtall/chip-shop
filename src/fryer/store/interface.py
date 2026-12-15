@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, NewType, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
@@ -11,11 +11,7 @@ if TYPE_CHECKING:
 
     import polars as pl
 
-# SHA-256 in lower-case hex: of the bytes for raw, of the rows for a table
-ContentHash = NewType("ContentHash", str)
-# SHA-256 of what decides a built key's content: code, config, environment, inputs
-DataId = NewType("DataId", str)
-RunId = NewType("RunId", str)
+    from fryer.core.ids import ContentHash, RunId
 
 
 class KeyRef(FrozenModel):

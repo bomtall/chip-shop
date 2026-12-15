@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, BinaryIO
 
 import polars as pl
 
-from fryer.store.interface import ContentHash, KeyRef, RunId, StoreError
+from fryer.core.ids import ContentHash, RunId
+from fryer.store.interface import KeyRef, StoreError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

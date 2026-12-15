@@ -1,0 +1,268 @@
+import platform
+import sys
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from fryer.core.data_id import (
+    DataIdError,
+    DataIdParts,
+    config_hash,
+    data_id,
+    environment_hash,
+    inputs_hash,
+    interpreter,
+    locked_export,
+)
+from fryer.core.declaration import load_declaration
+from fryer.core.ids import ContentHash
+from tests.core.declarations import (
+    ARTICLE_PAGES,
+    DERIVED,
+    MINIMAL,
+    write_declaration,
+)
+
+REPO = Path(__file__).parents[2]
+# Two columns, so their order can be swapped
+SALES = MINIMAL + '\n[table.columns.price]\ndtype = "i64"\n'
+A, B, C = (ContentHash(letter * 64) for letter in "abc")
+ID = '[table.columns.id]\ndtype = "str"\n'
+PRICE = '[table.columns.price]\ndtype = "i64"\n'
+ID_THEN_PRICE, PRICE_THEN_ID = f"{ID}\n{PRICE}", f"{PRICE}\n{ID}"
+
+
+def _config(*, root: Path, name: str, text: str) -> str:
+    root.mkdir()
+    path = write_declaration(directory=root, name=name, text=text)
+    return config_hash(declaration=load_declaration(path=path))
+
+
+def _sales(*, root: Path, text: str) -> str:
+    return _config(root=root, name="example.sales", text=text)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('description = "Synthetic sales."', 'description = "Sales, made up."'),
+        ('licence = "OGL-3.0"', 'licence = "OGL-3.0, with conditions"'),
+        ('attribution = "Synthetic"', 'attribution = "Nobody"'),
+        ('attribution = "Synthetic"\n', 'attribution = "Synthetic"\ndisplay = false\n'),
+        (
+            'attribution = "Synthetic"\n',
+            'attribution = "Synthetic"\nverify = "keys:3"\n',
+        ),
+        (
+            'primary_key = ["id"]\n',
+            'primary_key = ["id"]\nvalidators = ["row_count"]\n',
+        ),
+        (
+            'primary_key = ["id"]\n',
+            'primary_key = ["id"]\nsuites = ["yearly_series"]\n',
+        ),
+        (
+            'terms = "https://data.example.org/terms"\n',
+            'terms = "https://data.example.org/terms"\nobey_robots = true\n',
+        ),
+        (
+            'description = "Synthetic sales."\nlicence = "OGL-3.0"\n',
+            'licence = "OGL-3.0"\ndescription = "Synthetic sales."\n',
+        ),
+    ],
+    ids=[
+        "the description",
+        "the licence",
+        "the attribution",
+        "whether it may be shown",
+        "the proof level",
+        "its validators",
+        "its suites",
+        "a default written out",
+        "the order of fields",
+    ],
+)
+def test_what_cannot_change_a_key_keeps_the_config_hash(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    assert old in SALES
+    before = _sales(root=tmp_path / "before", text=SALES)
+
+    assert _sales(root=tmp_path / "after", text=SALES.replace(old, new, 1)) == before
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("sales-{key}.csv", "sales-{key}.tsv"),
+        ('start = "2020"', 'start = "2021"'),
+        ('start = "2020"\n', 'start = "2020"\nlag_steps = 1\n'),
+        (
+            '[table.columns.price]\ndtype = "i64"',
+            '[table.columns.price]\ndtype = "f64"',
+        ),
+        (
+            '[table.columns.id]\ndtype = "str"\n',
+            '[table.columns.id]\ndtype = "str"\nmap = { A = "a" }\n',
+        ),
+        (
+            '[table.columns.id]\ndtype = "str"\n',
+            '[table.columns.id]\ndtype = "str"\nkind = "postcode"\n',
+        ),
+        (ID_THEN_PRICE, PRICE_THEN_ID),
+    ],
+    ids=[
+        "the url",
+        "the first key",
+        "the lag",
+        "a column type",
+        "a mapping of codes",
+        "a column kind",
+        "the order of columns",
+    ],
+)
+def test_what_can_change_a_key_changes_the_config_hash(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    assert old in SALES
+    before = _sales(root=tmp_path / "before", text=SALES)
+
+    assert _sales(root=tmp_path / "after", text=SALES.replace(old, new, 1)) != before
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"example.areas" = "latest"', '"example.areas" = "same"'),
+        ("fryer.derive.sales:by_area", "fryer.derive.sales:by_region"),
+    ],
+    ids=["a mapping", "the build"],
+)
+def test_what_a_derived_asset_reads_and_runs_is_in_its_config_hash(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    name = "derived.sales_by_area"
+    before = _config(root=tmp_path / "before", name=name, text=DERIVED)
+
+    after = _config(
+        root=tmp_path / "after", name=name, text=DERIVED.replace(old, new, 1)
+    )
+
+    assert after != before
+
+
+def test_the_environment_hash_follows_the_packages_and_python() -> None:
+    same = environment_hash(export="polars==2.0.0\n", python="cpython 3.14.8")
+
+    assert environment_hash(export="polars==2.0.0\n", python="cpython 3.14.8") == same
+    assert environment_hash(export="polars==2.0.1\n", python="cpython 3.14.8") != same
+    assert environment_hash(export="polars==2.0.0\n", python="cpython 3.15.0") != same
+
+
+def test_the_export_lists_runtime_packages_but_no_dev_tools() -> None:
+    export = locked_export(project=REPO)
+
+    assert "polars==" in export
+    assert "pydantic==" in export
+    assert "--hash=sha256:" in export
+    assert not any(tool in export for tool in ("ruff==", "pytest==", "hypothesis=="))
+    assert "uv export" not in export
+
+
+def test_the_export_needs_uv(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("shutil.which", lambda _: None)
+
+    with pytest.raises(DataIdError) as raised:
+        locked_export(project=REPO)
+
+    assert "uv is not on PATH, so the locked packages cannot be listed" in str(
+        raised.value
+    )
+
+
+def test_the_interpreter_names_its_version_build_and_platform() -> None:
+    assert interpreter() == (
+        f"{sys.implementation.name} {platform.python_version()}{sys.abiflags}"
+        f" {platform.system()} {platform.machine()}"
+    )
+
+
+def test_the_inputs_hash_is_the_content_read_in_any_order() -> None:
+    first = inputs_hash(
+        inputs={"example.sales": {"2024": A}, "example.areas": {"2025": B}}
+    )
+
+    again = inputs_hash(
+        inputs={"example.areas": {"2025": B}, "example.sales": {"2024": A}}
+    )
+
+    assert again == first
+    assert (
+        inputs_hash(inputs={"example.sales": {"2024": C}, "example.areas": {"2025": B}})
+        != first
+    )
+    assert (
+        inputs_hash(inputs={"example.sales": {"2023": A}, "example.areas": {"2025": B}})
+        != first
+    )
+
+
+def _parts(*, changed: str) -> DataIdParts:
+    hashes = dict.fromkeys(DataIdParts.model_fields, "0" * 64)
+    if changed:
+        hashes[changed] = "1" * 64
+    return DataIdParts.model_validate(hashes)
+
+
+@pytest.mark.parametrize("part", list(DataIdParts.model_fields))
+def test_each_part_changes_the_data_id(part: str) -> None:
+    unchanged = data_id(parts=_parts(changed=""))
+
+    assert data_id(parts=_parts(changed="")) == unchanged
+    assert data_id(parts=_parts(changed=part)) != unchanged
+
+
+def test_a_part_is_a_whole_sha256() -> None:
+    hashes = dict.fromkeys(DataIdParts.model_fields, "0" * 64)
+
+    with pytest.raises(ValidationError) as raised:
+        DataIdParts.model_validate({**hashes, "code_hash": "0" * 63})
+
+    assert "code_hash\n  String should have at least 64 characters" in str(raised.value)
+
+
+def test_a_source_without_a_table_has_a_config_hash(tmp_path: Path) -> None:
+    name = "news.article_pages"
+    before = _config(root=tmp_path / "before", name=name, text=ARTICLE_PAGES)
+
+    after = _config(
+        root=tmp_path / "after",
+        name=name,
+        text=ARTICLE_PAGES.replace('format = "web_archive"', 'format = "bytes"', 1),
+    )
+
+    assert after != before
+
+
+def test_a_label_of_a_code_changes_the_hash_but_the_order_of_codes_does_not(
+    tmp_path: Path,
+) -> None:
+    def mapped(*, root: Path, codes: str) -> str:
+        return _sales(
+            root=root, text=SALES.replace(ID, f"{ID}map = {{ {codes} }}\n", 1)
+        )
+
+    first = mapped(root=tmp_path / "first", codes='A = "a", B = "b"')
+
+    assert mapped(root=tmp_path / "reordered", codes='B = "b", A = "a"') == first
+    assert mapped(root=tmp_path / "relabelled", codes='A = "a", B = "c"') != first
+
+
+def test_a_hash_is_written_in_lower_case_hex() -> None:
+    hashes = dict.fromkeys(DataIdParts.model_fields, "0" * 64)
+
+    with pytest.raises(ValidationError) as raised:
+        DataIdParts.model_validate({**hashes, "code_hash": "A" * 64})
+
+    assert "is not written in lower-case hex" in str(raised.value)

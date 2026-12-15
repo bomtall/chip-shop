@@ -6,7 +6,7 @@ import pytest
 from polars.testing import assert_frame_equal
 from pydantic import ValidationError
 
-from fryer.store.interface import RunId
+from fryer.core.ids import RunId
 from fryer.store.ledger_export import (
     LedgerExportError,
     Row,

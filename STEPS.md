@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **2.11**, waiting for review. Phase 1 and steps 2.1 to 2.10 are merged.
+Current step: **2.12**, waiting for review. Phase 1 and steps 2.1 to 2.11 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -60,8 +60,8 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 | ☑ | 2.8 | The clock: UTC and injectable | That nothing else reads the system time | Tests freeze and advance time |
 | ☑ | 2.9 | Discovering declarations from `datasets/` and validating the graph: dependencies exist, no cycles. Privacy flowing downstream is checked once a second access class exists: with `open` alone no graph can break it | The discovery rule (no central list); the error for a cycle | A good graph loads; each kind of bad graph fails clearly |
 | ☑ | 2.10 | Expected keys: range, discovered and static; the mappings `same`, `rollup`, `all`, `latest` | Key string formats; the publication lag | Keys for Land Registry and a monthly dataset are listed correctly at a frozen time |
-| ◐ | 2.11 | The code hash: AST of the build code and every first-party module it reaches, including code named in config | What is followed and what is not; the test cases | A comment or reformat does not change it; any logic change does; a change in an unused module does not |
-| ☐ | 2.12 | The config hash, the environment hash, and the data id built from the four parts | What is left out of the config hash (thresholds, waivers); that column order is kept, because a file without a header row is read by position | The data id changes when and only when it should, part by part |
+| ☑ | 2.11 | The code hash: AST of the build code and every first-party module it reaches, including code named in config | What is followed and what is not; the test cases | A comment or reformat does not change it; any logic change does; a change in an unused module does not |
+| ◐ | 2.12 | The config hash, the environment hash, and the data id built from the four parts | What is left out of the config hash (thresholds, waivers); that column order is kept, because a file without a header row is read by position | The data id changes when and only when it should, part by part |
 
 ## Phase 3: Store
 

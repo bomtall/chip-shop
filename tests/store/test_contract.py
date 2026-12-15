@@ -6,7 +6,8 @@ import pytest
 from polars.testing import assert_frame_equal
 from pydantic import ValidationError
 
-from fryer.store.interface import ContentHash, KeyRef, RunId, Store, StoreError
+from fryer.core.ids import ContentHash, RunId
+from fryer.store.interface import KeyRef, Store, StoreError
 from fryer.store.memory import MemoryStore
 
 if TYPE_CHECKING:

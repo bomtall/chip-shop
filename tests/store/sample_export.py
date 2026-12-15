@@ -2,7 +2,8 @@ import hashlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from fryer.store.interface import ContentHash, DataId, KeyRef, RunId
+from fryer.core.ids import ContentHash, DataId, RunId
+from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import (
     CheckRow,
     FetchRow,
