@@ -106,3 +106,36 @@ def write_declaration(*, directory: Path, name: str, text: str) -> Path:
     path = directory / f"{name}.toml"
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def ranged(*, name: str, step: str, start: str, lag_steps: int) -> str:
+    # MINIMAL under another name, keyed by a range of the given step
+    return MINIMAL.replace('name = "example.sales"', f'name = "{name}"', 1).replace(
+        'step = "year"\nstart = "2020"',
+        f'step = "{step}"\nstart = "{start}"\nlag_steps = {lag_steps}',
+        1,
+    )
+
+
+def yearly(*, name: str, start: str) -> str:
+    return ranged(name=name, step="year", start=start, lag_steps=0)
+
+
+def listed(*, name: str, keys: str) -> str:
+    # MINIMAL under another name, with its [keys] table replaced
+    return MINIMAL.replace('name = "example.sales"', f'name = "{name}"', 1).replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"', keys, 1
+    )
+
+
+def derived(*, name: str, reads: dict[str, str]) -> str:
+    # DERIVED under another name, reading other assets by the given mappings
+    head, _, rest = DERIVED.partition("[reads]\n")
+    _, _, table = rest.partition("\n\n")
+    lines = "".join(f'"{read}" = "{mapping}"\n' for read, mapping in reads.items())
+    named = head.replace('name = "derived.sales_by_area"', f'name = "{name}"', 1)
+    return f"{named}[reads]\n{lines}\n{table}"
+
+
+# Monthly, published six months late, as police crime data is
+MONTHLY = ranged(name="example.crimes", step="month", start="2010-12", lag_steps=6)

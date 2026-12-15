@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, Field, ValidationError, model_validator
 
 from fryer.core.frozen import FrozenModel
+from fryer.core.period import Step, first_day
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -102,13 +103,6 @@ class DType(StrEnum):
     DATETIME = auto()
 
 
-class Step(StrEnum):
-    YEAR = auto()
-    QUARTER = auto()
-    MONTH = auto()
-    DAY = auto()
-
-
 class Window(StrEnum):
     DAY = auto()
 
@@ -147,6 +141,15 @@ class RangeKeys(FrozenModel):
     start: Key
     # The newest key is this many steps before today's, for sources that publish late
     lag_steps: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _start_fits_step(self) -> Self:
+        try:
+            first_day(step=self.step, key=self.start)
+        except ValueError as error:
+            msg = f"start {error}"
+            raise ValueError(msg) from error
+        return self
 
 
 class DiscoveredKeys(FrozenModel):
@@ -290,6 +293,21 @@ class Declaration(FrozenModel):
             (
                 fetched and self.table is None and self.build is not None,
                 "build makes a table, so it needs [table]",
+            ),
+            (
+                bool(self.reads)
+                and all(read == KeyMapping.LATEST for read in self.reads.values()),
+                (
+                    "an asset built from others needs a same, rollup or all read to"
+                    " give it keys; latest only joins the newest key of an input"
+                ),
+            ),
+            (
+                KeyMapping.ALL in self.reads.values()
+                and bool(
+                    {KeyMapping.SAME, KeyMapping.ROLLUP} & set(self.reads.values())
+                ),
+                "all makes one key, so it cannot be mixed with same or rollup reads",
             ),
         )
         problem = next((message for broken, message in rules if broken), None)

@@ -9,6 +9,7 @@ from fryer.core.declaration import (
     load_declaration,
 )
 from fryer.core.frozen import FrozenModel
+from fryer.core.keys import key_problems
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -41,6 +42,9 @@ def load_graph(*, directory: Path) -> Graph:
         order = _upstream_first(inputs=inputs)
     except _CycleError as error:
         problems.append(str(error))
+    if problems:
+        _refuse(directory=directory, problems=problems)
+    problems = key_problems(declarations=declarations, order=order)
     if problems:
         _refuse(directory=directory, problems=problems)
     return Graph(

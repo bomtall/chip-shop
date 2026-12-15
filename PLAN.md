@@ -221,6 +221,13 @@ A downstream asset takes its keys from upstream through a declared mapping:
 
 `latest` has a cost worth knowing: a new postcode directory release makes every key of every asset that joins to it stale.
 
+Settled in step 2.10, in `fryer.core.period` and `fryer.core.keys`:
+
+- **Key formats.** `2024`, `2024-Q3`, `2024-05` and `2024-05-31`. Each starts with its year, so within a step the keys sort in time order. An asset built from `all` reads has the one key `all`.
+- **The current period is a key,** as Land Registry publishes the year so far. `lag_steps` moves the newest key back that many steps. Periods turn at midnight UTC.
+- **`rollup` rolls up to years,** from quarters, months or days. Several reads give the keys that all of them have; `latest` adds the newest key of an input to every key.
+- **Each expected key records the input keys it reads,** for the data id and the planner.
+
 **What a declaration looks like.** Illustrative only; the field names are settled in phase 2.
 
 ```toml
