@@ -590,8 +590,6 @@ Everything is tested, at three levels, all offline:
 | Machine | The clean-machine, behaviour, upgrade and refusal tests in a virtual machine (see Testing the machine setup) | Yes, when `machine-setup/` changes; also weekly |
 | Python 3.15 | The Check and Examples jobs on 3.15 | No, until the flip |
 | Image | Builds the Docker image and pushes it, tagged with the commit | Runs on every merge to `main` |
-| Review | Claude reviews the pull request with the `review-step` skill and comments on it | No, suggestions only |
-| Sweep | Weekly, Claude reviews the whole of `main` with the same skill and reports on one issue | No, suggestions only |
 
 ### Analysis
 
@@ -1033,7 +1031,7 @@ Each phase ends with something that runs. Sizes are relative, not estimates of t
 
 | # | Phase | Delivers | Done when | Size |
 |---|---|---|---|---|
-| 1 | Foundations | Steps 1.1 to 1.5: the uv install URL fixed, no default passwords, the guard rails, the old code removed and an empty project started on Python 3.14 with uv, ruff and ty, the tests as a pre-commit hook, uv pinned and checksum-verified, the CI Check job, `AGENTS.md`. | `uv sync && uv run pre-commit install` and `uv run pre-commit run --all-files` pass on a fresh clone. | S |
+| 1 | Foundations | Steps 1.1 to 1.6: the uv install URL fixed, no default passwords, the guard rails, the old code removed and an empty project started on Python 3.14 with uv, ruff and ty, the tests as a pre-commit hook, uv pinned and checksum-verified, the CI Check job, `AGENTS.md` and the `review-step` skill. | `uv sync && uv run pre-commit install` and `uv run pre-commit run --all-files` pass on a fresh clone. | S |
 | 2 | Core model | First the contracts (see Running the phases in parallel). Then settings with read and write locations and the prod guard; clock; asset and config models; DAG validation; expected keys; the data id. | A dataset TOML loads, its keys are listed, and its data id changes when and only when it should. | M |
 | 3 | Store | Raw store, content-addressed objects, manifests, ledger, the content-hash method, `fryer.read`. | The `Store` contract tests pass; a key written twice is one object; the build-twice check passes. | M |
 | 4 | Walking skeleton | A minimal runner (plan, fetch, build, publish) with Land Registry end to end; its example fixture and golden hash; the first cleaning utilities; `fryer plan`, `run`, `status`; `fryer ui` with the data graph; the console component spike. | `fryer run` on the example publishes a snapshot, and a second run does nothing. Real data builds in a personal space. The graph shows each asset by name and hash. | L |
@@ -1175,7 +1173,7 @@ After that, a change to a contract needs both owners, because it can break every
 
 - **Small steps.** One dataset, one validator family or one page per pull request.
 - **Evidence in the pull request.** CI posts the plan report and any golden hash that changed, so the reviewer sees what the change does to data without running it.
-- **A first pass by an agent.** An automated review runs before the owner looks. It informs the approval; it does not replace it.
+- **A first pass by an agent.** An automated review, the `review-step` skill, runs on request before the owner looks. It informs the approval; it does not replace it.
 - **Work in progress is capped** at what two reviewers can clear. When the queue is full, the spine goes first.
 
 ## Starting from scratch
