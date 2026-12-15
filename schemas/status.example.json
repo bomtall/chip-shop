@@ -1,0 +1,41 @@
+{
+  "checked_at": "2026-11-04T02:00:00Z",
+  "last_run": {
+    "run": "sample-run-3",
+    "started_at": "2026-11-03T02:00:00Z",
+    "ended_at": "2026-11-03T02:08:00Z",
+    "git_sha": "9505cacb7c710ed17125fcc6cb3669e8ddca6c8c",
+    "git_dirty": false,
+    "image_digest": "sha256:6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+    "outcome": "failed"
+  },
+  "held": [
+    {
+      "asset": "land_registry.price_paid",
+      "key": "2025",
+      "content_hash": "86c95fb3cde73bfbe42429cd55e453b5d2751200a9ff89704d23a264fc7f9f6b",
+      "failed_checks": [
+        {
+          "validator": "row_count_bounds",
+          "column_name": null,
+          "passed": false,
+          "measured": "410000",
+          "expected": "between 500000 and 2000000 rows"
+        }
+      ],
+      "run": "sample-run-3"
+    }
+  ],
+  "freshness": [
+    {
+      "asset": "land_registry.price_paid",
+      "newest_key": "2025",
+      "changed_at": "2026-11-02T02:05:00Z"
+    },
+    {
+      "asset": "raw.land_registry.price_paid",
+      "newest_key": "2025",
+      "changed_at": "2026-11-01T02:10:00Z"
+    }
+  ]
+}

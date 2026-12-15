@@ -1,0 +1,233 @@
+{
+  "$defs": {
+    "AssetFreshness": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "changed_at": {
+          "format": "date-time",
+          "title": "Changed At",
+          "type": "string"
+        },
+        "newest_key": {
+          "minLength": 1,
+          "title": "Newest Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "newest_key",
+        "changed_at"
+      ],
+      "title": "AssetFreshness",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "column_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Column Name"
+        },
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "measured": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Measured"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "validator": {
+          "$ref": "#/$defs/ValidatorName"
+        }
+      },
+      "required": [
+        "validator",
+        "column_name",
+        "passed",
+        "measured",
+        "expected"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "HeldKey": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "failed_checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "minItems": 1,
+          "title": "Failed Checks",
+          "type": "array"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "content_hash",
+        "failed_checks",
+        "run"
+      ],
+      "title": "HeldKey",
+      "type": "object"
+    },
+    "RunOutcome": {
+      "enum": [
+        "succeeded",
+        "held",
+        "failed",
+        "interrupted"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "RunRow": {
+      "additionalProperties": false,
+      "properties": {
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "git_dirty": {
+          "title": "Git Dirty",
+          "type": "boolean"
+        },
+        "git_sha": {
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Digest"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "started_at",
+        "ended_at",
+        "git_sha",
+        "git_dirty",
+        "image_digest",
+        "outcome"
+      ],
+      "title": "RunRow",
+      "type": "object"
+    },
+    "ValidatorName": {
+      "enum": [
+        "row_count_bounds"
+      ],
+      "title": "ValidatorName",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "checked_at": {
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+    },
+    "freshness": {
+      "items": {
+        "$ref": "#/$defs/AssetFreshness"
+      },
+      "title": "Freshness",
+      "type": "array"
+    },
+    "held": {
+      "items": {
+        "$ref": "#/$defs/HeldKey"
+      },
+      "title": "Held",
+      "type": "array"
+    },
+    "last_run": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunRow"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "checked_at",
+    "last_run",
+    "held",
+    "freshness"
+  ],
+  "title": "StatusOutput",
+  "type": "object"
+}

@@ -1107,7 +1107,23 @@ class Subject:                                # what a validator judges: one bui
 class Validator(FrozenModel, ABC):            # one class per validator; its fields are its parameters
     name: ClassVar[ValidatorName]
     def check(self, *, subject: Subject) -> Check: ...
+
+class PlanOutput(FrozenModel):                # what `fryer plan` prints; settled in step 2.7, in fryer.run.output
+    planned_at: AwareDatetime
+    keys: tuple[PlannedKey, ...]              # every expected key: asset, key, state (KeyState), reason, estimated_bytes
+
+class RunOutput(FrozenModel):                 # what `fryer run` prints
+    run: RunRow                               # the ledger's own record of the run
+    results: tuple[Built | Held | Failed | Skipped, ...]  # one class per StepOutcome, tagged by outcome
+
+class StatusOutput(FrozenModel):              # what `fryer status` prints
+    checked_at: AwareDatetime
+    last_run: RunRow | None
+    held: tuple[HeldKey, ...]                 # holds that stand now, with the checks that failed and the run
+    freshness: tuple[AssetFreshness, ...]     # newest published key of each asset, and when it changed
 ```
+
+Each command's JSON Schema and one example are committed in `schemas/`, written by `uv run python -m tests.run.regenerate` and checked by the tests, so a change to the output shows as a reviewed diff.
 
 The ledger export is a set of Parquet tables, and is the only thing the console reads besides the data itself. Its columns, their types and which may be null were settled in step 2.5, in `fryer.store.ledger_export`:
 

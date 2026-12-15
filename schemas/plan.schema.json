@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "KeyState": {
+      "enum": [
+        "missing",
+        "stale",
+        "failed",
+        "unavailable",
+        "current"
+      ],
+      "title": "KeyState",
+      "type": "string"
+    },
+    "PlannedKey": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "estimated_bytes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimated Bytes"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/KeyState"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "state",
+        "reason",
+        "estimated_bytes"
+      ],
+      "title": "PlannedKey",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "keys": {
+      "items": {
+        "$ref": "#/$defs/PlannedKey"
+      },
+      "title": "Keys",
+      "type": "array"
+    },
+    "planned_at": {
+      "format": "date-time",
+      "title": "Planned At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "planned_at",
+    "keys"
+  ],
+  "title": "PlanOutput",
+  "type": "object"
+}
