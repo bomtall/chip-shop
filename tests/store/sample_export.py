@@ -30,24 +30,27 @@ SALES = "land_registry.price_paid"
 FIRST, SECOND = RunId("sample-run-1"), RunId("sample-run-2")
 
 
-def _hash(*, label: str) -> str:
+def synthetic_hash(*, label: str) -> str:
     # Synthetic, but shaped like the SHA-256 hashes a real export holds
     return hashlib.sha256(label.encode()).hexdigest()
 
 
-RAW_2024 = ContentHash(_hash(label="raw 2024"))
-RAW_2025 = ContentHash(_hash(label="raw 2025"))
-SALES_2024 = ContentHash(_hash(label="sales 2024"))
-SALES_2025 = ContentHash(_hash(label="sales 2025"))
-DATA_2024 = DataId(_hash(label="data id 2024"))
-DATA_2025 = DataId(_hash(label="data id 2025"))
-CODE, CONFIG = _hash(label="code"), _hash(label="config")
-ENVIRONMENT, FETCH_CODE = _hash(label="environment"), _hash(label="fetch code")
-GIT_SHA = _hash(label="commit")[:40]
-IMAGE = f"sha256:{_hash(label='image')}"
+RAW_2024 = ContentHash(synthetic_hash(label="raw 2024"))
+RAW_2025 = ContentHash(synthetic_hash(label="raw 2025"))
+SALES_2024 = ContentHash(synthetic_hash(label="sales 2024"))
+SALES_2025 = ContentHash(synthetic_hash(label="sales 2025"))
+DATA_2024 = DataId(synthetic_hash(label="data id 2024"))
+DATA_2025 = DataId(synthetic_hash(label="data id 2025"))
+CODE, CONFIG = synthetic_hash(label="code"), synthetic_hash(label="config")
+ENVIRONMENT, FETCH_CODE = (
+    synthetic_hash(label="environment"),
+    synthetic_hash(label="fetch code"),
+)
+GIT_SHA = synthetic_hash(label="commit")[:40]
+IMAGE = f"sha256:{synthetic_hash(label='image')}"
 
 
-def _at(*, day: int, minute: int) -> datetime:
+def sample_time(*, day: int, minute: int) -> datetime:
     return datetime(2026, 11, day, 2, minute, tzinfo=UTC)
 
 
@@ -55,8 +58,8 @@ def _runs() -> list[RunRow]:
     return [
         RunRow(
             run=FIRST,
-            started_at=_at(day=1, minute=0),
-            ended_at=_at(day=1, minute=10),
+            started_at=sample_time(day=1, minute=0),
+            ended_at=sample_time(day=1, minute=10),
             git_sha=GIT_SHA,
             git_dirty=False,
             image_digest=IMAGE,
@@ -64,8 +67,8 @@ def _runs() -> list[RunRow]:
         ),
         RunRow(
             run=SECOND,
-            started_at=_at(day=2, minute=0),
-            ended_at=_at(day=2, minute=5),
+            started_at=sample_time(day=2, minute=0),
+            ended_at=sample_time(day=2, minute=5),
             git_sha=GIT_SHA,
             git_dirty=False,
             image_digest=IMAGE,
@@ -82,8 +85,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PREFLIGHT,
             asset=None,
             key=None,
-            started_at=_at(day=1, minute=0),
-            ended_at=_at(day=1, minute=1),
+            started_at=sample_time(day=1, minute=0),
+            ended_at=sample_time(day=1, minute=1),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -94,8 +97,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PROBE,
             asset=RAW,
             key=None,
-            started_at=_at(day=1, minute=1),
-            ended_at=_at(day=1, minute=2),
+            started_at=sample_time(day=1, minute=1),
+            ended_at=sample_time(day=1, minute=2),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -106,8 +109,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PLAN,
             asset=None,
             key=None,
-            started_at=_at(day=1, minute=2),
-            ended_at=_at(day=1, minute=3),
+            started_at=sample_time(day=1, minute=2),
+            ended_at=sample_time(day=1, minute=3),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -118,8 +121,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.FETCH,
             asset=RAW,
             key="2024",
-            started_at=_at(day=1, minute=3),
-            ended_at=_at(day=1, minute=4),
+            started_at=sample_time(day=1, minute=3),
+            ended_at=sample_time(day=1, minute=4),
             bytes_written=150_000_000,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -130,8 +133,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.FETCH,
             asset=RAW,
             key="2025",
-            started_at=_at(day=1, minute=4),
-            ended_at=_at(day=1, minute=5),
+            started_at=sample_time(day=1, minute=4),
+            ended_at=sample_time(day=1, minute=5),
             bytes_written=120_000_000,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -142,8 +145,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.BUILD,
             asset=SALES,
             key="2024",
-            started_at=_at(day=1, minute=5),
-            ended_at=_at(day=1, minute=6),
+            started_at=sample_time(day=1, minute=5),
+            ended_at=sample_time(day=1, minute=6),
             bytes_written=40_000_000,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -154,8 +157,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.BUILD,
             asset=SALES,
             key="2025",
-            started_at=_at(day=1, minute=6),
-            ended_at=_at(day=1, minute=7),
+            started_at=sample_time(day=1, minute=6),
+            ended_at=sample_time(day=1, minute=7),
             bytes_written=32_000_000,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -166,8 +169,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.VALIDATE,
             asset=SALES,
             key="2024",
-            started_at=_at(day=1, minute=7),
-            ended_at=_at(day=1, minute=8),
+            started_at=sample_time(day=1, minute=7),
+            ended_at=sample_time(day=1, minute=8),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -178,8 +181,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.VALIDATE,
             asset=SALES,
             key="2025",
-            started_at=_at(day=1, minute=8),
-            ended_at=_at(day=1, minute=9),
+            started_at=sample_time(day=1, minute=8),
+            ended_at=sample_time(day=1, minute=9),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.HELD,
@@ -190,8 +193,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PUBLISH,
             asset=None,
             key=None,
-            started_at=_at(day=1, minute=9),
-            ended_at=_at(day=1, minute=10),
+            started_at=sample_time(day=1, minute=9),
+            ended_at=sample_time(day=1, minute=10),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -202,8 +205,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PREFLIGHT,
             asset=None,
             key=None,
-            started_at=_at(day=2, minute=0),
-            ended_at=_at(day=2, minute=1),
+            started_at=sample_time(day=2, minute=0),
+            ended_at=sample_time(day=2, minute=1),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -214,8 +217,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PROBE,
             asset=RAW,
             key=None,
-            started_at=_at(day=2, minute=1),
-            ended_at=_at(day=2, minute=2),
+            started_at=sample_time(day=2, minute=1),
+            ended_at=sample_time(day=2, minute=2),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -226,8 +229,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PLAN,
             asset=None,
             key=None,
-            started_at=_at(day=2, minute=2),
-            ended_at=_at(day=2, minute=3),
+            started_at=sample_time(day=2, minute=2),
+            ended_at=sample_time(day=2, minute=3),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -238,8 +241,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.VALIDATE,
             asset=SALES,
             key="2025",
-            started_at=_at(day=2, minute=3),
-            ended_at=_at(day=2, minute=4),
+            started_at=sample_time(day=2, minute=3),
+            ended_at=sample_time(day=2, minute=4),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -250,8 +253,8 @@ def _steps() -> list[StepRow]:
             action=StepAction.PUBLISH,
             asset=None,
             key=None,
-            started_at=_at(day=2, minute=4),
-            ended_at=_at(day=2, minute=5),
+            started_at=sample_time(day=2, minute=4),
+            ended_at=sample_time(day=2, minute=5),
             bytes_written=0,
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
@@ -271,7 +274,7 @@ def _versions() -> list[VersionRow]:
             code_hash=CODE,
             config_hash=CONFIG,
             environment_hash=ENVIRONMENT,
-            inputs_hash=_hash(label="inputs 2024"),
+            inputs_hash=synthetic_hash(label="inputs 2024"),
             bytes=40_000_000,
             status=VersionStatus.PUBLISHED,
         ),
@@ -284,7 +287,7 @@ def _versions() -> list[VersionRow]:
             code_hash=CODE,
             config_hash=CONFIG,
             environment_hash=ENVIRONMENT,
-            inputs_hash=_hash(label="inputs 2025"),
+            inputs_hash=synthetic_hash(label="inputs 2025"),
             bytes=32_000_000,
             status=VersionStatus.PUBLISHED,
         ),
@@ -315,7 +318,7 @@ def _fetches() -> list[FetchRow]:
             asset=RAW,
             key="2024",
             url="https://example.com/pp-2024.csv",
-            fetched_at=_at(day=1, minute=3),
+            fetched_at=sample_time(day=1, minute=3),
             etag='"etag-2024"',
             last_modified=None,
             content_hash=RAW_2024,
@@ -327,9 +330,9 @@ def _fetches() -> list[FetchRow]:
             asset=RAW,
             key="2025",
             url="https://example.com/pp-2025.csv",
-            fetched_at=_at(day=1, minute=4),
+            fetched_at=sample_time(day=1, minute=4),
             etag=None,
-            last_modified=_at(day=1, minute=0),
+            last_modified=sample_time(day=1, minute=0),
             content_hash=RAW_2025,
             bytes=120_000_000,
             code_hash=FETCH_CODE,
