@@ -304,7 +304,12 @@ class DeclarationError(Exception):
 
 def load_declaration(*, path: Path) -> Declaration:
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        msg = f"{path}: not readable as UTF-8 text: {error}"
+        raise DeclarationError(msg) from error
+    try:
+        data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         msg = f"{path}: not valid TOML: {error}"
         raise DeclarationError(msg) from error

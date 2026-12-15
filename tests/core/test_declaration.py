@@ -1,5 +1,5 @@
 from datetime import timedelta
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,110 +11,17 @@ from fryer.core.declaration import (
     SourceFormat,
     load_declaration,
 )
+from tests.core.declarations import (
+    ARTICLE_PAGES,
+    DATASETS,
+    DERIVED,
+    FEED_ITEMS,
+    MINIMAL,
+    write_declaration,
+)
 
-DATASETS = Path(__file__).parents[2] / "datasets"
-
-MINIMAL = """\
-name = "example.sales"
-description = "Synthetic sales."
-licence = "OGL-3.0"
-attribution = "Synthetic"
-
-[source]
-fetch = "http_file"
-url = "https://data.example.org/sales-{key}.csv"
-hosts = ["data.example.org"]
-terms = "https://data.example.org/terms"
-
-[keys]
-kind = "range"
-step = "year"
-start = "2020"
-
-[table]
-primary_key = ["id"]
-
-[table.columns.id]
-dtype = "str"
-"""
-
-DERIVED = """\
-name = "derived.sales_by_area"
-description = "Synthetic sales by area."
-licence = "OGL-3.0"
-attribution = "Synthetic"
-build = "fryer.derive.sales:by_area"
-
-[reads]
-"example.sales" = "same"
-"example.areas" = "latest"
-
-[table]
-primary_key = ["area"]
-
-[table.columns.area]
-dtype = "str"
-"""
-
-FEED_ITEMS = """\
-name = "news.feed_items"
-description = "Items from a synthetic news feed, collected through the day."
-licence = "Synthetic"
-attribution = "Synthetic"
-display = false
-
-[source]
-fetch = "feed"
-url = "https://feeds.example.org/news.xml"
-hosts = ["feeds.example.org"]
-terms = "https://feeds.example.org/terms"
-interval = "PT15M"
-
-[keys]
-kind = "collected"
-window = "day"
-
-[table]
-primary_key = ["url"]
-
-[table.columns.url]
-dtype = "str"
-kind = "url"
-
-[table.columns.headline]
-dtype = "str"
-kind = "headline"
-
-[table.columns.published_at]
-dtype = "datetime"
-kind = "published_at"
-"""
-
-ARTICLE_PAGES = """\
-name = "news.article_pages"
-description = "The pages linked from the synthetic feed, kept as raw only."
-licence = "Synthetic"
-attribution = "Synthetic"
-display = false
-
-[source]
-fetch = "http_pages"
-hosts = ["www.example.org"]
-terms = "https://www.example.org/terms"
-format = "web_archive"
-interval = "PT15M"
-reads = { "news.feed_items" = "same" }
-
-[keys]
-kind = "collected"
-window = "day"
-"""
-
-
-def _write(*, directory: Path, name: str, text: str) -> Path:
-    path = directory / f"{name}.toml"
-    path.write_text(text, encoding="utf-8")
-    return path
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _problems(*, path: Path) -> str:
@@ -147,7 +54,7 @@ def test_land_registry_loads() -> None:
 
 def test_defaults(tmp_path: Path) -> None:
     declaration = load_declaration(
-        path=_write(directory=tmp_path, name="example.sales", text=MINIMAL)
+        path=write_declaration(directory=tmp_path, name="example.sales", text=MINIMAL)
     )
 
     assert declaration.access is Access.OPEN
@@ -162,7 +69,9 @@ def test_defaults(tmp_path: Path) -> None:
 
 def test_derived_loads(tmp_path: Path) -> None:
     declaration = load_declaration(
-        path=_write(directory=tmp_path, name="derived.sales_by_area", text=DERIVED)
+        path=write_declaration(
+            directory=tmp_path, name="derived.sales_by_area", text=DERIVED
+        )
     )
 
     assert declaration.source is None
@@ -172,10 +81,14 @@ def test_derived_loads(tmp_path: Path) -> None:
 
 def test_news_feed_loads(tmp_path: Path) -> None:
     items = load_declaration(
-        path=_write(directory=tmp_path, name="news.feed_items", text=FEED_ITEMS)
+        path=write_declaration(
+            directory=tmp_path, name="news.feed_items", text=FEED_ITEMS
+        )
     )
     pages = load_declaration(
-        path=_write(directory=tmp_path, name="news.article_pages", text=ARTICLE_PAGES)
+        path=write_declaration(
+            directory=tmp_path, name="news.article_pages", text=ARTICLE_PAGES
+        )
     )
 
     assert items.source is not None
@@ -365,7 +278,9 @@ def test_bad_file_fails_clearly(
     tmp_path: Path, name: str, old: str, new: str, expected: str
 ) -> None:
     assert old in MINIMAL
-    path = _write(directory=tmp_path, name=name, text=MINIMAL.replace(old, new, 1))
+    path = write_declaration(
+        directory=tmp_path, name=name, text=MINIMAL.replace(old, new, 1)
+    )
 
     problems = _problems(path=path)
 
@@ -375,7 +290,9 @@ def test_bad_file_fails_clearly(
 
 def test_derived_without_build_fails(tmp_path: Path) -> None:
     text = DERIVED.replace('build = "fryer.derive.sales:by_area"\n', "", 1)
-    path = _write(directory=tmp_path, name="derived.sales_by_area", text=text)
+    path = write_declaration(
+        directory=tmp_path, name="derived.sales_by_area", text=text
+    )
 
     assert "an asset built from others needs a build function" in _problems(path=path)
 
@@ -384,7 +301,9 @@ def test_derived_with_unknown_mapping_fails(tmp_path: Path) -> None:
     text = DERIVED.replace(
         '"example.areas" = "latest"', '"example.areas" = "newest"', 1
     )
-    path = _write(directory=tmp_path, name="derived.sales_by_area", text=text)
+    path = write_declaration(
+        directory=tmp_path, name="derived.sales_by_area", text=text
+    )
 
     assert "reads.example.areas: Input should be 'same', 'rollup'" in _problems(
         path=path
@@ -397,13 +316,13 @@ def test_build_without_table_fails(tmp_path: Path) -> None:
         'attribution = "Synthetic"\nbuild = "fryer.clean.sales:clean"',
         1,
     )
-    path = _write(directory=tmp_path, name="example.sales", text=text)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert "build makes a table, so it needs [table]" in _problems(path=path)
 
 
 def test_derived_without_table_fails(tmp_path: Path) -> None:
-    path = _write(
+    path = write_declaration(
         directory=tmp_path,
         name="derived.sales_by_area",
         text=DERIVED.split("[table]", maxsplit=1)[0],
@@ -422,7 +341,7 @@ def test_proof_levels_load(tmp_path: Path, verify: str) -> None:
 
     assert (
         load_declaration(
-            path=_write(directory=tmp_path, name="example.sales", text=text)
+            path=write_declaration(directory=tmp_path, name="example.sales", text=text)
         ).verify
         == verify
     )
@@ -440,7 +359,7 @@ def test_proof_levels_load(tmp_path: Path, verify: str) -> None:
 def test_key_kinds_load(tmp_path: Path, keys: str) -> None:
     text = MINIMAL.replace('kind = "range"\nstep = "year"\nstart = "2020"', keys, 1)
     declaration = load_declaration(
-        path=_write(directory=tmp_path, name="example.sales", text=text)
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
     )
 
     assert declaration.keys is not None
@@ -452,7 +371,9 @@ def test_reads_a_raw_asset(tmp_path: Path) -> None:
         '"example.areas" = "latest"', '"raw.models.embedder" = "latest"', 1
     )
     declaration = load_declaration(
-        path=_write(directory=tmp_path, name="derived.sales_by_area", text=text)
+        path=write_declaration(
+            directory=tmp_path, name="derived.sales_by_area", text=text
+        )
     )
 
     assert declaration.reads == {
@@ -465,7 +386,9 @@ def test_reads_a_bad_name_fails(tmp_path: Path) -> None:
     text = DERIVED.replace(
         '"example.areas" = "latest"', '"raw.example.areas.extra" = "latest"', 1
     )
-    path = _write(directory=tmp_path, name="derived.sales_by_area", text=text)
+    path = write_declaration(
+        directory=tmp_path, name="derived.sales_by_area", text=text
+    )
 
     assert (
         "reads.raw.example.areas.extra.[key]: 'example.areas.extra' is not a name"
@@ -503,6 +426,6 @@ def test_bad_words_fail(tmp_path: Path, field: str, value: str, expected: str) -
     )
     if field == "name":
         text = text.replace('name = "example.sales"\n', "", 1)
-    path = _write(directory=tmp_path, name="example.sales", text=text)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert f"{field}: {value!r} {expected}" in _problems(path=path)
