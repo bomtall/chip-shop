@@ -44,6 +44,9 @@ Tests marked `integration` call real data sources. Run them only when asked.
 - Match the code around it: naming, comment density, idiom.
 - Functions take keyword-only arguments, so every call names what it passes, and are fully typed.
 - Give arguments as few defaults as possible, so a call says what it wants instead of inheriting it.
+- Say each thing once: a check, a message format, a constant or a test helper has one definition, and the rest import it. Do not join two things that only look alike.
+- A fixed set of values is a `StrEnum` with `auto()`, a record is a typed frozen class, an identifier is a `NewType`. No string-keyed dicts or positional tuples.
+- Use string methods, not regular expressions. Tests check a message with `in str(raised.value)`.
 - Every change in behaviour comes with a test. No network in tests outside the `integration` marker.
 - Keep functions small and modules single-purpose. No dead or commented-out code.
 - Comments say why, not what. Do not add documentation files; names, types and schemas are the documentation.
@@ -51,6 +54,7 @@ Tests marked `integration` call real data sources. Run them only when asked.
 ## Finishing a step
 
 1. Run `uv run pre-commit run --all-files`.
-2. Report the result as it is, including anything that failed or was not run.
-3. Update the status marks in [STEPS.md](STEPS.md).
-4. Say what changed and where a reviewer should look. Then stop.
+2. If you want a second look before the pull request's own review, run [.claude/skills/review-step/SKILL.md](.claude/skills/review-step/SKILL.md): `/review-step` in Claude Code, or have an agent follow the file. Its findings are suggestions; pre-commit is the gate.
+3. Report the result as it is, including anything that failed or was not run.
+4. Update the status marks in [STEPS.md](STEPS.md).
+5. Say what changed and where a reviewer should look. Then stop.

@@ -590,6 +590,8 @@ Everything is tested, at three levels, all offline:
 | Machine | The clean-machine, behaviour, upgrade and refusal tests in a virtual machine (see Testing the machine setup) | Yes, when `machine-setup/` changes; also weekly |
 | Python 3.15 | The Check and Examples jobs on 3.15 | No, until the flip |
 | Image | Builds the Docker image and pushes it, tagged with the commit | Runs on every merge to `main` |
+| Review | Claude reviews the pull request with the `review-step` skill and comments on it | No, suggestions only |
+| Sweep | Weekly, Claude reviews the whole of `main` with the same skill and reports on one issue | No, suggestions only |
 
 ### Analysis
 
