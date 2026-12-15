@@ -45,6 +45,9 @@ Tests marked `integration` call real data sources. Run them only when asked.
 - Functions take keyword-only arguments, so every call names what it passes, and are fully typed.
 - Give arguments as few defaults as possible, so a call says what it wants instead of inheriting it.
 - Every pydantic model inherits `FrozenModel` from `fryer.core.frozen`, so its fields cannot be reassigned and it refuses fields it does not know.
+- Say each thing once: a check, a message format, a constant or a test helper has one definition, and the rest import it. Do not join two things that only look alike.
+- A fixed set of values is a `StrEnum` with `auto()`, a record is a typed frozen class, an identifier is a `NewType` or an annotated type such as `Key`. No string-keyed dict or positional tuple standing in for a record, and no `model_copy(update=...)`. A string stays where the set is open, such as a column name, or where the text is for people.
+- Use string methods, not regular expressions. Tests check a message with `in str(raised.value)`.
 - Every change in behaviour comes with a test. No network in tests outside the `integration` marker.
 - Keep functions small and modules single-purpose. No dead or commented-out code.
 - Comments say why, not what. Do not add documentation files; names, types and schemas are the documentation.

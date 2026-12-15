@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
+    from fryer.core.declaration import AssetName, Key
+
 
 class MemoryStore:
     # A Store held in memory, for tests of everything that sits above the store
@@ -54,14 +56,14 @@ class MemoryStore:
         self._snapshots[run] = {**self._snapshot(at=None), **pointers}
 
     def resolve(
-        self, *, asset: str, at: RunId | None = None
-    ) -> Mapping[str, ContentHash]:
+        self, *, asset: AssetName, at: RunId | None = None
+    ) -> Mapping[Key, ContentHash]:
         snapshot = self._snapshot(at=at)
         return {
             ref.key: content for ref, content in snapshot.items() if ref.asset == asset
         }
 
-    def scan(self, *, asset: str, at: RunId | None = None) -> pl.LazyFrame:
+    def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame:
         keys = self.resolve(asset=asset, at=at)
         if not keys:
             msg = f"{asset} has no published keys"

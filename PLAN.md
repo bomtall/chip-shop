@@ -1071,34 +1071,35 @@ afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 C
 class FrozenModel(BaseModel, extra="forbid", frozen=True):  # every model's base; settled in step 2.6a
 
 class Settings(FrozenModel):                  # FRYER_ENV, FRYER_PATH_WRITE, FRYER_PATH_READ
-    env: Literal["prod", "test", "dev"]
+    env: Env                                  # StrEnum: prod, test, dev; settled in step 2.6b
     path_write: Path | None                   # None for a reader such as the console
     path_read: tuple[Path, ...]               # searched in order, after path_write
 
-Format = Literal["table", "bytes", "web_archive", "model", "index"]
+SourceFormat, AssetFormat                     # StrEnums: bytes, web_archive, model; table, index
+Key = Annotated[str, Field(min_length=1)]     # one key of an asset, "2024"; never empty
 
 class KeyRef(FrozenModel):                    # one key of one asset
-    asset: str                                # "land_registry.price_paid"
-    key: str                                  # "2024"
+    asset: AssetName                          # "land_registry.price_paid"
+    key: Key
 
 class Store(Protocol):                        # one per access class of one space; settled in step 2.4
     def put_raw(self, *, source: Path) -> ContentHash: ...                # stored by content, unpublished
     def open_raw(self, *, content: ContentHash) -> AbstractContextManager[BinaryIO]: ...
     def put_table(self, *, table: pl.LazyFrame, primary_key: Sequence[str]) -> ContentHash: ...
     def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None: ...
-    def resolve(self, *, asset: str, at: RunId | None = None) -> Mapping[str, ContentHash]: ...
-    def scan(self, *, asset: str, at: RunId | None = None) -> pl.LazyFrame: ...
+    def resolve(self, *, asset: AssetName, at: RunId | None = None) -> Mapping[Key, ContentHash]: ...
+    def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame: ...
 
 class Check(FrozenModel):                     # what every validator returns; settled in step 2.6
     validator: ValidatorName                  # an enum, never removed once used
-    column: str | None                        # None for a check of the whole table
+    column_name: str | None                   # None for a check of the whole table
     passed: bool
-    measured: float | str | None
+    measured: str | None                      # text, as the ledger keeps it: measured_text(value=...)
     expected: str                             # the rule as a person reads it
 
 class Subject:                                # what a validator judges: one built key
-    asset: str
-    key: str
+    asset: AssetName
+    key: Key
     data: pl.LazyFrame                        # scanned only by validators that need rows
     profile: Profile
     baseline: tuple[Profile, ...]             # previous version and neighbours, for drift

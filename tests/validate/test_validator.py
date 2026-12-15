@@ -1,11 +1,13 @@
 import polars as pl
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from fryer.validate.completeness import RowCountBounds
 from fryer.validate.profile import FlagProfile, Profile
 from fryer.validate.registry import VALIDATORS, load_validator
-from fryer.validate.validator import Check, Subject, ValidatorName
+from fryer.validate.validator import Check, Subject, ValidatorName, measured_text
 
 BOUNDS = RowCountBounds(low=2, high=4)
 
@@ -28,9 +30,9 @@ def test_a_row_count_within_bounds_passes() -> None:
 
     assert check == Check(
         validator=ValidatorName.ROW_COUNT_BOUNDS,
-        column=None,
+        column_name=None,
         passed=True,
-        measured=3,
+        measured="3",
         expected="between 2 and 4 rows",
     )
 
@@ -45,7 +47,7 @@ def test_a_row_count_outside_bounds_fails(rows: int) -> None:
     check = BOUNDS.check(subject=_subject(rows=rows))
 
     assert not check.passed
-    assert check.measured == rows
+    assert check.measured == str(rows)
 
 
 def test_config_becomes_a_validator() -> None:
@@ -95,6 +97,16 @@ def test_a_negative_bound_is_refused() -> None:
         RowCountBounds(low=-1, high=4)
 
     assert "greater than or equal to 0" in str(raised.value)
+
+
+def test_a_whole_number_is_measured_without_a_decimal_point() -> None:
+    # A waiver names "410000"; printing a count through float would give "410000.0"
+    assert measured_text(value=410_000) == "410000"
+
+
+@given(value=st.floats(allow_nan=False))
+def test_measured_text_reads_back_as_the_same_number(value: float) -> None:
+    assert float(measured_text(value=value)) == value
 
 
 def test_every_name_has_a_validator() -> None:

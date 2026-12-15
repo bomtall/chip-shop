@@ -3,6 +3,8 @@ repos:
     rev: v5.0.0
     hooks:
      - id: check-yaml
+     - id: check-json
+     - id: check-toml
      - id: end-of-file-fixer
      - id: trailing-whitespace
      - id: check-added-large-files
@@ -31,12 +33,13 @@ repos:
        language: system
        entry: uv run ty check
        types_or: [ python, pyi ]
-       # ty checks the whole project, not only the files in the commit
+       # ty checks the whole project, not only the files in the commit, and its rules are in pyproject.toml
        pass_filenames: false
+       always_run: true
      - id: pytest
        name: pytest
        language: system
-       entry: uv run pytest -m "not integration"
+       entry: uv run pytest -m "not integration" --cov-fail-under=100
        # The offline tests run on every commit, so one command checks everything; a change to any file can break them
        pass_filenames: false
        always_run: true

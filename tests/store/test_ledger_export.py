@@ -118,13 +118,21 @@ def test_a_row_refuses_a_time_without_a_zone() -> None:
     assert "timezone" in str(raised.value)
 
 
-def test_a_row_refuses_an_asset_that_is_not_a_name() -> None:
+@pytest.mark.parametrize(
+    ("asset", "key", "expected"),
+    [
+        ("not a name", "2024", "is not a name"),
+        ("example.sales", "", "at least 1 character"),
+    ],
+    ids=["asset", "empty key"],
+)
+def test_a_row_refuses_a_bad_asset_or_key(asset: str, key: str, expected: str) -> None:
     with pytest.raises(ValidationError) as raised:
         WaiverRow.model_validate(
             {
                 "run": RunId("run"),
-                "asset": "not a name",
-                "key": "2024",
+                "asset": asset,
+                "key": key,
                 "content_hash": "0" * 64,
                 "validator": ValidatorName.ROW_COUNT_BOUNDS,
                 "column_name": None,
@@ -133,7 +141,7 @@ def test_a_row_refuses_an_asset_that_is_not_a_name() -> None:
             }
         )
 
-    assert "is not a name" in str(raised.value)
+    assert expected in str(raised.value)
 
 
 def test_a_table_holds_only_its_own_rows() -> None:
