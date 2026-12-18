@@ -296,7 +296,7 @@ The foundation carries over unchanged to any kind of data: raw first, content ad
 
 - **Validators for text,** as column kinds like the rest: `headline`, `body_text`, `url`, `language`, `published_at`. They check emptiness, valid encoding, length, leftover markup, duplicate rate, language share, and that a published date is near its fetch date. Volume per source per window is compared with its baseline like any other statistic.
 - **Uniqueness across keys.** An article seen on two days must land in one key, decided by its first-seen time, and a validator checks that no item appears in two.
-- **Comparing floats with a tolerance.** Embeddings differ in their last digits between machines. They are hashed at a declared precision, as already planned for other floats.
+- **Comparing floats with a tolerance.** Embeddings differ in their last digits between machines. They are hashed at a declared precision, as every float is.
 - **Search.** Full-text and similarity indexes are built as assets with DuckDB's extensions. An index is a disposable cache: it is rebuilt when its input changes and is not compared byte for byte.
 - **Manual files.** A file someone downloads by hand is dropped into an inbox and collected as raw like any other. This also covers the school performance years the API lacks.
 
@@ -358,8 +358,9 @@ The alternative considered was pinning data to a git SHA alone. It is simple and
 
 - Every table declares a primary key, which gives the order.
 - It must be streamable and stable between library versions, which rules out polars' `hash_rows`.
-- Floating-point sums computed in parallel can differ in their last bits from one run to the next. Money is therefore stored as integers, and remaining float columns are hashed at a declared precision.
-- The exact method is settled in phase 3, by measuring two candidates on the full price paid data and across two DuckDB versions. The first is to sort by primary key, render each row in a fixed text form and stream the rows through SHA-256: simple and easy to inspect. The second is to hash each row and add the hashes together, which needs no sort and runs in parallel.
+- Floating-point sums computed in parallel can differ in their last bits from one run to the next. Money is therefore stored as integers, and every float column declares `digits`, the significant digits it is hashed to (step 3.1).
+- The method was settled in step 3.1, in `fryer.store.content_hash`, by measuring two candidates on the full price paid data (31,791,593 rows) under DuckDB 1.4.5 and 1.5.6. **Each row is written as text and hashed with SHA-256, and the row hashes are added up in four 64-bit lanes**; the content hash is the SHA-256 of the column names, kinds and digits written as JSON, the row count and the four sums. It guards against accidental change, not against rows made to collide. It took 10.5 s and 0.6 GB. The alternative, sorting by primary key and streaming the rows through one SHA-256 in blocks, took 17 s and 24 GB. Both gave the same hash on both DuckDB versions, on every run, for shuffled rows, and changed when one price changed.
+- **How values are written:** each column cast to text by DuckDB, in a session fixed to UTC; text with backslash, tab, newline and carriage return escaped; a float rounded to its declared significant digits, with every NaN and both zeros written one way; a null as `\N`, which no escaped value can be; columns joined by tabs. Kinds are read from the Parquet schema polars wrote, since DuckDB converts some types on reading: only text (with Enum and Categorical), 64-bit integers, floats, booleans, dates and microsecond datetimes are hashed. Anything else is refused, as are names differing only by case, a table without columns and a path DuckDB would read as a pattern. A committed golden hash of a table holding every type and the hard values (nulls, separators, non-ASCII, -0.0, NaN, infinity, the extremes of a double, a time in another zone) fails CI if a DuckDB upgrade writes any value differently.
 
 **How reproducibility is ensured:**
 
@@ -1280,7 +1281,7 @@ The three items that gate the first merge are under Start here. The rest, with t
 | Proving "nothing changed" is expensive | Per-asset proof level; dependency upgrades in one monthly batch |
 | A bad merge reaches the server unattended | CI and a second owner on every merge; each commit is tried in `test` first; production stays on the last good commit; the pause switch |
 | The code hash misses a change | It over-approximates by design; dynamic imports and hidden inputs are forbidden in builds; `fryer verify` and the build-twice check catch the rest |
-| Floating-point results differ between runs | Integers for money; declared precision for other floats; settled and tested in phase 3 |
+| Floating-point results differ between runs | Integers for money; every float column declares the significant digits it is hashed to (step 3.1). A value that sits on a rounding boundary can still fall either way |
 | A source changes its format, moves, or blocks access | Structure validators hold the key; discovery in `probe()`; raw already fetched is never lost |
 | The single disk fails before backups exist | Backups go on before the first production fetch |
 | New tools misbehave (polars 2.0 is days old, ty is beta) | Exact pins; mypy can be brought back if ty proves unreliable; upgrades go through promotion like any other change. The trial on 2026-10-11 found one upstream break (`convertbng` 2.0, released that day) and nothing else |

@@ -1,16 +1,18 @@
 import hashlib
 import io
+import tempfile
 from contextlib import AbstractContextManager, nullcontext
+from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 import polars as pl
 
 from fryer.core.ids import ContentHash, RunId
+from fryer.store.content_hash import ContentHashError, parquet_hash
 from fryer.store.interface import KeyRef, StoreError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
 
     from fryer.core.declaration import AssetName, Key
 
@@ -36,11 +38,21 @@ class MemoryStore:
         return nullcontext(io.BytesIO(self._raw[content]))
 
     def put_table(
-        self, *, table: pl.LazyFrame, primary_key: Sequence[str]
+        self,
+        *,
+        table: pl.LazyFrame,
+        primary_key: Sequence[str],
+        digits: Mapping[str, int],
     ) -> ContentHash:
         frame = table.collect().sort(primary_key)
-        # A stand-in until step 3.1 chooses how a table's rows are hashed
-        content = ContentHash(hashlib.sha256(frame.write_csv().encode()).hexdigest())
+        # Hashed as the real store will hash it, from the Parquet polars writes
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.parquet"
+            frame.write_parquet(path)
+            try:
+                content = parquet_hash(path=path, digits=digits)
+            except ContentHashError as error:
+                raise StoreError(str(error)) from error
         self._tables.setdefault(content, frame)
         return content
 
