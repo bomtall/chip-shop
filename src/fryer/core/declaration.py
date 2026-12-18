@@ -126,11 +126,24 @@ class Column(FrozenModel):
     dtype: DType
     kind: Identifier | None = None
     map: dict[str, str] | None = None
+    # The significant digits a float is hashed to: a sum computed in parallel can
+    # differ in its last bits, which is not a change of data. A double holds 17
+    digits: int | None = Field(default=None, ge=1, le=17)
 
     @model_validator(mode="after")
     def _map_needs_str(self) -> Self:
         if self.map is not None and self.dtype != DType.STR:
             msg = f"map turns codes into labels, so dtype must be str, not {self.dtype}"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _digits_go_with_floats(self) -> Self:
+        if (self.digits is None) == (self.dtype == DType.F64):
+            msg = (
+                "an f64 column declares its digits, the significant digits it is"
+                " hashed to, and no other column does"
+            )
             raise ValueError(msg)
         return self
 

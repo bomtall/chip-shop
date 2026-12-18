@@ -5,6 +5,7 @@ description = "Fetches public UK datasets and builds versioned tables from them.
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "duckdb==1.5.6", # how it renders values feeds content hashes, so pinned exactly
     "polars==2.0.0", # a new major version, and its output feeds content hashes, so pinned exactly
     "pydantic>=2.14.1",
 ]

@@ -35,9 +35,16 @@ class Store(Protocol):
         ...
 
     def put_table(
-        self, *, table: pl.LazyFrame, primary_key: Sequence[str]
+        self,
+        *,
+        table: pl.LazyFrame,
+        primary_key: Sequence[str],
+        digits: Mapping[str, int],
     ) -> ContentHash:
-        """Keep a table, unpublished; the same rows are kept once, in any order."""
+        """Keep a table, unpublished; the same rows are kept once, in any order.
+
+        digits gives each float column the significant digits it is hashed to.
+        """
         ...
 
     def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None:
