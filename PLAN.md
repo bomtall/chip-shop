@@ -383,6 +383,7 @@ Data is stored as content-addressed files.
 prod/
   open/                             one tree per access class; "open" is the only one for now
     raw/<sha256>                    immutable source bytes
+    tmp/                            writes in progress; what a crash leaves is swept by the next writer
     objects/<content-hash>/         immutable built data: one or more files
     manifests/<run-id>.json         asset and key -> content hash, for one run
     current -> manifests/<run-id>   swapped atomically when a run publishes
@@ -390,6 +391,7 @@ prod/
   ledger/                           the database, private to the service account
 ```
 
+- **A raw file** is streamed into `tmp/`, hashed on the way, written to disk, and only then linked to its name in `raw/` (step 3.2). A link never replaces a file, so the same bytes stored twice are one object, and a write that fails or is killed leaves nothing half-written in `raw/`: a name there only ever points at bytes already whole on disk. A failed write removes its own temporary file; one killed outright leaves it in `tmp/`, which only the run holding the single-writer lock clears, since any other write may be in progress.
 - **An object** is one version of one key, named by its content hash and never modified. It is written to a temporary path, hashed, re-read to confirm the hash, and only then moved into place. Identical content is the same object, so rebuilding to identical data writes nothing new.
 - **A snapshot** is the manifest written by one run. Publishing means writing the manifest and swapping `current` in one atomic step, so a reader sees all of the old state or all of the new, never a mixture.
 - **An object is invisible until a snapshot points to it.** There is no separate staging area: a built but unpublished object is simply not yet referenced.
