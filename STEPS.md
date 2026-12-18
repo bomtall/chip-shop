@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **2.12**, waiting for review. Phase 1 and steps 2.1 to 2.11 are merged.
+Current step: **3.2**, waiting for review, as is 3.1. Phases 1 and 2 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -61,7 +61,7 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 | ☑ | 2.9 | Discovering declarations from `datasets/` and validating the graph: dependencies exist, no cycles. Privacy flowing downstream is checked once a second access class exists: with `open` alone no graph can break it | The discovery rule (no central list); the error for a cycle | A good graph loads; each kind of bad graph fails clearly |
 | ☑ | 2.10 | Expected keys: range, discovered and static; the mappings `same`, `rollup`, `all`, `latest` | Key string formats; the publication lag | Keys for Land Registry and a monthly dataset are listed correctly at a frozen time |
 | ☑ | 2.11 | The code hash: AST of the build code and every first-party module it reaches, including code named in config | What is followed and what is not; the test cases | A comment or reformat does not change it; any logic change does; a change in an unused module does not |
-| ◐ | 2.12 | The config hash, the environment hash, and the data id built from the four parts | What is left out of the config hash (thresholds, waivers); that column order is kept, because a file without a header row is read by position | The data id changes when and only when it should, part by part |
+| ☑ | 2.12 | The config hash, the environment hash, and the data id built from the four parts | What is left out of the config hash (thresholds, waivers); that column order is kept, because a file without a header row is read by position | The data id changes when and only when it should, part by part |
 
 ## Phase 3: Store
 
@@ -69,8 +69,8 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 
 | | Id | Step | Look at | Done when |
 |---|---|---|---|---|
-| ☐ | 3.1 | Add duckdb. Measure the two content-hash candidates on the full price paid data and across two DuckDB versions. Record the choice | The measurements; how floats and nulls are rendered | One method chosen, with its test for stability |
-| ☐ | 3.2 | The raw store: stream to a temporary file, hash on the way, move into place; fetch records | That a crash leaves nothing half-written | A file stored twice is one object; an interrupted write leaves no trace |
+| ◐ | 3.1 | Add duckdb. Measure the two content-hash candidates on the full price paid data and across two DuckDB versions. Record the choice | The measurements; how floats and nulls are rendered | One method chosen, with its test for stability |
+| ◐ | 3.2 | The raw store: stream to a temporary file, hash on the way, move into place; fetch records | That a crash leaves nothing half-written | A file stored twice is one object; an interrupted write leaves no trace |
 | ☐ | 3.3 | The object store: write a table, hash, re-read to confirm, move into place | The write-verify-move order; sort order inside the file | A key written twice is one object |
 | ☐ | 3.4 | Manifests and `current`: publish, resolve as of a run | The atomic swap | A reader sees all old or all new during a publish |
 | ☐ | 3.5 | The ledger database and its Parquet export | The tables against the 2.5 schema; that readers never open the database | The export matches the schema after a write |
