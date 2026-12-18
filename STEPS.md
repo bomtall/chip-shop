@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **3.2**, waiting for review, as is 3.1. Phases 1 and 2 are merged.
+Current step: **3.2**, waiting for review. Phases 1 and 2 and step 3.1 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -69,7 +69,7 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 
 | | Id | Step | Look at | Done when |
 |---|---|---|---|---|
-| ◐ | 3.1 | Add duckdb. Measure the two content-hash candidates on the full price paid data and across two DuckDB versions. Record the choice | The measurements; how floats and nulls are rendered | One method chosen, with its test for stability |
+| ☑ | 3.1 | Add duckdb. Measure the two content-hash candidates on the full price paid data and across two DuckDB versions. Record the choice | The measurements; how floats and nulls are rendered | One method chosen, with its test for stability |
 | ◐ | 3.2 | The raw store: stream to a temporary file, hash on the way, move into place; fetch records | That a crash leaves nothing half-written | A file stored twice is one object; an interrupted write leaves no trace |
 | ☐ | 3.3 | The object store: write a table, hash, re-read to confirm, move into place | The write-verify-move order; sort order inside the file | A key written twice is one object |
 | ☐ | 3.4 | Manifests and `current`: publish, resolve as of a run | The atomic swap | A reader sees all old or all new during a publish |

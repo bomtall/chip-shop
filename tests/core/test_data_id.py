@@ -100,7 +100,7 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
         ('start = "2020"\n', 'start = "2020"\nlag_steps = 1\n'),
         (
             '[table.columns.price]\ndtype = "i64"',
-            '[table.columns.price]\ndtype = "f64"',
+            '[table.columns.price]\ndtype = "f64"\ndigits = 6',
         ),
         (
             '[table.columns.id]\ndtype = "str"\n',
@@ -266,3 +266,13 @@ def test_a_hash_is_written_in_lower_case_hex() -> None:
         DataIdParts.model_validate({**hashes, "code_hash": "A" * 64})
 
     assert "is not written in lower-case hex" in str(raised.value)
+
+
+def test_the_digits_of_a_float_are_in_its_config_hash(tmp_path: Path) -> None:
+    def floats(*, root: Path, digits: int) -> str:
+        price = f'[table.columns.price]\ndtype = "f64"\ndigits = {digits}\n'
+        return _sales(root=root, text=SALES.replace(PRICE, price, 1))
+
+    assert floats(root=tmp_path / "six", digits=6) != floats(
+        root=tmp_path / "eight", digits=8
+    )

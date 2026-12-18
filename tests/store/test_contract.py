@@ -68,21 +68,25 @@ def test_unknown_raw_is_refused(store: Store) -> None:
 
 
 def test_same_rows_in_any_order_are_one_object(store: Store) -> None:
-    first = store.put_table(table=_table(("a", 1), ("b", 2)), primary_key=["id"])
-    second = store.put_table(table=_table(("b", 2), ("a", 1)), primary_key=["id"])
+    first = store.put_table(
+        table=_table(("a", 1), ("b", 2)), primary_key=["id"], digits={}
+    )
+    second = store.put_table(
+        table=_table(("b", 2), ("a", 1)), primary_key=["id"], digits={}
+    )
 
     assert first == second
 
 
 def test_different_rows_are_different_objects(store: Store) -> None:
-    first = store.put_table(table=_table(("a", 1)), primary_key=["id"])
-    second = store.put_table(table=_table(("a", 2)), primary_key=["id"])
+    first = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+    second = store.put_table(table=_table(("a", 2)), primary_key=["id"], digits={})
 
     assert first != second
 
 
 def test_nothing_is_visible_before_publishing(store: Store) -> None:
-    store.put_table(table=_table(("a", 1)), primary_key=["id"])
+    store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
 
     assert store.resolve(asset=SALES.asset) == {}
     with pytest.raises(StoreError) as raised:
@@ -91,8 +95,8 @@ def test_nothing_is_visible_before_publishing(store: Store) -> None:
 
 
 def test_published_keys_resolve_and_scan(store: Store) -> None:
-    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"])
-    later = store.put_table(table=_table(("b", 2)), primary_key=["id"])
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+    later = store.put_table(table=_table(("b", 2)), primary_key=["id"], digits={})
 
     store.publish(run=FIRST, pointers={SALES: sales, SALES_2025: later})
 
@@ -101,8 +105,8 @@ def test_published_keys_resolve_and_scan(store: Store) -> None:
 
 
 def test_publishing_keeps_keys_it_does_not_name(store: Store) -> None:
-    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"])
-    later = store.put_table(table=_table(("b", 2)), primary_key=["id"])
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+    later = store.put_table(table=_table(("b", 2)), primary_key=["id"], digits={})
     store.publish(run=FIRST, pointers={SALES: sales})
 
     store.publish(run=SECOND, pointers={SALES_2025: later})
@@ -111,8 +115,8 @@ def test_publishing_keeps_keys_it_does_not_name(store: Store) -> None:
 
 
 def test_an_earlier_run_is_read_as_it_was(store: Store) -> None:
-    old = store.put_table(table=_table(("a", 1)), primary_key=["id"])
-    new = store.put_table(table=_table(("a", 2)), primary_key=["id"])
+    old = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+    new = store.put_table(table=_table(("a", 2)), primary_key=["id"], digits={})
     store.publish(run=FIRST, pointers={SALES: old})
     store.publish(run=SECOND, pointers={SALES: new})
 
@@ -123,7 +127,7 @@ def test_an_earlier_run_is_read_as_it_was(store: Store) -> None:
 
 def test_assets_are_kept_apart(store: Store, tmp_path: Path) -> None:
     raw = store.put_raw(source=_file(directory=tmp_path, data=b"raw"))
-    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"])
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
 
     store.publish(run=FIRST, pointers={RAW_SALES: raw, SALES: sales})
 
@@ -132,7 +136,7 @@ def test_assets_are_kept_apart(store: Store, tmp_path: Path) -> None:
 
 
 def test_publishing_an_unknown_object_changes_nothing(store: Store) -> None:
-    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"])
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
     store.publish(run=FIRST, pointers={SALES: sales})
 
     with pytest.raises(StoreError) as raised:
@@ -147,7 +151,7 @@ def test_publishing_an_unknown_object_changes_nothing(store: Store) -> None:
 
 
 def test_a_run_publishes_once(store: Store) -> None:
-    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"])
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
     store.publish(run=FIRST, pointers={SALES: sales})
 
     with pytest.raises(StoreError) as raised:
@@ -192,3 +196,12 @@ def test_a_key_refuses_an_unknown_field() -> None:
         KeyRef.model_validate({"asset": "example.sales", "key": "2024", "year": 2024})
 
     assert "year\n  Extra inputs are not permitted" in str(raised.value)
+
+
+def test_a_table_that_cannot_be_hashed_is_refused(store: Store) -> None:
+    table = pl.LazyFrame({"id": pl.Series(["a"]), "n": pl.Series([1], dtype=pl.Int32)})
+
+    with pytest.raises(StoreError) as raised:
+        store.put_table(table=table, primary_key=["id"], digits={})
+
+    assert "cannot be hashed: n is Int32" in str(raised.value)

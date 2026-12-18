@@ -483,3 +483,34 @@ def test_all_with_latest_loads(tmp_path: Path) -> None:
     )
 
     assert declaration.reads == {"example.sales": "all", "example.areas": "latest"}
+
+
+@pytest.mark.parametrize(
+    ("column", "expected"),
+    [
+        ('dtype = "f64"', "an f64 column declares its digits"),
+        ('dtype = "str"\ndigits = 6', "an f64 column declares its digits"),
+        ('dtype = "f64"\ndigits = 0', "greater than or equal to 1"),
+        ('dtype = "f64"\ndigits = 18', "less than or equal to 17"),
+    ],
+    ids=["a float without digits", "digits on text", "no digits", "too many digits"],
+)
+def test_digits_go_with_floats_only(tmp_path: Path, column: str, expected: str) -> None:
+    text = MINIMAL.replace(
+        '[table.columns.id]\ndtype = "str"', f"[table.columns.id]\n{column}", 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_float_with_its_digits_loads(tmp_path: Path) -> None:
+    digits = 6
+    text = MINIMAL + f'\n[table.columns.share]\ndtype = "f64"\ndigits = {digits}\n'
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["share"].digits == digits
