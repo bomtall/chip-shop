@@ -10,8 +10,9 @@ import pytest
 
 from fryer.core.ids import ContentHash
 from fryer.store import raw
+from fryer.store.files import READ_ONLY
 from fryer.store.interface import StoreError
-from fryer.store.raw import READ_ONLY, RawStore
+from fryer.store.raw import RawStore
 
 if TYPE_CHECKING:
     from pathlib import Path

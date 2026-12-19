@@ -6,15 +6,12 @@ import tempfile
 from pathlib import Path
 from typing import BinaryIO
 
-from fryer.core.ids import HEX, ContentHash
+from fryer.core.ids import ContentHash
+from fryer.store.files import READ_ONLY, checked, sync
 from fryer.store.interface import StoreError
 
 # Read and hashed a piece at a time, so a file larger than memory is stored
 CHUNK = 1024 * 1024
-# Readable by the owner and the access class's group, and by no one written to
-READ_ONLY = 0o440
-# The length of a SHA-256 written in hex
-DIGEST_LENGTH = 64
 
 
 class RawStore:
@@ -36,7 +33,7 @@ class RawStore:
                 content = _copied(reading=reading, handle=handle)
                 temporary.chmod(READ_ONLY)
                 _link(temporary=temporary, target=self._raw / content)
-                _sync(directory=self._raw)
+                sync(directory=self._raw)
             finally:
                 # Linked or not, the temporary name goes: on an error the bytes
                 # are left nowhere, and once linked they live on under raw/
@@ -44,12 +41,8 @@ class RawStore:
         return content
 
     def open(self, *, content: ContentHash) -> BinaryIO:
-        # Checked first, so a name such as ../x cannot read outside raw/
-        if len(content) != DIGEST_LENGTH or not set(content) <= HEX:
-            msg = f"{content!r} is not a SHA-256 in lower-case hex"
-            raise StoreError(msg)
         try:
-            return (self._raw / content).open("rb")
+            return (self._raw / checked(content=content)).open("rb")
         except FileNotFoundError as error:
             msg = f"no raw object {content}"
             raise StoreError(msg) from error
@@ -80,12 +73,3 @@ def _link(*, temporary: Path, target: Path) -> None:
     # and an object, once there, is never written to again
     with contextlib.suppress(FileExistsError):
         target.hardlink_to(temporary)
-
-
-def _sync(*, directory: Path) -> None:
-    # The new name is on disk too, not only the bytes it names
-    handle = os.open(directory, os.O_RDONLY)
-    try:
-        os.fsync(handle)
-    finally:
-        os.close(handle)

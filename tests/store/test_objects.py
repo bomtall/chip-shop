@@ -1,0 +1,203 @@
+from typing import TYPE_CHECKING
+
+import polars as pl
+import pytest
+from polars.testing import assert_frame_equal
+
+from fryer.core.ids import ContentHash
+from fryer.store.content_hash import parquet_hash
+from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER
+from fryer.store.interface import StoreError
+from fryer.store.memory import MemoryStore
+from fryer.store.objects import DATA, ObjectStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+SCHEMA = {"id": pl.String, "price": pl.Int64, "rate": pl.Float64}
+DIGITS = {"rate": 6}
+
+
+def _table(*rows: tuple[str, int, float]) -> pl.LazyFrame:
+    return pl.LazyFrame(rows, schema=SCHEMA, orient="row")
+
+
+SALES = _table(("b", 2, 0.5), ("a", 1, 0.25), ("c", 3, 0.125))
+SHUFFLED = _table(("c", 3, 0.125), ("b", 2, 0.5), ("a", 1, 0.25))
+
+
+def _put(*, store: ObjectStore, table: pl.LazyFrame) -> ContentHash:
+    return store.put(table=table, primary_key=["id"], digits=DIGITS)
+
+
+def _names(*, directory: Path) -> list[str]:
+    return sorted(path.name for path in directory.iterdir())
+
+
+def _refusal(*, store: ObjectStore, table: pl.LazyFrame, primary_key: list[str]) -> str:
+    with pytest.raises(StoreError) as raised:
+        store.put(table=table, primary_key=primary_key, digits={})
+    return str(raised.value)
+
+
+def test_a_table_is_named_by_its_content_hash_and_reads_back_sorted(
+    tmp_path: Path,
+) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    content = _put(store=store, table=SALES)
+
+    path = tmp_path / "open" / "objects" / content / DATA
+    assert content == parquet_hash(path=path, digits=DIGITS)
+    assert_frame_equal(store.scan(content=content), SALES.sort("id"))
+
+
+def test_a_key_written_twice_is_one_object_written_once(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+    first = _put(store=store, table=SALES)
+    written = (tmp_path / "open" / "objects" / first / DATA).stat()
+
+    second = _put(store=store, table=SHUFFLED)
+
+    assert first == second
+    assert _names(directory=tmp_path / "open" / "objects") == [first]
+    assert (tmp_path / "open" / "objects" / first / DATA).stat().st_ino == (
+        written.st_ino
+    )
+    assert _names(directory=tmp_path / "open" / "tmp") == []
+
+
+def test_the_same_rows_in_any_order_are_written_as_the_same_bytes(
+    tmp_path: Path,
+) -> None:
+    first = _put(store=ObjectStore(root=tmp_path / "one"), table=SALES)
+    second = _put(store=ObjectStore(root=tmp_path / "two"), table=SHUFFLED)
+
+    def data(*, root: str) -> bytes:
+        return (tmp_path / root / "objects" / first / DATA).read_bytes()
+
+    assert first == second
+    assert data(root="one") == data(root="two")
+
+
+def test_a_large_table_in_any_order_is_written_as_the_same_bytes(
+    tmp_path: Path,
+) -> None:
+    # Large enough that the streaming writer works in many batches, which left
+    # to itself it cuts into row groups differently on each run
+    rows = 1_000_000
+    ids = pl.int_range(rows, eager=True)
+    table = pl.LazyFrame({"id": ids.cast(pl.String), "price": ids})
+    orders = [
+        table,
+        *(
+            table.collect().sample(fraction=1, shuffle=True, seed=seed).lazy()
+            for seed in (1, 2)
+        ),
+    ]
+
+    written = set()
+    for number, order in enumerate(orders):
+        root = tmp_path / str(number)
+        content = ObjectStore(root=root).put(table=order, primary_key=["id"], digits={})
+        written.add((root / "objects" / content / DATA).read_bytes())
+
+    assert len(written) == 1
+
+
+def test_rows_tied_on_the_key_are_sorted_by_the_other_columns(
+    tmp_path: Path,
+) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+    tied = _table(("a", 2, 0.5), ("a", 1, 0.25))
+
+    content = _put(store=store, table=tied)
+
+    assert store.scan(content=content).collect()["price"].to_list() == [1, 2]
+
+
+def test_the_disk_and_memory_stores_agree_on_the_hash(tmp_path: Path) -> None:
+    on_disk = _put(store=ObjectStore(root=tmp_path / "open"), table=SALES)
+
+    in_memory = MemoryStore().put_table(table=SALES, primary_key=["id"], digits=DIGITS)
+
+    assert on_disk == in_memory
+
+
+def test_different_rows_are_different_objects(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    first = _put(store=store, table=_table(("a", 1, 0.25)))
+    second = _put(store=store, table=_table(("a", 2, 0.25)))
+
+    assert first != second
+    assert _names(directory=tmp_path / "open" / "objects") == sorted([first, second])
+
+
+def test_an_object_cannot_be_written_to(tmp_path: Path) -> None:
+    content = _put(store=ObjectStore(root=tmp_path / "open"), table=SALES)
+
+    folder = tmp_path / "open" / "objects" / content
+    assert folder.stat().st_mode & 0o777 == READ_ONLY_FOLDER
+    assert (folder / DATA).stat().st_mode & 0o777 == READ_ONLY
+
+
+def test_an_object_left_writable_by_a_killed_write_is_made_read_only(
+    tmp_path: Path,
+) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+    content = _put(store=store, table=SALES)
+    folder = tmp_path / "open" / "objects" / content
+    # As a write killed between moving the folder in and closing it leaves it
+    folder.chmod(0o700)
+
+    _put(store=store, table=SALES)
+
+    assert folder.stat().st_mode & 0o777 == READ_ONLY_FOLDER
+
+
+def test_a_root_duckdb_would_read_as_a_pattern_is_refused(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open [1]")
+
+    problem = _refusal(store=store, table=SALES, primary_key=["id"])
+
+    assert "its name holds one of *?[{" in problem
+    assert _names(directory=tmp_path / "open [1]" / "tmp") == []
+
+
+def test_an_unknown_object_is_refused(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    with pytest.raises(StoreError) as raised:
+        store.scan(content=ContentHash("0" * 64))
+
+    assert "no object" in str(raised.value)
+
+
+def test_a_name_that_is_not_a_sha256_is_refused(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    with pytest.raises(StoreError) as raised:
+        store.scan(content=ContentHash("../" + "0" * 61))
+
+    assert "is not a SHA-256 in lower-case hex" in str(raised.value)
+
+
+def test_a_primary_key_the_table_lacks_is_refused(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    problem = _refusal(store=store, table=SALES, primary_key=["id", "day"])
+
+    assert "the primary key names columns the table does not have: ['day']" in problem
+    assert _names(directory=tmp_path / "open" / "tmp") == []
+
+
+def test_a_table_that_cannot_be_hashed_leaves_no_trace(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+    narrow = pl.LazyFrame({"id": ["a"], "n": pl.Series([1], dtype=pl.Int32)})
+
+    problem = _refusal(store=store, table=narrow, primary_key=["id"])
+
+    assert "cannot be hashed: n is Int32" in problem
+    assert _names(directory=tmp_path / "open" / "objects") == []
+    assert _names(directory=tmp_path / "open" / "tmp") == []
