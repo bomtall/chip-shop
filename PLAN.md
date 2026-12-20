@@ -386,14 +386,14 @@ prod/
     tmp/                            writes in progress; what a crash leaves is swept by the next writer
     objects/<content-hash>/         immutable built data: one or more files
     manifests/<run-id>.json         asset and key -> content hash, for one run
-    current -> manifests/<run-id>   swapped atomically when a run publishes
+    current -> manifests/<run-id>.json  swapped atomically when a run publishes
     ledger-export/                  read-only Parquet tables for the console and users
   ledger/                           the database, private to the service account
 ```
 
 - **A raw file** is streamed into `tmp/`, hashed on the way, written to disk, and only then linked to its name in `raw/` (step 3.2). A link never replaces a file, so the same bytes stored twice are one object, and a write that fails or is killed leaves nothing half-written in `raw/`: a name there only ever points at bytes already whole on disk. A failed write removes its own temporary file; one killed outright leaves it in `tmp/`, which only the run holding the single-writer lock clears, since any other write may be in progress.
 - **An object** is one version of one key, named by its content hash and never modified. It is written to a folder in `tmp/`, synced to disk, hashed by reading the file back, and only then moved into place, so its name is the hash of what was written, not of what was meant to be (step 3.3). Identical content is the same object, so rebuilding to identical data writes nothing new. Rows are sorted by the primary key, then by every other column, and written in row groups of a fixed size, so the same rows in any order are written as the same bytes and a reader of a few keys reads only the row groups that hold them.
-- **A snapshot** is the manifest written by one run. Publishing means writing the manifest and swapping `current` in one atomic step, so a reader sees all of the old state or all of the new, never a mixture.
+- **A snapshot** is the manifest written by one run. Publishing means writing the manifest and swapping `current` in one atomic step, so a reader sees all of the old state or all of the new, never a mixture. Settled in step 3.4: a manifest lists every published key of every asset, not only the run's own, so reading as of a run reads one file. It is written to `tmp/`, synced, made read-only and linked to its name, which never replaces a file, so a run publishes once. Then a relative link made in `tmp/` is renamed over `current`, which replaces it in one step. A publish that fails before the swap removes its manifest, so it publishes nothing, even as of its own run, and the run can try again. One killed outright between the two leaves a manifest that `current` never named, and readers of `current` stay on the old snapshot.
 - **An object is invisible until a snapshot points to it.** There is no separate staging area: a built but unpublished object is simply not yet referenced.
 - **Time travel** is reading through an earlier manifest.
 - **Readers never use paths.** `fryer.read("asset")` returns a polars LazyFrame, and DuckDB views are generated from the current manifest for SQL and dashboards.
@@ -404,7 +404,7 @@ prod/
 
 - Every key in it passed validation.
 - All keys of one asset were built by the same code, config and environment, or were proven identical to keys that were. An asset never appears half old logic, half new.
-- It is not guaranteed to be fully fresh. If an asset is held, it stays on its last good version while its inputs move on. Each manifest entry records the input hashes it was built from, and the status page lists any asset that is behind its inputs.
+- It is not guaranteed to be fully fresh. If an asset is held, it stays on its last good version while its inputs move on. A manifest holds only pointers (step 3.4); the ledger's versions and inputs tables record what each version was built from, and the status page lists any asset that is behind its inputs.
 
 **Retention:**
 
