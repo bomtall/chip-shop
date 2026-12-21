@@ -5,22 +5,34 @@ from pydantic import ValidationError
 
 from fryer.validate.profile import (
     FlagProfile,
+    IdentifierProfile,
     Moments,
     NumberProfile,
     Profile,
     TextProfile,
     TimeProfile,
 )
+from fryer.validate.sketch import QuantileSketch
 
 PROFILE = Profile(
     row_count=4,
     columns={
+        "uprn": IdentifierProfile(
+            count=3, null_count=1, minimum=2**53 + 1, maximum=2**64 - 1
+        ),
         "price": NumberProfile(
             count=3,
-            null_count=1,
+            null_count=0,
+            non_finite_count=1,
             minimum=100.0,
             maximum=300.0,
             moments=Moments(mean=200.0, m2=20_000.0, m3=0.0, m4=200_000_000.0),
+            sketch=QuantileSketch(
+                relative_error=0.01,
+                positive={231: 1, 265: 1, 286: 1},
+                negative={},
+                zero_count=0,
+            ),
         ),
         "date": TimeProfile(
             count=4,
@@ -54,6 +66,7 @@ def test_a_profile_reads_back_as_it_was_written() -> None:
 
     assert read == PROFILE
     assert [type(column) for column in read.columns.values()] == [
+        IdentifierProfile,
         NumberProfile,
         TimeProfile,
         TextProfile,
@@ -70,6 +83,16 @@ def test_values_and_nulls_must_add_up_to_the_rows() -> None:
         )
 
     assert "must add up to the 3 rows, but do not in new_build" in str(raised.value)
+
+
+def test_nan_and_infinity_count_among_the_rows() -> None:
+    stored = PROFILE.model_dump()
+    stored["columns"]["price"]["non_finite_count"] = 0
+
+    with pytest.raises(ValidationError) as raised:
+        Profile.model_validate(stored)
+
+    assert "but do not in price" in str(raised.value)
 
 
 def test_a_misspelt_field_fails_the_read() -> None:
