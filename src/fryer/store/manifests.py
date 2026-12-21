@@ -66,6 +66,9 @@ class Manifests:
         finally:
             temporary.unlink(missing_ok=True)
 
+    def published(self, *, run: RunId) -> bool:
+        return _linked(path=self._manifests / _file_name(run=run))
+
     def resolve(
         self, *, asset: AssetName, at: RunId | None
     ) -> Mapping[Key, ContentHash]:
@@ -112,7 +115,8 @@ def _link(*, temporary: Path, target: Path, run: RunId) -> None:
 
 
 def _linked(*, path: Path) -> bool:
-    # Not is_symlink, which takes any error, such as no permission, for no link
+    # Not exists or is_symlink, which take any error, such as no permission,
+    # for nothing there
     try:
         path.lstat()
     except FileNotFoundError:
