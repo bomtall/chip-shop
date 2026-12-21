@@ -249,7 +249,31 @@
     },
     "ValidatorName": {
       "enum": [
-        "row_count_bounds"
+        "row_count_bounds",
+        "columns_match",
+        "column_type",
+        "not_null",
+        "primary_key_unique",
+        "primary_key_not_null",
+        "null_rate",
+        "date_range",
+        "no_date_gaps",
+        "value_range",
+        "allowed_values",
+        "mean",
+        "standard_deviation",
+        "skew",
+        "kurtosis",
+        "minimum",
+        "maximum",
+        "median",
+        "quantile",
+        "distinct_count",
+        "category_share",
+        "not_in_the_future",
+        "freshness",
+        "row_count_change",
+        "null_rate_change"
       ],
       "title": "ValidatorName",
       "type": "string"

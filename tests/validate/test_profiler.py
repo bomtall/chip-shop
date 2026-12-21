@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
@@ -209,10 +210,26 @@ def test_moments_too_small_for_a_float_are_zero() -> None:
     assert rate.moments == Moments(mean=5e-133, m2=5e-265, m3=0.0, m4=0.0)
 
 
+def test_moments_lost_to_rounding_beside_large_values_are_zero() -> None:
+    # The example hypothesis found: one float apart near a billion, where
+    # polars's skew and kurtosis are NaN
+    data = pl.LazyFrame({"price": [1e9, math.nextafter(1e9, math.inf)]})
+
+    price = profile_data(data=data, identifiers=NO_IDENTIFIERS).columns["price"]
+
+    assert isinstance(price, NumberProfile)
+    assert price.moments is not None
+    assert price.moments.m2 == pytest.approx(2**-47)
+    assert (price.moments.m3, price.moments.m4) == (0.0, 0.0)
+
+
 @pytest.mark.parametrize(
     "values",
     [
         pytest.param([1e200, 1.0], id="variance overflows"),
+        pytest.param(
+            [0.0] * 1000 + [1e78], id="fourth moment overflows, its power does not"
+        ),
         pytest.param([1e125, -1e125], id="third power of the deviation overflows"),
         pytest.param([1e100, -1e100], id="fourth power of the deviation overflows"),
     ],

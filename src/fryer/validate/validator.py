@@ -1,20 +1,53 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Annotated, ClassVar
 
+from pydantic import AfterValidator, Field
+
+from fryer.core.declaration import Identifier
 from fryer.core.frozen import FrozenModel
+from fryer.validate.profile import Profile
 
 if TYPE_CHECKING:
     import polars as pl
 
+    from fryer.core.clock import UtcDatetime
     from fryer.core.declaration import AssetName, Key
-    from fryer.validate.profile import Profile
+
+
+class SubjectError(Exception):
+    pass
 
 
 class ValidatorName(StrEnum):
     # Never removed once used: past checks and waivers in the ledger name it
     ROW_COUNT_BOUNDS = auto()
+    COLUMNS_MATCH = auto()
+    COLUMN_TYPE = auto()
+    NOT_NULL = auto()
+    PRIMARY_KEY_UNIQUE = auto()
+    PRIMARY_KEY_NOT_NULL = auto()
+    NULL_RATE = auto()
+    DATE_RANGE = auto()
+    NO_DATE_GAPS = auto()
+    VALUE_RANGE = auto()
+    ALLOWED_VALUES = auto()
+    MEAN = auto()
+    STANDARD_DEVIATION = auto()
+    SKEW = auto()
+    KURTOSIS = auto()
+    MINIMUM = auto()
+    MAXIMUM = auto()
+    MEDIAN = auto()
+    QUANTILE = auto()
+    DISTINCT_COUNT = auto()
+    CATEGORY_SHARE = auto()
+    NOT_IN_THE_FUTURE = auto()
+    FRESHNESS = auto()
+    ROW_COUNT_CHANGE = auto()
+    NULL_RATE_CHANGE = auto()
 
 
 class Check(FrozenModel):
@@ -29,6 +62,21 @@ class Check(FrozenModel):
     expected: str
 
 
+class Baseline(FrozenModel):
+    # What a key is compared with. A change between versions is judged against
+    # the previous version alone, since neighbouring keys may differ in size
+    # where one key's versions should not; None until the key is first published
+    previous: Profile | None
+    # Other keys of the asset, such as the last twelve months; empty at first
+    neighbours: tuple[Profile, ...]
+
+    def profiles(self) -> tuple[Profile, ...]:
+        # Drift judges the previous version and the neighbours alike
+        if self.previous is None:
+            return self.neighbours
+        return (self.previous, *self.neighbours)
+
+
 @dataclass(frozen=True, kw_only=True)
 class Subject:
     # What a validator judges: one built key, unpublished until it passes
@@ -37,13 +85,47 @@ class Subject:
     # Scanned only by validators that need the rows; most read the profile alone
     data: pl.LazyFrame
     profile: Profile
-    # The key's previous version and its neighbours, for drift; empty at first
-    baseline: tuple[Profile, ...]
+    baseline: Baseline
+    # When the key is judged, from the runner's Clock and stored with the run,
+    # so re-judging from a stored profile later gives the same answer; no
+    # validator reads the clock itself
+    judged_at: UtcDatetime
+
+    def __post_init__(self) -> None:
+        # Validators judge by the day in UTC, which a time in another zone or
+        # without one would move; the zone, as a Clock gives, not the offset
+        zone = self.judged_at.tzinfo
+        if zone is None or zone.utcoffset(None) != timedelta(0):
+            msg = f"a key is judged at a time in UTC, but {self.judged_at} is not"
+            raise SubjectError(msg)
 
 
 def measured_text(*, value: float) -> str:
     # repr gives the shortest text that reads back as the same number
     return repr(value)
+
+
+def refuse_unordered(*, low: float, high: float) -> None:
+    # Written so that NaN, which compares as nothing, is refused too
+    if not low <= high:
+        msg = f"low must not be above high, but {low} is above {high}"
+        raise ValueError(msg)
+
+
+def _distinct(names: tuple[str, ...]) -> tuple[str, ...]:
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        msg = f"names {', '.join(repeated)} more than once"
+        raise ValueError(msg)
+    return names
+
+
+# The columns a validator judges together, such as a primary key's
+ColumnNames = Annotated[
+    tuple[Identifier, ...], Field(min_length=1), AfterValidator(_distinct)
+]
+# The values a column may hold, such as a property type's
+TextValues = Annotated[tuple[str, ...], Field(min_length=1), AfterValidator(_distinct)]
 
 
 class Validator(FrozenModel, ABC):

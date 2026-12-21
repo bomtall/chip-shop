@@ -97,12 +97,27 @@ def quantile(*, sketch: QuantileSketch, fraction: float) -> float | None:
     if not 0 <= fraction <= 1:
         msg = f"a quantile is a fraction from 0 to 1, not {fraction}"
         raise SketchError(msg)
-    buckets = list(_ascending(sketch=sketch))
-    if not buckets:
+    ranked = _ranked(sketch=sketch)
+    if ranked is None:
         return None
-    ends = list(itertools.accumulate(bucket.count for bucket in buckets))
-    rank = math.floor(fraction * (ends[-1] - 1))
-    return buckets[bisect.bisect_right(ends, rank)].value
+    return ranked.at(rank=math.floor(fraction * (ranked.count - 1)))
+
+
+def median(*, sketch: QuantileSketch) -> float | None:
+    """Return the middle value, or the mean of the middle two for an even count.
+
+    Each is within relative_error of its true value, so their mean is too,
+    unless one is negative and the other positive. Below the smallest normal
+    float, add the gap between floats there, as for a quantile.
+    """
+    ranked = _ranked(sketch=sketch)
+    if ranked is None:
+        return None
+    middle = (ranked.count - 1) / 2
+    lower = ranked.at(rank=math.floor(middle))
+    upper = ranked.at(rank=math.ceil(middle))
+    # Halved first, since the sum of two values near the largest float overflows
+    return lower / 2 + upper / 2
 
 
 def _added(*, first: dict[int, int], second: dict[int, int]) -> dict[int, int]:
@@ -116,6 +131,29 @@ def _added(*, first: dict[int, int], second: dict[int, int]) -> dict[int, int]:
 class _Bucket:
     value: float
     count: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Ranked:
+    buckets: list[_Bucket]
+    # The rank after each bucket's last value, so a rank's bucket is found by
+    # bisection
+    ends: list[int]
+
+    @property
+    def count(self) -> int:
+        return self.ends[-1]
+
+    def at(self, *, rank: int) -> float:
+        return self.buckets[bisect.bisect_right(self.ends, rank)].value
+
+
+def _ranked(*, sketch: QuantileSketch) -> _Ranked | None:
+    buckets = list(_ascending(sketch=sketch))
+    if not buckets:
+        return None
+    ends = list(itertools.accumulate(bucket.count for bucket in buckets))
+    return _Ranked(buckets=buckets, ends=ends)
 
 
 def _ascending(*, sketch: QuantileSketch) -> Iterator[_Bucket]:
