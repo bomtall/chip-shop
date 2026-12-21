@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **3.5**, waiting for review. Phases 1 and 2 and steps 3.1 to 3.4 are merged.
+Current step: **3.6**, waiting for review. Phases 1 and 2 and steps 3.1 to 3.5 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -73,8 +73,8 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 | ☑ | 3.2 | The raw store: stream to a temporary file, hash on the way, move into place; fetch records | That a crash leaves nothing half-written | A file stored twice is one object; an interrupted write leaves no trace |
 | ☑ | 3.3 | The object store: write a table, hash, re-read to confirm, move into place | The write-verify-move order; sort order inside the file | A key written twice is one object |
 | ☑ | 3.4 | Manifests and `current`: publish, resolve as of a run | The atomic swap | A reader sees all old or all new during a publish |
-| ◐ | 3.5 | The ledger database and its Parquet export | The tables against the 2.5 schema; that readers never open the database | The export matches the schema after a write |
-| ☐ | 3.6 | `fryer.read`: scanning an asset across the read locations, in order | The lookup rule; that no path is exposed | A key in the write location shadows the same key in a read location |
+| ☑ | 3.5 | The ledger database and its Parquet export | The tables against the 2.5 schema; that readers never open the database | The export matches the schema after a write |
+| ◐ | 3.6 | `fryer.read`: scanning an asset across the read locations, in order | The lookup rule; that no path is exposed | A key in the write location shadows the same key in a read location |
 | ☐ | 3.7 | The real store against the contract tests; the build-twice check | Any contract test that had to change | The contract tests pass; two builds give one hash |
 
 ## Phase 4: Walking skeleton

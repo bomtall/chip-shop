@@ -397,7 +397,7 @@ prod/
 - **A snapshot** is the manifest written by one run. Publishing means writing the manifest and swapping `current` in one atomic step, so a reader sees all of the old state or all of the new, never a mixture. Settled in step 3.4: a manifest lists every published key of every asset, not only the run's own, so reading as of a run reads one file. It is written to `tmp/`, synced, made read-only and linked to its name, which never replaces a file, so a run publishes once. Then a relative link made in `tmp/` is renamed over `current`, which replaces it in one step. A publish that fails before the swap removes its manifest, so it publishes nothing, even as of its own run, and the run can try again. One killed outright between the two leaves a manifest that `current` never named, and readers of `current` stay on the old snapshot.
 - **An object is invisible until a snapshot points to it.** There is no separate staging area: a built but unpublished object is simply not yet referenced.
 - **Time travel** is reading through an earlier manifest.
-- **Readers never use paths.** `fryer.read("asset")` returns a polars LazyFrame, and DuckDB views are generated from the current manifest for SQL and dashboards.
+- **Readers never use paths.** `read(asset="asset")`, from `fryer.read`, returns a polars LazyFrame, and DuckDB views are generated from the current manifest for SQL and dashboards.
 - **Read-only access is plain file permissions.** Readers only open immutable files. The ledger database (SQLite) is private to the service account; each run exports its tables as read-only Parquet for the status page and for users, so no database is shared between a writer and readers. The ledger keeps what the console needs to explain a version: the four parts of each data id separately, the input hashes of every key, and the timing and size of every step of every run. Settled in step 3.5: the database has a table for each table of the export, with the same columns, made from the same row classes, as SQLite STRICT tables that refuse a wrong type or a null where none may be. A value outside a fixed list is refused when its row is made and again at export, not by the database, so a list that grows, as the validators do, leaves an older ledger writable. A ledger whose tables, indexes, views or triggers differ from what the code defines is refused, not written into. Times are kept as whole microseconds. Rows are only added for now; how a run's end and a version's status are recorded comes with the steps that need them. The folder is the service account's alone, and the ledger refuses one that others can open. An export is written whole under `tmp/`, synced, made read-only and moved to `ledger-export/<run-id>/`, then `current` is swapped to it as a snapshot's is. A reader resolves `current` once, so all its tables come from one export. Every export is kept for now. There is one database for every access class; which rows each class's export holds is settled when a second class is added.
 - **Geometry** is stored as GeoParquet, to be confirmed when the first boundary dataset is ported.
 
@@ -608,8 +608,8 @@ Everything is tested, at three levels, all offline:
 
 **Analysis** is done in marimo notebooks, which are plain `.py` files and diff cleanly.
 
-- A notebook reads with `fryer.read("asset")`, never a path.
-- For reproducible analysis it pins the snapshot it read: `fryer.read("asset", at=run_id)`. An exported report records that run id.
+- A notebook reads with `read(asset="asset")`, imported from `fryer.read`, never a path. It is not `fryer.read()` on the package itself, because the code hash follows every parent package of what a build reaches, so anything `fryer/__init__.py` imported would be hashed into every data id (step 3.6).
+- For reproducible analysis it pins the snapshot it read: `read(asset="asset", at=run_id)`. An exported report records that run id.
 - People and agents work in their personal or the shared space, reading production data read-only.
 - A notebook worth keeping becomes a dashboard or a report asset through a pull request.
 - The four old Jupyter notebooks went with the old code. The analysis worth keeping is written again in marimo, with the old notebooks in git history as the reference.
@@ -728,7 +728,7 @@ Agents run as ordinary users, so they get exactly the same access as people.
 - `FRYER_PATH_WRITE`: the one place this process writes.
 - `FRYER_PATH_READ`: an ordered list of places to look for existing assets.
 
-An asset is looked up in the write location first, then in each read location in order. That one rule covers every case:
+An asset is looked up in the write location first, then in each read location in order. Settled in step 3.6: the lookup is key by key, so a key built in the write location shadows the same key in every read location, and the keys it has not built still come from the read locations. A read pinned to a run is exactly the snapshot that run published, in whichever location holds it, with nothing shadowing it, so it gives the same rows however the other locations change. A location that does not exist holds nothing; one that cannot be read is an error, not skipped. That one rule covers every case:
 
 | Who | Reads, in order | Writes | Effect |
 |---|---|---|---|
