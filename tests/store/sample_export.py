@@ -5,10 +5,12 @@ from typing import TYPE_CHECKING
 from fryer.core.ids import ContentHash, DataId, RunId
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import (
+    ROWS,
     CheckRow,
     FetchRow,
     InputRow,
     ProfileRow,
+    Row,
     RunOutcome,
     RunRow,
     SnapshotEntryRow,
@@ -466,18 +468,23 @@ def _waivers() -> list[WaiverRow]:
     ]
 
 
-def sample_tables() -> dict[Table, pl.DataFrame]:
+def sample_rows() -> dict[Table, list[Row]]:
     # The first run holds 2025 on a check; a waiver releases it in the second
     return {
-        Table.RUNS: to_frame(row_type=RunRow, rows=_runs()),
-        Table.STEPS: to_frame(row_type=StepRow, rows=_steps()),
-        Table.VERSIONS: to_frame(row_type=VersionRow, rows=_versions()),
-        Table.INPUTS: to_frame(row_type=InputRow, rows=_inputs()),
-        Table.FETCHES: to_frame(row_type=FetchRow, rows=_fetches()),
-        Table.SNAPSHOT_ENTRIES: to_frame(
-            row_type=SnapshotEntryRow, rows=_snapshot_entries()
-        ),
-        Table.PROFILES: to_frame(row_type=ProfileRow, rows=_profiles()),
-        Table.CHECKS: to_frame(row_type=CheckRow, rows=_checks()),
-        Table.WAIVERS: to_frame(row_type=WaiverRow, rows=_waivers()),
+        Table.RUNS: [*_runs()],
+        Table.STEPS: [*_steps()],
+        Table.VERSIONS: [*_versions()],
+        Table.INPUTS: [*_inputs()],
+        Table.FETCHES: [*_fetches()],
+        Table.SNAPSHOT_ENTRIES: [*_snapshot_entries()],
+        Table.PROFILES: [*_profiles()],
+        Table.CHECKS: [*_checks()],
+        Table.WAIVERS: [*_waivers()],
+    }
+
+
+def sample_tables() -> dict[Table, pl.DataFrame]:
+    return {
+        table: to_frame(row_type=ROWS[table], rows=rows)
+        for table, rows in sample_rows().items()
     }

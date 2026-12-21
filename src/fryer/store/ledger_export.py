@@ -204,13 +204,19 @@ _DTYPES: Mapping[object, pl.DataType] = {
 
 
 @dataclass(frozen=True, kw_only=True)
-class _Column:
+class Column:
     dtype: pl.DataType
     nullable: bool
 
 
 class LedgerExportError(Exception):
     pass
+
+
+# In each access class's tree: one folder per export, and current, a link to
+# the newest, swapped in one step
+EXPORTS = "ledger-export"
+CURRENT = "current"
 
 
 def to_frame[R: Row](*, row_type: type[R], rows: Sequence[R]) -> pl.DataFrame:
@@ -257,14 +263,26 @@ def scan_export(*, path: Path) -> dict[Table, pl.LazyFrame]:
     return frames
 
 
-def _columns(*, row_type: type[Row]) -> dict[str, _Column]:
+def current_export(*, root: Path) -> Path:
+    exports = root / EXPORTS
+    try:
+        # Read once and returned resolved, so every table comes from one
+        # export, even if the next is swapped in while they are read
+        name = (exports / CURRENT).readlink()
+    except FileNotFoundError as error:
+        msg = f"{exports} holds no export yet"
+        raise LedgerExportError(msg) from error
+    return exports / name
+
+
+def columns(*, row_type: type[Row]) -> dict[str, Column]:
     return {
         name: _column(annotation=field.annotation)
         for name, field in row_type.model_fields.items()
     }
 
 
-def _column(*, annotation: object) -> _Column:
+def _column(*, annotation: object) -> Column:
     nullable = NoneType in get_args(annotation)
     base = (
         next(arg for arg in get_args(annotation) if arg is not NoneType)
@@ -277,16 +295,16 @@ def _column(*, annotation: object) -> _Column:
     while isinstance(base, NewType):
         base = base.__supertype__
     if isinstance(base, type) and issubclass(base, StrEnum):
-        return _Column(dtype=pl.Enum(base), nullable=nullable)
+        return Column(dtype=pl.Enum(base), nullable=nullable)
     if base not in _DTYPES:
         msg = f"{annotation} has no column type in a ledger export"
         raise TypeError(msg)
-    return _Column(dtype=_DTYPES[base], nullable=nullable)
+    return Column(dtype=_DTYPES[base], nullable=nullable)
 
 
 def _schema(*, row_type: type[Row]) -> pl.Schema:
-    columns = _columns(row_type=row_type)
-    return pl.Schema({name: column.dtype for name, column in columns.items()})
+    defined = columns(row_type=row_type)
+    return pl.Schema({name: column.dtype for name, column in defined.items()})
 
 
 def _file(*, path: Path, table: Table) -> Path:
@@ -297,8 +315,8 @@ def _frame_problems(*, table: Table, frame: pl.DataFrame) -> list[str]:
     problems = _schema_problems(table=table, actual=frame.schema)
     if problems:
         return problems
-    columns = _columns(row_type=ROWS[table])
-    required = [name for name, column in columns.items() if not column.nullable]
+    defined = columns(row_type=ROWS[table])
+    required = [name for name, column in defined.items() if not column.nullable]
     nulls = frame.select(pl.col(required).null_count()).row(0, named=True)
     return [
         f"{table}.{name} holds {count} nulls, but may hold none"

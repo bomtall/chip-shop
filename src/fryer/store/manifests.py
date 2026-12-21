@@ -1,5 +1,4 @@
 import os
-import string
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -9,7 +8,7 @@ from pydantic import ValidationError
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, Digest, RunId
-from fryer.store.files import READ_ONLY, sync
+from fryer.store.files import READ_ONLY, is_current, point, run_name, sync
 from fryer.store.interface import KeyRef, StoreError
 
 if TYPE_CHECKING:
@@ -17,9 +16,6 @@ if TYPE_CHECKING:
 
 MANIFESTS = "manifests"
 CURRENT = "current"
-# A run id names a file, so it may hold nothing that reads as a path, such as
-# a slash or a leading dot; ids look like 20261011T020000Z-4f2a
-RUN_ID = frozenset(string.ascii_letters + string.digits + "-")
 
 
 class Manifest(FrozenModel):
@@ -35,7 +31,6 @@ class Manifests:
     # swapped in one step, so a reader sees all of one snapshot or all of the next
 
     def __init__(self, *, root: Path) -> None:
-        self._root = root
         self._manifests = root / MANIFESTS
         self._current = root / CURRENT
         self._tmp = root / "tmp"
@@ -43,6 +38,8 @@ class Manifests:
     def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None:
         name = _file_name(run=run)
         target = self._manifests / name
+        # What current holds: relative, so the tree still reads once restored
+        pointed = Path(MANIFESTS) / name
         snapshot = {**_pointers(manifest=self._read(at=None)), **pointers}
         self._manifests.mkdir(parents=True, exist_ok=True)
         self._tmp.mkdir(parents=True, exist_ok=True)
@@ -58,12 +55,12 @@ class Manifests:
             _link(temporary=temporary, target=target, run=run)
             try:
                 sync(directory=self._manifests)
-                self._point(name=name)
+                point(current=self._current, target=pointed, tmp=self._tmp)
             except BaseException:
                 # A publish that raises publishes nothing, as of its own run
                 # too, so the run can try again; unless current names it
                 # already, as it does when only the last sync failed
-                if not self._is_current(name=name):
+                if not is_current(current=self._current, target=pointed):
                     target.unlink()
                 raise
         finally:
@@ -77,26 +74,6 @@ class Manifests:
             return {}
         keys = manifest.pointers.get(asset, {})
         return {key: ContentHash(content) for key, content in keys.items()}
-
-    def _point(self, *, name: str) -> None:
-        # Made beside the store and renamed over current: a rename replaces a
-        # name in one step, so there is no moment with no current, or half of one.
-        # Relative, so the tree still reads once restored somewhere else
-        link = self._tmp / f"{name}.{CURRENT}"
-        link.unlink(missing_ok=True)
-        try:
-            link.symlink_to(Path(MANIFESTS) / name)
-            link.replace(self._current)
-            sync(directory=self._root)
-        finally:
-            # Gone once renamed; left only if the rename failed
-            link.unlink(missing_ok=True)
-
-    def _is_current(self, *, name: str) -> bool:
-        try:
-            return self._current.readlink() == Path(MANIFESTS) / name
-        except FileNotFoundError:
-            return False
 
     def _read(self, *, at: RunId | None) -> Manifest | None:
         path = self._current if at is None else self._manifests / _file_name(run=at)
@@ -121,10 +98,7 @@ class Manifests:
 
 
 def _file_name(*, run: RunId) -> str:
-    if not run or not set(run) <= RUN_ID:
-        msg = f"{run!r} cannot name a manifest: a run id is letters, digits and -"
-        raise StoreError(msg)
-    return f"{run}.json"
+    return f"{run_name(run=run)}.json"
 
 
 def _link(*, temporary: Path, target: Path, run: RunId) -> None:
