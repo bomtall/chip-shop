@@ -1,0 +1,47 @@
+from urllib.parse import SplitResult, urljoin, urlsplit
+
+from fryer.fetch.errors import FetchError
+
+HTTPS = "https"
+SCHEMES = frozenset({"http", HTTPS})
+
+
+def declared_host(*, url: str, hosts: tuple[str, ...]) -> str:
+    # Checked before every request, so a redirect cannot lead anywhere a source
+    # did not declare
+    parts = _split(url=url)
+    if parts.scheme not in SCHEMES:
+        msg = f"{url} is not http or https"
+        raise FetchError(msg)
+    host = parts.hostname
+    if host is None or host not in hosts:
+        msg = f"{url} is on {host}, which the source does not declare"
+        raise FetchError(msg)
+    return host
+
+
+def redirected(*, url: str, location: str) -> str:
+    try:
+        target = urljoin(url, location)
+    except ValueError as error:
+        msg = f"{url} redirects to {location}, which is not a url"
+        raise FetchError(msg) from error
+    # What https kept private would be sent in the clear after the redirect
+    if _split(url=url).scheme == HTTPS and _split(url=target).scheme != HTTPS:
+        msg = f"{url} redirects to {target}, which gives up https"
+        raise FetchError(msg)
+    return target
+
+
+def origin_of(*, url: str) -> str:
+    parts = _split(url=url)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def _split(*, url: str) -> SplitResult:
+    # A url a server sent can be malformed, and that is a refusal like any other
+    try:
+        return urlsplit(url)
+    except ValueError as error:
+        msg = f"{url} is not a url"
+        raise FetchError(msg) from error

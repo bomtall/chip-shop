@@ -14,7 +14,10 @@ if TYPE_CHECKING:
 class Download(FrozenModel):
     # What a fetch knows of a file it has downloaded, before the file is stored
     path: Path
+    # As asked for, so it is the same between runs whatever the source does
     url: str
+    # Where the bytes came from, after any redirect; url where there was none
+    final_url: str
     fetched_at: UtcDatetime
     # None where the source sends none
     etag: str | None
@@ -39,6 +42,7 @@ def record_fetch(
         asset=ref.asset,
         key=ref.key,
         url=download.url,
+        final_url=download.final_url,
         fetched_at=download.fetched_at,
         etag=download.etag,
         last_modified=download.last_modified,
