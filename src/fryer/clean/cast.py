@@ -2,6 +2,7 @@ import polars as pl
 
 from fryer.clean.error import CleanError
 from fryer.clean.offset import Offset, split_offsets, write_in_offset
+from fryer.clean.refuse import refuse_rows
 from fryer.core.declaration import TIME_DTYPES, DType
 
 # ISO 8601, for a source that does not say how it writes times: whole seconds,
@@ -97,12 +98,8 @@ def _as_written(
 
 
 def _refuse(*, column: str, where: pl.Expr, why: str, value: pl.Expr) -> pl.Expr:
-    # Polars has no expression that raises, so the reason for each refused row
-    # is cast to a number, which no text holding the reason reads as. The cast
-    # fails the build, and its error quotes the reason
-    reasons = (
-        pl.when(where)
-        .then(pl.concat_str(pl.lit(f"{column}: "), pl.col(column), pl.lit(f" {why}")))
-        .cast(pl.Int64, strict=True)
+    return refuse_rows(
+        where=where,
+        reason=pl.concat_str(pl.lit(f"{column}: "), pl.col(column), pl.lit(f" {why}")),
+        value=value,
     )
-    return pl.when(reasons.is_null()).then(value)

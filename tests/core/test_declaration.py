@@ -39,8 +39,11 @@ def test_land_registry_loads() -> None:
     assert declaration.source is not None
     assert declaration.source.hosts == (
         "prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com",
+        "prod1.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com",
     )
+    assert declaration.source.params == {"media_type": "text/csv"}
     assert declaration.table is not None
+    assert declaration.table.columns["date"].time_format == "%Y-%m-%d %H:%M"
     assert list(declaration.table.columns)[:4] == [
         "id_transaction",
         "price",
