@@ -101,6 +101,24 @@ def test_unknown_raw_is_refused(tmp_path: Path) -> None:
     assert "no raw object" in str(raised.value)
 
 
+def test_it_holds_only_what_it_stored(tmp_path: Path) -> None:
+    store = RawStore(root=tmp_path / "open")
+
+    kept = store.put(source=_file(directory=tmp_path, data=DATA))
+
+    assert store.holds(content=kept)
+    assert not store.holds(content=ContentHash("0" * 64))
+
+
+def test_holding_refuses_a_name_that_is_not_a_sha256(tmp_path: Path) -> None:
+    store = RawStore(root=tmp_path / "open")
+
+    with pytest.raises(StoreError) as raised:
+        store.holds(content=ContentHash("../" + "0" * 61))
+
+    assert "is not a SHA-256 in lower-case hex" in str(raised.value)
+
+
 @pytest.mark.parametrize(
     "content",
     ["../" + "0" * 61, "A" * 64, "0" * 63],

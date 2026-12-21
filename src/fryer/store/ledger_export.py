@@ -126,7 +126,9 @@ class FetchRow(Row):
     run: RunId
     asset: AssetName
     key: Key
+    # As asked for, and where the bytes came from after any redirect
     url: str
+    final_url: str
     fetched_at: UtcDatetime
     # What the next probe compares against; None where the source sends none
     etag: str | None

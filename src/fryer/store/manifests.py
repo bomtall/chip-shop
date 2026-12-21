@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, Digest, RunId
-from fryer.store.files import READ_ONLY, is_current, point, run_name, sync
+from fryer.store.files import READ_ONLY, is_current, linked, point, run_name, sync
 from fryer.store.interface import KeyRef, StoreError
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ class Manifests:
             temporary.unlink(missing_ok=True)
 
     def published(self, *, run: RunId) -> bool:
-        return _linked(path=self._manifests / _file_name(run=run))
+        return linked(path=self._manifests / _file_name(run=run))
 
     def resolve(
         self, *, asset: AssetName, at: RunId | None
@@ -88,7 +88,7 @@ class Manifests:
             if at is not None:
                 msg = f"run {at} published no snapshot"
                 raise StoreError(msg) from error
-            if _linked(path=path):
+            if linked(path=path):
                 msg = f"{CURRENT} points at a manifest that is not there: {error}"
                 raise StoreError(msg) from error
             # Nothing published yet: once there, current is only ever replaced
@@ -112,16 +112,6 @@ def _link(*, temporary: Path, target: Path, run: RunId) -> None:
     except FileExistsError as error:
         msg = f"run {run} has already published"
         raise StoreError(msg) from error
-
-
-def _linked(*, path: Path) -> bool:
-    # Not exists or is_symlink, which take any error, such as no permission,
-    # for nothing there
-    try:
-        path.lstat()
-    except FileNotFoundError:
-        return False
-    return True
 
 
 def _pointers(*, manifest: Manifest | None) -> dict[KeyRef, ContentHash]:

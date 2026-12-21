@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from fryer.core.ids import ContentHash
-from fryer.store.files import READ_ONLY, checked, sync
+from fryer.store.files import READ_ONLY, checked, linked, sync
 from fryer.store.interface import StoreError
 
 # Read and hashed a piece at a time, so a file larger than memory is stored
@@ -46,6 +46,9 @@ class RawStore:
         except FileNotFoundError as error:
             msg = f"no raw object {content}"
             raise StoreError(msg) from error
+
+    def holds(self, *, content: ContentHash) -> bool:
+        return linked(path=self._raw / checked(content=content))
 
     def sweep(self) -> None:
         # What a write killed part way left behind. Only the run that holds the

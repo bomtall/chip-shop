@@ -1,0 +1,122 @@
+from datetime import date
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import polars as pl
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from polars.testing import assert_frame_equal
+
+from fryer.clean.error import CleanError
+from fryer.clean.table import clean_table
+from fryer.core.code_hash import build_module, reached_code
+from fryer.core.declaration import Table
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+SRC = Path(__file__).parents[2] / "src"
+# A synthetic dataset using each part of the config-driven build
+TABLE = Table.model_validate(
+    {
+        "primary_key": ["id"],
+        "columns": {
+            "id": {"dtype": "str", "source_name": "Sale ID"},
+            "price": {"dtype": "i64"},
+            "sold": {"dtype": "date", "time_format": "%Y-%m-%d %H:%M"},
+            "tenure": {"dtype": "str", "map": {"F": "freehold", "L": "leasehold"}},
+            "new_build": {"dtype": "bool"},
+            "area": {"dtype": "f64", "digits": 6},
+        },
+    }
+)
+RAW: dict[str, list[str | None]] = {
+    "Sale ID": ["s1", "s2", "s3"],
+    "price": ["250000", "99950", None],
+    "sold": ["2024-01-15 00:00", "2023-12-31 00:00", "2024-02-29 00:00"],
+    "tenure": ["F", "L", None],
+    "new_build": ["true", "false", "false"],
+    "area": ["81.5", "1e2", "nan"],
+}
+CLEAN = pl.DataFrame(
+    {
+        "id": ["s1", "s2", "s3"],
+        "price": [250000, 99950, None],
+        "sold": [date(2024, 1, 15), date(2023, 12, 31), date(2024, 2, 29)],
+        "tenure": ["freehold", "leasehold", None],
+        "new_build": [True, False, False],
+        "area": [81.5, 100.0, float("nan")],
+    }
+)
+
+
+def _raw(*, columns: Mapping[str, Sequence[str | None]]) -> pl.LazyFrame:
+    return pl.LazyFrame(columns, schema=dict.fromkeys(columns, pl.String))
+
+
+def _refusal(*, raw: pl.LazyFrame) -> str:
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=TABLE, raw=raw)
+    return str(raised.value)
+
+
+@given(order=st.permutations(list(RAW)))
+def test_the_source_is_renamed_cast_and_mapped_into_declared_order(
+    order: list[str],
+) -> None:
+    raw = _raw(columns={name: RAW[name] for name in order})
+
+    assert_frame_equal(clean_table(table=TABLE, raw=raw).collect(), CLEAN)
+
+
+def test_a_column_missing_from_the_source_is_refused() -> None:
+    columns = {name: values for name, values in RAW.items() if name != "price"}
+
+    assert "the source has no column price" in _refusal(raw=_raw(columns=columns))
+
+
+def test_a_column_under_its_own_name_instead_of_its_source_name_is_refused() -> None:
+    columns = {"id" if name == "Sale ID" else name: v for name, v in RAW.items()}
+
+    assert "Sale ID not in the table, so cannot be renamed" in _refusal(
+        raw=_raw(columns=columns)
+    )
+
+
+def test_a_column_the_declaration_does_not_name_is_refused() -> None:
+    columns = {**RAW, "agent": ["a", "b", "c"]}
+
+    assert "the source has columns that are not declared: agent" in _refusal(
+        raw=_raw(columns=columns)
+    )
+
+
+def test_a_column_that_is_not_text_is_refused() -> None:
+    raw = _raw(columns=RAW).with_columns(pl.col("price").cast(pl.Int64))
+
+    assert "cleaning reads text, and these columns are not: price" in _refusal(raw=raw)
+
+
+def test_a_bad_value_fails_when_the_rows_are_read() -> None:
+    raw = _raw(columns={**RAW, "tenure": ["F", "X", None]})
+
+    cleaned = clean_table(table=TABLE, raw=raw)
+
+    with pytest.raises(pl.exceptions.InvalidOperationError):
+        cleaned.collect()
+
+
+def test_the_code_hash_follows_the_config_driven_build_and_its_utilities() -> None:
+    module = build_module(root=SRC, build="fryer.clean.table:clean_table")
+
+    reached = reached_code(root=SRC, entries=(module,))
+
+    assert {
+        "fryer.clean.cast",
+        "fryer.clean.codes",
+        "fryer.clean.error",
+        "fryer.clean.rename",
+        "fryer.core.declaration",
+    } <= set(reached.modules)
+    assert not any(name.startswith("fryer.store") for name in reached.modules)

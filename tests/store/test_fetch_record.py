@@ -23,6 +23,7 @@ def _download(*, path: Path) -> Download:
     return Download(
         path=path,
         url="https://example.com/sales-2024.csv",
+        final_url="https://files.example.com/sales-2024.csv",
         fetched_at=FETCHED_AT,
         etag='"abc"',
         last_modified=datetime(2026, 10, 30, 9, 0, tzinfo=UTC),
@@ -46,7 +47,8 @@ def test_a_fetch_is_stored_and_recorded(tmp_path: Path) -> None:
     assert record.content_hash == hashlib.sha256(DATA).hexdigest()
     assert record.bytes == len(DATA)
     assert (record.asset, record.key) == (RAW_SALES.asset, RAW_SALES.key)
-    assert (record.url, record.etag) == (download.url, download.etag)
+    assert (record.url, record.final_url) == (download.url, download.final_url)
+    assert record.etag == download.etag
     assert (record.fetched_at, record.last_modified) == (
         download.fetched_at,
         download.last_modified,
@@ -61,6 +63,7 @@ def test_a_download_time_must_be_utc(tmp_path: Path) -> None:
         Download(
             path=tmp_path / "download",
             url="https://example.com/sales-2024.csv",
+            final_url="https://example.com/sales-2024.csv",
             fetched_at=datetime(2026, 11, 1, 2, 0),  # noqa: DTZ001 - a time without a zone, to be refused
             etag=None,
             last_modified=None,

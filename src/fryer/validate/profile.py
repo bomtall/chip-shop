@@ -1,9 +1,15 @@
+import math
 from typing import Self
 
 from pydantic import Field, model_validator
 
 from fryer.core.clock import UtcDatetime
 from fryer.core.frozen import FrozenModel
+from fryer.validate.sketch import QuantileSketch
+
+
+class ProfileError(Exception):
+    pass
 
 
 class Moments(FrozenModel):
@@ -16,13 +22,39 @@ class Moments(FrozenModel):
     m4: float = Field(ge=0)
 
 
+def finite_moments(
+    *, column: str, mean: float, m2: float, m3: float, m4: float
+) -> Moments:
+    # Values far enough apart overflow a float; a moment of infinity or NaN
+    # would compare as nothing a validator can judge
+    if not all(math.isfinite(moment) for moment in (mean, m2, m3, m4)):
+        msg = f"{column} has values too far apart for their moments to fit a float"
+        raise ProfileError(msg)
+    return Moments(mean=mean, m2=m2, m3=m3, m4=m4)
+
+
 class NumberProfile(FrozenModel):
+    # Finite values only, so the moments and the sketch are of count values
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
-    # None when the column holds no values
+    # NaN and infinity, which no statistic has a meaning for, counted apart from
+    # the nulls so a validator can tell a broken calculation from a gap
+    non_finite_count: int = Field(ge=0)
+    # None when the column holds no finite values
     minimum: float | None
     maximum: float | None
     moments: Moments | None
+    sketch: QuantileSketch
+
+
+class IdentifierProfile(FrozenModel):
+    # A whole number that names something, so its mean or spread means nothing;
+    # its extremes stay ints, since a float rounds them above 2 ** 53
+    count: int = Field(ge=0)
+    null_count: int = Field(ge=0)
+    # None when the column holds no values
+    minimum: int | None
+    maximum: int | None
 
 
 class TimeProfile(FrozenModel):
@@ -36,7 +68,9 @@ class TimeProfile(FrozenModel):
 class TextProfile(FrozenModel):
     count: int = Field(ge=0)
     null_count: int = Field(ge=0)
-    distinct_count: int = Field(ge=0)
+    # None for free text combined across keys: telling which values repeat
+    # between keys needs the values themselves
+    distinct_count: int | None = Field(ge=0)
     # Lengths in characters; None when the column holds no values
     shortest: int | None
     longest: int | None
@@ -51,8 +85,10 @@ class FlagProfile(FrozenModel):
     true_count: int = Field(ge=0)
 
 
-# Read back as the right class by its fields, which differ between the four
-ColumnProfile = NumberProfile | TimeProfile | TextProfile | FlagProfile
+# Read back as the right class by its fields, which differ between the five
+ColumnProfile = (
+    NumberProfile | IdentifierProfile | TimeProfile | TextProfile | FlagProfile
+)
 
 
 class Profile(FrozenModel):
@@ -65,7 +101,7 @@ class Profile(FrozenModel):
         wrong = [
             name
             for name, column in self.columns.items()
-            if column.count + column.null_count != self.row_count
+            if _rows_counted(column=column) != self.row_count
         ]
         if wrong:
             msg = (
@@ -74,3 +110,10 @@ class Profile(FrozenModel):
             )
             raise ValueError(msg)
         return self
+
+
+def _rows_counted(*, column: ColumnProfile) -> int:
+    counted = column.count + column.null_count
+    if isinstance(column, NumberProfile):
+        return counted + column.non_finite_count
+    return counted

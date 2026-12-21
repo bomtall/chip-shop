@@ -1,0 +1,2 @@
+class CleanError(Exception):
+    pass

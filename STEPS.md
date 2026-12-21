@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **3.6**, waiting for review. Phases 1 and 2 and steps 3.1 to 3.5 are merged.
+Current steps: **3.7, 4.1, 4.2 and 5.1**, built in parallel and waiting for review. Phases 1 and 2 and steps 3.1 to 3.6 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -74,8 +74,8 @@ In order. Step 1.2 removes the old code and starts an empty project. There is no
 | ☑ | 3.3 | The object store: write a table, hash, re-read to confirm, move into place | The write-verify-move order; sort order inside the file | A key written twice is one object |
 | ☑ | 3.4 | Manifests and `current`: publish, resolve as of a run | The atomic swap | A reader sees all old or all new during a publish |
 | ☑ | 3.5 | The ledger database and its Parquet export | The tables against the 2.5 schema; that readers never open the database | The export matches the schema after a write |
-| ◐ | 3.6 | `fryer.read`: scanning an asset across the read locations, in order | The lookup rule; that no path is exposed | A key in the write location shadows the same key in a read location |
-| ☐ | 3.7 | The real store against the contract tests; the build-twice check | Any contract test that had to change | The contract tests pass; two builds give one hash |
+| ☑ | 3.6 | `fryer.read`: scanning an asset across the read locations, in order | The lookup rule; that no path is exposed | A key in the write location shadows the same key in a read location |
+| ◐ | 3.7 | The real store against the contract tests; the build-twice check | Any contract test that had to change | The contract tests pass; two builds give one hash |
 
 ## Phase 4: Walking skeleton
 
@@ -83,8 +83,8 @@ The first point where something runs end to end.
 
 | | Id | Step | Look at | Done when |
 |---|---|---|---|---|
-| ☐ | 4.1 | The HTTP client: status checked, streamed, retried, rate-limited, identified, `robots.txt` honoured, hosts declared. The `http_file` fetch pattern | Retry and rate-limit defaults; what is refused | Tested against a local server: an error page is never stored |
-| ☐ | 4.2 | The first cleaning utilities and the config-driven build: rename, cast, map | One module per concern; what stays out of config | Unit and property tests pass |
+| ◐ | 4.1 | The HTTP client: status checked, streamed, retried, rate-limited, identified, `robots.txt` honoured, hosts declared. The `http_file` fetch pattern | Retry and rate-limit defaults; what is refused | Tested against a local server: an error page is never stored |
+| ◐ | 4.2 | The first cleaning utilities and the config-driven build: rename, cast, map | One module per concern; what stays out of config | Unit and property tests pass |
 | ☐ | 4.3 | Land Registry: its TOML, a synthetic fixture, its golden hash | The column kinds and mappings; that the fixture has no real rows | The fixture builds to the golden hash |
 | ☐ | 4.4 | A minimal runner: plan (missing and current only), fetch, build, publish, under the lock | The order of steps; what is saved when | A run on the fixture publishes a snapshot; a second run does nothing |
 | ☐ | 4.5 | `fryer plan`, `run` and `status`, with JSON output | Output against the 2.7 schemas | The golden examples match |
@@ -98,7 +98,7 @@ The first point where something runs end to end.
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ☐ | 5.1 | The profile: one streaming pass, sums that combine across keys, quantile sketches | A whole-asset mean equals the mean combined from its keys |
+| ◐ | 5.1 | The profile: one streaming pass, sums that combine across keys, quantile sketches | A whole-asset mean equals the mean combined from its keys |
 | ☐ | 5.2 | Structure and key validators. Choose dataframely or pandera | Each fails on its corrupted input |
 | ☐ | 5.3 | Date, completeness and value validators | Each fails on its corrupted input |
 | ☐ | 5.4 | Distribution validators: absolute bounds, then drift against a baseline once enough keys exist | Bounds gate the first keys; drift applies after the minimum |
