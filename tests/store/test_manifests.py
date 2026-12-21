@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.ids import ContentHash, RunId
-from fryer.store import manifests as manifests_module
+from fryer.store import files as files_module
 from fryer.store.files import READ_ONLY
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.manifests import Manifests
@@ -127,7 +127,7 @@ def test_a_run_id_that_cannot_name_a_file_is_refused(tmp_path: Path, run: str) -
     with pytest.raises(StoreError) as raised:
         manifests.resolve(asset=SALES.asset, at=RunId(run))
 
-    expected = "cannot name a manifest: a run id is letters, digits and -"
+    expected = "cannot name a file: a run id is letters, digits and -"
     assert expected in published
     assert expected in str(raised.value)
     assert not (tmp_path / "open").exists()
@@ -185,7 +185,7 @@ def test_a_publish_that_fails_after_the_swap_stays_published(
     manifests = _manifests(tmp_path=tmp_path)
     manifests.publish(run=FIRST, pointers={SALES: OLD})
     root = tmp_path / "open"
-    real_sync = manifests_module.sync
+    real_sync = files_module.sync
 
     def fail_on_the_root(*, directory: Path) -> None:
         if directory == root:
@@ -193,7 +193,8 @@ def test_a_publish_that_fails_after_the_swap_stays_published(
             raise DiskFullError(msg)
         real_sync(directory=directory)
 
-    monkeypatch.setattr(manifests_module, "sync", fail_on_the_root)
+    # The swap syncs the root from files, where current is pointed
+    monkeypatch.setattr(files_module, "sync", fail_on_the_root)
 
     with pytest.raises(DiskFullError):
         manifests.publish(run=SECOND, pointers={SALES: NEW})

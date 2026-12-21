@@ -1,4 +1,5 @@
 import os
+import string
 from typing import TYPE_CHECKING
 
 from fryer.core.ids import HEX, ContentHash
@@ -7,12 +8,17 @@ from fryer.store.interface import StoreError
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from fryer.core.ids import RunId
+
 # Readable by the owner and the access class's group, and by no one written to
 READ_ONLY = 0o440
 # A folder that can be listed and entered, but not added to or emptied
 READ_ONLY_FOLDER = 0o550
 # The length of a SHA-256 written in hex
 DIGEST_LENGTH = 64
+# A run id names a file or a folder, so it may hold nothing that reads as a
+# path, such as a slash or a leading dot; ids look like 20261011T020000Z-4f2a
+RUN_ID = frozenset(string.ascii_letters + string.digits + "-")
 
 
 def checked(*, content: ContentHash) -> ContentHash:
@@ -23,6 +29,13 @@ def checked(*, content: ContentHash) -> ContentHash:
     return content
 
 
+def run_name(*, run: RunId) -> str:
+    if not run or not set(run) <= RUN_ID:
+        msg = f"{run!r} cannot name a file: a run id is letters, digits and -"
+        raise StoreError(msg)
+    return run
+
+
 def sync(*, directory: Path) -> None:
     # A new name is on disk too, not only the bytes it names
     handle = os.open(directory, os.O_RDONLY)
@@ -30,3 +43,26 @@ def sync(*, directory: Path) -> None:
         os.fsync(handle)
     finally:
         os.close(handle)
+
+
+def point(*, current: Path, target: Path, tmp: Path) -> None:
+    # Made in tmp and renamed over current: a rename replaces a name in one
+    # step, so there is no moment with no current, or half of one. The target
+    # is relative to current's folder, so the tree still reads once restored
+    # somewhere else
+    link = tmp / f"{target.name}.{current.name}"
+    link.unlink(missing_ok=True)
+    try:
+        link.symlink_to(target)
+        link.replace(current)
+        sync(directory=current.parent)
+    finally:
+        # Gone once renamed; left only if the rename failed
+        link.unlink(missing_ok=True)
+
+
+def is_current(*, current: Path, target: Path) -> bool:
+    try:
+        return current.readlink() == target
+    except FileNotFoundError:
+        return False

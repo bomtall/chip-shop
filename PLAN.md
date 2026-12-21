@@ -387,8 +387,9 @@ prod/
     objects/<content-hash>/         immutable built data: one or more files
     manifests/<run-id>.json         asset and key -> content hash, for one run
     current -> manifests/<run-id>.json  swapped atomically when a run publishes
-    ledger-export/                  read-only Parquet tables for the console and users
-  ledger/                           the database, private to the service account
+    ledger-export/<run-id>/         read-only Parquet tables for the console and users, one export per run
+    ledger-export/current -> <run-id>  swapped atomically when a run exports
+  ledger/ledger.sqlite              the database, private to the service account
 ```
 
 - **A raw file** is streamed into `tmp/`, hashed on the way, written to disk, and only then linked to its name in `raw/` (step 3.2). A link never replaces a file, so the same bytes stored twice are one object, and a write that fails or is killed leaves nothing half-written in `raw/`: a name there only ever points at bytes already whole on disk. A failed write removes its own temporary file; one killed outright leaves it in `tmp/`, which only the run holding the single-writer lock clears, since any other write may be in progress.
@@ -397,7 +398,7 @@ prod/
 - **An object is invisible until a snapshot points to it.** There is no separate staging area: a built but unpublished object is simply not yet referenced.
 - **Time travel** is reading through an earlier manifest.
 - **Readers never use paths.** `fryer.read("asset")` returns a polars LazyFrame, and DuckDB views are generated from the current manifest for SQL and dashboards.
-- **Read-only access is plain file permissions.** Readers only open immutable files. The ledger database (SQLite) is private to the service account; each run exports its tables as read-only Parquet for the status page and for users, so no database is shared between a writer and readers. The ledger keeps what the console needs to explain a version: the four parts of each data id separately, the input hashes of every key, and the timing and size of every step of every run.
+- **Read-only access is plain file permissions.** Readers only open immutable files. The ledger database (SQLite) is private to the service account; each run exports its tables as read-only Parquet for the status page and for users, so no database is shared between a writer and readers. The ledger keeps what the console needs to explain a version: the four parts of each data id separately, the input hashes of every key, and the timing and size of every step of every run. Settled in step 3.5: the database has a table for each table of the export, with the same columns, made from the same row classes, as SQLite STRICT tables that refuse a wrong type or a null where none may be. A value outside a fixed list is refused when its row is made and again at export, not by the database, so a list that grows, as the validators do, leaves an older ledger writable. A ledger whose tables, indexes, views or triggers differ from what the code defines is refused, not written into. Times are kept as whole microseconds. Rows are only added for now; how a run's end and a version's status are recorded comes with the steps that need them. The folder is the service account's alone, and the ledger refuses one that others can open. An export is written whole under `tmp/`, synced, made read-only and moved to `ledger-export/<run-id>/`, then `current` is swapped to it as a snapshot's is. A reader resolves `current` once, so all its tables come from one export. Every export is kept for now. There is one database for every access class; which rows each class's export holds is settled when a second class is added.
 - **Geometry** is stored as GeoParquet, to be confirmed when the first boundary dataset is ported.
 
 **What a snapshot guarantees:**
