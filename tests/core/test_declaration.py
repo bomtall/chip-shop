@@ -185,6 +185,28 @@ def test_news_feed_loads(tmp_path: Path) -> None:
         ),
         pytest.param(
             "example.sales",
+            'dtype = "str"',
+            'dtype = "i64"\ntime_format = "%Y"',
+            "time_format says how a date or datetime is written, so dtype must be"
+            " date or datetime, not i64",
+            id="time format on a number",
+        ),
+        pytest.param(
+            "example.sales",
+            'dtype = "str"',
+            'dtype = "str"\nmap = {}',
+            "table.columns.id.map: Dictionary should have at least 1 item",
+            id="empty map",
+        ),
+        pytest.param(
+            "example.sales",
+            'dtype = "str"',
+            'dtype = "str"\n\n[table.columns.code]\ndtype = "str"\nsource_name = "id"',
+            "table: more than one column is read from id",
+            id="two columns from one source column",
+        ),
+        pytest.param(
+            "example.sales",
             'primary_key = ["id"]',
             'primary_key = ["missing"]',
             "table: primary_key names missing, not in columns",
@@ -514,3 +536,19 @@ def test_a_float_with_its_digits_loads(tmp_path: Path) -> None:
 
     assert declaration.table is not None
     assert declaration.table.columns["share"].digits == digits
+
+
+def test_a_column_says_how_the_source_names_and_writes_it(tmp_path: Path) -> None:
+    text = MINIMAL.replace(
+        'dtype = "str"',
+        'dtype = "str"\nsource_name = "Sale ID"\n\n[table.columns.sold]\n'
+        'dtype = "date"\ntime_format = "%d/%m/%Y"',
+        1,
+    )
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["sold"].time_format == "%d/%m/%Y"
+    assert declaration.table.source_names() == {"id": "Sale ID", "sold": "sold"}

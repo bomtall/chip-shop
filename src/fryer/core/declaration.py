@@ -103,6 +103,10 @@ class DType(StrEnum):
     DATETIME = auto()
 
 
+# The dtypes whose text a time_format describes
+TIME_DTYPES = frozenset({DType.DATE, DType.DATETIME})
+
+
 class Window(StrEnum):
     DAY = auto()
 
@@ -125,7 +129,12 @@ class AssetFormat(StrEnum):
 class Column(FrozenModel):
     dtype: DType
     kind: Identifier | None = None
-    map: dict[str, str] | None = None
+    # The column's header in the source file, when it is not the column's name
+    source_name: str | None = Field(default=None, min_length=1)
+    # How a date or datetime is written in the source, in strftime codes; ISO 8601
+    # when not given
+    time_format: str | None = Field(default=None, min_length=1)
+    map: dict[str, str] | None = Field(default=None, min_length=1)
     # The significant digits a float is hashed to: a sum computed in parallel can
     # differ in its last bits, which is not a change of data. A double holds 17
     digits: int | None = Field(default=None, ge=1, le=17)
@@ -134,6 +143,16 @@ class Column(FrozenModel):
     def _map_needs_str(self) -> Self:
         if self.map is not None and self.dtype != DType.STR:
             msg = f"map turns codes into labels, so dtype must be str, not {self.dtype}"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _format_goes_with_times(self) -> Self:
+        if self.time_format is not None and self.dtype not in TIME_DTYPES:
+            msg = (
+                "time_format says how a date or datetime is written, so dtype must be"
+                f" date or datetime, not {self.dtype}"
+            )
             raise ValueError(msg)
         return self
 
@@ -241,6 +260,21 @@ class Table(FrozenModel):
             raise ValueError(msg)
         if len(set(self.primary_key)) != len(self.primary_key):
             msg = "primary_key names a column more than once"
+            raise ValueError(msg)
+        return self
+
+    def source_names(self) -> dict[str, str]:
+        # Each column's name in the source file, by its own name, in column order
+        return {
+            name: column.source_name or name for name, column in self.columns.items()
+        }
+
+    @model_validator(mode="after")
+    def _one_column_per_source_column(self) -> Self:
+        read = list(self.source_names().values())
+        repeated = sorted({name for name in read if read.count(name) > 1})
+        if repeated:
+            msg = f"more than one column is read from {', '.join(repeated)}"
             raise ValueError(msg)
         return self
 

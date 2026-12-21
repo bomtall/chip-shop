@@ -111,6 +111,14 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
             '[table.columns.id]\ndtype = "str"\nkind = "postcode"\n',
         ),
         (ID_THEN_PRICE, PRICE_THEN_ID),
+        (
+            '[table.columns.id]\ndtype = "str"\n',
+            '[table.columns.id]\ndtype = "str"\nsource_name = "Sale ID"\n',
+        ),
+        (
+            '[table.columns.id]\ndtype = "str"\n',
+            '[table.columns.id]\ndtype = "date"\ntime_format = "%d/%m/%Y"\n',
+        ),
     ],
     ids=[
         "the url",
@@ -120,6 +128,8 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
         "a mapping of codes",
         "a column kind",
         "the order of columns",
+        "the name a column has in the source",
+        "how a date is written",
     ],
 )
 def test_what_can_change_a_key_changes_the_config_hash(

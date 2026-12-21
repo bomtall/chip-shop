@@ -1,0 +1,108 @@
+import polars as pl
+
+from fryer.clean.error import CleanError
+from fryer.clean.offset import Offset, split_offsets, write_in_offset
+from fryer.core.declaration import TIME_DTYPES, DType
+
+# ISO 8601, for a source that does not say how it writes times: whole seconds,
+# with no offset, since one that writes fractions or a Z has to say so
+ISO_DATE = "%Y-%m-%d"
+ISO_DATETIME = "%Y-%m-%dT%H:%M:%S"
+# As polars writes them; a source that writes flags another way needs its own
+# cleaning, since map gives text
+BOOLEANS = {"true": True, "false": False}
+DIGITS = list("0123456789")
+
+
+def cast_text(*, column: str, dtype: DType, time_format: str | None) -> pl.Expr:
+    # Strict throughout: text that does not read as its dtype fails the build,
+    # instead of becoming a null nobody asked for
+    if time_format is not None and dtype not in TIME_DTYPES:
+        msg = f"{column}: a time format is for a date or datetime, not {dtype}"
+        raise CleanError(msg)
+    text = pl.col(column)
+    match dtype:
+        case DType.STR:
+            return text
+        case DType.I64:
+            return text.cast(pl.Int64, strict=True)
+        case DType.F64:
+            return _float(column=column)
+        case DType.BOOL:
+            return text.replace_strict(BOOLEANS, return_dtype=pl.Boolean)
+        case DType.DATE:
+            return _date(
+                column=column,
+                time_format=ISO_DATE if time_format is None else time_format,
+            )
+        case _:  # DType.DATETIME
+            return _datetime(
+                column=column,
+                time_format=ISO_DATETIME if time_format is None else time_format,
+            )
+
+
+def _float(*, column: str) -> pl.Expr:
+    # Polars reads a number too big for a float as infinity; only a spelling
+    # of infinity, which has no digits, may give one
+    text = pl.col(column)
+    value = text.cast(pl.Float64, strict=True)
+    return _refuse(
+        column=column,
+        where=value.is_infinite() & text.str.contains_any(DIGITS),
+        why="is too big for a float",
+        value=value,
+    )
+
+
+def _date(*, column: str, time_format: str) -> pl.Expr:
+    value = pl.col(column).str.to_date(format=time_format, strict=True, exact=True)
+    # Written back at midnight, so a time in the text that is not midnight,
+    # which a date has no room for, is refused rather than dropped
+    written = value.cast(pl.Datetime("us")).dt.to_string(time_format)
+    return _as_written(
+        column=column, value=value, written=written, time_format=time_format
+    )
+
+
+def _datetime(*, column: str, time_format: str) -> pl.Expr:
+    # In UTC, as every time here is: a time with an offset is converted, and one
+    # without is taken as UTC
+    value = pl.col(column).str.to_datetime(
+        format=time_format, time_unit="us", time_zone="UTC", strict=True, exact=True
+    )
+    pieces = split_offsets(column=column, time_format=time_format)
+    written = (
+        write_in_offset(column=column, pieces=pieces, instant=value)
+        if any(isinstance(piece, Offset) for piece in pieces)
+        else value.dt.to_string(time_format)
+    )
+    return _as_written(
+        column=column, value=value, written=written, time_format=time_format
+    )
+
+
+def _as_written(
+    *, column: str, value: pl.Expr, written: pl.Expr, time_format: str
+) -> pl.Expr:
+    # Polars reads times leniently: it skips spaces, takes a sign and numbers
+    # without their zeros, and drops digits past microseconds. A time is taken
+    # only when writing it back with its format gives the text exactly
+    return _refuse(
+        column=column,
+        where=written != pl.col(column),
+        why=f"is not written as {time_format}",
+        value=value,
+    )
+
+
+def _refuse(*, column: str, where: pl.Expr, why: str, value: pl.Expr) -> pl.Expr:
+    # Polars has no expression that raises, so the reason for each refused row
+    # is cast to a number, which no text holding the reason reads as. The cast
+    # fails the build, and its error quotes the reason
+    reasons = (
+        pl.when(where)
+        .then(pl.concat_str(pl.lit(f"{column}: "), pl.col(column), pl.lit(f" {why}")))
+        .cast(pl.Int64, strict=True)
+    )
+    return pl.when(reasons.is_null()).then(value)

@@ -1,0 +1,53 @@
+from typing import TYPE_CHECKING
+
+import polars as pl
+
+from fryer.clean.cast import cast_text
+from fryer.clean.codes import map_codes
+from fryer.clean.error import CleanError
+from fryer.clean.rename import rename_columns
+
+if TYPE_CHECKING:
+    from fryer.core.declaration import Column, Table
+
+
+def clean_table(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
+    # The build of a dataset that names none: the source's text, renamed, cast
+    # and mapped as its columns declare. Expressible in config, so it needs no code
+    named = rename_columns(
+        frame=raw,
+        names={
+            source: name
+            for name, source in table.source_names().items()
+            if source != name
+        },
+    )
+    _check_columns(table=table, schema=named.collect_schema())
+    # In declared order, so the table does not depend on the order of the source
+    return named.select(
+        _clean_column(name=name, column=column)
+        for name, column in table.columns.items()
+    )
+
+
+def _check_columns(*, table: Table, schema: pl.Schema) -> None:
+    missing = [name for name in table.columns if name not in schema]
+    if missing:
+        msg = f"the source has no column {', '.join(missing)}"
+        raise CleanError(msg)
+    # A column the source adds is refused, so it is noticed and declared, not dropped
+    undeclared = [name for name in schema if name not in table.columns]
+    if undeclared:
+        msg = f"the source has columns that are not declared: {', '.join(undeclared)}"
+        raise CleanError(msg)
+    # The source's text, so a column is read one way however the source was parsed
+    typed = [name for name, dtype in schema.items() if dtype != pl.String]
+    if typed:
+        msg = f"cleaning reads text, and these columns are not: {', '.join(typed)}"
+        raise CleanError(msg)
+
+
+def _clean_column(*, name: str, column: Column) -> pl.Expr:
+    if column.map is not None:
+        return map_codes(column=name, codes=column.map)
+    return cast_text(column=name, dtype=column.dtype, time_format=column.time_format)
