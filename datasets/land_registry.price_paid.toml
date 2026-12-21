@@ -6,8 +6,13 @@ attribution = "Contains HM Land Registry data © Crown copyright and database ri
 [source]
 fetch = "http_file"
 url = "http://prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com/pp-{key}.csv"
-hosts = ["prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com"]
+# The published url redirects to the same file on prod1, which serves it
+hosts = [
+    "prod.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com",
+    "prod1.publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com",
+]
 terms = "https://www.gov.uk/guidance/about-the-price-paid-data"
+params = { media_type = "text/csv" }
 
 [keys]
 kind = "range"
@@ -29,6 +34,8 @@ kind = "money_gbp"
 [table.columns.date]
 dtype = "date"
 kind = "event_date"
+# The source writes a time of day that is always midnight
+time_format = "%Y-%m-%d %H:%M"
 
 [table.columns.postcode]
 dtype = "str"

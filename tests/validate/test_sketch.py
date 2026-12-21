@@ -12,6 +12,7 @@ from fryer.validate.sketch import (
     QuantileSketch,
     SketchError,
     bucket_counts,
+    median,
     merge_sketches,
     quantile,
     sketch_from_counts,
@@ -99,6 +100,40 @@ def test_nulls_are_not_counted() -> None:
 
 def test_an_empty_sketch_has_no_quantile() -> None:
     assert quantile(sketch=_sketch(values=[]), fraction=0.5) is None
+
+
+@given(values=VALUES.filter(bool))
+def test_a_median_is_within_the_relative_error(values: list[float]) -> None:
+    ordered = sorted(values)
+    middle = (len(values) - 1) / 2
+    lower, upper = ordered[math.floor(middle)], ordered[math.ceil(middle)]
+    true = lower / 2 + upper / 2
+
+    found = median(sketch=_sketch(values=values))
+
+    assert found is not None
+    # Each middle value is within the error of itself, so the mean of two is
+    # within the error of their sizes, which is of the median when signs agree
+    error = (RELATIVE_ERROR + ROUNDING) * (abs(lower) + abs(upper)) / 2
+    assert abs(found - true) <= error + GAP
+
+
+def test_an_even_count_has_the_mean_of_its_middle_two_as_median() -> None:
+    found = median(sketch=_sketch(values=[300.0, 100.0]))
+
+    assert found == pytest.approx(200, rel=RELATIVE_ERROR)
+
+
+def test_a_median_of_the_largest_floats_does_not_overflow() -> None:
+    largest = sys.float_info.max
+
+    found = median(sketch=_sketch(values=[largest, largest]))
+
+    assert found == pytest.approx(largest, rel=RELATIVE_ERROR)
+
+
+def test_an_empty_sketch_has_no_median() -> None:
+    assert median(sketch=_sketch(values=[])) is None
 
 
 @pytest.mark.parametrize("fraction", [-0.1, 1.5, math.nan])

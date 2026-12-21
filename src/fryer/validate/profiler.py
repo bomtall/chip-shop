@@ -1,3 +1,4 @@
+import math
 import sys
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Any
@@ -222,6 +223,13 @@ def _built(
             return FlagProfile.model_validate(summary)
 
 
+# polars's ratios lose every digit, and come out NaN or infinite, when the
+# spread is within a couple of floats of the mean, as for prices a ten-millionth
+# of a penny apart near a billion. Sixteen floats is well above where polars
+# was seen to fail and far below where a ratio could overflow instead
+_ROUNDING_SPREAD = 16
+
+
 def _moments(*, name: str, summary: Mapping[str, Any]) -> Moments | None:
     count = summary["count"]
     if not count:
@@ -229,23 +237,35 @@ def _moments(*, name: str, summary: Mapping[str, Any]) -> Moments | None:
     # polars keeps the central moments as it streams and reports them scaled;
     # undoing the scale keeps their precision. Products, not powers, since a
     # float power raises where a product overflows to infinity
-    variance = summary["variance"]
+    mean, variance = summary["mean"], summary["variance"]
+    rounding = math.sqrt(variance) <= _ROUNDING_SPREAD * math.ulp(mean)
     return finite_moments(
         column=name,
-        mean=summary["mean"],
+        mean=mean,
         m2=variance * count,
         m3=_unscaled(
-            ratio=summary["skew"], power=variance * variance**0.5, count=count
+            ratio=summary["skew"],
+            power=variance * variance**0.5,
+            count=count,
+            rounding=rounding,
         ),
-        m4=_unscaled(ratio=summary["kurtosis"], power=variance * variance, count=count),
+        m4=_unscaled(
+            ratio=summary["kurtosis"],
+            power=variance * variance,
+            count=count,
+            rounding=rounding,
+        ),
     )
 
 
-def _unscaled(*, ratio: float, power: float, count: int) -> float:
+def _unscaled(*, ratio: float, power: float, count: int, rounding: bool) -> float:
     # A ratio divides by a power of the variance, so polars gives NaN or infinity
-    # when that power is zero, or too small for a float; the moment then is too.
-    # A ratio that overflowed instead is left for finite_moments to refuse
-    return 0.0 if power < sys.float_info.min else ratio * power * count
+    # when that power is zero, or too small for a float, or when the spread is
+    # only rounding; the moment then is too small to tell from zero. A ratio
+    # that overflowed instead is left for finite_moments to refuse
+    if power < sys.float_info.min or (rounding and not math.isfinite(ratio)):
+        return 0.0
+    return ratio * power * count
 
 
 def _category_counts(*, dtype: pl.Enum, counts: pl.DataFrame) -> dict[str, int]:

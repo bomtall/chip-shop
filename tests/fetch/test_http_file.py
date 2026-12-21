@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
-from fryer.core.declaration import Source
+from fryer.core.declaration import Source, load_declaration
 from fryer.core.ids import RunId
 from fryer.fetch import http_file
 from fryer.fetch.client import HttpClient
@@ -16,6 +16,7 @@ from fryer.store.fetch_record import record_fetch
 from fryer.store.interface import KeyRef
 from fryer.store.memory import MemoryStore
 from fryer.store.raw import CHUNK
+from tests.core.declarations import DATASETS
 from tests.fetch.local import (
     CSV,
     DATA,
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 HOST = "127.0.0.1"
 PATH = "/pp-2024.csv"
 ERROR_PAGE = b"<html><body>Something went wrong</body></html>"
+LAND_REGISTRY = "publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com"
 
 
 def _fetch(*, base: str, key: str, into: Path) -> Download:
@@ -195,3 +197,31 @@ def test_a_source_without_what_http_file_reads_is_refused(
 
     assert problem in str(raised.value)
     assert routes.seen == []
+
+
+def test_land_registry_moving_its_file_to_prod1_is_followed(tmp_path: Path) -> None:
+    declared = load_declaration(path=DATASETS / "land_registry.price_paid.toml").source
+    assert declared is not None
+    # As the real source answered on 2026-12-21
+    asked = f"http://prod.{LAND_REGISTRY}/pp-2024.csv"
+    moved_to = f"http://prod1.{LAND_REGISTRY}/pp-2024.csv"
+    routes = Routes(
+        replies={
+            asked: [Reply(status=301, headers={"location": moved_to})],
+            moved_to: [FILE],
+        }
+    )
+    sleep = sleeper()
+
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        download = http_file.fetch(
+            client=client, source=declared, key="2024", into=tmp_path
+        )
+
+    assert (download.url, download.final_url) == (asked, moved_to)
+    assert download.path.read_bytes() == DATA

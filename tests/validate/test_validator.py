@@ -1,3 +1,7 @@
+from dataclasses import replace
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import polars as pl
 import pytest
 from hypothesis import given
@@ -7,7 +11,14 @@ from pydantic import ValidationError
 from fryer.validate.completeness import RowCountBounds
 from fryer.validate.profile import FlagProfile, Profile
 from fryer.validate.registry import VALIDATORS, load_validator
-from fryer.validate.validator import Check, Subject, ValidatorName, measured_text
+from fryer.validate.validator import (
+    Check,
+    Subject,
+    SubjectError,
+    ValidatorName,
+    measured_text,
+)
+from tests.validate.subjects import JUDGED_AT, NO_BASELINE
 
 BOUNDS = RowCountBounds(low=2, high=4)
 
@@ -21,7 +32,8 @@ def _subject(*, rows: int) -> Subject:
             row_count=rows,
             columns={"sold": FlagProfile(count=rows, null_count=0, true_count=rows)},
         ),
-        baseline=(),
+        baseline=NO_BASELINE,
+        judged_at=JUDGED_AT,
     )
 
 
@@ -111,3 +123,20 @@ def test_measured_text_reads_back_as_the_same_number(value: float) -> None:
 
 def test_every_name_has_a_validator() -> None:
     assert set(VALIDATORS) == set(ValidatorName)
+
+
+@pytest.mark.parametrize(
+    "judged_at",
+    [
+        pytest.param(datetime(2024, 4, 2, 6, 0), id="no zone"),  # noqa: DTZ001 - a time without a zone, to be refused
+        pytest.param(
+            datetime(2024, 1, 2, 6, 0, tzinfo=ZoneInfo("Europe/London")),
+            id="at zero only in winter",
+        ),
+    ],
+)
+def test_a_key_is_judged_at_a_time_in_utc(judged_at: datetime) -> None:
+    with pytest.raises(SubjectError) as raised:
+        replace(_subject(rows=1), judged_at=judged_at)
+
+    assert "a key is judged at a time in UTC, but 2024-" in str(raised.value)
