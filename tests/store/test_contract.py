@@ -7,6 +7,7 @@ from polars.testing import assert_frame_equal
 from pydantic import ValidationError
 
 from fryer.core.ids import ContentHash, RunId
+from fryer.store.disk import DiskStore
 from fryer.store.interface import KeyRef, Store, StoreError
 from fryer.store.memory import MemoryStore
 
@@ -19,15 +20,22 @@ RAW_SALES = KeyRef(asset="raw.example.sales", key="2024")
 FIRST, SECOND = RunId("run-1"), RunId("run-2")
 
 
-def _memory() -> Store:
-    # Typed as Store, so the type checker proves the fake meets the interface
+# Each typed as Store, so the type checker proves each meets the interface
+def _memory(*, location: Path) -> Store:  # noqa: ARG001 - held in memory, so it needs no place
     return MemoryStore()
 
 
+def _disk(*, location: Path) -> Store:
+    return DiskStore(location=location)
+
+
 # Every Store implementation is listed here and must pass every test in this file
-@pytest.fixture(params=[_memory], ids=["memory"])
-def store(request: pytest.FixtureRequest) -> Store:
-    return request.param()
+@pytest.fixture(params=[_memory, _disk], ids=["memory", "disk"])
+def store(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Store:
+    # Apart from tmp_path, where the tests write the files they store
+    return request.param(location=tmp_path_factory.mktemp("location"))
 
 
 def _table(*rows: tuple[str, int]) -> pl.LazyFrame:
@@ -160,6 +168,18 @@ def test_a_run_publishes_once(store: Store) -> None:
     assert "has already published" in str(raised.value)
 
 
+def test_a_run_that_has_published_is_refused_before_its_pointers_are_checked(
+    store: Store,
+) -> None:
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+    store.publish(run=FIRST, pointers={SALES: sales})
+
+    with pytest.raises(StoreError) as raised:
+        store.publish(run=FIRST, pointers={SALES_2025: ContentHash("0" * 64)})
+
+    assert "has already published" in str(raised.value)
+
+
 def test_an_unknown_run_is_refused(store: Store) -> None:
     with pytest.raises(StoreError) as raised:
         store.resolve(asset=SALES.asset, at=FIRST)
@@ -175,6 +195,24 @@ def test_raw_cannot_be_scanned(store: Store, tmp_path: Path) -> None:
         store.scan(asset=RAW_SALES.asset)
 
     assert "is raw" in str(raised.value)
+
+
+def test_keys_of_different_schemas_are_refused_when_scanned(store: Store) -> None:
+    sales = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+    later = store.put_table(
+        table=pl.LazyFrame({"id": ["b"], "price": ["two"]}),
+        primary_key=["id"],
+        digits={},
+    )
+    store.publish(run=FIRST, pointers={SALES: sales, SALES_2025: later})
+
+    with pytest.raises(StoreError) as raised:
+        store.scan(asset=SALES.asset)
+
+    refusal = str(raised.value)
+    assert f"the keys of {SALES.asset} do not share one schema" in refusal
+    assert "2024:" in refusal
+    assert "2025:" in refusal
 
 
 def test_a_key_names_a_real_asset() -> None:

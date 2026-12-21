@@ -368,7 +368,7 @@ The alternative considered was pinning data to a git SHA alone. It is simple and
 - **Code is pinned.** A run records the git SHA and refuses a dirty tree in production.
 - **Environment is pinned.** `uv.lock` with `uv sync --frozen`, a fixed Python version, a fixed timezone (UTC) and a Docker image whose digest is recorded for every run.
 - **Builds are deterministic.** No clock, network or randomness inside `build()`. The `datetime_download` column that the old code added to every row is recorded in the ledger instead, because it makes otherwise identical outputs differ.
-- **It is tested, not assumed.** `fryer verify <run>` rebuilds a run's outputs from its recorded raw hashes and compares content hashes. CI builds the example datasets twice and requires identical results.
+- **It is tested, not assumed.** `fryer verify <run>` rebuilds a run's outputs from its recorded raw hashes and compares content hashes. CI builds the example datasets twice and requires identical results. Settled in step 3.7, at the store level: the same synthetic table, of more than one row group, is built in two fresh processes, from rows in different orders, under different polars thread counts, hash seeds and time zones, into separate stores and into one. It gives one content hash, the same object bytes, and one object in a shared store. Later phases run the check on real builds.
 
 Limits worth knowing:
 
@@ -419,7 +419,7 @@ prod/
 - One store holds one access class of one space, matching the layout above, so no method names either.
 - Objects are stored by content alone and tied to a key only when published. A key holds one object; many fetches into one key, as a feed has, are bundled into one object, as web pages already are.
 - Data ids, content hashes, the ledger, promotion and validation sit above the store and do not depend on it. A different store changes where the bytes live and how they are read, not how versions are identified.
-- The interface has its own contract tests. A DuckLake implementation would have to pass the same tests.
+- The interface has its own contract tests. A DuckLake implementation would have to pass the same tests. Settled in step 3.7: the store on disk, `DiskStore` in `fryer.store.disk`, is the raw store, the object store and the manifests of a location's `open` tree, the tree `fryer.read` looks up. The contract tests run against it and against the in-memory store; none had to change. Two were added for what the stores did differently: a run that has already published is refused before its pointers are checked, and scanning keys of different schemas is refused with an error naming the asset and the keys, the same check `fryer.read` makes, from one shared function. Like the in-memory store, it refuses before writing anything a publish that points at bytes it holds in neither `raw/` nor `objects/`, and refuses to scan an asset with a raw key. An object missing since it was published is reported missing, not taken for raw.
 - Only one implementation is built now, with no plugin system.
 
 Reasons that would justify the move later: needing row-level updates instead of whole-key rewrites, analysts wanting SQL time-travel syntax, or many small files needing compaction.

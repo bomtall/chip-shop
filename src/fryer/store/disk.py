@@ -1,0 +1,79 @@
+from typing import TYPE_CHECKING, BinaryIO
+
+from fryer.store.interface import StoreError
+from fryer.store.joined import joined
+from fryer.store.lookup import ACCESS_CLASS
+from fryer.store.manifests import Manifests
+from fryer.store.objects import ObjectStore
+from fryer.store.raw import RawStore
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from pathlib import Path
+
+    import polars as pl
+
+    from fryer.core.declaration import AssetName, Key
+    from fryer.core.ids import ContentHash, RunId
+    from fryer.store.interface import KeyRef
+
+
+class DiskStore:
+    # The Store on disk: the open tree of one location, laid out as fryer.read
+    # looks it up, with raw, objects and manifests side by side under it
+
+    def __init__(self, *, location: Path) -> None:
+        root = location / ACCESS_CLASS
+        self._raw = RawStore(root=root)
+        self._objects = ObjectStore(root=root)
+        self._manifests = Manifests(root=root)
+
+    def put_raw(self, *, source: Path) -> ContentHash:
+        return self._raw.put(source=source)
+
+    def open_raw(self, *, content: ContentHash) -> BinaryIO:
+        return self._raw.open(content=content)
+
+    def put_table(
+        self,
+        *,
+        table: pl.LazyFrame,
+        primary_key: Sequence[str],
+        digits: Mapping[str, int],
+    ) -> ContentHash:
+        return self._objects.put(table=table, primary_key=primary_key, digits=digits)
+
+    def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None:
+        if self._manifests.published(run=run):
+            msg = f"run {run} has already published"
+            raise StoreError(msg)
+        # Checked before anything is written, so a snapshot can never name an
+        # object that is not there for its readers
+        unknown = [str(c) for c in pointers.values() if not self._holds(content=c)]
+        if unknown:
+            msg = (
+                f"cannot publish objects the store does not hold: {', '.join(unknown)}"
+            )
+            raise StoreError(msg)
+        self._manifests.publish(run=run, pointers=pointers)
+
+    def resolve(
+        self, *, asset: AssetName, at: RunId | None = None
+    ) -> Mapping[Key, ContentHash]:
+        return self._manifests.resolve(asset=asset, at=at)
+
+    def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame:
+        keys = self.resolve(asset=asset, at=at)
+        if not keys:
+            msg = f"{asset} has no published keys"
+            raise StoreError(msg)
+        # Only what raw holds is refused as raw: an object gone since it was
+        # published is reported missing by the object store, not taken for raw
+        if any(self._raw.holds(content=c) for c in keys.values()):
+            msg = f"{asset} is raw, so it has no table to scan"
+            raise StoreError(msg)
+        scans = {key: self._objects.scan(content=c) for key, c in keys.items()}
+        return joined(asset=asset, scans=scans)
+
+    def _holds(self, *, content: ContentHash) -> bool:
+        return self._raw.holds(content=content) or self._objects.holds(content=content)

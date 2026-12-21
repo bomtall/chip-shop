@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.store.content_hash import ContentHashError, parquet_hash
-from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER, checked, sync
+from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER, checked, linked, sync
 from fryer.store.interface import StoreError
 
 if TYPE_CHECKING:
@@ -65,6 +65,9 @@ class ObjectStore:
             # left, and once moved it lives on under objects/
             shutil.rmtree(folder, ignore_errors=True)
         return content
+
+    def holds(self, *, content: ContentHash) -> bool:
+        return linked(path=self._objects / checked(content=content))
 
     def scan(self, *, content: ContentHash) -> pl.LazyFrame:
         folder = self._objects / checked(content=content)

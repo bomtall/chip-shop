@@ -29,6 +29,16 @@ def checked(*, content: ContentHash) -> ContentHash:
     return content
 
 
+def linked(*, path: Path) -> bool:
+    # Not exists or is_symlink, which take any error, such as no permission,
+    # for nothing there
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def run_name(*, run: RunId) -> str:
     if not run or not set(run) <= RUN_ID:
         msg = f"{run!r} cannot name a file: a run id is letters, digits and -"

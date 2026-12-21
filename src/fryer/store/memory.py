@@ -5,14 +5,15 @@ from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
-import polars as pl
-
 from fryer.core.ids import ContentHash, RunId
 from fryer.store.content_hash import ContentHashError, parquet_hash
 from fryer.store.interface import KeyRef, StoreError
+from fryer.store.joined import joined
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+    import polars as pl
 
     from fryer.core.declaration import AssetName, Key
 
@@ -84,7 +85,8 @@ class MemoryStore:
         if any(content not in self._tables for content in keys.values()):
             msg = f"{asset} is raw, so it has no table to scan"
             raise StoreError(msg)
-        return pl.concat([self._tables[keys[key]].lazy() for key in sorted(keys)])
+        scans = {key: self._tables[c].lazy() for key, c in keys.items()}
+        return joined(asset=asset, scans=scans)
 
     def _holds(self, *, content: ContentHash) -> bool:
         return content in self._raw or content in self._tables
