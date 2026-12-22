@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -66,6 +67,9 @@ def environment_hash(*, export: str, python: str) -> str:
     return _hash_json(value={"export": export, "python": python})
 
 
+_LOCK_SETTINGS = frozenset({"UV_LOCKED", "UV_FROZEN"})
+
+
 def locked_export(*, project: Path) -> str:
     # The runtime packages, pinned with their hashes; dev and test tools are left
     # out, so a ruff upgrade changes nothing. No header, which names the command
@@ -77,6 +81,13 @@ def locked_export(*, project: Path) -> str:
         return subprocess.run(  # noqa: S603 - a fixed command, with no input from outside
             [uv, "export", "--frozen", "--no-dev", "--hashes", "--no-header"],
             cwd=project,
+            # --frozen says how to read the lock; a caller's own setting, such as
+            # CI's UV_LOCKED, only adds a warning that uv ignores it
+            env={
+                name: value
+                for name, value in os.environ.items()
+                if name not in _LOCK_SETTINGS
+            },
             check=True,
             capture_output=True,
             text=True,
