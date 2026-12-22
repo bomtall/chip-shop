@@ -12,19 +12,33 @@ from fryer.core.keys import expected_keys
 from fryer.core.settings import Env
 from fryer.fetch import http_file
 from fryer.fetch.errors import FetchError
+from fryer.run.attempts import failed_attempts
 from fryer.run.build import build_key
 from fryer.run.code import code_hashes, source_of, table_of
+from fryer.run.judge import StoredProfiles, baseline_of, judge_key, profile_key
 from fryer.run.lock import write_lock
-from fryer.run.output import Built, Failed, KeyResult, KeyState, RunOutput, Skipped
-from fryer.run.planner import Holdings, plan
+from fryer.run.next_plan import next_plan
+from fryer.run.outcome import run_outcome
+from fryer.run.output import (
+    Built,
+    Failed,
+    Held,
+    KeyResult,
+    RunOutput,
+    Skipped,
+)
+from fryer.run.planner import Holdings
+from fryer.run.quarantine import judge_download
 from fryer.run.run_id import new_run_id
 from fryer.store.disk import DiskStore
 from fryer.store.fetch_record import record_fetch
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.ledger import Ledger
 from fryer.store.ledger_export import (
+    CheckRow,
     FetchRow,
     InputRow,
+    ProfileRow,
     Row,
     RunOutcome,
     RunRow,
@@ -36,9 +50,12 @@ from fryer.store.ledger_export import (
     VersionStatus,
 )
 from fryer.store.lookup import ACCESS_CLASS
+from fryer.validate.profile import ProfileError
+from fryer.validate.profile_rows import profile_rows
+from fryer.validate.validator import Subject
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from datetime import datetime
 
     from fryer.core.clock import Clock
@@ -47,19 +64,31 @@ if TYPE_CHECKING:
     from fryer.core.keys import ExpectedKey
     from fryer.core.settings import Settings
     from fryer.fetch.client import HttpClient
+    from fryer.run.budget import Budget
     from fryer.run.code import Code, CodeHashes
+    from fryer.run.judgement import Judgement
 
 # Beside the access class trees, private to the service account
 LEDGER = "ledger"
 # What a build fails with when a source does not read as declared; anything
 # else is a fault in fryer, and ends the run
 BUILD_ERRORS = (CleanError, pl.exceptions.PolarsError, StoreError)
-# A key reading one of these this run is skipped, not built
-NOT_THERE = frozenset({StepOutcome.FAILED, StepOutcome.SKIPPED})
+# A key reading one of these this run is skipped, not built: a held key's
+# readers keep their last good version, as it does
+NOT_THERE = frozenset({StepOutcome.FAILED, StepOutcome.HELD, StepOutcome.SKIPPED})
 
 
 class RunError(Exception):
     pass
+
+
+def blocked(
+    *, inputs: Iterable[KeyRef], outcomes: Mapping[KeyRef, StepOutcome]
+) -> bool:
+    # Whether a key reads one that is not there this run, and so is skipped:
+    # what reads a skipped key is skipped too, so a failure reaches every
+    # descendant, at any depth, and nothing else
+    return any(outcomes.get(each) in NOT_THERE for each in inputs)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -79,12 +108,19 @@ def _succeeded(*, bytes_written: int) -> _Ended:
     )
 
 
-def run(
-    *, settings: Settings, graph: Graph, clock: Clock, client: HttpClient, code: Code
+def run(  # noqa: PLR0913 - each is worked out once, by the caller
+    *,
+    settings: Settings,
+    graph: Graph,
+    clock: Clock,
+    client: HttpClient,
+    code: Code,
+    budget: Budget,
 ) -> RunOutput:
-    # Plan, fetch, build and publish, under the single-writer lock. Only keys
-    # never built are worked on: stale, failed and unavailable keys wait for
-    # the steps that bring promotion, retries and probing
+    # Plan, fetch, build, judge and publish, under the single-writer lock, as
+    # much as the budget allows. Keys never built are worked on, and failed ones
+    # once their backoff has passed; stale and unavailable keys wait for the
+    # steps that bring promotion and probing
     location = _location(settings=settings, code=code)
     with write_lock(location=location):
         store = DiskStore(location=location)
@@ -103,6 +139,7 @@ def run(
                 clock=clock,
                 client=client,
                 work=Path(work),
+                budget=budget,
             ).go(started=started, location=location, code=code)
 
 
@@ -126,6 +163,7 @@ class _Run:
     clock: Clock
     client: HttpClient
     work: Path
+    budget: Budget
     _results: list[KeyResult] = field(default_factory=list, init=False)
     _outcomes: dict[KeyRef, StepOutcome] = field(default_factory=dict, init=False)
     _pointers: dict[KeyRef, ContentHash] = field(default_factory=dict, init=False)
@@ -133,6 +171,11 @@ class _Run:
     # but never published is taken up, not fetched or built again
     _versions: tuple[VersionRow, ...] = field(default=(), init=False)
     _fetches: tuple[FetchRow, ...] = field(default=(), init=False)
+    _checks: tuple[CheckRow, ...] = field(default=(), init=False)
+    # What readers see as the run begins, and the order of each asset's keys
+    _snapshot: Mapping[KeyRef, ContentHash] = field(default_factory=dict, init=False)
+    _order: dict[AssetName, tuple[Key, ...]] = field(default_factory=dict, init=False)
+    _profiles: StoredProfiles = field(default_factory=StoredProfiles, init=False)
 
     def go(self, *, started: datetime, location: Path, code: Code) -> RunOutput:
         # Listed and hashed before anything is recorded, so a graph the runner
@@ -153,23 +196,29 @@ class _Run:
         self._finish_publishes()
         self._versions = self.ledger.read(row_type=VersionRow)
         self._fetches = self.ledger.read(row_type=FetchRow)
-        snapshot = self.store.snapshot(at=None)
+        self._checks = self.ledger.read(row_type=CheckRow)
+        self._profiles.add(rows=self.ledger.read(row_type=ProfileRow))
+        self._snapshot = self.store.snapshot(at=None)
+        self._order = {
+            asset: tuple(each.key for each in keys) for asset, keys in expected.items()
+        }
         reads = {
             KeyRef(asset=asset, key=each.key): each
             for asset, keys in expected.items()
             for each in keys
         }
-        for ref in self._plan(expected=expected, hashes=hashes, snapshot=snapshot):
-            self._work_on(
-                ref=ref, expected=reads[ref], hashes=hashes, snapshot=snapshot
-            )
+        for ref in self._plan(expected=expected, hashes=hashes):
+            self._work_on(ref=ref, expected=reads[ref], hashes=hashes)
         self._publish()
-        failed = any(isinstance(result, Failed) for result in self._results)
+        standing = failed_attempts(steps=self.ledger.read(row_type=StepRow))
         ended = RunRow.model_validate(
             {
                 **begun.model_dump(),
                 "ended_at": self.clock.now(),
-                "outcome": RunOutcome.FAILED if failed else RunOutcome.SUCCEEDED,
+                # A key the graph no longer expects is nothing to report
+                "outcome": run_outcome(
+                    standing=[step for ref, step in standing.items() if ref in reads]
+                ),
             }
         )
         self.ledger.end_run(run=ended)
@@ -193,20 +242,18 @@ class _Run:
         *,
         expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
         hashes: CodeHashes,
-        snapshot: Mapping[KeyRef, ContentHash],
     ) -> list[KeyRef]:
         started = self.clock.now()
-        planned = plan(
+        planned = next_plan(
             planned_at=started,
             expected=expected,
-            hashes=hashes.tables,
+            hashes=hashes,
             holdings=Holdings(
-                snapshot=dict(snapshot),
+                snapshot=dict(self._snapshot),
                 versions=self._versions,
                 steps=self.ledger.read(row_type=StepRow),
             ),
-            # Nothing is probed yet, so every key counts as offered
-            unoffered=frozenset(),
+            budget=self.budget,
         )
         step = self._step(
             action=StepAction.PLAN,
@@ -215,19 +262,10 @@ class _Run:
             ended=_succeeded(bytes_written=0),
         )
         self.ledger.record(rows=[step])
-        return [
-            KeyRef(asset=each.asset, key=each.key)
-            for each in planned.keys
-            if each.state == KeyState.MISSING
-        ]
+        return list(planned.taken)
 
     def _work_on(
-        self,
-        *,
-        ref: KeyRef,
-        expected: ExpectedKey,
-        hashes: CodeHashes,
-        snapshot: Mapping[KeyRef, ContentHash],
+        self, *, ref: KeyRef, expected: ExpectedKey, hashes: CodeHashes
     ) -> None:
         if ref.asset.startswith(RAW_PREFIX):
             code_hash = hashes.fetches[ref.asset]
@@ -235,7 +273,9 @@ class _Run:
                 contents=[
                     each.content_hash
                     for each in self._fetches
-                    if _ref(row=each) == ref and each.code_hash == code_hash
+                    if _ref(row=each) == ref
+                    and each.code_hash == code_hash
+                    and self._cleared(fetch=each)
                 ]
             )
             if fetched is None:
@@ -248,10 +288,10 @@ class _Run:
             for asset, keys in expected.reads.items()
             for key in keys
         ]
-        if any(self._outcomes.get(each) in NOT_THERE for each in inputs):
+        if blocked(inputs=inputs, outcomes=self._outcomes):
             self._skip(ref=ref)
             return
-        held = {**snapshot, **self._pointers}
+        held = self._seen()
         # An input left alone this run, in a state a later step works on,
         # leaves what reads it alone too
         if not all(each in held for each in inputs):
@@ -286,6 +326,22 @@ class _Run:
             raw=held[KeyRef(asset=f"{RAW_PREFIX}{ref.asset}", key=ref.key)],
         )
 
+    def _seen(self) -> dict[KeyRef, ContentHash]:
+        # What readers will see once the run publishes what it has made so far
+        return {**self._snapshot, **self._pointers}
+
+    def _cleared(self, *, fetch: FetchRow) -> bool:
+        # A download is taken up only if the run that fetched it judged it and
+        # found nothing wrong: a quarantined one is never built from
+        checks = [
+            check.passed
+            for check in self._checks
+            if check.run == fetch.run
+            and _ref(row=check) == _ref(row=fetch)
+            and check.content_hash == fetch.content_hash
+        ]
+        return bool(checks) and all(checks)
+
     def _kept(self, *, contents: Sequence[ContentHash]) -> ContentHash | None:
         # The newest an earlier run saved that the store still holds
         return next(
@@ -304,7 +360,13 @@ class _Run:
                 into=self.work,
             )
         except FetchError as error:
-            self._fail(ref=ref, action=StepAction.FETCH, started=started, error=error)
+            self._fail(
+                ref=ref,
+                action=StepAction.FETCH,
+                started=started,
+                error=error,
+                rows=(),
+            )
             return
         try:
             fetched = record_fetch(
@@ -323,8 +385,18 @@ class _Run:
             started=started,
             ended=_succeeded(bytes_written=fetched.bytes),
         )
-        self.ledger.record(rows=[fetched, step])
-        self._done(ref=ref, content=fetched.content_hash)
+        judged_at = self.clock.now()
+        judgement = judge_download(
+            declaration=declaration,
+            store=self.store,
+            fetch=fetched,
+            published=self._snapshot.get(ref),
+        )
+        # With its checks, so a download is never taken up unjudged
+        self.ledger.record(
+            rows=[fetched, step, *self._judged(judgement=judgement, at=judged_at)]
+        )
+        self._decided(judgement=judgement)
 
     def _build(
         self,
@@ -335,19 +407,89 @@ class _Run:
         built: DataId,
         raw: ContentHash,
     ) -> None:
-        table = table_of(declaration=self.graph.declarations[ref.asset])
+        declaration = self.graph.declarations[ref.asset]
+        table = table_of(declaration=declaration)
         started = self.clock.now()
         try:
             content = build_key(store=self.store, table=table, raw=raw, work=self.work)
         except BUILD_ERRORS as error:
-            self._fail(ref=ref, action=StepAction.BUILD, started=started, error=error)
+            self._fail(
+                ref=ref,
+                action=StepAction.BUILD,
+                started=started,
+                error=error,
+                rows=(),
+            )
             return
         size = self.store.size(content=content)
-        step = self._step(
+        built_step = self._step(
             action=StepAction.BUILD,
             ref=ref,
             started=started,
             ended=_succeeded(bytes_written=size),
+        )
+        profiled_at = self.clock.now()
+        try:
+            # A profile describes content, whichever run built it, so it is
+            # kept once, and content profiled before is judged by the profile
+            # kept: the streaming engine need not give equal floats twice, and
+            # the checks recorded must agree with the profile re-judged (5.8)
+            profile = self._profiles.get(content=content)
+            kept: tuple[ProfileRow, ...] = ()
+            if profile is None:
+                profile = profile_key(store=self.store, table=table, content=content)
+                kept = profile_rows(content=content, profile=profile)
+        except ProfileError as error:
+            # With the build step, so a key is never on record as built and
+            # neither failed nor judged
+            self._fail(
+                ref=ref,
+                action=StepAction.PROFILE,
+                started=profiled_at,
+                error=error,
+                rows=[built_step],
+            )
+            return
+        self._profiles.add(rows=kept)
+        profile_step = self._step(
+            action=StepAction.PROFILE,
+            ref=ref,
+            started=profiled_at,
+            ended=_succeeded(bytes_written=0),
+        )
+        judged_at = self.clock.now()
+        try:
+            baseline = baseline_of(
+                ref=ref,
+                order=self._order[ref.asset],
+                previous=self._snapshot.get(ref),
+                seen=self._seen(),
+                profiles=self._profiles,
+            )
+        except ProfileError as error:
+            # A stored profile that does not read back fails the keys judged
+            # against it, not the run, and is not left out, which would judge
+            # them by less than their checks say
+            self._fail(
+                ref=ref,
+                action=StepAction.VALIDATE,
+                started=judged_at,
+                error=error,
+                rows=[built_step, *kept, profile_step],
+            )
+            return
+        judgement = judge_key(
+            table=table,
+            keys=declaration.keys,
+            subject=Subject(
+                asset=ref.asset,
+                key=ref.key,
+                data=self.store.scan_object(content=content),
+                profile=profile,
+                baseline=baseline,
+                judged_at=judged_at,
+            ),
+            content=content,
         )
         version = VersionRow(
             run=self.run,
@@ -357,8 +499,11 @@ class _Run:
             data_id=built,
             **parts.model_dump(),
             bytes=size,
-            # Published with the rest of the run, or taken up by the next
-            status=VersionStatus.PENDING,
+            # Published with the rest of the run, or taken up by the next; a
+            # held one is kept unpublished, to be inspected or waived
+            status=(
+                VersionStatus.HELD if judgement.failed() else VersionStatus.PENDING
+            ),
         )
         inputs = [
             InputRow(
@@ -370,9 +515,19 @@ class _Run:
             for asset, keys in reads.items()
             for key, read in keys.items()
         ]
-        # Saved as soon as it is built, so a run killed later loses none of it
-        self.ledger.record(rows=[version, *inputs, step])
-        self._done(ref=ref, content=content)
+        # Saved together as soon as it is judged, so a run killed later loses
+        # none of it, and no version is taken up unjudged
+        self.ledger.record(
+            rows=[
+                version,
+                *inputs,
+                built_step,
+                *kept,
+                profile_step,
+                *self._judged(judgement=judgement, at=judged_at),
+            ]
+        )
+        self._decided(judgement=judgement)
 
     def _publish(self) -> None:
         # Nothing new, nothing published: readers stay on the snapshot they have
@@ -404,6 +559,26 @@ class _Run:
         ]
         self.ledger.record_published(rows=[*entries, *rows], versions=pending)
 
+    def _judged(self, *, judgement: Judgement, at: datetime) -> list[Row]:
+        # The step starts when the key is judged, so re-judging it from its
+        # stored profile later judges it at the same time
+        step = self._step(
+            action=StepAction.VALIDATE,
+            ref=judgement.ref,
+            started=at,
+            ended=_Ended(outcome=judgement.outcome(), bytes_written=0, error=None),
+        )
+        return [*judgement.check_rows(run=self.run), step]
+
+    def _decided(self, *, judgement: Judgement) -> None:
+        result = judgement.result()
+        if isinstance(result, Held):
+            # Readers keep what they see, and what reads it is skipped
+            self._outcomes[judgement.ref] = StepOutcome.HELD
+            self._results.append(result)
+            return
+        self._done(ref=judgement.ref, content=judgement.content_hash)
+
     def _done(self, *, ref: KeyRef, content: ContentHash) -> None:
         self._outcomes[ref] = StepOutcome.SUCCEEDED
         self._pointers[ref] = content
@@ -417,7 +592,13 @@ class _Run:
         )
 
     def _fail(
-        self, *, ref: KeyRef, action: StepAction, started: datetime, error: Exception
+        self,
+        *,
+        ref: KeyRef,
+        action: StepAction,
+        started: datetime,
+        error: Exception,
+        rows: Sequence[Row],
     ) -> None:
         self._outcomes[ref] = StepOutcome.FAILED
         reason = str(error)
@@ -427,7 +608,8 @@ class _Run:
             started=started,
             ended=_Ended(outcome=StepOutcome.FAILED, bytes_written=0, error=reason),
         )
-        self.ledger.record(rows=[step])
+        # With what the key did before it failed, in one transaction
+        self.ledger.record(rows=[*rows, step])
         self._results.append(
             Failed(
                 asset=ref.asset, key=ref.key, outcome=StepOutcome.FAILED, error=reason
@@ -467,5 +649,5 @@ class _Run:
         )
 
 
-def _ref(*, row: VersionRow | FetchRow) -> KeyRef:
+def _ref(*, row: VersionRow | FetchRow | CheckRow) -> KeyRef:
     return KeyRef(asset=row.asset, key=row.key)

@@ -151,7 +151,8 @@ class ProfileRow(Row):
     content_hash: ContentHash
     column_name: str
     statistic: str
-    # The category a share is of; None for every other statistic
+    # The value a count is of, or a sketch bucket's index, as
+    # fryer.validate.profile_rows writes them; None for every other statistic
     category: str | None
     # None where a statistic has no value, such as the mean of an empty column
     value: float | None

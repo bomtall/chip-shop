@@ -205,6 +205,38 @@ def test_the_export_needs_uv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def test_an_export_uv_cannot_make_is_refused(tmp_path: Path) -> None:
+    # A project with no lock, as --frozen never writes one
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0"\n', encoding="utf-8"
+    )
+
+    with pytest.raises(DataIdError) as raised:
+        locked_export(project=tmp_path)
+
+    assert f"uv export failed in {tmp_path}: error: Unable to find lockfile" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("setting", ["UV_LOCKED", "UV_FROZEN"])
+def test_a_callers_lock_setting_adds_nothing_to_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    # CI sets UV_LOCKED, which uv would otherwise warn it ignores
+    monkeypatch.setenv(setting, "1")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0"\n', encoding="utf-8"
+    )
+
+    with pytest.raises(DataIdError) as raised:
+        locked_export(project=tmp_path)
+
+    assert str(raised.value).startswith(
+        f"uv export failed in {tmp_path}: error: Unable to find lockfile"
+    )
+
+
 def test_the_interpreter_names_its_version_build_and_platform() -> None:
     assert interpreter() == (
         f"{sys.implementation.name} {platform.python_version()}{sys.abiflags}"

@@ -1,0 +1,98 @@
+import io
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fryer.cli.machine import Machine
+from fryer.cli.main import main
+from fryer.run.code import Code
+from tests.examples.golden import DATASETS, fixtures
+from tests.fetch.local import CSV, Reply, Routes, mock_transport
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from tests.fetch.local import Sleeper
+
+SALES = "land_registry.price_paid"
+RAW = f"raw.{SALES}"
+FIXTURES = fixtures(asset=SALES)
+LAND_REGISTRY = "publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.com"
+# The declaration lists every year since 1995; the fixture holds two, so its
+# keys are given as static values, which change nothing a key's rows hold
+RANGE = 'kind = "range"\nstep = "year"\nstart = "1995"\n'
+CODE = Code(
+    source=Path(__file__).parents[2] / "src",
+    environment_hash="e" * 64,
+    git_sha="0" * 40,
+    git_dirty=False,
+    image_digest=None,
+)
+# Not a real account; settings only check it against a guarded space
+USER = "someone"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Said:
+    status: int
+    out: str
+    err: str
+
+
+def fixture_datasets(*, folder: Path) -> Path:
+    text = (DATASETS / f"{SALES}.toml").read_text(encoding="utf-8")
+    assert RANGE in text
+    listed = ", ".join(f'"{key}"' for key in FIXTURES)
+    datasets = folder / "datasets"
+    datasets.mkdir()
+    (datasets / f"{SALES}.toml").write_text(
+        text.replace(RANGE, f'kind = "static"\nvalues = [{listed}]\n'),
+        encoding="utf-8",
+    )
+    return datasets
+
+
+def fixture_routes(*, files: Mapping[str, Reply]) -> Routes:
+    # Each file at the published url, which moves it to prod1, as the source does
+    replies: dict[str, list[Reply]] = {}
+    for key, reply in files.items():
+        asked = f"http://prod.{LAND_REGISTRY}/pp-{key}.csv"
+        moved = f"http://prod1.{LAND_REGISTRY}/pp-{key}.csv"
+        replies[asked] = [Reply(status=301, headers={"location": moved})]
+        replies[moved] = [reply]
+    return Routes(replies=replies)
+
+
+def served_fixture() -> Routes:
+    return fixture_routes(
+        files={
+            key: Reply(
+                status=200, headers={"content-type": CSV}, body=path.read_bytes()
+            )
+            for key, path in FIXTURES.items()
+        }
+    )
+
+
+def fixture_machine(
+    *, folder: Path, environ: Mapping[str, str], sleep: Sleeper, routes: Routes
+) -> Machine:
+    return Machine(
+        environ=environ,
+        user=USER,
+        clock=sleep.clock,
+        sleep=sleep,
+        transport=lambda: mock_transport(routes=routes),
+        datasets=fixture_datasets(folder=folder),
+        code=lambda: CODE,
+    )
+
+
+def in_space(*, folder: Path) -> dict[str, str]:
+    return {"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")}
+
+
+def said(*, argv: Sequence[str], machine: Machine) -> Said:
+    out, err = io.StringIO(), io.StringIO()
+    status = main(argv=argv, machine=machine, out=out, err=err)
+    return Said(status=status, out=out.getvalue(), err=err.getvalue())

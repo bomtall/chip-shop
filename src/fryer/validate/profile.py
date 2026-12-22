@@ -101,7 +101,7 @@ class Profile(FrozenModel):
         wrong = [
             name
             for name, column in self.columns.items()
-            if _rows_counted(column=column) != self.row_count
+            if rows_counted(column=column) != self.row_count
         ]
         if wrong:
             msg = (
@@ -112,7 +112,8 @@ class Profile(FrozenModel):
         return self
 
 
-def _rows_counted(*, column: ColumnProfile) -> int:
+def rows_counted(*, column: ColumnProfile) -> int:
+    # Every row is a value, a null or, in a number column, not finite
     counted = column.count + column.null_count
     if isinstance(column, NumberProfile):
         return counted + column.non_finite_count

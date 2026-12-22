@@ -1,0 +1,33 @@
+{
+  "planned_at": "2026-11-01T02:00:00Z",
+  "keys": [
+    {
+      "asset": "raw.land_registry.price_paid",
+      "key": "2024",
+      "state": "missing",
+      "reason": "not fetched yet",
+      "estimated_bytes": null
+    },
+    {
+      "asset": "raw.land_registry.price_paid",
+      "key": "2013",
+      "state": "missing",
+      "reason": "not fetched yet",
+      "estimated_bytes": null
+    },
+    {
+      "asset": "land_registry.price_paid",
+      "key": "2024",
+      "state": "missing",
+      "reason": "not built yet",
+      "estimated_bytes": null
+    },
+    {
+      "asset": "land_registry.price_paid",
+      "key": "2013",
+      "state": "missing",
+      "reason": "not built yet",
+      "estimated_bytes": null
+    }
+  ]
+}

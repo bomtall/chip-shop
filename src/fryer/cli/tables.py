@@ -1,0 +1,129 @@
+from typing import TYPE_CHECKING
+
+from fryer.run.output import Built, Failed, Held, PlanOutput, RunOutput
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import datetime
+
+    from fryer.run.output import KeyResult, Output, StatusOutput
+    from fryer.store.ledger_export import RunRow
+    from fryer.validate.validator import Check
+
+# Enough of a content hash to tell one from another; the JSON holds them whole
+SHORT_HASH = 12
+GAP = "  "
+
+
+def human(*, output: Output) -> str:
+    # For a person at a terminal; scripts and the console read the JSON
+    if isinstance(output, PlanOutput):
+        return _plan(output=output)
+    if isinstance(output, RunOutput):
+        return _run(output=output)
+    return _status(output=output)
+
+
+def _plan(*, output: PlanOutput) -> str:
+    return f"planned at {_time(at=output.planned_at)}\n" + _table(
+        header=("asset", "key", "state", "estimated bytes", "reason"),
+        rows=[
+            (
+                each.asset,
+                each.key,
+                each.state,
+                "" if each.estimated_bytes is None else f"{each.estimated_bytes:,}",
+                each.reason,
+            )
+            for each in output.keys
+        ],
+    )
+
+
+def _run(*, output: RunOutput) -> str:
+    head = _run_line(run=output.run)
+    if not output.results:
+        return f"{head}nothing to do\n"
+    return head + _table(
+        header=("asset", "key", "outcome", "detail"),
+        rows=[
+            (result.asset, result.key, result.outcome, _detail(result=result))
+            for result in output.results
+        ],
+    )
+
+
+def _status(*, output: StatusOutput) -> str:
+    text = f"checked at {_time(at=output.checked_at)}\n"
+    text += (
+        "no run yet\n" if output.last_run is None else _run_line(run=output.last_run)
+    )
+    text += "\nheld\n" + _table(
+        header=("asset", "key", "content", "run", "failed checks"),
+        rows=[
+            (
+                each.asset,
+                each.key,
+                each.content_hash[:SHORT_HASH],
+                each.run,
+                _checks(checks=each.failed_checks),
+            )
+            for each in output.held
+        ],
+    )
+    return (
+        text
+        + "\nfreshness\n"
+        + _table(
+            header=("asset", "newest key", "changed at"),
+            rows=[
+                (each.asset, each.newest_key, _time(at=each.changed_at))
+                for each in output.freshness
+            ],
+        )
+    )
+
+
+def _run_line(*, run: RunRow) -> str:
+    ended = "not ended" if run.ended_at is None else f"ended {_time(at=run.ended_at)}"
+    return (
+        f"run {run.run}: {run.outcome}, started {_time(at=run.started_at)}, {ended}\n"
+    )
+
+
+def _detail(*, result: KeyResult) -> str:
+    if isinstance(result, Built):
+        return result.content_hash[:SHORT_HASH]
+    if isinstance(result, Held):
+        held = _checks(checks=result.failed_checks)
+        return f"{result.content_hash[:SHORT_HASH]} held by {held}"
+    if isinstance(result, Failed):
+        return result.error
+    return "an input failed or was held"
+
+
+def _checks(*, checks: Sequence[Check]) -> str:
+    return ", ".join(
+        str(check.validator)
+        if check.column_name is None
+        else f"{check.validator} on {check.column_name}"
+        for check in checks
+    )
+
+
+def _time(*, at: datetime) -> str:
+    return f"{at:%Y-%m-%dT%H:%M:%SZ}"
+
+
+def _table(*, header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    # Plain columns, padded to the widest cell; an empty table says so
+    if not rows:
+        return "none\n"
+    widths = [max(map(len, column)) for column in zip(header, *rows, strict=True)]
+    return "".join(
+        GAP.join(
+            cell.ljust(width) for cell, width in zip(row, widths, strict=True)
+        ).rstrip()
+        + "\n"
+        for row in (header, *rows)
+    )

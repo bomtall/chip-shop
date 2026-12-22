@@ -32,7 +32,7 @@ def load_declaration(*, path: Path) -> Declaration:
     try:
         declaration = Declaration.model_validate(data)
     except ValidationError as error:
-        problems = [_describe(error=each) for each in error.errors()]
+        problems = [describe_error(error=each) for each in error.errors()]
         _refuse(path=path, problems=problems)
     if declaration.table is not None:
         problems = vocabulary_problems(table=declaration.table)
@@ -53,6 +53,6 @@ def _refuse(*, path: Path, problems: list[str]) -> NoReturn:
     raise DeclarationError(msg)
 
 
-def _describe(*, error: ErrorDetails) -> str:
+def describe_error(*, error: ErrorDetails) -> str:
     where = ".".join(str(part) for part in error["loc"]) or "the file"
     return f"{where}: {error['msg'].removeprefix('Value error, ')}"

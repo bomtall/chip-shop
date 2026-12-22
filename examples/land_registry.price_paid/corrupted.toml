@@ -1,0 +1,126 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2024"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2024"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "2024"
+# Whole rows, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2024"
+# The last row stops after its eighth field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2024"
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_building_name_not_in_utf_8"
+key = "2024"
+# One letter of a building name written in Latin-1
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "an_unknown_property_type"
+key = "2024"
+# A code the declaration does not map, which a lenient map would make a null
+# that no check could tell from one the source left
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_day_that_does_not_exist"
+key = "2024"
+# The 31st of November
+build_error = "conversion from `str` to `date` failed in column 'date'"
+
+[[variants]]
+name = "a_price_written_with_a_comma"
+key = "2024"
+build_error = "conversion from `str` to `i64` failed in column 'price'"
+
+# The built key
+
+[[variants]]
+name = "a_transaction_id_used_twice"
+key = "2024"
+# A sale added under the November sale's id
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_transaction_id_left_empty"
+key = "2024"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_price_left_empty"
+key = "2024"
+caught_by = [{ validator = "not_null", column_name = "price" }]
+
+[[variants]]
+name = "a_negative_price"
+key = "2024"
+caught_by = [{ validator = "value_range", column_name = "price" }]
+
+[[variants]]
+name = "every_price_in_pence"
+key = "2024"
+# Prices a hundred times over, as a source that changed its unit would give
+caught_by = [{ validator = "median", column_name = "price" }]
+
+[[variants]]
+name = "a_sale_with_no_date"
+key = "2024"
+# A sale added, so every month keeps its sale
+caught_by = [{ validator = "not_null", column_name = "date" }]
+
+[[variants]]
+name = "a_sale_in_the_future"
+key = "2024"
+# A sale added in 2027, after the time judged, so the months from 2025 to it
+# are missing too
+caught_by = [
+    { validator = "not_in_the_future", column_name = "date" },
+    { validator = "no_date_gaps", column_name = "date" },
+]
+
+[[variants]]
+name = "a_year_missing_june"
+key = "2024"
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "a_year_missing_january"
+key = "2013"
+# At the start of the year, which no gap between two sales would show
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "a_postcode_without_its_space"
+key = "2024"
+caught_by = [{ validator = "text_format", column_name = "postcode" }]
