@@ -13,6 +13,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    from pydantic.main import IncEx
+
     from fryer.core.declaration import AssetName, Declaration, Key
     from fryer.core.ids import ContentHash
 
@@ -21,6 +23,8 @@ if TYPE_CHECKING:
 # send every key back through promotion
 LEFT_OUT = frozenset({"description", "licence", "attribution", "display", "verify"})
 LEFT_OUT_OF_TABLE = frozenset({"suites", "validators"})
+LEFT_OUT_OF_COLUMNS = frozenset({"bounds"})
+LEFT_OUT_OF_SOURCE = frozenset({"max_shrink"})
 
 
 class DataIdParts(FrozenModel):
@@ -40,9 +44,13 @@ def data_id(*, parts: DataIdParts) -> DataId:
 
 
 def config_hash(*, declaration: Declaration) -> str:
-    exclude: dict[str, bool | set[str]] = {
+    exclude: IncEx = {
         **dict.fromkeys(LEFT_OUT, True),
-        "table": set(LEFT_OUT_OF_TABLE),
+        "source": set(LEFT_OUT_OF_SOURCE),
+        "table": {
+            **dict.fromkeys(LEFT_OUT_OF_TABLE, True),
+            "columns": {"__all__": set(LEFT_OUT_OF_COLUMNS)},
+        },
     }
     config = declaration.model_dump(mode="json", exclude=exclude)
     if config["table"] is not None:

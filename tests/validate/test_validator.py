@@ -10,7 +10,13 @@ from pydantic import ValidationError
 
 from fryer.validate.completeness import RowCountBounds
 from fryer.validate.profile import FlagProfile, Profile
-from fryer.validate.registry import VALIDATORS, load_validator
+from fryer.validate.raw import RawValidator
+from fryer.validate.registry import (
+    RAW_VALIDATORS,
+    VALIDATORS,
+    RegistryError,
+    load_validator,
+)
 from fryer.validate.validator import (
     Check,
     Subject,
@@ -121,8 +127,20 @@ def test_measured_text_reads_back_as_the_same_number(value: float) -> None:
     assert float(measured_text(value=value)) == value
 
 
-def test_every_name_has_a_validator() -> None:
-    assert set(VALIDATORS) == set(ValidatorName)
+def test_every_name_has_one_validator_of_built_or_raw_data() -> None:
+    assert set(RawValidator.__subclasses__()) == set(RAW_VALIDATORS.values())
+    assert not set(VALIDATORS) & set(RAW_VALIDATORS)
+    assert set(VALIDATORS) | set(RAW_VALIDATORS) == set(ValidatorName)
+
+
+@pytest.mark.parametrize("name", sorted(RAW_VALIDATORS))
+def test_config_cannot_load_a_raw_validator_as_one_of_built_data(
+    name: ValidatorName,
+) -> None:
+    with pytest.raises(RegistryError) as raised:
+        load_validator(name=name, params={})
+
+    assert f"{name} judges a raw download, not a built key" in str(raised.value)
 
 
 @pytest.mark.parametrize(

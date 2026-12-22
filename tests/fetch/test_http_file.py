@@ -5,8 +5,9 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
-from fryer.core.declaration import Source, load_declaration
+from fryer.core.declaration import Source
 from fryer.core.ids import RunId
+from fryer.core.load import load_declaration
 from fryer.fetch import http_file
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError

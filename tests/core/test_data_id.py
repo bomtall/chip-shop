@@ -15,8 +15,8 @@ from fryer.core.data_id import (
     interpreter,
     locked_export,
 )
-from fryer.core.declaration import load_declaration
 from fryer.core.ids import ContentHash
+from fryer.core.load import load_declaration
 from tests.core.declarations import (
     ARTICLE_PAGES,
     DERIVED,
@@ -25,8 +25,12 @@ from tests.core.declarations import (
 )
 
 REPO = Path(__file__).parents[2]
-# Two columns, so their order can be swapped
-SALES = MINIMAL + '\n[table.columns.price]\ndtype = "i64"\n'
+# Columns whose order can be swapped, and a date a suite can judge
+SALES = (
+    MINIMAL
+    + '\n[table.columns.price]\ndtype = "i64"\n'
+    + '\n[table.columns.sold_on]\ndtype = "date"\nkind = "event_date"\n'
+)
 A, B, C = (ContentHash(letter * 64) for letter in "abc")
 ID = '[table.columns.id]\ndtype = "str"\n'
 PRICE = '[table.columns.price]\ndtype = "i64"\n'
@@ -63,8 +67,16 @@ def _sales(*, root: Path, text: str) -> str:
             'primary_key = ["id"]\nsuites = ["yearly_series"]\n',
         ),
         (
+            '[table.columns.price]\ndtype = "i64"\n',
+            ('[table.columns.price]\ndtype = "i64"\nbounds = { median = [1, 9] }\n'),
+        ),
+        (
             'terms = "https://data.example.org/terms"\n',
             'terms = "https://data.example.org/terms"\nobey_robots = true\n',
+        ),
+        (
+            'terms = "https://data.example.org/terms"\n',
+            'terms = "https://data.example.org/terms"\nmax_shrink = 0.2\n',
         ),
         (
             'description = "Synthetic sales."\nlicence = "OGL-3.0"\n',
@@ -79,6 +91,8 @@ def _sales(*, root: Path, text: str) -> str:
         "the proof level",
         "its validators",
         "its suites",
+        "a column's bounds",
+        "how far its raw file may shrink",
         "a default written out",
         "the order of fields",
     ],

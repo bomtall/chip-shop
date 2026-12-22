@@ -74,6 +74,38 @@ def test_the_bounds_still_apply_once_the_baseline_exists() -> None:
     assert not check.passed
 
 
+# Bounds declared on a column, which give no drift settings
+BOUNDS_ONLY = Mean(
+    column="price",
+    low=0,
+    high=1000,
+    change=None,
+    max_change=None,
+    minimum_baseline=None,
+)
+
+
+@pytest.mark.parametrize(("price", "passed"), [(500.0, True), (1001.0, False)])
+def test_without_drift_settings_the_bounds_alone_judge_whatever_the_baseline(
+    price: float, *, passed: bool
+) -> None:
+    check = _check(mean=BOUNDS_ONLY, price=price, baseline=(_prices(100),) * 3)
+
+    assert check.passed is passed
+    assert check.expected == "mean from 0.0 to 1000.0"
+
+
+@pytest.mark.parametrize("missing", ["change", "max_change", "minimum_baseline"])
+def test_drift_settings_are_given_all_together(missing: str) -> None:
+    settings = {"change": "share", "max_change": 0.1, "minimum_baseline": 3}
+    params = {"column": "price", "low": 0, "high": 1, **settings, missing: None}
+
+    with pytest.raises(ValidationError) as raised:
+        Mean.model_validate(params)
+
+    assert "go together or not at all" in str(raised.value)
+
+
 @pytest.mark.parametrize(
     ("price", "passed"), [(50.0, True), (150.0, True), (151.0, False), (49.0, False)]
 )

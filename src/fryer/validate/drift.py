@@ -7,13 +7,8 @@ from typing import TYPE_CHECKING, Self, override
 from pydantic import Field, PositiveInt, model_validator
 
 from fryer.core.declaration import Identifier
-from fryer.validate.validator import (
-    Check,
-    Subject,
-    Validator,
-    measured_text,
-    refuse_unordered,
-)
+from fryer.core.ordered import refuse_unordered
+from fryer.validate.validator import Check, Subject, Validator, measured_text
 
 if TYPE_CHECKING:
     from fryer.validate.profile import ColumnProfile, Profile
@@ -55,18 +50,30 @@ class Drift(Validator):
     day one. Once enough baseline keys hold the statistic, it must also stay
     within max_change of their median, as a share of it or as an amount; the
     median rather than the mean, so one odd neighbour does not move it.
+    Without drift settings, as bounds declared on a column give it, the
+    bounds alone judge it.
     """
 
     column: Identifier
     low: float
     high: float
-    max_change: float = Field(ge=0)
-    change: Change
-    minimum_baseline: PositiveInt
+    # The drift settings, given all together or all as None; required either
+    # way, so a validator says which it is
+    max_change: float | None = Field(ge=0)
+    change: Change | None
+    minimum_baseline: PositiveInt | None
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
         refuse_unordered(low=self.low, high=self.high)
+        return self
+
+    @model_validator(mode="after")
+    def _drift_whole(self) -> Self:
+        settings = (self.max_change, self.change, self.minimum_baseline)
+        if len({setting is None for setting in settings}) > 1:
+            msg = "max_change, change and minimum_baseline go together or not at all"
+            raise ValueError(msg)
         return self
 
     @abstractmethod
@@ -87,7 +94,8 @@ class Drift(Validator):
         baseline = self._baseline(profiles=subject.baseline.profiles())
         centre = (
             statistics.median(baseline)
-            if len(baseline) >= self.minimum_baseline
+            if self.minimum_baseline is not None
+            and len(baseline) >= self.minimum_baseline
             else None
         )
         if measured is None:
@@ -97,14 +105,8 @@ class Drift(Validator):
             passed, value = True, None
         else:
             value = measured.value
-            passed = self.low <= value <= self.high and (
-                centre is None
-                or within_change(
-                    value=value,
-                    centre=centre,
-                    change=self.change,
-                    max_change=self.max_change,
-                )
+            passed = self.low <= value <= self.high and self._within(
+                value=value, centre=centre
             )
         return Check(
             validator=self.name,
@@ -112,6 +114,15 @@ class Drift(Validator):
             passed=passed,
             measured=None if value is None else measured_text(value=value),
             expected=self._expected(centre=centre, keys=len(baseline)),
+        )
+
+    def _within(self, *, value: float, centre: float | None) -> bool:
+        # No centre until enough baseline keys hold the statistic, and none
+        # ever without drift settings, which _drift_whole gives all or none of
+        if centre is None or self.change is None or self.max_change is None:
+            return True
+        return within_change(
+            value=value, centre=centre, change=self.change, max_change=self.max_change
         )
 
     def _baseline(self, *, profiles: tuple[Profile, ...]) -> list[float]:
@@ -128,6 +139,12 @@ class Drift(Validator):
             f"{self._label()} from {measured_text(value=self.low)}"
             f" to {measured_text(value=self.high)}"
         )
+        if (
+            self.change is None
+            or self.max_change is None
+            or self.minimum_baseline is None
+        ):
+            return bounds
         if centre is None:
             return (
                 f"{bounds}, with change judged once {self.minimum_baseline}"

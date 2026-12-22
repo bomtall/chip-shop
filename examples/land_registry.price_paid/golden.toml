@@ -2,5 +2,5 @@
 # to the data; it is made only by python -m tests.examples.regenerate
 
 [content]
-"2013" = "06dbb1ba7e434dd3641facc8f765994f3604a4c6d7f62c94d725e6ba9069aa11"
-"2024" = "ceefcb4935e7fbc2c7304eda47d4943be51ef2848d9bc9c94f24bc78c23ecb2b"
+"2013" = "1b4072760d364f35c6984140d793532b95b3aae95617675af0cd275628f4a465"
+"2024" = "b30749699303c9c573c3fa50c40c0a363119e3ea6e299b0bed30a5d3741d5c20"

@@ -78,6 +78,9 @@ class Manifests:
         keys = manifest.pointers.get(asset, {})
         return {key: ContentHash(content) for key, content in keys.items()}
 
+    def snapshot(self, *, at: RunId | None) -> Mapping[KeyRef, ContentHash]:
+        return _pointers(manifest=self._read(at=at))
+
     def _read(self, *, at: RunId | None) -> Manifest | None:
         path = self._current if at is None else self._manifests / _file_name(run=at)
         try:

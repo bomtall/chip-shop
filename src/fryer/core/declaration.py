@@ -1,18 +1,13 @@
-import tomllib
 from datetime import timedelta
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING, Annotated, Literal, Self
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, Field, ValidationError, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
 from fryer.core.frozen import FrozenModel
+from fryer.core.ordered import refuse_unordered
 from fryer.core.period import Step, first_day
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from pydantic_core import ErrorDetails
 
 # A source makes a raw asset named raw.<name>, so raw is not free as a namespace
 RAW_PREFIX = "raw."
@@ -138,6 +133,19 @@ class Column(FrozenModel):
     # The significant digits a float is hashed to: a sum computed in parallel can
     # differ in its last bits, which is not a change of data. A double holds 17
     digits: int | None = Field(default=None, ge=1, le=17)
+    # The lowest and highest a statistic may be, by the name of its validator,
+    # such as median; thresholds, so left out of the config hash
+    bounds: dict[Identifier, tuple[float, float]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _bounds_ordered(self) -> Self:
+        for statistic, (low, high) in self.bounds.items():
+            try:
+                refuse_unordered(low=low, high=high)
+            except ValueError as error:
+                msg = f"bounds of {statistic}: {error}"
+                raise ValueError(msg) from error
+        return self
 
     @model_validator(mode="after")
     def _map_needs_str(self) -> Self:
@@ -223,6 +231,10 @@ class Source(FrozenModel):
     interval: timedelta = timedelta(days=1)
     # A dependent fetch: an upstream table decides what is fetched, as a feed does
     reads: dict[AssetName, KeyMapping] = Field(default_factory=dict)
+    # The share of what readers see now a download may be smaller by. Half by
+    # default: a cut-off download or a stub, not a revision, which moves a file
+    # by far less. A threshold, so left out of the config hash
+    max_shrink: float = Field(default=0.5, gt=0, lt=1)
 
     @model_validator(mode="after")
     def _url_on_declared_host(self) -> Self:
@@ -361,38 +373,3 @@ class Declaration(FrozenModel):
         if problem is not None:
             raise ValueError(problem)
         return self
-
-
-class DeclarationError(Exception):
-    pass
-
-
-def load_declaration(*, path: Path) -> Declaration:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        msg = f"{path}: not readable as UTF-8 text: {error}"
-        raise DeclarationError(msg) from error
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as error:
-        msg = f"{path}: not valid TOML: {error}"
-        raise DeclarationError(msg) from error
-    try:
-        declaration = Declaration.model_validate(data)
-    except ValidationError as error:
-        problems = "\n".join(f"  {_describe(error=e)}" for e in error.errors())
-        msg = f"{path}:\n{problems}"
-        raise DeclarationError(msg) from error
-    if path.stem != declaration.name:
-        msg = (
-            f"{path}: a declaration file is named after its asset,"
-            f" so this one must be {declaration.name}.toml"
-        )
-        raise DeclarationError(msg)
-    return declaration
-
-
-def _describe(*, error: ErrorDetails) -> str:
-    where = ".".join(str(part) for part in error["loc"]) or "the file"
-    return f"{where}: {error['msg'].removeprefix('Value error, ')}"

@@ -30,6 +30,11 @@ def _sold_on(*days: date | None) -> pl.DataFrame:
     return pl.DataFrame({"sold_on": list(days)}, schema={"sold_on": pl.Date})
 
 
+def _judged(*, data: pl.DataFrame, key: str) -> Subject:
+    # Judged on JUDGED_AT's day, 2024-04-02
+    return replace(subject_of(data=data), key=key)
+
+
 def test_dates_within_the_range_pass() -> None:
     check = RANGE.check(subject=subject_of(data=SALES))
 
@@ -139,7 +144,10 @@ def test_a_series_without_gaps_passes() -> None:
         column_name="sold_on",
         passed=True,
         measured="0",
-        expected="no month missing between the first and the last",
+        expected=(
+            "no month missing across the key's period, or between the first and"
+            " the last"
+        ),
     )
 
 
@@ -165,7 +173,8 @@ def test_each_interval_counts_the_periods_missing(
 ) -> None:
     series = NoDateGaps(column="sold_on", interval=interval)
 
-    check = series.check(subject=subject_of(data=_sold_on(*days)))
+    # A key that is not a period, so only the dates bound the series
+    check = series.check(subject=_judged(data=_sold_on(*days), key="all"))
 
     assert check.measured == str(missing)
 
@@ -234,12 +243,63 @@ def test_a_null_inside_the_series_is_not_a_period() -> None:
     assert MONTHLY.check(subject=subject_of(data=corrupted)).measured == "1"
 
 
+def _over(*, data: pl.DataFrame) -> Subject:
+    # The key 2024, judged once the year is over
+    return replace(subject_of(data=data), judged_at=datetime(2025, 1, 1, tzinfo=UTC))
+
+
+@pytest.mark.parametrize(
+    ("kept", "missing"),
+    [
+        pytest.param(range(1, 13), 0, id="every month"),
+        pytest.param(range(2, 13), 1, id="no january"),
+        pytest.param(range(1, 12), 1, id="no december"),
+        pytest.param(range(7, 13), 6, id="no first half"),
+        pytest.param(range(1, 7), 6, id="no second half"),
+    ],
+)
+def test_a_past_key_is_judged_across_its_whole_period(
+    kept: range, missing: int
+) -> None:
+    data = _sold_on(*(date(2024, month, 15) for month in kept))
+
+    assert MONTHLY.check(subject=_over(data=data)).measured == str(missing)
+
+
+def test_a_key_still_filling_is_judged_from_its_start_to_its_latest_date() -> None:
+    # Judged on 2024-04-02, so April to December are not yet due, but January was
+    no_january = _sold_on(date(2024, 2, 1), date(2024, 3, 1))
+
+    assert MONTHLY.check(subject=subject_of(data=no_january)).measured == "1"
+
+
+@pytest.mark.parametrize(
+    ("judged_on", "missing"),
+    [
+        pytest.param(date(2024, 3, 31), 0, id="on its last day"),
+        pytest.param(date(2024, 4, 1), 1, id="the day after"),
+    ],
+)
+def test_a_key_is_over_the_day_after_its_last_day(
+    judged_on: date, missing: int
+) -> None:
+    daily = NoDateGaps(column="sold_on", interval=Interval.DAY)
+    but_the_last = _sold_on(*(date(2024, 3, day) for day in range(1, 31)))
+    subject = replace(
+        _judged(data=but_the_last, key="2024-03"),
+        judged_at=datetime.combine(judged_on, datetime.min.time(), tzinfo=UTC),
+    )
+
+    assert daily.check(subject=subject).measured == str(missing)
+
+
+def test_a_key_that_is_not_a_period_is_bounded_by_its_dates() -> None:
+    data = _sold_on(date(2024, 6, 1), date(2024, 7, 1))
+
+    assert MONTHLY.check(subject=_judged(data=data, key="all")).measured == "0"
+
+
 FUTURE = NotInTheFuture(column="sold_on")
-
-
-def _judged(*, data: pl.DataFrame, key: str) -> Subject:
-    # Judged on JUDGED_AT's day, 2024-04-02
-    return replace(subject_of(data=data), key=key)
 
 
 def test_dates_up_to_the_day_judged_pass() -> None:

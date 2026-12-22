@@ -7,7 +7,7 @@ from fryer.core.frozen import FrozenModel
 from fryer.store.ledger_export import FetchRow
 
 if TYPE_CHECKING:
-    from fryer.core.ids import RunId
+    from fryer.core.ids import ContentHash, RunId
     from fryer.store.interface import KeyRef, Store
 
 
@@ -34,9 +34,6 @@ def record_fetch(
 ) -> FetchRow:
     # Stores the bytes and says where they came from; the ledger keeps the record
     content = store.put_raw(source=download.path)
-    with store.open_raw(content=content) as stream:
-        # Measured as stored, not as the source is now, which may have changed
-        size = stream.seek(0, os.SEEK_END)
     return FetchRow(
         run=run,
         asset=ref.asset,
@@ -47,6 +44,12 @@ def record_fetch(
         etag=download.etag,
         last_modified=download.last_modified,
         content_hash=content,
-        bytes=size,
+        # Measured as stored, not as the source is now, which may have changed
+        bytes=stored_size(store=store, content=content),
         code_hash=code_hash,
     )
+
+
+def stored_size(*, store: Store, content: ContentHash) -> int:
+    with store.open_raw(content=content) as stream:
+        return stream.seek(0, os.SEEK_END)

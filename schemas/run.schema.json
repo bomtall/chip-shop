@@ -273,7 +273,12 @@
         "not_in_the_future",
         "freshness",
         "row_count_change",
-        "null_rate_change"
+        "null_rate_change",
+        "text_format",
+        "raw_not_empty",
+        "raw_not_html",
+        "raw_size_change",
+        "raw_field_count"
       ],
       "title": "ValidatorName",
       "type": "string"

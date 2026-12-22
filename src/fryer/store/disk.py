@@ -49,7 +49,7 @@ class DiskStore:
             raise StoreError(msg)
         # Checked before anything is written, so a snapshot can never name an
         # object that is not there for its readers
-        unknown = [str(c) for c in pointers.values() if not self._holds(content=c)]
+        unknown = [str(c) for c in pointers.values() if not self.holds(content=c)]
         if unknown:
             msg = (
                 f"cannot publish objects the store does not hold: {', '.join(unknown)}"
@@ -61,6 +61,13 @@ class DiskStore:
         self, *, asset: AssetName, at: RunId | None = None
     ) -> Mapping[Key, ContentHash]:
         return self._manifests.resolve(asset=asset, at=at)
+
+    def snapshot(self, *, at: RunId | None) -> Mapping[KeyRef, ContentHash]:
+        # Every key of every asset, as the ledger records a snapshot's entries
+        return self._manifests.snapshot(at=at)
+
+    def published(self, *, run: RunId) -> bool:
+        return self._manifests.published(run=run)
 
     def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame:
         keys = self.resolve(asset=asset, at=at)
@@ -75,5 +82,16 @@ class DiskStore:
         scans = {key: self._objects.scan(content=c) for key, c in keys.items()}
         return joined(asset=asset, scans=scans)
 
-    def _holds(self, *, content: ContentHash) -> bool:
+    def size(self, *, content: ContentHash) -> int:
+        # The bytes kept for it on disk, raw or built, as the ledger records them
+        if self._raw.holds(content=content):
+            return self._raw.size(content=content)
+        return self._objects.size(content=content)
+
+    def sweep(self) -> None:
+        # What a write killed part way left in tmp/. Only the run that holds the
+        # single-writer lock may call this: any other write may be in progress
+        self._raw.sweep()
+
+    def holds(self, *, content: ContentHash) -> bool:
         return self._raw.holds(content=content) or self._objects.holds(content=content)

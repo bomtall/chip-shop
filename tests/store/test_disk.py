@@ -8,6 +8,7 @@ from fryer.core.ids import ContentHash, RunId
 from fryer.store.disk import DiskStore
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.lookup import ACCESS_CLASS, scan_locations
+from fryer.store.objects import DATA
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,3 +74,65 @@ def test_an_object_gone_since_publishing_is_reported_missing_not_raw(
         store.scan(asset=SALES.asset)
 
     assert f"no object {sales}" in str(raised.value)
+
+
+def test_the_size_of_raw_and_of_a_table_is_what_is_kept_on_disk(
+    tmp_path: Path,
+) -> None:
+    store = DiskStore(location=tmp_path)
+    source = tmp_path / "source.csv"
+    source.write_bytes(b"id,price\na,1\n")
+    raw = store.put_raw(source=source)
+    sales = store.put_table(table=TABLE, primary_key=["id"], digits={})
+
+    assert store.size(content=raw) == len(b"id,price\na,1\n")
+    data = tmp_path / ACCESS_CLASS / "objects" / sales / DATA
+    assert store.size(content=sales) == data.stat().st_size
+
+
+def test_the_size_of_what_the_store_does_not_hold_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(StoreError) as raised:
+        DiskStore(location=tmp_path).size(content=ContentHash("a" * 64))
+
+    assert "no object" in str(raised.value)
+
+
+def test_sweeping_clears_tmp_and_keeps_what_is_stored(tmp_path: Path) -> None:
+    store = DiskStore(location=tmp_path)
+    sales = store.put_table(table=TABLE, primary_key=["id"], digits={})
+    leftover = tmp_path / ACCESS_CLASS / "tmp" / "tmpkilled"
+    leftover.write_bytes(b"half")
+
+    store.sweep()
+
+    assert not leftover.parent.exists()
+    assert store.size(content=sales) > 0
+
+
+def test_a_snapshot_holds_every_asset_as_of_its_run(tmp_path: Path) -> None:
+    store = DiskStore(location=tmp_path)
+    source = tmp_path / "source.csv"
+    source.write_bytes(b"id,price\na,1\n")
+    raw = KeyRef(asset="raw.example.sales", key="2024")
+    first = {raw: store.put_raw(source=source)}
+    second = {SALES: store.put_table(table=TABLE, primary_key=["id"], digits={})}
+    later = RunId("20261012T020000Z-9c1d")
+    store.publish(run=FIRST, pointers=first)
+    store.publish(run=later, pointers=second)
+
+    assert store.snapshot(at=FIRST) == first
+    assert store.snapshot(at=None) == {**first, **second}
+    assert store.published(run=later)
+    assert not store.published(run=RunId("20261013T020000Z-0000"))
+
+
+def test_nothing_published_is_an_empty_snapshot(tmp_path: Path) -> None:
+    assert DiskStore(location=tmp_path).snapshot(at=None) == {}
+
+
+def test_the_store_says_what_it_holds(tmp_path: Path) -> None:
+    store = DiskStore(location=tmp_path)
+    sales = store.put_table(table=TABLE, primary_key=["id"], digits={})
+
+    assert store.holds(content=sales)
+    assert not store.holds(content=ContentHash("a" * 64))

@@ -30,7 +30,10 @@ from fryer.store.ledger_export import (
     Row,
     RunOutcome,
     RunRow,
+    SnapshotEntryRow,
     Table,
+    VersionRow,
+    VersionStatus,
     current_export,
     scan_export,
     to_frame,
@@ -550,3 +553,120 @@ def test_an_export_is_on_disk_before_current_names_it(
     assert root in before
     assert ("sync", exports) in events[move:swap]
     assert events[swap + 1 :] == [("sync", exports)]
+
+
+def test_rows_read_back_as_they_were_recorded(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    rows = sample_rows()
+
+    ledger.record(rows=_all_rows())
+
+    for table, row_type in ROWS.items():
+        assert ledger.read(row_type=row_type) == tuple(rows[table]), table
+
+
+def test_a_ledger_never_written_reads_as_empty(tmp_path: Path) -> None:
+    assert _ledger(tmp_path=tmp_path).read(row_type=RunRow) == ()
+
+
+def test_a_row_type_with_no_table_cannot_be_read(tmp_path: Path) -> None:
+    with pytest.raises(LedgerError) as raised:
+        _ledger(tmp_path=tmp_path).read(row_type=Row)
+
+    assert "the ledger has no table for a Row" in str(raised.value)
+
+
+def test_a_run_recorded_as_interrupted_is_given_its_end(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    begun = _run(run=FIRST)
+    other = _run(run=SECOND)
+    ledger.record(rows=[begun, other])
+    ended = begun.model_copy(
+        update={"ended_at": START.replace(minute=5), "outcome": RunOutcome.SUCCEEDED}
+    )
+
+    ledger.end_run(run=ended)
+
+    assert ledger.read(row_type=RunRow) == (ended, other)
+
+
+def test_a_run_ends_once(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    begun = _run(run=FIRST)
+    ledger.record(rows=[begun])
+    ended = begun.model_copy(
+        update={"ended_at": START.replace(minute=5), "outcome": RunOutcome.FAILED}
+    )
+    ledger.end_run(run=ended)
+
+    with pytest.raises(LedgerError) as raised:
+        ledger.end_run(run=ended.model_copy(update={"outcome": RunOutcome.SUCCEEDED}))
+
+    assert f"run {FIRST} is not recorded as running" in str(raised.value)
+    assert ledger.read(row_type=RunRow) == (ended,)
+
+
+def test_a_run_not_recorded_cannot_end(tmp_path: Path) -> None:
+    ended = _run(run=FIRST).model_copy(
+        update={"ended_at": START, "outcome": RunOutcome.SUCCEEDED}
+    )
+
+    with pytest.raises(LedgerError) as raised:
+        _ledger(tmp_path=tmp_path).end_run(run=ended)
+
+    assert f"run {FIRST} is not recorded as running" in str(raised.value)
+
+
+def test_a_run_cannot_end_without_a_time(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    ledger.record(rows=[_run(run=FIRST)])
+
+    with pytest.raises(LedgerError) as raised:
+        ledger.end_run(run=_run(run=FIRST))
+
+    assert "cannot end without the time it ended" in str(raised.value)
+
+
+def _pending() -> list[VersionRow]:
+    return [
+        version.model_copy(update={"status": VersionStatus.PENDING})
+        for version in sample_rows()[Table.VERSIONS]
+        if isinstance(version, VersionRow)
+    ]
+
+
+def test_publishing_marks_pending_versions_with_what_the_publish_records(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    first, second = _pending()
+    ledger.record(rows=[first, second])
+    entry = SnapshotEntryRow(
+        run=first.run, asset=first.asset, key=first.key, content_hash=first.content_hash
+    )
+
+    ledger.record_published(rows=[entry], versions=[first])
+
+    published = first.model_copy(update={"status": VersionStatus.PUBLISHED})
+    assert ledger.read(row_type=VersionRow) == (published, second)
+    assert ledger.read(row_type=SnapshotEntryRow) == (entry,)
+
+
+def test_only_a_pending_version_is_published_and_a_refusal_records_nothing(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    first, second = _pending()
+    published = second.model_copy(update={"status": VersionStatus.PUBLISHED})
+    ledger.record(rows=[first, published])
+    entry = SnapshotEntryRow(
+        run=first.run, asset=first.asset, key=first.key, content_hash=first.content_hash
+    )
+
+    with pytest.raises(LedgerError) as raised:
+        ledger.record_published(rows=[entry], versions=[first, second])
+
+    assert f"{second.asset} {second.key} built in run {second.run}" in str(raised.value)
+    assert "is not recorded as pending" in str(raised.value)
+    assert ledger.read(row_type=VersionRow) == (first, published)
+    assert ledger.read(row_type=SnapshotEntryRow) == ()

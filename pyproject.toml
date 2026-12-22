@@ -73,6 +73,7 @@ runtime-evaluated-base-classes = [
     "pydantic.BaseModel",
     "fryer.core.frozen.FrozenModel",
     "fryer.validate.validator.Validator",
+    "fryer.validate.raw.RawValidator",
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]

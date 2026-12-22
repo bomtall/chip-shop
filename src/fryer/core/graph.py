@@ -1,15 +1,10 @@
 import textwrap
 from typing import TYPE_CHECKING, NoReturn
 
-from fryer.core.declaration import (
-    RAW_PREFIX,
-    AssetName,
-    Declaration,
-    DeclarationError,
-    load_declaration,
-)
+from fryer.core.declaration import RAW_PREFIX, AssetName, Declaration
 from fryer.core.frozen import FrozenModel
 from fryer.core.keys import key_problems
+from fryer.core.load import DeclarationError, load_declaration
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

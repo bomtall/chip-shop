@@ -26,6 +26,7 @@ from fryer.store.ledger_export import (
     Column,
     Row,
     Table,
+    VersionStatus,
     columns,
     write_export,
 )
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
     from fryer.core.ids import RunId
+    from fryer.store.ledger_export import RunRow, VersionRow
 
 DATABASE = "ledger.sqlite"
 # Only the service account may enter the folder or open the file, so no reader
@@ -87,6 +89,73 @@ class Ledger:
         with self._connected() as connection:
             for table, values in stored.items():
                 connection.executemany(_insert(table=table), values)
+            connection.commit()
+
+    def read[R: Row](self, *, row_type: type[R]) -> tuple[R, ...]:
+        # In the order recorded, as the export holds them; what the planner
+        # judges by, which an interrupted run never exported
+        table = _table_of(row_type=row_type)
+        with self._connected() as connection:
+            frame = _table(connection=connection, table=table)
+        return tuple(
+            row_type.model_validate(row) for row in frame.iter_rows(named=True)
+        )
+
+    def end_run(self, *, run: RunRow) -> None:
+        # The one row that changes: a run is recorded as interrupted when it
+        # starts, so one killed part way says so, and given its end once it has
+        # one. Every other row is only ever added
+        if run.ended_at is None:
+            msg = f"run {run.run} cannot end without the time it ended"
+            raise LedgerError(msg)
+        with self._connected() as connection:
+            ended = connection.execute(
+                f'UPDATE "{Table.RUNS}" SET "ended_at" = ?, "outcome" = ?'  # noqa: S608 - names are the code's own; values are bound
+                ' WHERE "run" = ? AND "ended_at" IS NULL',
+                (
+                    _value(table=Table.RUNS, name="ended_at", value=run.ended_at),
+                    run.outcome,
+                    run.run,
+                ),
+            )
+            if ended.rowcount != 1:
+                msg = f"run {run.run} is not recorded as running, so cannot end"
+                raise LedgerError(msg)
+            connection.commit()
+
+    def record_published(
+        self, *, rows: Sequence[Row], versions: Sequence[VersionRow]
+    ) -> None:
+        # A version is recorded pending as soon as it is built, so a run killed
+        # before it publishes loses none of its work, and is marked published
+        # with the rest of what a publish records, in one transaction, so the
+        # ledger never holds a snapshot without its versions' change
+        stored = _stored(rows=rows)
+        with self._connected() as connection:
+            for table, values in stored.items():
+                connection.executemany(_insert(table=table), values)
+            for version in versions:
+                changed = connection.execute(
+                    f'UPDATE "{Table.VERSIONS}" SET "status" = ?'  # noqa: S608 - names are the code's own; values are bound
+                    ' WHERE "run" = ? AND "asset" = ? AND "key" = ?'
+                    ' AND "data_id" = ? AND "content_hash" = ? AND "status" = ?',
+                    (
+                        VersionStatus.PUBLISHED,
+                        version.run,
+                        version.asset,
+                        version.key,
+                        version.data_id,
+                        version.content_hash,
+                        VersionStatus.PENDING,
+                    ),
+                )
+                if changed.rowcount != 1:
+                    msg = (
+                        f"{version.asset} {version.key} built in run {version.run}"
+                        " is not recorded as pending, so cannot be published"
+                    )
+                    # Not committed, so nothing of this call is kept
+                    raise LedgerError(msg)
             connection.commit()
 
     def export(self, *, root: Path, run: RunId) -> None:
@@ -223,14 +292,18 @@ def _insert(*, table: Table) -> str:
     return f'INSERT INTO "{table}" ({listed}) VALUES ({marks})'  # noqa: S608 - names are the code's own; values are bound
 
 
+def _table_of(*, row_type: type[Row]) -> Table:
+    tables = {each: table for table, each in ROWS.items()}
+    if row_type not in tables:
+        msg = f"the ledger has no table for a {row_type.__name__}"
+        raise LedgerError(msg)
+    return tables[row_type]
+
+
 def _stored(*, rows: Sequence[Row]) -> dict[Table, list[tuple[object, ...]]]:
-    tables = {row_type: table for table, row_type in ROWS.items()}
     stored: dict[Table, list[tuple[object, ...]]] = {}
     for row in rows:
-        table = tables.get(type(row))
-        if table is None:
-            msg = f"the ledger has no table for a {type(row).__name__}"
-            raise LedgerError(msg)
+        table = _table_of(row_type=type(row))
         values = tuple(
             _value(table=table, name=name, value=getattr(row, name))
             for name in ROWS[table].model_fields

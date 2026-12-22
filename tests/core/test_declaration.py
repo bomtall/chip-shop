@@ -3,14 +3,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fryer.core.declaration import (
-    Access,
-    AssetFormat,
-    CollectedKeys,
-    DeclarationError,
-    SourceFormat,
-    load_declaration,
-)
+from fryer.core.declaration import Access, AssetFormat, CollectedKeys, SourceFormat
+from fryer.core.load import DeclarationError, load_declaration
 from tests.core.declarations import (
     ARTICLE_PAGES,
     DATASETS,

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -6,6 +6,7 @@ import pytest
 from fryer.core.data_id import DataIdParts, data_id, inputs_hash
 from fryer.core.ids import ContentHash
 from fryer.core.keys import ALL_KEY, ExpectedKey
+from fryer.run.budget import Budget, budgeted
 from fryer.run.output import KeyState
 from fryer.run.planner import AssetHashes, Holdings, PlanError, plan
 from fryer.store.interface import KeyRef
@@ -169,16 +170,16 @@ def test_a_new_dataset_is_every_key_missing() -> None:
     assert {each.estimated_bytes for each in output.keys} == {None}
 
 
-def test_everything_built_is_current_and_in_the_expected_order() -> None:
+def test_everything_built_is_current_upstream_first_and_newest_first() -> None:
     output = _plan(
         years=YEARS, hashes=HASHES, holdings=_built(years=YEARS), unoffered=frozenset()
     )
 
     assert [(each.asset, each.key, each.state) for each in output.keys] == [
-        (RAW, "2024", KeyState.CURRENT),
         (RAW, "2025", KeyState.CURRENT),
-        (SALES, "2024", KeyState.CURRENT),
+        (RAW, "2024", KeyState.CURRENT),
         (SALES, "2025", KeyState.CURRENT),
+        (SALES, "2024", KeyState.CURRENT),
         (SUMMARY, ALL_KEY, KeyState.CURRENT),
     ]
     assert output.keys[0].reason == "fetched"
@@ -583,12 +584,13 @@ def test_a_stale_key_with_no_part_to_blame_says_its_data_id_changed() -> None:
 
     states = _states(output=output)
     assert states[ref.asset, ref.key] == (KeyState.STALE, "data id changed")
-    # Held with no version on record, so nothing to estimate its size from
     assert states[unrecorded.asset, unrecorded.key] == (
         KeyState.STALE,
         "data id changed",
     )
-    assert output.keys[2].estimated_bytes is None
+    # Held with no version on record, so its size is its neighbour's
+    sizes = {each.key: each.estimated_bytes for each in output.keys}
+    assert sizes == {"2024": BYTES, "2025": BYTES, ALL_KEY: BYTES}
 
 
 def test_hashes_must_cover_exactly_the_expected_tables() -> None:
@@ -664,3 +666,71 @@ def test_a_data_id_whose_content_readers_see_is_current_whatever_its_status() ->
     )
 
     assert states[SALES, "2025"] == (KeyState.CURRENT, "data id matches")
+
+
+def test_a_plan_is_cut_to_its_budget_newest_first() -> None:
+    years = (*YEARS, "2026", "2027")
+    fetched = step_row(
+        run=FIRST,
+        action=StepAction.FETCH,
+        asset=RAW,
+        key="2025",
+        outcome=StepOutcome.SUCCEEDED,
+    ).model_copy(update={"bytes_written": 600})
+    holdings = _built(years=YEARS).model_copy(update={"steps": (fetched,)})
+
+    expected = _expected(years=years)
+
+    done = budgeted(
+        plan=plan(
+            planned_at=PLANNED_AT,
+            expected=expected,
+            hashes=HASHES,
+            holdings=holdings,
+            unoffered=frozenset(),
+        ),
+        expected=expected,
+        holdings=holdings,
+        budget=Budget(
+            keys=100, bytes=1_600, duration=timedelta(hours=1), spend_gbp=0.0
+        ),
+    )
+
+    # Each new key is estimated from its nearest neighbour on record
+    assert [
+        (each.key, each.state, each.estimated_bytes) for each in done.output.keys
+    ] == [
+        ("2027", KeyState.MISSING, 600),
+        ("2026", KeyState.MISSING, 600),
+        ("2025", KeyState.CURRENT, None),
+        ("2024", KeyState.CURRENT, None),
+        ("2027", KeyState.MISSING, BYTES),
+        ("2026", KeyState.MISSING, BYTES),
+        ("2025", KeyState.CURRENT, None),
+        ("2024", KeyState.CURRENT, None),
+        (ALL_KEY, KeyState.STALE, BYTES),
+    ]
+    # The newest table key goes with its raw key, before the older raw key
+    assert done.taken == (
+        KeyRef(asset=RAW, key="2027"),
+        KeyRef(asset=SALES, key="2027"),
+    )
+    states = _states(output=done.output)
+    assert states[RAW, "2026"] == (
+        KeyState.MISSING,
+        "not fetched yet; left for a later run, past the run's byte budget",
+    )
+    assert states[SALES, "2026"] == (
+        KeyState.MISSING,
+        (
+            "not built yet; left for a later run,"
+            " as it reads raw.example.sales 2026, which is left too"
+        ),
+    )
+    assert states[SUMMARY, ALL_KEY] == (
+        KeyState.STALE,
+        (
+            "reads example.sales 2026, which is not built yet; left for a later run,"
+            " past the run's byte budget with what it waits for"
+        ),
+    )
