@@ -50,6 +50,9 @@ class RawStore:
     def holds(self, *, content: ContentHash) -> bool:
         return linked(path=self._raw / checked(content=content))
 
+    def size(self, *, content: ContentHash) -> int:
+        return (self._raw / checked(content=content)).stat().st_size
+
     def sweep(self) -> None:
         # What a write killed part way left behind. Only the run that holds the
         # single-writer lock may call this: any other write may be in progress

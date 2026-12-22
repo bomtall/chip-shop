@@ -1,0 +1,173 @@
+import shutil
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from fryer.clean.configured import build_configured
+from fryer.core.code_hash import reached_code
+from fryer.core.data_id import DataIdParts, data_id
+from fryer.core.declaration import Declaration
+from fryer.core.graph import Graph, load_graph
+from fryer.run.code import (
+    Code,
+    UnsupportedError,
+    code_hashes,
+    source_of,
+    table_of,
+)
+from tests.core.declarations import DERIVED, MINIMAL
+
+SRC = Path(__file__).parents[2] / "src"
+DATASETS = Path(__file__).parents[2] / "datasets"
+SALES = "land_registry.price_paid"
+RAW = f"raw.{SALES}"
+ENVIRONMENT = "e" * 64
+INPUTS = "1" * 64
+# Not the default, so a source that names it is told apart
+SHRINK = 0.2
+# A change of logic in each module a config-driven build reads its raw through
+LOGIC = {
+    "fryer/clean/headerless.py": ('EMPTY = ""', 'EMPTY = "-"'),
+    "fryer/clean/table.py": ("if source != name", "if source"),
+    "fryer/clean/cast.py": ("strict=True", "strict=False"),
+}
+
+
+def _code(*, source: Path) -> Code:
+    return Code(
+        source=source,
+        environment_hash=ENVIRONMENT,
+        git_sha="0" * 40,
+        git_dirty=False,
+        image_digest=None,
+    )
+
+
+def _graph(*, tmp_path: Path, text: str, name: str) -> Graph:
+    folder = tmp_path / "datasets"
+    folder.mkdir()
+    (folder / f"{name}.toml").write_text(text, encoding="utf-8")
+    return load_graph(directory=folder)
+
+
+def _data_id(*, source: Path, datasets: Path) -> str:
+    hashes = code_hashes(
+        graph=load_graph(directory=datasets), code=_code(source=source), assets=[SALES]
+    )
+    parts = DataIdParts(**hashes.tables[SALES].model_dump(), inputs_hash=INPUTS)
+    return data_id(parts=parts)
+
+
+def test_a_config_driven_build_follows_its_reader_and_its_cleaning() -> None:
+    reached = reached_code(root=SRC, entries=(build_configured.__module__,))
+
+    assert {
+        "fryer.clean.configured",
+        "fryer.clean.headerless",
+        "fryer.clean.refuse",
+        "fryer.clean.table",
+        "fryer.clean.cast",
+        "fryer.clean.codes",
+        "fryer.clean.rename",
+    } <= set(reached.modules)
+    assert not [
+        module
+        for module in reached.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+@pytest.mark.parametrize(("module", "change"), list(LOGIC.items()), ids=list(LOGIC))
+def test_a_change_to_the_reader_or_the_cleaning_changes_the_data_id(
+    tmp_path: Path, module: str, change: tuple[str, str]
+) -> None:
+    shutil.copytree(SRC / "fryer", tmp_path / "fryer")
+    path = tmp_path / module
+    old, new = change
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    assert _data_id(source=tmp_path, datasets=DATASETS) != _data_id(
+        source=SRC, datasets=DATASETS
+    )
+
+
+def test_a_change_to_the_runner_does_not_change_the_data_id(tmp_path: Path) -> None:
+    shutil.copytree(SRC / "fryer", tmp_path / "fryer")
+    runner = tmp_path / "fryer/run/runner.py"
+    runner.write_text(runner.read_text(encoding="utf-8") + "\nX = 1\n")
+
+    assert _data_id(source=tmp_path, datasets=DATASETS) == _data_id(
+        source=SRC, datasets=DATASETS
+    )
+
+
+def test_how_far_a_raw_file_may_shrink_does_not_change_the_data_id(
+    tmp_path: Path,
+) -> None:
+    # A threshold, so tuning it sends no key back through promotion
+    shutil.copytree(DATASETS, tmp_path / "datasets")
+    path = tmp_path / f"datasets/{SALES}.toml"
+    text = path.read_text(encoding="utf-8")
+    old = 'fetch = "http_file"\n'
+    assert old in text
+    path.write_text(
+        text.replace(old, f"{old}max_shrink = {SHRINK}\n", 1), encoding="utf-8"
+    )
+    shrinking = load_graph(directory=tmp_path / "datasets").declarations[SALES]
+    assert shrinking.source is not None
+    assert shrinking.source.max_shrink == SHRINK
+
+    assert _data_id(source=SRC, datasets=tmp_path / "datasets") == _data_id(
+        source=SRC, datasets=DATASETS
+    )
+
+
+def test_the_parts_of_a_table_and_the_fetch_code_are_hashed() -> None:
+    graph = load_graph(directory=DATASETS)
+
+    hashes = code_hashes(graph=graph, code=_code(source=SRC), assets=[RAW, SALES])
+
+    assert list(hashes.fetches) == [RAW]
+    assert hashes.fetches[RAW] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    )
+    assert list(hashes.tables) == [SALES]
+    assert hashes.tables[SALES].environment_hash == ENVIRONMENT
+
+
+def test_a_named_build_is_refused(tmp_path: Path) -> None:
+    text = MINIMAL.replace("[source]", 'build = "fryer.derive.sales:clean"\n\n[source]')
+    graph = _graph(tmp_path=tmp_path, text=text, name="example.sales")
+
+    with pytest.raises(UnsupportedError) as raised:
+        code_hashes(graph=graph, code=_code(source=SRC), assets=["example.sales"])
+
+    assert "example.sales names a build, fryer.derive.sales:clean" in str(raised.value)
+
+
+def test_a_fetch_pattern_the_runner_has_not_got_is_refused(tmp_path: Path) -> None:
+    text = MINIMAL.replace('fetch = "http_file"', 'fetch = "arcgis_paged"')
+    graph = _graph(tmp_path=tmp_path, text=text, name="example.sales")
+
+    with pytest.raises(UnsupportedError) as raised:
+        code_hashes(graph=graph, code=_code(source=SRC), assets=["raw.example.sales"])
+
+    assert "raw.example.sales is fetched by arcgis_paged" in str(raised.value)
+
+
+def test_what_a_declaration_does_not_have_is_refused() -> None:
+    derived = Declaration.model_validate(tomllib.loads(DERIVED))
+    raw_only = Declaration.model_validate(
+        tomllib.loads(MINIMAL.partition("[table]")[0])
+    )
+
+    with pytest.raises(UnsupportedError) as no_source:
+        source_of(declaration=derived)
+    with pytest.raises(UnsupportedError) as no_table:
+        table_of(declaration=raw_only)
+
+    assert "derived.sales_by_area has no source" in str(no_source.value)
+    assert "example.sales declares no table" in str(no_table.value)

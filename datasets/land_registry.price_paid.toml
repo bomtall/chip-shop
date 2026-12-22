@@ -21,6 +21,8 @@ start = "1995"
 
 [table]
 primary_key = ["id_transaction"]
+# Judged by month within each year, as a key is a year
+suites = ["yearly_series"]
 
 # The source file has no header row, so these are in its column order
 

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Self, override
 from pydantic import Field, model_validator
 
 from fryer.core.declaration import Identifier
+from fryer.core.ordered import refuse_unordered
 from fryer.validate.drift import Change, change_text, within_change
 from fryer.validate.validator import (
     Check,
@@ -11,7 +12,6 @@ from fryer.validate.validator import (
     Validator,
     ValidatorName,
     measured_text,
-    refuse_unordered,
 )
 
 if TYPE_CHECKING:

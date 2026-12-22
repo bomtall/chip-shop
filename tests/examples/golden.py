@@ -3,11 +3,12 @@ from pathlib import Path
 
 import polars as pl
 
-from fryer.clean.headerless import scan_headerless_csv
-from fryer.clean.table import clean_table
-from fryer.core.declaration import Declaration, Key, Table, load_declaration
+from fryer.clean.configured import build_configured
+from fryer.core.declaration import Declaration, Key, Table
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, Digest
+from fryer.core.load import load_declaration
+from fryer.run.build import digits_of
 from fryer.store.disk import DiskStore
 
 REPO = Path(__file__).parents[2]
@@ -58,22 +59,16 @@ def _table(*, asset: str) -> Table:
 
 def cleaned(*, asset: str, raw: Path) -> pl.LazyFrame:
     # The config-driven build of one key
-    table = _table(asset=asset)
-    return clean_table(table=table, raw=scan_headerless_csv(path=raw, table=table))
+    return build_configured(table=_table(asset=asset), raw=raw)
 
 
 def build(*, asset: str, raw: Path, location: Path) -> ContentHash:
     # One key built and kept as the real store keeps it
     table = _table(asset=asset)
-    digits = {
-        name: column.digits
-        for name, column in table.columns.items()
-        if column.digits is not None
-    }
     return DiskStore(location=location).put_table(
         table=cleaned(asset=asset, raw=raw),
         primary_key=table.primary_key,
-        digits=digits,
+        digits=digits_of(table=table),
     )
 
 

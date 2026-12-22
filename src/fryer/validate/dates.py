@@ -20,7 +20,6 @@ from fryer.validate.validator import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from datetime import datetime
 
 
 class DateRange(Validator):
@@ -82,8 +81,8 @@ _EVERY: Mapping[Interval, str] = {
 
 
 class NoDateGaps(Validator):
-    # A series with a period missing between its first and last, such as a
-    # month a source left out of a yearly file
+    # A series with a period missing, such as a month a source left out of a
+    # yearly file, or a download cut off before the year it holds was over
     name = ValidatorName.NO_DATE_GAPS
 
     column: Identifier
@@ -93,7 +92,7 @@ class NoDateGaps(Validator):
     def check(self, *, subject: Subject) -> Check:
         profiled = subject.profile.columns.get(self.column)
         missing = (
-            self._missing(data=subject.data, profiled=profiled)
+            self._missing(subject=subject, profiled=profiled)
             if isinstance(profiled, TimeProfile)
             else None
         )
@@ -103,12 +102,25 @@ class NoDateGaps(Validator):
             # None when the column is missing or not a time, which ColumnType names
             passed=missing == 0,
             measured=None if missing is None else measured_text(value=missing),
-            expected=f"no {self.interval} missing between the first and the last",
+            expected=(
+                f"no {self.interval} missing across the key's period, or between"
+                " the first and the last"
+            ),
         )
 
-    def _missing(self, *, data: pl.LazyFrame, profiled: TimeProfile) -> int:
+    def _missing(self, *, subject: Subject, profiled: TimeProfile) -> int:
         if profiled.earliest is None or profiled.latest is None:
             return 0
+        earliest, latest = profiled.earliest.date(), profiled.latest.date()
+        period = _period(key=subject.key)
+        if period is not None:
+            # A key that is a period should hold the whole of it, so a period
+            # missing at either end of it counts as one between would. One still
+            # filling is counted only to its latest date, since how far short of
+            # the day judged it may stop is what Freshness judges
+            earliest = min(earliest, period.first)
+            if subject.judged_at.date() > period.last:
+                latest = max(latest, period.last)
         # Taken to UTC first, as the profile takes every time
         periods = (
             pl.col(self.column)
@@ -117,21 +129,19 @@ class NoDateGaps(Validator):
         )
         # Distinct periods only, so the streaming engine never holds the rows
         found = (
-            data.select(periods.drop_nulls().n_unique())
+            subject.data.select(periods.drop_nulls().n_unique())
             .collect(engine="streaming")
             .item()
         )
-        spanned = _periods(
-            earliest=profiled.earliest, latest=profiled.latest, interval=self.interval
-        )
+        spanned = _periods(earliest=earliest, latest=latest, interval=self.interval)
         return spanned - found
 
 
-def _periods(*, earliest: datetime, latest: datetime, interval: Interval) -> int:
+def _periods(*, earliest: date, latest: date, interval: Interval) -> int:
     # The periods from the first to the last, both counted
     match interval:
         case Interval.DAY:
-            return (latest.date() - earliest.date()).days + 1
+            return (latest - earliest).days + 1
         case Interval.MONTH:
             return (
                 (latest.year - earliest.year) * 12 + latest.month - earliest.month + 1
@@ -206,9 +216,9 @@ class Freshness(Validator):
     @override
     def check(self, *, subject: Subject) -> Check:
         end = subject.judged_at.date()
-        last = _last_day(key=subject.key)
-        if last is not None:
-            end = min(end, last)
+        period = _period(key=subject.key)
+        if period is not None:
+            end = min(end, period.last)
         latest = _latest(subject=subject, column=self.column)
         if latest is None:
             passed, day = False, None
@@ -226,16 +236,21 @@ class Freshness(Validator):
         )
 
 
-def _last_day(*, key: str) -> date | None:
-    # The last day of a key that is a period; every step writes its keys in
-    # its own format, so at most one reads it. None for any other key, such
-    # as all
+@dataclass(frozen=True, kw_only=True)
+class _Period:
+    first: date
+    last: date
+
+
+def _period(*, key: str) -> _Period | None:
+    # The days of a key that is a period; every step writes its keys in its
+    # own format, so at most one reads it. None for any other key, such as all
     for step in Step:
         try:
             day = first_day(step=step, key=key)
         except KeyFormatError:
             continue
-        return _period_end(step=step, first=day)
+        return _Period(first=day, last=_period_end(step=step, first=day))
     return None
 
 

@@ -120,3 +120,19 @@ def test_the_code_hash_follows_the_config_driven_build_and_its_utilities() -> No
         "fryer.core.declaration",
     } <= set(reached.modules)
     assert not any(name.startswith("fryer.store") for name in reached.modules)
+
+
+def test_the_config_driven_build_reaches_no_validator_vocabulary() -> None:
+    # A new column kind, suite or threshold must not give every key of every
+    # table a new data id, since no built row could differ
+    reached = reached_code(root=SRC, entries=("fryer.clean.table",))
+
+    core = {name for name in reached.modules if name.startswith("fryer.core")}
+    assert core == {
+        "fryer.core",
+        "fryer.core.declaration",
+        "fryer.core.frozen",
+        "fryer.core.ordered",
+        "fryer.core.period",
+    }
+    assert not any(name.startswith("fryer.validate") for name in reached.modules)

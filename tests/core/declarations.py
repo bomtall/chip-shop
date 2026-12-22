@@ -68,17 +68,16 @@ window = "day"
 [table]
 primary_key = ["url"]
 
+# The text kinds, such as url and headline, come with the text validators
 [table.columns.url]
 dtype = "str"
-kind = "url"
 
 [table.columns.headline]
 dtype = "str"
-kind = "headline"
 
 [table.columns.published_at]
 dtype = "datetime"
-kind = "published_at"
+kind = "event_date"
 """
 
 ARTICLE_PAGES = """\

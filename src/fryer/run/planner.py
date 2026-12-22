@@ -6,6 +6,8 @@ from fryer.core.declaration import RAW_PREFIX, AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, DataId, Digest
 from fryer.run.attempts import failed_attempts
+from fryer.run.estimates import estimate
+from fryer.run.order import WORKED, ordered
 from fryer.run.output import KeyState, PlannedKey, PlanOutput
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import StepOutcome, StepRow, VersionRow, VersionStatus
@@ -90,8 +92,21 @@ def plan(
                     judged=judged,
                 )
             )
+    keys = ordered(keys=tuple(each.key for each in judged.values()))
+    costs = estimate(
+        refs=[_ref(key=each) for each in keys if each.state in WORKED],
+        expected=expected,
+        holdings=holdings,
+    )
+    # Cut to a run's budget afterwards, by fryer.run.budget
     return PlanOutput(
-        planned_at=planned_at, keys=tuple(each.key for each in judged.values())
+        planned_at=planned_at,
+        keys=tuple(
+            each.model_copy(update={"estimated_bytes": costs[_ref(key=each)].bytes})
+            if _ref(key=each) in costs
+            else each
+            for each in keys
+        ),
     )
 
 
@@ -154,23 +169,17 @@ def _table(
         for version in known.versions.get(ref, [])
         if version.content_hash == held
     ]
-    return _Judged(
-        key=PlannedKey(
-            asset=ref.asset,
-            key=ref.key,
-            state=KeyState.STALE,
-            reason=(
-                _waits(read=behind[0], known=known, judged=judged)
-                if behind
-                else _changes(
-                    parts=_parts(reads=reads, hashes=hashes, known=known),
-                    versions=versions,
-                )
-            ),
-            # Built again, it is likely the size it was
-            estimated_bytes=next((version.bytes for version in versions), None),
+    return _unsettled(
+        ref=ref,
+        state=KeyState.STALE,
+        reason=(
+            _waits(read=behind[0], known=known, judged=judged)
+            if behind
+            else _changes(
+                parts=_parts(reads=reads, hashes=hashes, known=known),
+                versions=versions,
+            )
         ),
-        settled=False,
     )
 
 
@@ -266,10 +275,14 @@ def _unsettled(*, ref: KeyRef, state: KeyState, reason: str) -> _Judged:
 
 
 def _planned(*, ref: KeyRef, state: KeyState, reason: str) -> PlannedKey:
-    # Nothing to estimate from: never built, or nothing to do
+    # Estimated once every key is judged, from what its neighbours took too
     return PlannedKey(
         asset=ref.asset, key=ref.key, state=state, reason=reason, estimated_bytes=None
     )
+
+
+def _ref(*, key: PlannedKey) -> KeyRef:
+    return KeyRef(asset=key.asset, key=key.key)
 
 
 def _named(*, ref: KeyRef) -> str:

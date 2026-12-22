@@ -4,6 +4,7 @@ import polars as pl
 from pydantic import model_validator
 
 from fryer.core.declaration import Identifier
+from fryer.core.ordered import refuse_unordered
 from fryer.validate.profile import IdentifierProfile, NumberProfile, TextProfile
 from fryer.validate.validator import (
     Check,
@@ -12,7 +13,6 @@ from fryer.validate.validator import (
     Validator,
     ValidatorName,
     measured_text,
-    refuse_unordered,
 )
 
 
