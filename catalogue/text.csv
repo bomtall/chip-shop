@@ -1,0 +1,25 @@
+key,reader,param,title,publisher,basis,licence,enabled
+laws_acts,legislation,ukpga,UK Acts of Parliament,The National Archives,law as made,Open Government Licence v3,yes
+laws_regulations,legislation,uksi,UK statutory instruments,The National Archives,law as made,Open Government Licence v3,yes
+treaties,govuk,international_treaty,International treaties,"Foreign, Commonwealth and Development Office",treaty text,Open Government Licence v3,yes
+bills,bills,,Bills before Parliament and their progress,UK Parliament,official record,Open Parliament Licence,yes
+commons_votes,votes,,House of Commons votes,UK Parliament,official record,Open Parliament Licence,yes
+ons_bulletins,ons_bulletins,,ONS statistical bulletins,Office for National Statistics,"official statistics, explained",Open Government Licence v3,yes
+gov_statistics_accredited,govuk,national_statistics,Accredited statistics releases,UK government departments,"official statistics, explained",Open Government Licence v3,yes
+gov_statistics_official,govuk,official_statistics,Official statistics releases,UK government departments,"official statistics, explained",Open Government Licence v3,yes
+medicine_recalls,govuk,medical_safety_alert,Medicine and medical device alerts,MHRA,regulator notice,Open Government Licence v3,yes
+drug_safety,govuk,drug_safety_update,Drug safety updates,MHRA,regulator notice,Open Government Licence v3,yes
+product_recalls,govuk,product_safety_alert_report_recall,Product recalls and safety alerts,Office for Product Safety and Standards,regulator notice,Open Government Licence v3,yes
+food_alerts,food_alerts,,Food and allergy alerts,Food Standards Agency,regulator notice,Open Government Licence v3,yes
+animal_disease,govuk,animal_disease_case,Animal disease cases,Defra and APHA,official record,Open Government Licence v3,yes
+chemical_hazards,govuk,ukhsa_chemical_hazard,Chemical hazard information,UK Health Security Agency,scientific reference,Open Government Licence v3,yes
+aaib,govuk,aaib_report,Air accident reports,Air Accidents Investigation Branch,investigation findings,Open Government Licence v3,yes
+maib,govuk,maib_report,Marine accident reports,Marine Accident Investigation Branch,investigation findings,Open Government Licence v3,yes
+raib,govuk,raib_report,Rail accident reports,Rail Accident Investigation Branch,investigation findings,Open Government Licence v3,yes
+competition_cases,govuk,cma_case,Merger and competition cases,Competition and Markets Authority,regulator decision,Open Government Licence v3,yes
+gov_algorithms,govuk,algorithmic_transparency_record,Algorithms and AI used by government,UK public bodies,self-reported record,Open Government Licence v3,yes
+who_outbreaks,outbreaks,,Disease outbreak reports,World Health Organization,case reports,see WHO terms of use,yes
+us_rules,us_rules,,US federal final rules,US Federal Register,law as made,US government work,yes
+clinical_trials,trials,,Late-stage trials with posted results,ClinicalTrials.gov,sponsor-reported record,see ClinicalTrials.gov terms,yes
+earthquakes,earthquakes,5.5,Earthquakes of magnitude 5.5 and over,US Geological Survey,measurement,US government work,yes
+un_resolutions,un_resolutions,,UN Security Council resolutions 1946 to 2025,"UN, compiled by academics on Zenodo",resolution text,CC0,yes

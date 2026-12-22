@@ -233,3 +233,16 @@ Needs only phase 6.
 | ☐ | 15.5 | Models as assets; the first local embedding asset | Changing the model file changes the data id |
 | ☐ | 15.6 | Search indexes and search in the console | Yesterday's news is searchable by text and by similarity |
 | ☐ | 15.7 | The manual inbox | A file dropped in is collected as raw |
+
+## Phase 16: The wider catalogue
+
+Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's own interface with a new fetch pattern and takes up its rows of `catalogue/`, removing each row as its declaration lands.
+
+| | Id | Step | Done when |
+|---|---|---|---|
+| ☐ | 16.1 | ONS datasets and time series (`catalogue/uk.csv`, source `ons`) | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
+| ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1 |
+| ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1; a changed page layout fails loudly, not silently |
+| ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`) | As 16.1 |
+| ☐ | 16.5 | World Bank, IMF, BIS, WHO and Eurostat (`catalogue/world.csv`), with the statistical performance score per country | As 16.1; a slow or timed-out API is retried, not failed at once |
+| ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |

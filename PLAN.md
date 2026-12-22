@@ -144,6 +144,24 @@ Each source was sent a header-only or one-byte request.
 
 Not yet inspected: the existing data layout on the server. The checkout this plan was written from has no `.env` or data directory.
 
+### The wider catalogue, gathered 2026-12-21
+
+`catalogue/` lists the datasets to bring in after the original seven, so they are not lost. They were gathered to keep up with the world and where it is heading, from trustworthy, factual sources that have history and keep being updated. Each row names its source, theme, title, the publisher's id and a URL. Nothing reads these files: a dataset is taken up by writing its declaration in `datasets/`, and its row is then removed.
+
+| File | Datasets | Publishers |
+|---|---|---|
+| `catalogue/uk.csv` | 165, 56 of them NHS or health | ONS 64, NHS 48, GOV.UK statistics 45, the public health outcomes framework 5, UKHSA 3 |
+| `catalogue/world.csv` | 103, each saying what its figures rest on and who first published them | World Bank 44, BIS 19, WHO 18, IMF 12, Eurostat 6, files 4 |
+| `catalogue/text.csv` | 24 factual text feeds, with publisher, basis and licence | Legislation, Parliament's bills and votes, ONS bulletins, official statistics releases, safety alerts (MHRA, product safety, food, animal disease, chemical hazards), accident investigation reports (air, marine, rail), CMA cases, government algorithms, WHO outbreak reports, US federal rules, trial results, earthquakes, UN Security Council resolutions |
+
+What was settled when the lists were made:
+- **Left out on purpose:** speeches, press releases, news, policy papers, debates, executive orders and opinion-based rankings, because they are not factual records.
+- **Left out because automated access was refused:** NHS prescribing (NHSBSA) and NASA's temperature files.
+- **A licence is needed first:** court judgments from Find Case Law need a free licence from The National Archives for bulk analysis.
+- **Text licences:** 17 feeds are under the Open Government Licence v3 and 2 under the Open Parliament Licence; 2 are US government works, 1 is CC0, and 2 (WHO, ClinicalTrials.gov) have their own terms, to be read before each is taken up.
+- **Country quality:** a world dataset may carry the World Bank's 0 to 100 statistical performance score per country. It rates the statistical system, not honesty; 70 and over as good and under 50 as weak are our own cut-offs.
+- **Not checked live:** the lists came with scripts that were tested only against simulated responses, apart from two Our World in Data downloads. ONS file downloads, the DfE CSV route, the public health outcomes CSV route, the Eurostat bulk download and the layout of NHS edition pages were not seen working. NHS pages and ONS bulletins are read from web pages, so they are the likeliest to break, and the World Bank API timed out on several checks. Each source is checked as its step starts, as the original sources were on 2026-10-09.
+
 ## Terms
 
 | Term | Meaning |

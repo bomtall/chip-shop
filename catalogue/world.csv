@@ -1,0 +1,104 @@
+source,theme,title,id,url,evidence,original_source
+wb,Economy,GDP growth,NY.GDP.MKTP.KD.ZG,https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG,compiled from country reports,World Bank WDI
+wb,Economy,"GDP per capita, PPP",NY.GDP.PCAP.PP.CD,https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD,compiled from country reports,World Bank WDI
+wb,Economy,"Inflation, consumer prices",FP.CPI.TOTL.ZG,https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG,compiled from country reports,World Bank WDI
+wb,Economy,"Manufacturing, medium and high-tech share",NV.MNF.TECH.ZS.UN,https://data.worldbank.org/indicator/NV.MNF.TECH.ZS.UN,compiled from country reports,World Bank WDI
+wb,Economy,GDP per person employed,SL.GDP.PCAP.EM.KD,https://data.worldbank.org/indicator/SL.GDP.PCAP.EM.KD,modelled or estimated,World Bank WDI
+wb,Trade and finance,"Exports, % of GDP",NE.EXP.GNFS.ZS,https://data.worldbank.org/indicator/NE.EXP.GNFS.ZS,compiled from country reports,World Bank WDI
+wb,Trade and finance,"Foreign direct investment, net inflows",BX.KLT.DINV.CD.WD,https://data.worldbank.org/indicator/BX.KLT.DINV.CD.WD,compiled from country reports,World Bank WDI
+wb,Trade and finance,"External debt, % of GNI",DT.DOD.DECT.GN.ZS,https://data.worldbank.org/indicator/DT.DOD.DECT.GN.ZS,compiled from country reports,World Bank WDI
+wb,Trade and finance,Personal remittances received,BX.TRF.PWKR.CD.DT,https://data.worldbank.org/indicator/BX.TRF.PWKR.CD.DT,compiled from country reports,World Bank WDI
+wb,Trade and finance,Container port traffic,IS.SHP.GOOD.TU,https://data.worldbank.org/indicator/IS.SHP.GOOD.TU,compiled from country reports,World Bank WDI
+wb,Trade and finance,"High-technology exports, % of manufactured",TX.VAL.TECH.MF.ZS,https://data.worldbank.org/indicator/TX.VAL.TECH.MF.ZS,compiled from country reports,World Bank WDI
+wb,Population,Population,SP.POP.TOTL,https://data.worldbank.org/indicator/SP.POP.TOTL,modelled or estimated,World Bank WDI
+wb,Population,Population growth,SP.POP.GROW,https://data.worldbank.org/indicator/SP.POP.GROW,modelled or estimated,World Bank WDI
+wb,Population,Fertility rate,SP.DYN.TFRT.IN,https://data.worldbank.org/indicator/SP.DYN.TFRT.IN,modelled or estimated,World Bank WDI
+wb,Population,Life expectancy,SP.DYN.LE00.IN,https://data.worldbank.org/indicator/SP.DYN.LE00.IN,modelled or estimated,World Bank WDI
+wb,Population,"Population aged 65 and over, %",SP.POP.65UP.TO.ZS,https://data.worldbank.org/indicator/SP.POP.65UP.TO.ZS,modelled or estimated,World Bank WDI
+wb,Population,Age dependency ratio,SP.POP.DPND,https://data.worldbank.org/indicator/SP.POP.DPND,modelled or estimated,World Bank WDI
+wb,Population,"Urban population, %",SP.URB.TOTL.IN.ZS,https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS,modelled or estimated,World Bank WDI
+wb,Population,Net migration,SM.POP.NETM,https://data.worldbank.org/indicator/SM.POP.NETM,modelled or estimated,World Bank WDI
+wb,Poverty and inequality,Extreme poverty ($3.00 a day),SI.POV.DDAY,https://data.worldbank.org/indicator/SI.POV.DDAY,compiled from country reports,World Bank WDI
+wb,Poverty and inequality,Gini index,SI.POV.GINI,https://data.worldbank.org/indicator/SI.POV.GINI,compiled from country reports,World Bank WDI
+wb,Poverty and inequality,Undernourishment,SN.ITK.DEFC.ZS,https://data.worldbank.org/indicator/SN.ITK.DEFC.ZS,modelled or estimated,World Bank WDI
+wb,Work,Unemployment,SL.UEM.TOTL.ZS,https://data.worldbank.org/indicator/SL.UEM.TOTL.ZS,modelled or estimated,World Bank WDI
+wb,Work,Employment to population ratio,SL.EMP.TOTL.SP.ZS,https://data.worldbank.org/indicator/SL.EMP.TOTL.SP.ZS,modelled or estimated,World Bank WDI
+wb,Work,Female labour force participation,SL.TLF.CACT.FE.ZS,https://data.worldbank.org/indicator/SL.TLF.CACT.FE.ZS,modelled or estimated,World Bank WDI
+wb,Education,"Education spending, % of GDP",SE.XPD.TOTL.GD.ZS,https://data.worldbank.org/indicator/SE.XPD.TOTL.GD.ZS,compiled from country reports,World Bank WDI
+wb,Education,Primary completion rate,SE.PRM.CMPT.ZS,https://data.worldbank.org/indicator/SE.PRM.CMPT.ZS,compiled from country reports,World Bank WDI
+wb,Education,Tertiary enrolment,SE.TER.ENRR,https://data.worldbank.org/indicator/SE.TER.ENRR,compiled from country reports,World Bank WDI
+wb,Technology,Mobile subscriptions,IT.CEL.SETS.P2,https://data.worldbank.org/indicator/IT.CEL.SETS.P2,compiled from country reports,World Bank WDI
+wb,Technology,Fixed broadband subscriptions,IT.NET.BBND.P2,https://data.worldbank.org/indicator/IT.NET.BBND.P2,compiled from country reports,World Bank WDI
+wb,Technology,Secure internet servers,IT.NET.SECR.P6,https://data.worldbank.org/indicator/IT.NET.SECR.P6,compiled from country reports,World Bank WDI
+wb,Technology,"R&D spending, % of GDP",GB.XPD.RSDV.GD.ZS,https://data.worldbank.org/indicator/GB.XPD.RSDV.GD.ZS,compiled from country reports,World Bank WDI
+wb,Technology,"Patent applications, residents",IP.PAT.RESD,https://data.worldbank.org/indicator/IP.PAT.RESD,compiled from country reports,World Bank WDI
+wb,Technology,Scientific and technical articles,IP.JRN.ARTC.SC,https://data.worldbank.org/indicator/IP.JRN.ARTC.SC,compiled from country reports,World Bank WDI
+wb,Energy and environment,Access to electricity,EG.ELC.ACCS.ZS,https://data.worldbank.org/indicator/EG.ELC.ACCS.ZS,compiled from country reports,World Bank WDI
+wb,Energy and environment,"Renewable energy consumption, %",EG.FEC.RNEW.ZS,https://data.worldbank.org/indicator/EG.FEC.RNEW.ZS,compiled from country reports,World Bank WDI
+wb,Energy and environment,Energy use per person,EG.USE.PCAP.KG.OE,https://data.worldbank.org/indicator/EG.USE.PCAP.KG.OE,compiled from country reports,World Bank WDI
+wb,Energy and environment,"Forest area, %",AG.LND.FRST.ZS,https://data.worldbank.org/indicator/AG.LND.FRST.ZS,compiled from country reports,World Bank WDI
+wb,Energy and environment,Cereal yield,AG.YLD.CREL.KG,https://data.worldbank.org/indicator/AG.YLD.CREL.KG,compiled from country reports,World Bank WDI
+wb,Energy and environment,Freshwater withdrawals,ER.H2O.FWTL.ZS,https://data.worldbank.org/indicator/ER.H2O.FWTL.ZS,compiled from country reports,World Bank WDI
+wb,Security and governance,"Military spending, % of GDP",MS.MIL.XPND.GD.ZS,https://data.worldbank.org/indicator/MS.MIL.XPND.GD.ZS,compiled from country reports,World Bank WDI
+wb,Security and governance,Intentional homicides,VC.IHR.PSRC.P5,https://data.worldbank.org/indicator/VC.IHR.PSRC.P5,compiled from country reports,World Bank WDI
+wb,Security and governance,"Women in parliament, %",SG.GEN.PARL.ZS,https://data.worldbank.org/indicator/SG.GEN.PARL.ZS,compiled from country reports,World Bank WDI
+wb,Security and governance,Completeness of birth registration,SP.REG.BRTH.ZS,https://data.worldbank.org/indicator/SP.REG.BRTH.ZS,compiled from country reports,World Bank WDI
+imf,Outlook,"Real GDP growth, with forecasts",NGDP_RPCH,https://www.imf.org/external/datamapper/NGDP_RPCH,"IMF estimates, with forecasts",IMF
+imf,Outlook,"GDP, current prices",NGDPD,https://www.imf.org/external/datamapper/NGDPD,"IMF estimates, with forecasts",IMF
+imf,Outlook,"Share of world GDP, PPP",PPPSH,https://www.imf.org/external/datamapper/PPPSH,"IMF estimates, with forecasts",IMF
+imf,Outlook,"Inflation, with forecasts",PCPIPCH,https://www.imf.org/external/datamapper/PCPIPCH,"IMF estimates, with forecasts",IMF
+imf,Outlook,"Unemployment, with forecasts",LUR,https://www.imf.org/external/datamapper/LUR,"IMF estimates, with forecasts",IMF
+imf,Outlook,"Current account, % of GDP",BCA_NGDPD,https://www.imf.org/external/datamapper/BCA_NGDPD,"IMF estimates, with forecasts",IMF
+imf,Outlook,"Government borrowing, % of GDP",GGXCNL_NGDP,https://www.imf.org/external/datamapper/GGXCNL_NGDP,"IMF estimates, with forecasts",IMF
+imf,Outlook,"Government gross debt, % of GDP",GGXWDG_NGDP,https://www.imf.org/external/datamapper/GGXWDG_NGDP,"IMF estimates, with forecasts",IMF
+imf,Debt,"Private debt, all instruments",Privatedebt_all,https://www.imf.org/external/datamapper/Privatedebt_all,compiled by the IMF,IMF
+imf,Debt,"Household debt, all instruments",HH_ALL,https://www.imf.org/external/datamapper/HH_ALL,compiled by the IMF,IMF
+imf,Debt,"Nonfinancial corporate debt, all instruments",NFC_ALL,https://www.imf.org/external/datamapper/NFC_ALL,compiled by the IMF,IMF
+imf,Debt,Government net debt,GGXWDN_G01_GDP_PT,https://www.imf.org/external/datamapper/GGXWDN_G01_GDP_PT,"IMF estimates, with forecasts",IMF
+bis,Money and markets,Central bank policy rates,WS_CBPOL,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Central bank total assets,WS_CBTA,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Effective exchange rates,WS_EER,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Bilateral exchange rates,WS_XRU,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,"Consumer prices, long series",WS_LONG_CPI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Credit to the non-financial sector,WS_TC,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Credit-to-GDP gaps,WS_CREDIT_GAP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Debt service ratios,WS_DSR,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Global liquidity,WS_GLI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,"Residential property prices, selected",WS_SPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,"Residential property prices, detailed",WS_DPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Commercial property prices,WS_CPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Locational banking statistics,WS_LBS_D_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Consolidated banking statistics,WS_CBS_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Debt securities statistics,WS_NA_SEC_DSS,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,International debt securities,WS_DEBT_SEC2_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Exchange-traded derivatives,WS_XTD_DERIV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,OTC derivatives outstanding,WS_OTC_DERIV2,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+bis,Money and markets,Triennial survey: FX and derivatives turnover,WS_DER_OTC_TOV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
+estat,Europe,"GDP and main components, quarterly",namq_10_gdp,https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table,official European statistics,Eurostat
+estat,Europe,"Harmonised inflation (HICP), monthly",prc_hicp_minr,https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table,official European statistics,Eurostat
+estat,Europe,"Unemployment, monthly",une_rt_m,https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table,official European statistics,Eurostat
+estat,Europe,Population change,demo_gind,https://ec.europa.eu/eurostat/databrowser/view/demo_gind/default/table,official European statistics,Eurostat
+estat,Europe,"Net electricity generation by fuel, monthly",nrg_cb_pem,https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem/default/table,official European statistics,Eurostat
+estat,Europe,Artificial intelligence use by businesses,isoc_eb_ai,https://ec.europa.eu/eurostat/databrowser/view/isoc_eb_ai/default/table,official European statistics,Eurostat
+who,Health,Life expectancy at birth,WHOSIS_000001,https://ghoapi.azureedge.net/api/WHOSIS_000001,WHO estimates and country reports,World Health Organization
+who,Health,Healthy life expectancy,WHOSIS_000002,https://ghoapi.azureedge.net/api/WHOSIS_000002,WHO estimates and country reports,World Health Organization
+who,Health,Under-five mortality,MDG_0000000007,https://ghoapi.azureedge.net/api/MDG_0000000007,WHO estimates and country reports,World Health Organization
+who,Health,Maternal mortality,MDG_0000000026,https://ghoapi.azureedge.net/api/MDG_0000000026,WHO estimates and country reports,World Health Organization
+who,Health,Early death from major chronic disease,NCDMORT3070,https://ghoapi.azureedge.net/api/NCDMORT3070,WHO estimates and country reports,World Health Organization
+who,Health,Adult obesity,NCD_BMI_30A,https://ghoapi.azureedge.net/api/NCD_BMI_30A,WHO estimates and country reports,World Health Organization
+who,Health,Universal health coverage index,UHC_INDEX_REPORTED,https://ghoapi.azureedge.net/api/UHC_INDEX_REPORTED,WHO estimates and country reports,World Health Organization
+who,Health,"Health spending, % of GDP",GHED_CHEGDP_SHA2011,https://ghoapi.azureedge.net/api/GHED_CHEGDP_SHA2011,WHO estimates and country reports,World Health Organization
+who,Health,"Doctors per 10,000 people",HWF_0001,https://ghoapi.azureedge.net/api/HWF_0001,WHO estimates and country reports,World Health Organization
+who,Health,"Measles vaccination, first dose",WHS8_110,https://ghoapi.azureedge.net/api/WHS8_110,WHO estimates and country reports,World Health Organization
+who,Health,DTP3 vaccination,WHS4_100,https://ghoapi.azureedge.net/api/WHS4_100,WHO estimates and country reports,World Health Organization
+who,Health,Tuberculosis incidence,MDG_0000000020,https://ghoapi.azureedge.net/api/MDG_0000000020,WHO estimates and country reports,World Health Organization
+who,Health,People living with HIV,HIV_0000000001,https://ghoapi.azureedge.net/api/HIV_0000000001,WHO estimates and country reports,World Health Organization
+who,Health,Malaria incidence,MALARIA_EST_INCIDENCE,https://ghoapi.azureedge.net/api/MALARIA_EST_INCIDENCE,WHO estimates and country reports,World Health Organization
+who,Health,Tobacco use,M_Est_tob_curr_std,https://ghoapi.azureedge.net/api/M_Est_tob_curr_std,WHO estimates and country reports,World Health Organization
+who,Health,Alcohol consumption,SA_0000001688,https://ghoapi.azureedge.net/api/SA_0000001688,WHO estimates and country reports,World Health Organization
+who,Health,Fine particulate air pollution (PM2.5),SDGPM25,https://ghoapi.azureedge.net/api/SDGPM25,WHO estimates and country reports,World Health Organization
+who,Health,Anaemia in young children,NUTRITION_ANAEMIA_CHILDREN_PREV,https://ghoapi.azureedge.net/api/NUTRITION_ANAEMIA_CHILDREN_PREV,WHO estimates and country reports,World Health Organization
+file,Climate and energy,"Global CO2 concentration, monthly",https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_gl.csv,https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_gl.csv,direct measurement,NOAA
+file,Climate and energy,"Global CO2 growth rate, annual",https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_gr_gl.csv,https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_gr_gl.csv,direct measurement,NOAA
+file,Climate and energy,CO2 and greenhouse gas emissions by country,https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv,https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv,research compilation,"Our World in Data, from cited sources"
+file,Climate and energy,Energy and electricity mix by country,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,research compilation,"Our World in Data, from cited sources"
