@@ -19,6 +19,7 @@ EXAMPLES = REPO / "examples"
 RAW = "raw"
 GOLDEN = "golden.toml"
 FIXTURE_SUFFIX = ".csv"
+ASSETS = sorted(folder.name for folder in EXAMPLES.iterdir())
 HEADING = """\
 # The content hash each key's fixture builds to. A change here declares a change
 # to the data; it is made only by python -m tests.examples.regenerate
@@ -49,7 +50,7 @@ def golden_text(*, golden: Golden) -> str:
     return "\n".join([HEADING, "[content]", *lines, ""])
 
 
-def _table(*, asset: str) -> Table:
+def declared_table(*, asset: str) -> Table:
     table = declaration(asset=asset).table
     if table is None:
         msg = f"{asset} declares no table, so has nothing to build"
@@ -59,12 +60,12 @@ def _table(*, asset: str) -> Table:
 
 def cleaned(*, asset: str, raw: Path) -> pl.LazyFrame:
     # The config-driven build of one key
-    return build_configured(table=_table(asset=asset), raw=raw)
+    return build_configured(table=declared_table(asset=asset), raw=raw)
 
 
 def build(*, asset: str, raw: Path, location: Path) -> ContentHash:
     # One key built and kept as the real store keeps it
-    table = _table(asset=asset)
+    table = declared_table(asset=asset)
     return DiskStore(location=location).put_table(
         table=cleaned(asset=asset, raw=raw),
         primary_key=table.primary_key,

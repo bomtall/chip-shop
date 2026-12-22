@@ -727,10 +727,11 @@ def test_a_plan_is_cut_to_its_budget_newest_first() -> None:
             " as it reads raw.example.sales 2026, which is left too"
         ),
     )
+    # A stale key waits for promotion, so costs nothing and is not taken
     assert states[SUMMARY, ALL_KEY] == (
         KeyState.STALE,
         (
-            "reads example.sales 2026, which is not built yet; left for a later run,"
-            " past the run's byte budget with what it waits for"
+            "reads example.sales 2026, which is not built yet;"
+            " left as readers see it until promotion"
         ),
     )

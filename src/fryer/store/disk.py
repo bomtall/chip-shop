@@ -82,6 +82,10 @@ class DiskStore:
         scans = {key: self._objects.scan(content=c) for key, c in keys.items()}
         return joined(asset=asset, scans=scans)
 
+    def scan_object(self, *, content: ContentHash) -> pl.LazyFrame:
+        # One object, published or not, as a run judges it before publishing
+        return self._objects.scan(content=content)
+
     def size(self, *, content: ContentHash) -> int:
         # The bytes kept for it on disk, raw or built, as the ledger records them
         if self._raw.holds(content=content):

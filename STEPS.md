@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.4, 5.5, 5.6 and 6.2**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.3, 5.1 to 5.4 and 6.1 are merged.
+Current steps: **4.5, 5.7, 5.8, 5.9 and 6.3**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.4, 5.1 to 5.6, 6.1 and 6.2 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -86,8 +86,8 @@ The first point where something runs end to end.
 | ☑ | 4.1 | The HTTP client: status checked, streamed, retried, rate-limited, identified, `robots.txt` honoured, hosts declared. The `http_file` fetch pattern | Retry and rate-limit defaults; what is refused | Tested against a local server: an error page is never stored |
 | ☑ | 4.2 | The first cleaning utilities and the config-driven build: rename, cast, map | One module per concern; what stays out of config | Unit and property tests pass |
 | ☑ | 4.3 | Land Registry: its TOML, a synthetic fixture, its golden hash | The column kinds and mappings; that the fixture has no real rows | The fixture builds to the golden hash |
-| ◐ | 4.4 | A minimal runner: plan (missing and current only), fetch, build, publish, under the lock | The order of steps; what is saved when | A run on the fixture publishes a snapshot; a second run does nothing |
-| ☐ | 4.5 | `fryer plan`, `run` and `status`, with JSON output | Output against the 2.7 schemas | The golden examples match |
+| ☑ | 4.4 | A minimal runner: plan (missing and current only), fetch, build, publish, under the lock | The order of steps; what is saved when | A run on the fixture publishes a snapshot; a second run does nothing |
+| ◐ | 4.5 | `fryer plan`, `run` and `status`, with JSON output | Output against the 2.7 schemas | The golden examples match |
 | ☐ | 4.6 | The console component spike on the full price paid data: large table, cross-filter, map, graph | The written result: what works in marimo and what does not | A go or no-go for marimo, with evidence |
 | ☐ | 4.7 | `fryer ui` and the data graph page: every asset by name and hash | That it reads only the ledger export | The page shows the fixture's graph, headless in CI |
 | ☐ | 4.8 | The real Land Registry data built in a personal space | Row counts against the source; time and disk used | All years built; numbers recorded in the pull request |
@@ -102,11 +102,12 @@ The first point where something runs end to end.
 | ☑ | 5.2 | Structure and key validators. Choose dataframely or pandera | Each fails on its corrupted input |
 | ☑ | 5.3 | Date, completeness and value validators | Each fails on its corrupted input |
 | ☑ | 5.4 | Distribution validators: absolute bounds, then drift against a baseline once enough keys exist | Bounds gate the first keys; drift applies after the minimum |
-| ◐ | 5.5 | Column kinds and suites | One word of config attaches the right validators |
-| ◐ | 5.6 | Raw validators and quarantine | A bad download is kept but never built from |
-| ☐ | 5.7 | Holds in the runner, and the alert text | A failing key is held and its descendants skipped |
-| ☐ | 5.8 | Waivers, and re-judging from stored profiles | A waiver releases a held key with no rebuild |
-| ☐ | 5.9 | Corrupted variants for every example dataset, checked in CI | A validator that stops catching its defect fails CI |
+| ☑ | 5.5 | Column kinds and suites | One word of config attaches the right validators |
+| ☑ | 5.6 | Raw validators and quarantine | A bad download is kept but never built from |
+| ◐ | 5.7 | Holds in the runner, and the alert text | A failing key is held and its descendants skipped |
+| ◐ | 5.8 | Waivers, and re-judging from stored profiles | A waiver releases a held key with no rebuild |
+| ☐ | 5.8b | Waivers and re-judging in the runner: load `waivers.toml`, release a waived key, re-judge held keys from stored profiles, record waiver rows | A waived key is published without a rebuild |
+| ◐ | 5.9 | Corrupted variants for every example dataset, checked in CI | A validator that stops catching its defect fails CI |
 | ☐ | 5.10 | The Validation console page | Held keys show measured against expected and the waiver entry |
 
 ## Phase 6: Planner
@@ -114,8 +115,8 @@ The first point where something runs end to end.
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☑ | 6.1 | The planner as a pure function, with all five key states | Every state is reached in a test |
-| ◐ | 6.2 | Ordering and budgets | A plan is cut to its budget, newest first |
-| ☐ | 6.3 | Retries, failure containment, exit status | A failed key skips its descendants only |
+| ☑ | 6.2 | Ordering and budgets | A plan is cut to its budget, newest first |
+| ◐ | 6.3 | Retries, failure containment, exit status | A failed key skips its descendants only |
 | ☐ | 6.4 | Detecting upstream change in `probe()` and propagating it | A changed raw file rebuilds exactly its descendants |
 | ☐ | 6.5 | `fryer backfill` | A filtered backfill does only what was asked |
 | ☐ | 6.6 | Resuming after an interruption | A killed run loses at most one key |

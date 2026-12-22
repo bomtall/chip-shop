@@ -32,6 +32,7 @@ dtype = "str"
 [table.columns.price]
 dtype = "i64"
 kind = "money_gbp"
+bounds = { median = [20_000, 2_000_000] }
 
 [table.columns.date]
 dtype = "date"

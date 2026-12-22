@@ -60,7 +60,7 @@ def with_retries[T](*, attempt: Callable[[], T], policy: Policy, sleep: Sleep) -
 
 
 def _pause(*, policy: Policy, failures: int, error: Exception) -> timedelta:
-    backoff = min(policy.first_wait * 2 ** (failures - 1), policy.longest_wait)
+    backoff = policy.wait(failures=failures)
     asked = error.retry_after if isinstance(error, TransientError) else None
     return backoff if asked is None else max(backoff, asked)
 

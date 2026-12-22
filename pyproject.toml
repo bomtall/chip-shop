@@ -12,6 +12,9 @@ dependencies = [
     "pydantic>=2.14.1",
 ]
 
+[project.scripts]
+fryer = "fryer.cli.main:entry"
+
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.1",

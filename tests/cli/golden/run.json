@@ -1,0 +1,37 @@
+{
+  "run": {
+    "run": "20261101T020000Z-0000",
+    "started_at": "2026-11-01T02:00:00Z",
+    "ended_at": "2026-11-01T02:00:03Z",
+    "git_sha": "0000000000000000000000000000000000000000",
+    "git_dirty": false,
+    "image_digest": null,
+    "outcome": "succeeded"
+  },
+  "results": [
+    {
+      "asset": "raw.land_registry.price_paid",
+      "key": "2024",
+      "outcome": "succeeded",
+      "content_hash": "207a99623575d1aff6939472e6b762656d22c77043517ad2746a31c87ed09ccd"
+    },
+    {
+      "asset": "raw.land_registry.price_paid",
+      "key": "2013",
+      "outcome": "succeeded",
+      "content_hash": "26877ff223925b3faca0f62adec78a9c9b7dd5925398becb9187a672bfd031c5"
+    },
+    {
+      "asset": "land_registry.price_paid",
+      "key": "2024",
+      "outcome": "succeeded",
+      "content_hash": "b30749699303c9c573c3fa50c40c0a363119e3ea6e299b0bed30a5d3741d5c20"
+    },
+    {
+      "asset": "land_registry.price_paid",
+      "key": "2013",
+      "outcome": "succeeded",
+      "content_hash": "1b4072760d364f35c6984140d793532b95b3aae95617675af0cd275628f4a465"
+    }
+  ]
+}

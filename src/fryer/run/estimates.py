@@ -3,6 +3,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from fryer.run.attempts import last_attempts
+from fryer.run.nearest import nearest_first
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import StepAction, StepOutcome
 
@@ -92,14 +93,11 @@ def _nearest[T](
 ) -> T | None:
     if ref in known:
         return known[ref]
-    at = order.index(ref.key)
-    neighbours = [
-        index
-        for index, key in enumerate(order)
-        if KeyRef(asset=ref.asset, key=key) in known
-    ]
-    if not neighbours:
+    nearest = nearest_first(
+        order=order,
+        key=ref.key,
+        among=(key for key in order if KeyRef(asset=ref.asset, key=key) in known),
+    )
+    if not nearest:
         return None
-    # On a tie the newer, which is the likelier size of what comes next
-    nearest = min(neighbours, key=lambda index: (abs(index - at), -index))
-    return known[KeyRef(asset=ref.asset, key=order[nearest])]
+    return known[KeyRef(asset=ref.asset, key=nearest[0])]

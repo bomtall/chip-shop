@@ -205,6 +205,20 @@ def test_the_export_needs_uv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def test_an_export_uv_cannot_make_is_refused(tmp_path: Path) -> None:
+    # A project with no lock, as --frozen never writes one
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "0"\n', encoding="utf-8"
+    )
+
+    with pytest.raises(DataIdError) as raised:
+        locked_export(project=tmp_path)
+
+    assert f"uv export failed in {tmp_path}: error: Unable to find lockfile" in str(
+        raised.value
+    )
+
+
 def test_the_interpreter_names_its_version_build_and_platform() -> None:
     assert interpreter() == (
         f"{sys.implementation.name} {platform.python_version()}{sys.abiflags}"

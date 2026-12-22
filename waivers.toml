@@ -1,0 +1,4 @@
+# Each entry releases one held key whose anomaly is genuine, after review like
+# any other change. It names the content hash and what was measured, so it
+# cannot excuse a later anomaly; the alert for a held key gives the entry that
+# would release it. Outside every declaration, so outside the config hash.

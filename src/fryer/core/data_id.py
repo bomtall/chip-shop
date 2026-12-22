@@ -73,13 +73,18 @@ def locked_export(*, project: Path) -> str:
     if uv is None:
         msg = "uv is not on PATH, so the locked packages cannot be listed"
         raise DataIdError(msg)
-    return subprocess.run(  # noqa: S603 - a fixed command, with no input from outside
-        [uv, "export", "--frozen", "--no-dev", "--hashes", "--no-header"],
-        cwd=project,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    try:
+        return subprocess.run(  # noqa: S603 - a fixed command, with no input from outside
+            [uv, "export", "--frozen", "--no-dev", "--hashes", "--no-header"],
+            cwd=project,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        # Such as a lock out of date, or another uv than the one required
+        msg = f"uv export failed in {project}: {error.stderr.strip()}"
+        raise DataIdError(msg) from error
 
 
 def interpreter() -> str:

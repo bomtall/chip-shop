@@ -1,0 +1,195 @@
+import argparse
+import math
+import sys
+from datetime import timedelta
+from enum import IntEnum
+from typing import TYPE_CHECKING, TextIO
+
+from fryer.cli.checkout import CheckoutError
+from fryer.cli.commands import CommandError, plan_command, run_command, status_command
+from fryer.cli.machine import production_machine
+from fryer.cli.tables import human
+from fryer.core.data_id import DataIdError
+from fryer.core.graph import GraphError
+from fryer.core.settings import SettingsError
+from fryer.run.budget import Budget
+from fryer.run.code import UnsupportedError
+from fryer.run.lock import LockError
+from fryer.run.output import Command, RunOutput, output_json
+from fryer.run.runner import RunError
+from fryer.run.status import StatusError
+from fryer.store.ledger import LedgerError
+from fryer.store.ledger_export import RunOutcome
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from fryer.cli.machine import Machine
+    from fryer.run.output import Output
+
+# A scheduled run's budget, unless the command line gives another: kept
+# small, to be gentle on the server and the sources, so a dataset's first
+# backfill spreads over a few nights. A new key has no estimate, so the key
+# line alone holds it back. Nothing is paid for yet
+DAILY = Budget(
+    keys=20,
+    bytes=5_000_000_000,
+    duration=timedelta(hours=2),
+    spend_gbp=0.0,
+)
+# What stops a command before it does what was asked, said in one line, not a
+# traceback; anything else is a fault in fryer, and shows where
+REFUSALS = (
+    CheckoutError,
+    CommandError,
+    DataIdError,
+    GraphError,
+    LedgerError,
+    LockError,
+    RunError,
+    SettingsError,
+    StatusError,
+    UnsupportedError,
+)
+
+
+class ExitStatus(IntEnum):
+    # 1, Python's own, is a fault in fryer, with its traceback; 2, argparse's
+    # own, a command line it cannot read. Neither is given here
+    SUCCEEDED = 0
+    REFUSED = 3
+    # A run that ended with a key failed or held, of what stands once it is
+    # done, so a key still waiting out its backoff counts; what it did is
+    # printed too. Apart from 1, so a scheduler can tell a source's fault from
+    # fryer's, and from each other, as a hold waits for a person
+    FAILED = 4
+    HELD = 5
+
+
+# A run that returns has ended, so is never interrupted: one killed part way
+# exits however it was killed
+RUN_EXITS: Mapping[RunOutcome, ExitStatus] = {
+    RunOutcome.SUCCEEDED: ExitStatus.SUCCEEDED,
+    RunOutcome.FAILED: ExitStatus.FAILED,
+    RunOutcome.HELD: ExitStatus.HELD,
+}
+
+
+def main(*, argv: Sequence[str], machine: Machine, out: TextIO, err: TextIO) -> int:
+    asked = _parser().parse_args(argv)
+    command = Command(asked.command)
+    try:
+        output = _done(command=command, asked=asked, machine=machine)
+    except REFUSALS as error:
+        err.write(f"fryer {command}: {error}\n")
+        return ExitStatus.REFUSED
+    out.write(output_json(output=output) if asked.json else human(output=output))
+    # An honest exit, so a scheduler sees what a person would
+    if isinstance(output, RunOutput):
+        return RUN_EXITS[output.run.outcome]
+    return ExitStatus.SUCCEEDED
+
+
+def entry() -> None:
+    # The fryer console script
+    sys.exit(
+        main(
+            argv=sys.argv[1:],
+            machine=production_machine(),
+            out=sys.stdout,
+            err=sys.stderr,
+        )
+    )
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="fryer",
+        description="Fetch public datasets and build versioned tables from them.",
+    )
+    form = argparse.ArgumentParser(add_help=False)
+    form.add_argument(
+        "--json",
+        action="store_true",
+        help="print JSON, as its schema in schemas/ describes, not a table",
+    )
+    budget = argparse.ArgumentParser(add_help=False)
+    budget.add_argument(
+        "--max-keys",
+        type=_whole,
+        default=DAILY.keys,
+        help="the most keys to work on (default %(default)s)",
+    )
+    budget.add_argument(
+        "--max-bytes",
+        type=_whole,
+        default=DAILY.bytes,
+        help="the most bytes to write, as estimated (default %(default)s)",
+    )
+    budget.add_argument(
+        "--max-minutes",
+        type=_whole,
+        default=int(DAILY.duration / timedelta(minutes=1)),
+        help="the longest to take, as estimated (default %(default)s)",
+    )
+    budget.add_argument(
+        "--max-spend-gbp",
+        type=_pounds,
+        default=DAILY.spend_gbp,
+        help="the most to pay outside services, in pounds (default %(default)s)",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        Command.PLAN,
+        parents=[form, budget],
+        help="show what a run would do and why; changes nothing",
+    )
+    commands.add_parser(
+        Command.RUN, parents=[form, budget], help="do the plan within the budget"
+    )
+    commands.add_parser(
+        Command.STATUS, parents=[form], help="the last run, held keys, freshness"
+    )
+    return parser
+
+
+def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> Output:
+    if command == Command.PLAN:
+        return plan_command(machine=machine, budget=_budget(asked=asked))
+    if command == Command.RUN:
+        return run_command(machine=machine, budget=_budget(asked=asked))
+    return status_command(machine=machine)
+
+
+def _budget(*, asked: argparse.Namespace) -> Budget:
+    return Budget(
+        keys=asked.max_keys,
+        bytes=asked.max_bytes,
+        duration=timedelta(minutes=asked.max_minutes),
+        spend_gbp=asked.max_spend_gbp,
+    )
+
+
+def _whole(text: str) -> int:
+    # Called by argparse, which passes the text alone
+    try:
+        value = int(text)
+    except ValueError as error:
+        msg = f"{text!r} is not a whole number"
+        raise argparse.ArgumentTypeError(msg) from error
+    if value < 0:
+        msg = f"{text} is below zero"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
+def _pounds(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError as error:
+        msg = f"{text!r} is not a number"
+        raise argparse.ArgumentTypeError(msg) from error
+    if not math.isfinite(value) or value < 0:
+        msg = f"{text} is not a sum of pounds from zero up"
+        raise argparse.ArgumentTypeError(msg)
+    return value

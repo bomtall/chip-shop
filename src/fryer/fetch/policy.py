@@ -1,22 +1,16 @@
 from datetime import timedelta
-from typing import Annotated, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
-from fryer.core.frozen import FrozenModel
-
-Positive = Annotated[timedelta, Field(gt=timedelta(0))]
+from fryer.core.backoff import Backoff, Positive
 
 
-class Policy(FrozenModel):
+class Policy(Backoff):
     # How hard a fetch tries, and how gently: every request, robots.txt and each
-    # redirect included, is paced and retried by these
+    # redirect included, is paced and retried by these. The wait after each
+    # transient failure is the backoff's, and a source asking to be left longer
+    # than its longest_wait is given up on for the run, not waited for
     attempts: int = Field(ge=1)
-    # Doubled after each transient failure, up to longest_wait
-    first_wait: Positive
-    # A source asking to be left longer than this is given up on for the run,
-    # not waited for
-    longest_wait: Positive
     # Between the starts of two requests to one host
     interval: Positive
     # For each step of a request, such as one read, not for a whole download
@@ -26,13 +20,6 @@ class Policy(FrozenModel):
     # never quite stops would otherwise outlast every timeout
     slowest: int = Field(gt=0)
     slow_after: Positive
-
-    @model_validator(mode="after")
-    def _waits_in_order(self) -> Self:
-        if self.longest_wait < self.first_wait:
-            msg = "longest_wait must be at least first_wait"
-            raise ValueError(msg)
-        return self
 
 
 # A nightly batch can afford to wait, and a public server should not notice it:

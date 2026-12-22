@@ -7,6 +7,7 @@ from fryer.core.clock import FrozenClock
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from tests.examples.golden import (
+    ASSETS,
     DATASETS,
     EXAMPLES,
     GOLDEN,
@@ -21,7 +22,6 @@ from tests.examples.golden import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-ASSETS = sorted(folder.name for folder in EXAMPLES.iterdir())
 KEYS = [(asset, key) for asset in ASSETS for key in fixtures(asset=asset)]
 # Any fixed time after every fixture key, so the keys listed do not change
 LISTED_AT = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)

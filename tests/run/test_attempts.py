@@ -7,10 +7,11 @@ from fryer.store.ledger_export import StepAction, StepOutcome, StepRow
 
 SALES = "example.sales"
 FIRST, SECOND = RunId("synthetic-run-1"), RunId("synthetic-run-2")
+THIRD = RunId("synthetic-run-3")
 
 
-# The second run comes a day after the first
-DAYS = {FIRST: 1, SECOND: 2}
+# Each run comes a day after the one before
+DAYS = {FIRST: 1, SECOND: 2, THIRD: 3}
 ERROR = "synthetic error"
 
 

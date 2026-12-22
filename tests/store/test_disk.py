@@ -136,3 +136,11 @@ def test_the_store_says_what_it_holds(tmp_path: Path) -> None:
 
     assert store.holds(content=sales)
     assert not store.holds(content=ContentHash("a" * 64))
+
+
+def test_an_object_is_read_before_it_is_published(tmp_path: Path) -> None:
+    store = DiskStore(location=tmp_path)
+    sales = store.put_table(table=TABLE, primary_key=["id"], digits={})
+
+    assert_frame_equal(store.scan_object(content=sales), TABLE.sort("id"))
+    assert store.resolve(asset=SALES.asset) == {}
