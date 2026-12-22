@@ -32,7 +32,7 @@ Tests marked `integration` call real data sources. Run them only when asked.
 ## Rules that are never broken
 
 1. **Never commit to `main`, push to `main`, force-push, or merge a pull request.** A person merges, after the other owner has approved.
-2. **Never commit, push or open a pull request unless asked.** Leave the changes uncommitted, say what changed, and stop for review.
+2. **Commit and push only a step branch, and only once the gate passes; never open a pull request unless asked.** Say what changed, give the link to open the pull request, and stop for review there.
 3. **This repo is public.** Never add real usernames, hostnames, IP or e-mail addresses, keys, tokens, passwords, paths containing a person's name, or rows of real data. Use placeholders and synthetic data.
 4. **The checkout may be on the production server.** Never use `sudo`. Never run anything in `machine-setup/`. Never write outside the repo, `/tmp/`, and these under `~/`: `~/.cache/uv`, `~/.cache/pre-commit` and `~/.local/share/uv` (uv's and pre-commit's downloads), and `~/.claude` (an agent's own memory and sessions). Never touch the data directories or start a long-running service. A container can act as root on the host, so mount nothing into one except this repo, read-only.
 5. **Never get a check to pass by weakening it.** No `--no-verify`. No skipping, deleting or loosening a test, a lint rule, a type check or a validator threshold. No editing `uv.lock` by hand. If a check fails, fix the cause, or stop and say what failed.
@@ -58,4 +58,5 @@ Tests marked `integration` call real data sources. Run them only when asked.
 1. Run `uv run pre-commit run --all-files`.
 2. Report the result as it is, including anything that failed or was not run.
 3. Update the status marks in [STEPS.md](STEPS.md).
-4. Say what changed and where a reviewer should look. Then stop.
+4. Commit, and push the step branch.
+5. Say what changed and where a reviewer should look, with the link to open the pull request. Then stop.

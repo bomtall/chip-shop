@@ -7,9 +7,9 @@ Like the plan, this file is temporary. A step's row is ticked when it merges, an
 ## How a step goes
 
 1. The step is done on its own branch, named `step-<id>-<short-name>`.
-2. The changes are left uncommitted and the work stops.
-3. You review the diff. The step's "look at" column says where to spend the time.
-4. On your approval the changes are committed and pushed, and a pull request is opened.
+2. Once the gate passes, the changes are committed, the branch is pushed and the work stops.
+3. A pull request is opened, and you review its diff. The step's "look at" column says where to spend the time.
+4. Anything the review finds is fixed on the same branch and pushed again.
 5. The other owner approves, CI passes, it merges.
 6. The next step starts from the updated `main`.
 
