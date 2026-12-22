@@ -21,7 +21,7 @@ uv run pre-commit run --all-files         # every check: lint, format, types, sh
 uv run pytest -m "not integration"        # the offline tests alone
 ```
 
-`uv run pre-commit run --all-files` is the gate. CI runs exactly that on Python 3.14, and again on 3.15, which does not block a merge yet. The git hook runs the same checks on each commit. On `main` the `no-commit-to-branch` check fails by design; work on a step branch.
+`uv run pre-commit run --all-files` is the gate. CI runs exactly that on Python 3.14. It runs it again on 3.15 on each push to `main` and weekly, not on pull requests, since 3.15 still builds several dependencies from source; it does not block a merge yet. The git hook runs the same checks on each commit. On `main` the `no-commit-to-branch` check fails by design; work on a step branch.
 
 Some checks fix what they find: ruff, the whitespace and end-of-file hooks, and the lock. Read what they changed before going on. The first run needs the network to fetch the hook environments; after that only `integration` tests do.
 
