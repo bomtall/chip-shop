@@ -6,6 +6,7 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     DType,
     Keys,
+    LinkListing,
     RangeKeys,
     StaticKeys,
     Table,
@@ -51,7 +52,15 @@ def _by(*, step: Step) -> RangeKeys:
     [
         None,
         StaticKeys(kind="static", values=("all",)),
-        DiscoveredKeys(kind="discovered"),
+        DiscoveredKeys(
+            kind="discovered",
+            step=Step.MONTH,
+            listing=LinkListing(
+                kind="links",
+                url="https://data.example.org/releases",
+                media_type="text/html",
+            ),
+        ),
         CollectedKeys(kind="collected", window=Window.DAY),
     ],
     ids=["no keys", "one key", "discovered keys", "collected keys"],

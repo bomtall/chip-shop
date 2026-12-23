@@ -1,0 +1,213 @@
+name = "police.street_crime"
+description = "Crimes and anti-social behaviour reported to the police in England, Wales and Northern Ireland, by the street they happened near, one key per month."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_zip"
+# One archive a month, of every force's data for the 36 months to it, as
+# first published for that month. A key reads only its own month from it
+url = "https://data.police.uk/data/archive/{key}.zip"
+# The published url redirects to the same file in a storage bucket, which serves it
+hosts = ["data.police.uk", "policeuk-data.s3.amazonaws.com"]
+terms = "https://data.police.uk/about/"
+# The street crime of the key's month, one member per force. The outcomes and
+# stop and search members beside them are kept in the raw file, unread
+params = { member_prefix = "{key}/", member_suffix = "-street.csv" }
+
+[keys]
+kind = "range"
+step = "month"
+# The first month an archive was published for
+start = "2013-12"
+# A month's archive is published early in the second month after it
+lag_steps = 2
+
+[table]
+# A row has no key of its own: anti-social behaviour has no crime id, an id
+# can be given to more than one row, and whole rows repeat. So a row is keyed
+# by where it was read: its force's member and its place in it
+primary_key = ["member", "row"]
+
+# In the order of the source's columns, then the two the reader adds
+
+[table.columns.id_crime]
+dtype = "str"
+source_name = "Crime ID"
+
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Month"
+time_format = "%Y-%m"
+
+[table.columns.reported_by]
+dtype = "str"
+source_name = "Reported by"
+
+[table.columns.reported_by.map]
+"Avon and Somerset Constabulary" = "avon_and_somerset_constabulary"
+"Bedfordshire Police" = "bedfordshire_police"
+"British Transport Police" = "british_transport_police"
+"Cambridgeshire Constabulary" = "cambridgeshire_constabulary"
+"Cheshire Constabulary" = "cheshire_constabulary"
+"City of London Police" = "city_of_london_police"
+"Cleveland Police" = "cleveland_police"
+"Cumbria Constabulary" = "cumbria_constabulary"
+"Derbyshire Constabulary" = "derbyshire_constabulary"
+"Devon & Cornwall Police" = "devon_and_cornwall_police"
+"Dorset Police" = "dorset_police"
+"Durham Constabulary" = "durham_constabulary"
+"Dyfed-Powys Police" = "dyfed_powys_police"
+"Essex Police" = "essex_police"
+"Gloucestershire Constabulary" = "gloucestershire_constabulary"
+"Greater Manchester Police" = "greater_manchester_police"
+"Gwent Police" = "gwent_police"
+"Hampshire Constabulary" = "hampshire_constabulary"
+"Hertfordshire Constabulary" = "hertfordshire_constabulary"
+"Humberside Police" = "humberside_police"
+"Kent Police" = "kent_police"
+"Lancashire Constabulary" = "lancashire_constabulary"
+"Leicestershire Police" = "leicestershire_police"
+"Lincolnshire Police" = "lincolnshire_police"
+"Merseyside Police" = "merseyside_police"
+"Metropolitan Police Service" = "metropolitan_police_service"
+"Norfolk Constabulary" = "norfolk_constabulary"
+"North Wales Police" = "north_wales_police"
+"North Yorkshire Police" = "north_yorkshire_police"
+"Northamptonshire Police" = "northamptonshire_police"
+"Northumbria Police" = "northumbria_police"
+"Nottinghamshire Police" = "nottinghamshire_police"
+"Police Service of Northern Ireland" = "police_service_of_northern_ireland"
+"South Wales Police" = "south_wales_police"
+"South Yorkshire Police" = "south_yorkshire_police"
+"Staffordshire Police" = "staffordshire_police"
+"Suffolk Constabulary" = "suffolk_constabulary"
+"Surrey Police" = "surrey_police"
+"Sussex Police" = "sussex_police"
+"Thames Valley Police" = "thames_valley_police"
+"Warwickshire Police" = "warwickshire_police"
+"West Mercia Police" = "west_mercia_police"
+"West Midlands Police" = "west_midlands_police"
+"West Yorkshire Police" = "west_yorkshire_police"
+"Wiltshire Police" = "wiltshire_police"
+
+[table.columns.falls_within]
+dtype = "str"
+source_name = "Falls within"
+
+[table.columns.falls_within.map]
+"Avon and Somerset Constabulary" = "avon_and_somerset_constabulary"
+"Bedfordshire Police" = "bedfordshire_police"
+"British Transport Police" = "british_transport_police"
+"Cambridgeshire Constabulary" = "cambridgeshire_constabulary"
+"Cheshire Constabulary" = "cheshire_constabulary"
+"City of London Police" = "city_of_london_police"
+"Cleveland Police" = "cleveland_police"
+"Cumbria Constabulary" = "cumbria_constabulary"
+"Derbyshire Constabulary" = "derbyshire_constabulary"
+"Devon & Cornwall Police" = "devon_and_cornwall_police"
+"Dorset Police" = "dorset_police"
+"Durham Constabulary" = "durham_constabulary"
+"Dyfed-Powys Police" = "dyfed_powys_police"
+"Essex Police" = "essex_police"
+"Gloucestershire Constabulary" = "gloucestershire_constabulary"
+"Greater Manchester Police" = "greater_manchester_police"
+"Gwent Police" = "gwent_police"
+"Hampshire Constabulary" = "hampshire_constabulary"
+"Hertfordshire Constabulary" = "hertfordshire_constabulary"
+"Humberside Police" = "humberside_police"
+"Kent Police" = "kent_police"
+"Lancashire Constabulary" = "lancashire_constabulary"
+"Leicestershire Police" = "leicestershire_police"
+"Lincolnshire Police" = "lincolnshire_police"
+"Merseyside Police" = "merseyside_police"
+"Metropolitan Police Service" = "metropolitan_police_service"
+"Norfolk Constabulary" = "norfolk_constabulary"
+"North Wales Police" = "north_wales_police"
+"North Yorkshire Police" = "north_yorkshire_police"
+"Northamptonshire Police" = "northamptonshire_police"
+"Northumbria Police" = "northumbria_police"
+"Nottinghamshire Police" = "nottinghamshire_police"
+"Police Service of Northern Ireland" = "police_service_of_northern_ireland"
+"South Wales Police" = "south_wales_police"
+"South Yorkshire Police" = "south_yorkshire_police"
+"Staffordshire Police" = "staffordshire_police"
+"Suffolk Constabulary" = "suffolk_constabulary"
+"Surrey Police" = "surrey_police"
+"Sussex Police" = "sussex_police"
+"Thames Valley Police" = "thames_valley_police"
+"Warwickshire Police" = "warwickshire_police"
+"West Mercia Police" = "west_mercia_police"
+"West Midlands Police" = "west_midlands_police"
+"West Yorkshire Police" = "west_yorkshire_police"
+"Wiltshire Police" = "wiltshire_police"
+
+# Moved to the nearest of a set of map points, so no row is at an address.
+# Six decimal places, so eight significant digits hold any in the UK
+
+[table.columns.longitude]
+dtype = "f64"
+kind = "longitude"
+source_name = "Longitude"
+digits = 8
+
+[table.columns.latitude]
+dtype = "f64"
+kind = "latitude"
+source_name = "Latitude"
+digits = 8
+
+[table.columns.location]
+dtype = "str"
+source_name = "Location"
+
+# Empty in Northern Ireland, which has no LSOAs
+
+[table.columns.lsoa_code]
+dtype = "str"
+kind = "lsoa_code"
+source_name = "LSOA code"
+
+[table.columns.lsoa_name]
+dtype = "str"
+source_name = "LSOA name"
+
+[table.columns.crime_type]
+dtype = "str"
+source_name = "Crime type"
+
+[table.columns.crime_type.map]
+"Anti-social behaviour" = "anti_social_behaviour"
+"Bicycle theft" = "bicycle_theft"
+"Burglary" = "burglary"
+"Criminal damage and arson" = "criminal_damage_and_arson"
+"Drugs" = "drugs"
+"Other crime" = "other_crime"
+"Other theft" = "other_theft"
+"Possession of weapons" = "possession_of_weapons"
+"Public order" = "public_order"
+"Robbery" = "robbery"
+"Shoplifting" = "shoplifting"
+"Theft from the person" = "theft_from_the_person"
+"Vehicle crime" = "vehicle_crime"
+"Violence and sexual offences" = "violence_and_sexual_offences"
+
+# Empty for anti-social behaviour, which has no outcome
+
+[table.columns.last_outcome_category]
+dtype = "str"
+source_name = "Last outcome category"
+
+[table.columns.context]
+dtype = "str"
+source_name = "Context"
+
+[table.columns.member]
+dtype = "str"
+source_name = "zip_member"
+
+[table.columns.row]
+dtype = "i64"
+kind = "identifier"
+source_name = "zip_row"

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from fryer.core.keys import ExpectedKey
 from fryer.run.budget import Budget, budgeted, cut
 from fryer.run.estimates import Cost
+from fryer.run.key_filter import EVERY_KEY, KeyFilter
 from fryer.run.output import KeyState, PlannedKey, PlanOutput
 from fryer.run.planner import Holdings
 from fryer.store.interface import KeyRef
@@ -70,10 +71,12 @@ def test_keys_past_the_key_budget_are_left_for_a_later_run_and_say_so() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads={KeyRef(asset=RAW, key=each.key): () for each in keys},
         pending=frozenset(),
         costs={KeyRef(asset=RAW, key=each.key): NOTHING for each in keys},
         budget=WIDE.model_copy(update={"keys": 2}),
+        asked=EVERY_KEY,
     )
 
     assert done.taken == (KeyRef(asset=RAW, key="2025"), KeyRef(asset=RAW, key="2024"))
@@ -114,11 +117,13 @@ def test_a_key_that_does_not_fit_is_passed_over_for_one_that_does(
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=dict.fromkeys(refs, ()),
         # The middle key would pass the budget; the oldest has nothing on record
         pending=frozenset(),
         costs={refs[0]: cost, refs[1]: cost, refs[2]: NOTHING},
         budget=budget,
+        asked=EVERY_KEY,
     )
 
     assert done.taken == (refs[0], refs[2])
@@ -134,6 +139,7 @@ def test_what_reads_a_key_left_out_is_left_too_at_any_depth() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         # Too large for the run, so the older raw key waits
@@ -144,6 +150,7 @@ def test_what_reads_a_key_left_out_is_left_too_at_any_depth() -> None:
             ),
         },
         budget=WIDE,
+        asked=EVERY_KEY,
     )
 
     assert done.taken == tuple(
@@ -168,10 +175,12 @@ def test_each_assets_newest_key_goes_before_any_assets_next() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=dict.fromkeys(refs, NOTHING),
         budget=WIDE.model_copy(update={"keys": 3}),
+        asked=EVERY_KEY,
     )
 
     assert done.taken == (
@@ -192,18 +201,22 @@ def test_a_key_is_taken_only_with_what_it_waits_for() -> None:
     taken = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=costs,
         budget=WIDE,
+        asked=EVERY_KEY,
     ).taken
     short = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=costs,
         budget=WIDE.model_copy(update={"bytes": 1_000}),
+        asked=EVERY_KEY,
     )
 
     # Chosen with the newest raw key, the table brings its own raw key along,
@@ -225,10 +238,12 @@ def test_a_key_is_taken_with_what_it_waits_for_at_any_depth() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=dict.fromkeys(refs, NOTHING),
         budget=WIDE.model_copy(update={"keys": 4}),
+        asked=EVERY_KEY,
     )
 
     # With its table and raw key it would make five, so it waits for a later run
@@ -262,6 +277,7 @@ def test_what_reads_an_asset_being_rebuilt_waits_for_all_of_it(
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset({refs[0]} if unpublished == KeyState.CURRENT else ()),
         costs={
@@ -269,6 +285,7 @@ def test_what_reads_an_asset_being_rebuilt_waits_for_all_of_it(
             refs[1]: Cost(bytes=WIDE.bytes + 1, duration=None, spend_gbp=None),
         },
         budget=WIDE,
+        asked=EVERY_KEY,
     )
 
     assert done.taken == ((refs[0],) if unpublished == KeyState.STALE else ())
@@ -292,6 +309,7 @@ def test_what_reads_an_asset_being_rebuilt_names_the_key_it_waits_for() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads={**_by_year(keys=keys), refs[3]: (refs[0],)},
         pending=frozenset(),
         costs={
@@ -299,6 +317,7 @@ def test_what_reads_an_asset_being_rebuilt_names_the_key_it_waits_for() -> None:
             refs[1]: Cost(bytes=WIDE.bytes + 1, duration=None, spend_gbp=None),
         },
         budget=WIDE,
+        asked=EVERY_KEY,
     )
 
     assert done.taken == (refs[0],)
@@ -316,10 +335,12 @@ def test_a_key_past_several_lines_names_the_first_the_budget_lists() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=dict.fromkeys(refs, ()),
         pending=frozenset(),
         costs=dict.fromkeys(refs, every),
         budget=WIDE.model_copy(update={"keys": 1}),
+        asked=EVERY_KEY,
     )
 
     assert _reasons(keys=done.output.keys)[f"{RAW} 2024"] == (
@@ -350,6 +371,8 @@ def test_a_version_waiting_for_the_rest_of_its_asset_holds_back_what_reads_it() 
         ),
         # The missing key is estimated as large as its pending neighbour
         budget=WIDE.model_copy(update={"bytes": 5}),
+        refreshed=frozenset(),
+        asked=EVERY_KEY,
     )
 
     assert done.taken == ()
@@ -370,10 +393,12 @@ def test_keys_with_nothing_to_do_are_never_cut_and_cost_nothing() -> None:
     done = cut(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
+        refreshed=frozenset(),
         reads=dict.fromkeys(refs, ()),
         pending=frozenset(),
         costs={refs[1]: NOTHING},
         budget=WIDE.model_copy(update={"keys": 1}),
+        asked=EVERY_KEY,
     )
 
     assert done.taken == (refs[1],)
@@ -435,6 +460,8 @@ def test_a_key_the_run_leaves_alone_costs_nothing_and_says_why() -> None:
         ),
         # Room for one key, which none of those left alone takes
         budget=WIDE.model_copy(update={"keys": 1}),
+        refreshed=frozenset(),
+        asked=EVERY_KEY,
     )
 
     assert done.taken == (KeyRef(asset=SALES, key="2024"),)
@@ -447,3 +474,223 @@ def test_a_key_the_run_leaves_alone_costs_nothing_and_says_why() -> None:
         f"{SALES} 2024": "not built yet",
         f"{SALES} 2023": "not built yet; left as readers see it until promotion",
     }
+
+
+def test_keys_refreshed_by_new_data_upstream_move_alone() -> None:
+    # The same keys as an asset being rebuilt, but refreshed: what reads the
+    # newer key waits only for what it reads, as no logic changed
+    keys = (
+        _key(asset=SALES, key="2025", state=KeyState.STALE),
+        _key(asset=SALES, key="2024", state=KeyState.STALE),
+        _key(asset=DERIVED, key="2025", state=KeyState.STALE),
+        _key(asset=DERIVED, key="2024", state=KeyState.STALE),
+    )
+    refs = _refs(keys=keys)
+
+    done = cut(
+        plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
+        alone={},
+        refreshed=frozenset(refs),
+        reads=_by_year(keys=keys),
+        pending=frozenset(),
+        costs={
+            **dict.fromkeys(refs, NOTHING),
+            refs[1]: Cost(bytes=WIDE.bytes + 1, duration=None, spend_gbp=None),
+        },
+        budget=WIDE,
+        asked=EVERY_KEY,
+    )
+
+    assert done.taken == (refs[0], refs[2])
+
+
+def test_a_refreshed_key_is_worked_unless_waiting_out_its_backoff() -> None:
+    def failed(*, key: str) -> StepRow:
+        return step_row(
+            run=FIRST,
+            action=StepAction.FETCH,
+            asset=RAW,
+            key=key,
+            outcome=StepOutcome.FAILED,
+        ).model_copy(update={"started_at": PLANNED_AT, "ended_at": PLANNED_AT})
+
+    keys = (
+        _key(asset=RAW, key="2025", state=KeyState.STALE),
+        _key(asset=RAW, key="2024", state=KeyState.STALE),
+        _key(asset=SALES, key="2025", state=KeyState.STALE),
+        _key(asset=SALES, key="2024", state=KeyState.FAILED),
+        _key(asset=SALES, key="2023", state=KeyState.STALE),
+    )
+    refs = _refs(keys=keys)
+
+    done = budgeted(
+        plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
+        expected={
+            RAW: tuple(ExpectedKey(key=year, reads={}) for year in ("2025", "2024")),
+            SALES: tuple(
+                ExpectedKey(key=year, reads={RAW: (year,)} if year != "2023" else {})
+                for year in ("2025", "2024", "2023")
+            ),
+        },
+        holdings=Holdings(
+            snapshot=dict.fromkeys(refs, synthetic_content(label="held")),
+            versions=(),
+            # A day ago, so past its backoff
+            steps=(
+                failed(key="2025"),
+                step_row(
+                    run=FIRST,
+                    action=StepAction.BUILD,
+                    asset=SALES,
+                    key="2024",
+                    outcome=StepOutcome.FAILED,
+                ),
+            ),
+        ),
+        budget=WIDE,
+        # All but the last, whose code changed
+        refreshed=frozenset(refs[:4]),
+        asked=EVERY_KEY,
+    )
+
+    # What is refreshed by raw left alone waits for it: built from what readers
+    # see of it, it would come out as readers see it, and build nothing
+    assert done.taken == (refs[1], refs[3])
+    assert _reasons(keys=done.output.keys) == {
+        f"{RAW} 2025": "not built yet; left for a later run, waiting out its"
+        " backoff until 2026-12-15T10:00:00+00:00",
+        f"{RAW} 2024": "not built yet",
+        f"{SALES} 2025": f"not built yet; left for a later run, as it reads {RAW}"
+        " 2025, which is left too",
+        f"{SALES} 2024": "not built yet",
+        f"{SALES} 2023": "not built yet; left as readers see it until promotion",
+    }
+
+
+def _chain_expected(*, years: tuple[str, ...]) -> dict[str, tuple[ExpectedKey, ...]]:
+    above = {SALES: RAW, DERIVED: SALES}
+    return {
+        asset: tuple(
+            ExpectedKey(
+                key=year, reads={above[asset]: (year,)} if asset in above else {}
+            )
+            for year in years
+        )
+        for asset in (RAW, SALES, DERIVED)
+    }
+
+
+def test_a_filtered_plan_takes_the_keys_asked_for_with_what_they_wait_for() -> None:
+    years = ("2025", "2024", "2023")
+
+    done = budgeted(
+        plan=PlanOutput(
+            planned_at=PLANNED_AT, keys=_chain(years=years, state=KeyState.MISSING)
+        ),
+        expected=_chain_expected(years=years),
+        holdings=Holdings(snapshot={}, versions=(), steps=()),
+        budget=WIDE,
+        refreshed=frozenset(),
+        asked=KeyFilter(assets=frozenset({SALES}), first="2024", last="2024"),
+    )
+
+    # Not what reads it, nor any other year
+    assert done.taken == (
+        KeyRef(asset=RAW, key="2024"),
+        KeyRef(asset=SALES, key="2024"),
+    )
+    reasons = _reasons(keys=done.output.keys)
+    assert reasons[f"{RAW} 2024"] == reasons[f"{SALES} 2024"] == "not built yet"
+    assert reasons[f"{DERIVED} 2024"] == "not built yet; left out, as not asked for"
+    assert reasons[f"{SALES} 2025"] == "not built yet; left out, as not asked for"
+    assert reasons[f"{RAW} 2023"] == "not built yet; left out, as not asked for"
+
+
+def test_a_key_asked_for_is_cut_to_the_budget_with_what_it_waits_for() -> None:
+    years = ("2025", "2024")
+
+    done = budgeted(
+        plan=PlanOutput(
+            planned_at=PLANNED_AT, keys=_chain(years=years, state=KeyState.MISSING)
+        ),
+        expected=_chain_expected(years=years),
+        holdings=Holdings(snapshot={}, versions=(), steps=()),
+        budget=WIDE.model_copy(update={"keys": 2}),
+        refreshed=frozenset(),
+        asked=KeyFilter(assets=frozenset({DERIVED}), first=None, last=None),
+    )
+
+    assert done.taken == ()
+    reasons = _reasons(keys=done.output.keys)
+    assert reasons[f"{DERIVED} 2025"] == (
+        "not built yet; left for a later run,"
+        " past the run's key budget with what it waits for"
+    )
+    # Asked for with the key that waits for them, so held back with it
+    for year in years:
+        held = (
+            f"not built yet; left for a later run with {DERIVED} {year},"
+            " which waits for it"
+        )
+        assert reasons[f"{RAW} {year}"] == reasons[f"{SALES} {year}"] == held
+
+
+def test_what_a_key_asked_for_waits_for_is_held_with_it_when_it_waits() -> None:
+    failed = step_row(
+        run=FIRST,
+        action=StepAction.FETCH,
+        asset=RAW,
+        key="2025",
+        outcome=StepOutcome.FAILED,
+    ).model_copy(update={"started_at": PLANNED_AT, "ended_at": PLANNED_AT})
+    keys = (
+        _key(asset=RAW, key="2025", state=KeyState.FAILED),
+        _key(asset=SALES, key="2025", state=KeyState.MISSING),
+        _key(asset=DERIVED, key="2025", state=KeyState.MISSING),
+    )
+
+    done = budgeted(
+        plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
+        expected=_chain_expected(years=("2025",)),
+        holdings=Holdings(snapshot={}, versions=(), steps=(failed,)),
+        budget=WIDE,
+        refreshed=frozenset(),
+        asked=KeyFilter(assets=frozenset({DERIVED}), first=None, last=None),
+    )
+
+    assert done.taken == ()
+    assert _reasons(keys=done.output.keys)[f"{SALES} 2025"] == (
+        f"not built yet; left for a later run with {DERIVED} 2025, which waits for it"
+    )
+
+
+def test_a_key_asked_for_waits_out_the_backoff_of_what_it_reads() -> None:
+    failed = step_row(
+        run=FIRST,
+        action=StepAction.FETCH,
+        asset=RAW,
+        key="2025",
+        outcome=StepOutcome.FAILED,
+    ).model_copy(update={"started_at": PLANNED_AT, "ended_at": PLANNED_AT})
+    keys = (
+        _key(asset=RAW, key="2025", state=KeyState.FAILED),
+        _key(asset=SALES, key="2025", state=KeyState.MISSING),
+    )
+
+    done = budgeted(
+        plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
+        expected={
+            RAW: (ExpectedKey(key="2025", reads={}),),
+            SALES: (ExpectedKey(key="2025", reads={RAW: ("2025",)}),),
+        },
+        holdings=Holdings(snapshot={}, versions=(), steps=(failed,)),
+        budget=WIDE,
+        refreshed=frozenset(),
+        asked=KeyFilter(assets=frozenset({SALES}), first=None, last=None),
+    )
+
+    assert done.taken == ()
+    assert _reasons(keys=done.output.keys)[f"{SALES} 2025"] == (
+        f"not built yet; left for a later run, as it reads {RAW} 2025,"
+        " which is left too"
+    )

@@ -1,0 +1,46 @@
+from enum import StrEnum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fryer.core.declaration import Declaration
+
+# Kept out of fryer.core.declaration, which every build reaches, so a new
+# pattern changes the code hash of no build, and checked as a declaration loads
+
+
+class FetchPattern(StrEnum):
+    # The fetch patterns the runner has, named as a source's fetch names them. A
+    # source may name another, which is refused before anything is fetched
+    HTTP_FILE = auto()
+    # One zip per key, from which the build reads the members it names
+    HTTP_ZIP = auto()
+    ARCGIS_PAGED = auto()
+
+
+# The patterns that fetch features, a shape and its properties each, so the
+# config-driven build of their tables reads a shape into a geometry column
+FEATURE_PATTERNS = frozenset({FetchPattern.ARCGIS_PAGED})
+
+
+def pattern_problems(*, declaration: Declaration) -> list[str]:
+    # The config-driven build reads a shape from each feature a feature pattern
+    # fetches, and text from any other, so a table that does not fit its
+    # pattern is refused as it loads, not when it builds after its fetch has run
+    source, table = declaration.source, declaration.table
+    if source is None or table is None or declaration.build is not None:
+        return []
+    shapes = table.shapes()
+    features = source.fetch in FEATURE_PATTERNS
+    if features and not shapes:
+        msg = (
+            f"table: {source.fetch} fetches features, each with a shape, so the"
+            " table needs a geometry column to read it into"
+        )
+        return [msg]
+    if shapes and not features:
+        msg = (
+            f"table.columns: {source.fetch} fetches no shapes, so the table can"
+            f" have no geometry column, as {', '.join(shapes)} is"
+        )
+        return [msg]
+    return []

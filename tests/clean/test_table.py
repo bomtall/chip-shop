@@ -95,7 +95,7 @@ def test_a_column_the_declaration_does_not_name_is_refused() -> None:
 def test_a_column_that_is_not_text_is_refused() -> None:
     raw = _raw(columns=RAW).with_columns(pl.col("price").cast(pl.Int64))
 
-    assert "cleaning reads text, and these columns are not: price" in _refusal(raw=raw)
+    assert "a shape as WKB, and these columns are not: price" in _refusal(raw=raw)
 
 
 def test_a_bad_value_fails_when_the_rows_are_read() -> None:
@@ -107,6 +107,36 @@ def test_a_bad_value_fails_when_the_rows_are_read() -> None:
         cleaned.collect()
 
 
+def test_the_text_a_source_writes_for_no_value_is_null_before_cleaning() -> None:
+    table = Table.model_validate(
+        {
+            "primary_key": ["id"],
+            "columns": {
+                "id": {"dtype": "str"},
+                "speed": {"dtype": "i64", "nulls": ["-1", "99"]},
+                "road": {"dtype": "str", "map": {"1": "motorway"}, "nulls": ["-1"]},
+                "area": {"dtype": "str"},
+            },
+        }
+    )
+    raw = _raw(
+        columns={
+            "id": ["c1", "c2", "c3"],
+            "speed": ["30", "-1", "99"],
+            "road": ["1", "-1", None],
+            "area": ["-1", "E1", "W1"],
+        }
+    )
+
+    cleaned = clean_table(table=table, raw=raw).collect()
+
+    assert cleaned.rows() == [
+        ("c1", 30, "motorway", "-1"),
+        ("c2", None, None, "E1"),
+        ("c3", None, None, "W1"),
+    ]
+
+
 def test_the_code_hash_follows_the_config_driven_build_and_its_utilities() -> None:
     module = build_module(root=SRC, build="fryer.clean.table:clean_table")
 
@@ -116,6 +146,7 @@ def test_the_code_hash_follows_the_config_driven_build_and_its_utilities() -> No
         "fryer.clean.cast",
         "fryer.clean.codes",
         "fryer.clean.error",
+        "fryer.clean.nulls",
         "fryer.clean.rename",
         "fryer.core.declaration",
     } <= set(reached.modules)
@@ -136,3 +167,34 @@ def test_the_config_driven_build_reaches_no_validator_vocabulary() -> None:
         "fryer.core.period",
     }
     assert not any(name.startswith("fryer.validate") for name in reached.modules)
+
+
+SHAPED = Table.model_validate(
+    {
+        "primary_key": ["id"],
+        "columns": {"id": {"dtype": "str"}, "outline": {"dtype": "geometry"}},
+    }
+)
+# A point in WKB, as a feature's shape is read
+POINT = bytes.fromhex("0101000000" + "00" * 16)
+
+
+def test_a_shape_is_kept_as_the_wkb_it_was_read_as() -> None:
+    raw = pl.LazyFrame(
+        {"id": ["a", "b"], "outline": [POINT, None]},
+        schema={"id": pl.String, "outline": pl.Binary},
+    )
+
+    cleaned = clean_table(table=SHAPED, raw=raw).collect()
+
+    assert cleaned["outline"].to_list() == [POINT, None]
+
+
+def test_a_shape_read_as_text_is_refused() -> None:
+    # As a file of text would give it, which has no shapes
+    raw = _raw(columns={"id": ["a"], "outline": ["POINT (0 0)"]})
+
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=SHAPED, raw=raw)
+
+    assert "a shape as WKB, and these columns are not: outline" in str(raised.value)

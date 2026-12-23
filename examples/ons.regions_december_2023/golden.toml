@@ -1,0 +1,6 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"BSC" = "67dc1a59cb8fd9b85403ded4abab73e19dacb0489930708a4e818a8a511dca54"
+"BUC" = "022cffdc3c931744c8df127fa51887295757e143855bedbada518241cca55331"

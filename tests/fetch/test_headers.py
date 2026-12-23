@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from fryer.fetch.headers import last_modified, media_type
+from fryer.fetch.headers import last_modified, media_type, size
 
 WHEN = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)
 
@@ -44,3 +44,18 @@ def test_a_media_type_is_read_without_its_parameters(
     value: str | None, read: str
 ) -> None:
     assert media_type(value=value) == read
+
+
+def test_a_content_length_is_a_size_in_bytes() -> None:
+    megabyte = 1_048_576
+
+    assert size(value=str(megabyte)) == megabyte
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, "", "-1", "12.5", "\u0661\u0662"],
+    ids=["none", "empty", "negative", "fractional", "not ascii digits"],
+)
+def test_a_content_length_that_is_not_a_whole_size_is_none(value: str | None) -> None:
+    assert size(value=value) is None

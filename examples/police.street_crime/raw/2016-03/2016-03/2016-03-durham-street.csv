@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000021,2016-03,Durham Constabulary,Durham Constabulary,-2.400000,53.200000,On or near Placeholder Way,E01991100,Fixtureton 110A,Drugs,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000022,2016-03,Durham Constabulary,Durham Constabulary,-1.900000,53.500000,On or near Example Street,E01991101,Fixtureton 111B,Other crime,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000023,2016-03,Durham Constabulary,Durham Constabulary,-1.400000,53.800000,On or near Synthetic Road,E01991102,Fixtureton 112A,Other theft,Awaiting court outcome,

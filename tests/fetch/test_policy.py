@@ -14,6 +14,7 @@ def test_the_polite_defaults_wait_and_space_requests() -> None:
     )
     assert POLITE.interval == timedelta(seconds=1)
     assert (POLITE.slowest, POLITE.slow_after) == (10_000, timedelta(minutes=1))
+    assert POLITE.largest == 32 * 2**30
 
 
 def test_the_longest_wait_is_at_least_the_first() -> None:
@@ -35,9 +36,10 @@ def test_a_wait_is_longer_than_zero(name: str) -> None:
     assert "greater than 0 seconds" in str(raised.value)
 
 
-def test_the_slowest_speed_is_more_than_nothing() -> None:
+@pytest.mark.parametrize("name", ["slowest", "largest"])
+def test_a_speed_or_size_is_more_than_nothing(name: str) -> None:
     with pytest.raises(ValidationError) as raised:
-        Policy.model_validate(POLITE.model_dump() | {"slowest": 0})
+        Policy.model_validate(POLITE.model_dump() | {name: 0})
 
     assert "greater than 0" in str(raised.value)
 

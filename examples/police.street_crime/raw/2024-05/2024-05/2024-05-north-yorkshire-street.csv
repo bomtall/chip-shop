@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000055,2024-05,North Yorkshire Police,North Yorkshire Police,-3.700000,55.100000,On or near Test Close,E01992800,Fixtureton 280A,Bicycle theft,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000056,2024-05,North Yorkshire Police,North Yorkshire Police,-3.200000,55.400000,On or near Placeholder Way,E01992801,Fixtureton 281B,Burglary,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000057,2024-05,North Yorkshire Police,North Yorkshire Police,-2.700000,50.700000,On or near Example Street,E01992802,Fixtureton 282A,Criminal damage and arson,Under investigation,

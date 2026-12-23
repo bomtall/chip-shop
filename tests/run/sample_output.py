@@ -197,6 +197,8 @@ SAMPLES: Mapping[Command, Callable[[], Output]] = {
     Command.PLAN: sample_plan,
     Command.RUN: sample_run,
     Command.STATUS: sample_status,
+    # A backfill says what it did as a run does
+    Command.BACKFILL: sample_run,
 }
 
 

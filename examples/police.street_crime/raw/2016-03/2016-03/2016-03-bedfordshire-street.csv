@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000005,2016-03,Bedfordshire Police,Bedfordshire Police,-3.400000,51.200000,On or near Synthetic Road,E01990100,Fixtureton 010A,Other crime,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000006,2016-03,Bedfordshire Police,Bedfordshire Police,-2.900000,51.500000,On or near Fixture Lane,E01990101,Fixtureton 011B,Other theft,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000007,2016-03,Bedfordshire Police,Bedfordshire Police,-2.400000,51.800000,On or near Sample Avenue,E01990102,Fixtureton 012A,Possession of weapons,Awaiting court outcome,

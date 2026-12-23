@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000032,2016-03,Hampshire Constabulary,Hampshire Constabulary,-0.800000,52.400000,On or near Placeholder Way,E01991700,Fixtureton 170A,Public order,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000033,2016-03,Hampshire Constabulary,Hampshire Constabulary,-0.300000,52.700000,On or near Example Street,E01991701,Fixtureton 171B,Robbery,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000034,2016-03,Hampshire Constabulary,Hampshire Constabulary,0.200000,53.000000,On or near Synthetic Road,E01991702,Fixtureton 172A,Shoplifting,Local resolution,

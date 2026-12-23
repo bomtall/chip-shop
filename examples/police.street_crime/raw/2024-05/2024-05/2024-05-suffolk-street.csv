@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000006c,2024-05,Suffolk Constabulary,Suffolk Constabulary,0.100000,50.700000,On or near Example Street,E01993600,Fixtureton 360A,Theft from the person,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000006d,2024-05,Suffolk Constabulary,Suffolk Constabulary,-4.400000,51.000000,On or near Synthetic Road,E01993601,Fixtureton 361B,Vehicle crime,Unable to prosecute suspect,
+000000000000000000000000000000000000000000000000000000000000006e,2024-05,Suffolk Constabulary,Suffolk Constabulary,-3.900000,51.300000,On or near Fixture Lane,E01993602,Fixtureton 362A,Violence and sexual offences,Awaiting court outcome,

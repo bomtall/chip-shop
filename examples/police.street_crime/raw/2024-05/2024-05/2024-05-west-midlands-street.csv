@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000007c,2024-05,West Midlands Police,West Midlands Police,-3.300000,54.900000,On or near Example Street,E01994200,Fixtureton 420A,Bicycle theft,Unable to prosecute suspect,
+000000000000000000000000000000000000000000000000000000000000007d,2024-05,West Midlands Police,West Midlands Police,-2.800000,55.200000,On or near Synthetic Road,E01994201,Fixtureton 421B,Burglary,Awaiting court outcome,
+000000000000000000000000000000000000000000000000000000000000007e,2024-05,West Midlands Police,West Midlands Police,-2.300000,50.500000,On or near Fixture Lane,E01994202,Fixtureton 422A,Criminal damage and arson,Local resolution,

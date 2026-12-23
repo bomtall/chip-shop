@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000000b,2016-03,Cheshire Constabulary,Cheshire Constabulary,-0.100000,53.300000,On or near Test Close,E01990400,Fixtureton 040A,Theft from the person,Local resolution,
+000000000000000000000000000000000000000000000000000000000000000c,2016-03,Cheshire Constabulary,Cheshire Constabulary,0.400000,53.600000,On or near Placeholder Way,E01990401,Fixtureton 041B,Vehicle crime,Under investigation,
+000000000000000000000000000000000000000000000000000000000000000d,2016-03,Cheshire Constabulary,Cheshire Constabulary,-4.100000,53.900000,On or near Example Street,E01990402,Fixtureton 042A,Violence and sexual offences,Investigation complete; no suspect identified,

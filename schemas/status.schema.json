@@ -215,7 +215,9 @@
         "raw_not_empty",
         "raw_not_html",
         "raw_size_change",
-        "raw_field_count"
+        "raw_field_count",
+        "raw_zip_members",
+        "raw_zip_field_count"
       ],
       "title": "ValidatorName",
       "type": "string"

@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 from fryer.clean.configured import build_configured
+from fryer.clean.configured_features import build_features
+from fryer.clean.zipped import build_zipped
 from fryer.core.code_hash import reached_code
 from fryer.core.data_id import DataIdParts, data_id
 from fryer.core.declaration import Declaration
@@ -28,7 +30,12 @@ INPUTS = "1" * 64
 SHRINK = 0.2
 # A change of logic in each module a config-driven build reads its raw through
 LOGIC = {
-    "fryer/clean/headerless.py": ('EMPTY = ""', 'EMPTY = "-"'),
+    "fryer/clean/headerless.py": (
+        'missing_columns="insert"',
+        'missing_columns="raise"',
+    ),
+    "fryer/clean/headed.py": ("has_header=True", "has_header=False"),
+    "fryer/clean/written.py": ('EMPTY = ""', 'EMPTY = "-"'),
     "fryer/clean/table.py": ("if source != name", "if source"),
     "fryer/clean/cast.py": ("strict=True", "strict=False"),
 }
@@ -64,7 +71,10 @@ def test_a_config_driven_build_follows_its_reader_and_its_cleaning() -> None:
 
     assert {
         "fryer.clean.configured",
+        "fryer.clean.headed",
         "fryer.clean.headerless",
+        "fryer.clean.nulls",
+        "fryer.clean.written",
         "fryer.clean.refuse",
         "fryer.clean.table",
         "fryer.clean.cast",
@@ -149,13 +159,13 @@ def test_a_named_build_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_fetch_pattern_the_runner_has_not_got_is_refused(tmp_path: Path) -> None:
-    text = MINIMAL.replace('fetch = "http_file"', 'fetch = "arcgis_paged"')
+    text = MINIMAL.replace('fetch = "http_file"', 'fetch = "feed"')
     graph = _graph(tmp_path=tmp_path, text=text, name="example.sales")
 
     with pytest.raises(UnsupportedError) as raised:
         code_hashes(graph=graph, code=_code(source=SRC), assets=["raw.example.sales"])
 
-    assert "raw.example.sales is fetched by arcgis_paged" in str(raised.value)
+    assert "raw.example.sales is fetched by feed" in str(raised.value)
 
 
 def test_what_a_declaration_does_not_have_is_refused() -> None:
@@ -171,3 +181,58 @@ def test_what_a_declaration_does_not_have_is_refused() -> None:
 
     assert "derived.sales_by_area has no source" in str(no_source.value)
     assert "example.sales declares no table" in str(no_table.value)
+
+
+def test_a_zip_is_hashed_by_its_own_fetch_and_reader() -> None:
+    graph = load_graph(directory=DATASETS)
+    crime = "police.street_crime"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{crime}", crime]
+    )
+
+    assert hashes.fetches[f"raw.{crime}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_zip",)).code_hash
+    )
+    reader = reached_code(root=SRC, entries=(build_zipped.__module__,))
+    assert hashes.tables[crime].code_hash == reader.code_hash
+    # It reads the members safely and cleans what it reads, and does not
+    # reach the reader of a file without a header row
+    assert {"fryer.core.zip_members", "fryer.clean.table"} <= set(reader.modules)
+    assert "fryer.clean.headerless" not in reader.modules
+
+
+REGIONS = "ons.regions_december_2023"
+
+
+def test_a_build_of_features_follows_its_reader_and_its_cleaning() -> None:
+    reached = reached_code(root=SRC, entries=(build_features.__module__,))
+
+    assert {
+        "fryer.clean.configured_features",
+        "fryer.clean.feature_pages",
+        "fryer.clean.wkb",
+        "fryer.clean.table",
+        "fryer.clean.cast",
+    } <= set(reached.modules)
+    assert "fryer.clean.headerless" not in reached.modules
+    assert not [
+        module
+        for module in reached.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_each_fetch_pattern_hashes_its_own_fetch_and_build() -> None:
+    graph = load_graph(directory=DATASETS)
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{REGIONS}", REGIONS]
+    )
+
+    assert hashes.fetches[f"raw.{REGIONS}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.arcgis_paged",)).code_hash
+    )
+    assert hashes.tables[REGIONS].code_hash == (
+        reached_code(root=SRC, entries=("fryer.clean.configured_features",)).code_hash
+    )

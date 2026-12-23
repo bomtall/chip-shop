@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+,2024-05,Lincolnshire Police,Lincolnshire Police,-4.200000,51.600000,On or near Placeholder Way,E01992300,Fixtureton 230A,Anti-social behaviour,,
+0000000000000000000000000000000000000000000000000000000000000045,2024-05,Lincolnshire Police,Lincolnshire Police,-3.700000,51.900000,On or near Example Street,E01992301,Fixtureton 231B,Bicycle theft,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000046,2024-05,Lincolnshire Police,Lincolnshire Police,-3.200000,52.200000,On or near Synthetic Road,E01992302,Fixtureton 232A,Burglary,Under investigation,

@@ -1,0 +1,331 @@
+{
+  "$defs": {
+    "Built": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "succeeded",
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome",
+        "content_hash"
+      ],
+      "title": "Built",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "column_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Column Name"
+        },
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "measured": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Measured"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "validator": {
+          "$ref": "#/$defs/ValidatorName"
+        }
+      },
+      "required": [
+        "validator",
+        "column_name",
+        "passed",
+        "measured",
+        "expected"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "Failed": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "error": {
+          "minLength": 1,
+          "title": "Error",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "failed",
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome",
+        "error"
+      ],
+      "title": "Failed",
+      "type": "object"
+    },
+    "Held": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "failed_checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "minItems": 1,
+          "title": "Failed Checks",
+          "type": "array"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "held",
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome",
+        "content_hash",
+        "failed_checks"
+      ],
+      "title": "Held",
+      "type": "object"
+    },
+    "RunOutcome": {
+      "enum": [
+        "succeeded",
+        "held",
+        "failed",
+        "interrupted"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "RunRow": {
+      "additionalProperties": false,
+      "properties": {
+        "ended_at": {
+          "anyOf": [
+            {
+              "description": "UTC, written with a Z suffix",
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "git_dirty": {
+          "title": "Git Dirty",
+          "type": "boolean"
+        },
+        "git_sha": {
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Digest"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "UTC, written with a Z suffix",
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "started_at",
+        "ended_at",
+        "git_sha",
+        "git_dirty",
+        "image_digest",
+        "outcome"
+      ],
+      "title": "RunRow",
+      "type": "object"
+    },
+    "Skipped": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "skipped",
+          "title": "Outcome",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome"
+      ],
+      "title": "Skipped",
+      "type": "object"
+    },
+    "ValidatorName": {
+      "enum": [
+        "row_count_bounds",
+        "columns_match",
+        "column_type",
+        "not_null",
+        "primary_key_unique",
+        "primary_key_not_null",
+        "null_rate",
+        "date_range",
+        "no_date_gaps",
+        "value_range",
+        "allowed_values",
+        "mean",
+        "standard_deviation",
+        "skew",
+        "kurtosis",
+        "minimum",
+        "maximum",
+        "median",
+        "quantile",
+        "distinct_count",
+        "category_share",
+        "not_in_the_future",
+        "freshness",
+        "row_count_change",
+        "null_rate_change",
+        "text_format",
+        "raw_not_empty",
+        "raw_not_html",
+        "raw_size_change",
+        "raw_field_count",
+        "raw_zip_members",
+        "raw_zip_field_count"
+      ],
+      "title": "ValidatorName",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "results": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "failed": "#/$defs/Failed",
+            "held": "#/$defs/Held",
+            "skipped": "#/$defs/Skipped",
+            "succeeded": "#/$defs/Built"
+          },
+          "propertyName": "outcome"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Built"
+          },
+          {
+            "$ref": "#/$defs/Held"
+          },
+          {
+            "$ref": "#/$defs/Failed"
+          },
+          {
+            "$ref": "#/$defs/Skipped"
+          }
+        ]
+      },
+      "title": "Results",
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/RunRow"
+    }
+  },
+  "required": [
+    "run",
+    "results"
+  ],
+  "title": "RunOutput",
+  "type": "object"
+}

@@ -16,12 +16,15 @@ from fryer.run import build as build_module
 from fryer.run import runner as runner_module
 from fryer.run.budget import Budget, Plan
 from fryer.run.code import Code, CodeHashes, UnsupportedError, code_hashes
+from fryer.run.key_filter import EVERY_KEY, KeyFilter
 from fryer.run.lock import LockError, write_lock
 from fryer.run.output import Built, Failed, Held, KeyState, RunOutput, Skipped
 from fryer.run.planner import Holdings, plan
 from fryer.run.retries import RETRIES, alerted
 from fryer.run.runner import LEDGER, RunError, blocked, run
+from fryer.run.status import status
 from fryer.store.disk import DiskStore
+from fryer.store.exported import exported as read_exported
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.ledger import Ledger
 from fryer.store.ledger_export import (
@@ -37,6 +40,7 @@ from fryer.store.ledger_export import (
     Table,
     VersionRow,
     VersionStatus,
+    WaiverRow,
     current_export,
     scan_export,
 )
@@ -46,10 +50,12 @@ from fryer.validate.profile import ProfileError
 from fryer.validate.profile_rows import profile_of
 from fryer.validate.profiler import profile_data
 from fryer.validate.validator import Baseline, Subject, ValidatorName
+from fryer.validate.waiver import Waiver
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.fetch.local import (
     CSV,
     NOT_FOUND,
+    ROBOTS,
     START,
     Reply,
     Routes,
@@ -129,6 +135,38 @@ def _settings(*, tmp_path: Path) -> Settings:
 
 
 def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> RunOutput:
+    return _run_waived(
+        tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep, waivers=()
+    )
+
+
+def _run_waived(
+    *,
+    tmp_path: Path,
+    graph: Graph,
+    routes: Routes,
+    sleep: Sleeper,
+    waivers: Sequence[Waiver],
+) -> RunOutput:
+    return _run_asked(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=routes,
+        sleep=sleep,
+        waivers=waivers,
+        asked=EVERY_KEY,
+    )
+
+
+def _run_asked(  # noqa: PLR0913 - what run takes, but the settings
+    *,
+    tmp_path: Path,
+    graph: Graph,
+    routes: Routes,
+    sleep: Sleeper,
+    waivers: Sequence[Waiver],
+    asked: KeyFilter,
+) -> RunOutput:
     with HttpClient(
         transport=mock_transport(routes=routes),
         policy=POLITE,
@@ -142,6 +180,8 @@ def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> Run
             client=client,
             code=CODE,
             budget=ROOMY,
+            waivers=waivers,
+            asked=asked,
         )
 
 
@@ -178,6 +218,7 @@ def _states(*, tmp_path: Path, graph: Graph, clock: Clock) -> set[KeyState]:
             steps=ledger.read(row_type=StepRow),
         ),
         unoffered=frozenset(),
+        changed={},
     )
     return {each.state for each in planned.keys}
 
@@ -240,13 +281,18 @@ def test_a_run_publishes_the_fixture_and_a_second_does_nothing(
 
     assert second.results == ()
     assert second.run.outcome == RunOutcome.SUCCEEDED
-    assert len(routes.seen) == asked
+    # Each raw key is only asked after, at both hops, and found the same size
+    assert [
+        (seen.method, seen.at.rpartition("/")[2])
+        for seen in routes.seen[asked:]
+        if not seen.at.endswith(ROBOTS)
+    ] == [("HEAD", "pp-2013.csv")] * 2 + [("HEAD", "pp-2024.csv")] * 2
     assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
     assert dict(store.resolve(asset=SALES)) == GOLDEN
     exported = _exported(tmp_path=tmp_path)
     assert exported[Table.RUNS]["run"].to_list() == [first.run.run, second.run.run]
     steps = exported[Table.STEPS].filter(pl.col("run") == second.run.run)
-    assert steps["action"].to_list() == [StepAction.PLAN]
+    assert steps["action"].to_list() == [StepAction.PROBE, StepAction.PLAN]
     # Left alone because every key is current, not for any other state
     assert _states(tmp_path=tmp_path, graph=graph, clock=sleep.clock) == {
         KeyState.CURRENT
@@ -272,6 +318,8 @@ def test_a_run_works_only_what_its_budget_takes(tmp_path: Path) -> None:
             client=client,
             code=CODE,
             budget=two,
+            waivers=(),
+            asked=EVERY_KEY,
         )
 
     assert list(_built(output=cut)) == [(RAW, "2024"), (SALES, "2024")]
@@ -499,7 +547,8 @@ def test_a_publish_the_ledger_missed_is_recorded_by_the_next_run(
     finished = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
 
     assert finished.results == ()
-    assert routes.seen == []
+    # Raw readers see is only asked after, and found unchanged
+    assert routes.downloads() == []
     assert _manifests(tmp_path=tmp_path) == [f"{killed_run.run}.json"]
     entries = _ledger(tmp_path=tmp_path).read(row_type=SnapshotEntryRow)
     assert {entry.run for entry in entries} == {killed_run.run}
@@ -557,7 +606,7 @@ def test_a_failed_fetch_skips_what_reads_it_and_the_rest_is_published(
     assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == {
         "2013": GOLDEN["2013"]
     }
-    asked = len(routes.seen)
+    fetched = len(routes.downloads())
     sleep.clock.advance(by=timedelta(minutes=30))
 
     waited = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
@@ -566,7 +615,7 @@ def test_a_failed_fetch_skips_what_reads_it_and_the_rest_is_published(
     # still failed, which the run says
     assert waited.results == ()
     assert waited.run.outcome == RunOutcome.FAILED
-    assert len(routes.seen) == asked
+    assert len(routes.downloads()) == fetched
     sleep.clock.advance(by=timedelta(days=1))
 
     again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
@@ -593,20 +642,24 @@ def test_a_key_whose_input_readers_will_not_see_is_never_built(
     _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
     planned = runner_module.next_plan
 
-    def taking_what_reads_it(
+    def taking_what_reads_it(  # noqa: PLR0913 - as next_plan takes them
         *,
         planned_at: datetime,
         expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
         hashes: CodeHashes,
         holdings: Holdings,
+        changed: Mapping[KeyRef, str],
         budget: Budget,
+        asked: KeyFilter,
     ) -> Plan:
         made = planned(
             planned_at=planned_at,
             expected=expected,
             hashes=hashes,
             holdings=holdings,
+            changed=changed,
             budget=budget,
+            asked=asked,
         )
         return made.model_copy(
             update={"taken": (*made.taken, KeyRef(asset=SALES, key="2024"))}
@@ -706,6 +759,8 @@ def test_a_failed_key_readers_already_see_is_left_for_promotion(
             client=client,
             code=upgraded,
             budget=ROOMY,
+            waivers=(),
+            asked=EVERY_KEY,
         )
 
     assert second.results == ()
@@ -759,6 +814,8 @@ def test_a_stale_key_is_left_for_promotion(tmp_path: Path) -> None:
             client=client,
             code=upgraded,
             budget=ROOMY,
+            waivers=(),
+            asked=EVERY_KEY,
         )
 
     assert second.results == ()
@@ -822,7 +879,7 @@ def test_a_graph_the_runner_cannot_run_is_refused_with_nothing_recorded(
     graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
     path = tmp_path / "datasets" / f"{SALES}.toml"
     text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace('"http_file"', '"arcgis_paged"'), encoding="utf-8")
+    path.write_text(text.replace('"http_file"', '"feed"'), encoding="utf-8")
     graph = load_graph(directory=tmp_path / "datasets")
 
     with pytest.raises(UnsupportedError):
@@ -850,6 +907,8 @@ def test_a_run_needs_a_write_location(tmp_path: Path) -> None:
             client=client,
             code=CODE,
             budget=ROOMY,
+            waivers=(),
+            asked=EVERY_KEY,
         )
 
     assert "a run writes, so it needs FRYER_PATH_WRITE" in str(raised.value)
@@ -870,6 +929,8 @@ def _run_as(*, tmp_path: Path, env: Env, code: Code) -> RunOutput:
             client=client,
             code=code,
             budget=ROOMY,
+            waivers=(),
+            asked=EVERY_KEY,
         )
 
 
@@ -1402,3 +1463,811 @@ def test_a_build_and_its_failed_profile_are_recorded_together(
         for step in _ledger(tmp_path=tmp_path).read(row_type=StepRow)
         if step.asset == SALES
     ] == []
+
+
+def _refund() -> bytes:
+    # Builds, as a whole number, but no price is below nothing
+    return FIXTURES["2024"].read_bytes().replace(b'"275000"', b'"-5"', 1)
+
+
+def _waiver(*, held: Held) -> Waiver:
+    # The entry a person commits on finding the held data real
+    (check,) = held.failed_checks
+    assert check.measured is not None
+    return Waiver(
+        asset=held.asset,
+        key=held.key,
+        content_hash=held.content_hash,
+        validator=check.validator,
+        column_name=check.column_name,
+        measured=check.measured,
+        reason="a refund, checked against the source",
+    )
+
+
+def _held_refund(*, tmp_path: Path, graph: Graph, sleep: Sleeper) -> Held:
+    routes = _with_2024(data=_refund())
+    (held,) = _held(
+        output=_run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    )
+    # Within its backoff, which judging what was kept does not wait for
+    sleep.clock.advance(by=timedelta(minutes=30))
+    return held
+
+
+def _released(*, held: Held) -> Built:
+    return Built(
+        asset=held.asset,
+        key=held.key,
+        outcome=StepOutcome.SUCCEEDED,
+        content_hash=held.content_hash,
+    )
+
+
+def _no_rebuild(*, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Were the key built or profiled again it would end the run
+    monkeypatch.setattr(runner_module, "build_key", _refuse)
+    monkeypatch.setattr(runner_module, "profile_key", _refuse)
+
+
+def test_a_waived_key_is_published_by_the_next_run_without_a_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    waiver = _waiver(held=held)
+    _no_rebuild(monkeypatch=monkeypatch)
+    routes = _with_2024(data=_refund())
+
+    released = _run_waived(
+        tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep, waivers=(waiver,)
+    )
+
+    assert released.run.outcome == RunOutcome.SUCCEEDED
+    assert released.results == (_released(held=held),)
+    # Its raw is only asked after, and found unchanged
+    assert routes.downloads() == []
+    # Judged again from what was kept, before the plan, then published
+    assert _steps(tmp_path=tmp_path, run=released.run.run) == [
+        StepAction.PROBE,
+        StepAction.VALIDATE,
+        StepAction.PLAN,
+        StepAction.PUBLISH,
+    ]
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == {
+        "2013": GOLDEN["2013"],
+        "2024": held.content_hash,
+    }
+    ledger = _ledger(tmp_path=tmp_path)
+    assert ledger.read(row_type=WaiverRow) == (waiver.row(run=released.run.run),)
+    # The hold stays on record as it was, and the release is a version of its own
+    assert [
+        (version.run, version.content_hash, version.status)
+        for version in ledger.read(row_type=VersionRow)
+        if version.key == "2024"
+    ] == [
+        (held_run, held.content_hash, VersionStatus.HELD)
+        for held_run in (_first_run(ledger=ledger),)
+    ] + [(released.run.run, held.content_hash, VersionStatus.PUBLISHED)]
+    checks = [
+        check
+        for check in ledger.read(row_type=CheckRow)
+        if check.run == released.run.run
+    ]
+    # Every check again, the waived one still failed as it measured
+    assert {(check.key, check.content_hash) for check in checks} == {
+        ("2024", held.content_hash)
+    }
+    assert [
+        (check.validator, check.column_name, check.measured)
+        for check in checks
+        if not check.passed
+    ] == [(waiver.validator, waiver.column_name, waiver.measured)]
+    assert _states(tmp_path=tmp_path, graph=graph, clock=sleep.clock) == {
+        KeyState.CURRENT
+    }
+
+
+def test_a_backfill_releases_no_held_key_it_did_not_ask_for(tmp_path: Path) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    waivers = (_waiver(held=held),)
+    routes = _with_2024(data=_refund())
+
+    backfill = _run_asked(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=routes,
+        sleep=sleep,
+        waivers=waivers,
+        asked=KeyFilter(assets=frozenset({SALES}), first="2013", last="2013"),
+    )
+    scheduled = _run_waived(
+        tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep, waivers=waivers
+    )
+
+    # Still held, so judged again by the next run that asks for it
+    assert backfill.results == ()
+    assert scheduled.results == (_released(held=held),)
+
+
+def _first_run(*, ledger: Ledger) -> RunId:
+    return ledger.read(row_type=RunRow)[0].run
+
+
+def test_a_waiver_of_other_content_releases_nothing(tmp_path: Path) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    waiver = _waiver(held=held).model_copy(update={"content_hash": "b" * 64})
+
+    again = _run_waived(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_with_2024(data=_refund()),
+        sleep=sleep,
+        waivers=(waiver,),
+    )
+
+    # Still held, so left as it was, waiting out its backoff
+    assert again.results == ()
+    assert again.run.outcome == RunOutcome.HELD
+    assert _ledger(tmp_path=tmp_path).read(row_type=WaiverRow) == ()
+    assert _steps(tmp_path=tmp_path, run=again.run.run) == [
+        StepAction.PROBE,
+        StepAction.PLAN,
+    ]
+
+
+def _one_more(*, name: ValidatorName, monkeypatch: pytest.MonkeyPatch) -> None:
+    # One more of a validator that reads the rows, so a stored check of it
+    # cannot be matched to what it judged
+    attached = runner_module.table_validators
+
+    def more(**kwargs: object) -> object:
+        validators = attached(**kwargs)  # ty: ignore[invalid-argument-type]
+        (named,) = [each for each in validators if each.name == name]
+        return (*validators, named)
+
+    monkeypatch.setattr(runner_module, "table_validators", more)
+
+
+def test_a_held_key_whose_row_validators_changed_is_judged_by_its_stored_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    waiver = _waiver(held=held)
+    _one_more(name=ValidatorName.COLUMNS_MATCH, monkeypatch=monkeypatch)
+    _no_rebuild(monkeypatch=monkeypatch)
+
+    released = _run_waived(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_with_2024(data=_refund()),
+        sleep=sleep,
+        waivers=(waiver,),
+    )
+
+    assert released.results == (_released(held=held),)
+    ledger = _ledger(tmp_path=tmp_path)
+    checks = [
+        check.validator
+        for check in ledger.read(row_type=CheckRow)
+        if check.run == released.run.run
+    ]
+    # Both judged the rows as stored
+    assert [each for each in checks if each == ValidatorName.COLUMNS_MATCH] == [
+        ValidatorName.COLUMNS_MATCH,
+        ValidatorName.COLUMNS_MATCH,
+    ]
+    assert ledger.read(row_type=WaiverRow) == (waiver.row(run=released.run.run),)
+
+
+def test_a_key_judged_again_by_its_stored_rows_and_still_failing_is_held_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    corrupted = FIXTURES["2024"].parents[1] / "corrupted"
+    twice = corrupted / "a_transaction_id_used_twice.csv"
+    routes = _with_2024(data=twice.read_bytes())
+    sleep = sleeper()
+    (held,) = _held(
+        output=_run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    )
+    sleep.clock.advance(by=timedelta(minutes=30))
+    _one_more(name=ValidatorName.PRIMARY_KEY_UNIQUE, monkeypatch=monkeypatch)
+    _no_rebuild(monkeypatch=monkeypatch)
+
+    again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    (still,) = _held(output=again)
+    assert still.content_hash == held.content_hash
+    assert [check.validator for check in still.failed_checks] == [
+        ValidatorName.PRIMARY_KEY_UNIQUE,
+        ValidatorName.PRIMARY_KEY_UNIQUE,
+    ]
+    assert again.run.outcome == RunOutcome.HELD
+    assert _steps(tmp_path=tmp_path, run=again.run.run) == [
+        StepAction.PROBE,
+        StepAction.VALIDATE,
+        StepAction.PLAN,
+    ]
+    assert [
+        version.status
+        for version in _ledger(tmp_path=tmp_path).read(row_type=VersionRow)
+        if version.key == "2024"
+    ] == [VersionStatus.HELD, VersionStatus.HELD]
+
+
+def test_content_built_again_as_it_was_waived_is_released_as_it_is_built(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    held = _held_refund(tmp_path=tmp_path / "first", graph=graph, sleep=sleeper())
+    waiver = _waiver(held=held)
+    space = tmp_path / "second"
+
+    built = _run_waived(
+        tmp_path=space,
+        graph=graph,
+        routes=_with_2024(data=_refund()),
+        sleep=sleeper(),
+        waivers=(waiver,),
+    )
+
+    assert built.run.outcome == RunOutcome.SUCCEEDED
+    assert _built(output=built)[SALES, "2024"] == held.content_hash
+    assert _ledger(tmp_path=space).read(row_type=WaiverRow) == (
+        waiver.row(run=built.run.run),
+    )
+    assert _statuses(tmp_path=space) == [VersionStatus.PUBLISHED] * len(GOLDEN)
+
+
+def test_status_lists_only_the_checks_a_partly_waived_hold_still_fails(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    data = (
+        FIXTURES["2024"]
+        .read_bytes()
+        .replace(b'"275000"', b'"-5"', 1)
+        .replace(b'"ZZ2 7LM"', b'"NOT A POSTCODE"', 1)
+    )
+    first = _run(
+        tmp_path=tmp_path / "first",
+        graph=graph,
+        routes=_with_2024(data=data),
+        sleep=sleeper(),
+    )
+    (held,) = _held(output=first)
+    price = next(each for each in held.failed_checks if each.column_name == "price")
+    assert price.measured is not None
+    waiver = Waiver(
+        asset=held.asset,
+        key=held.key,
+        content_hash=held.content_hash,
+        validator=price.validator,
+        column_name=price.column_name,
+        measured=price.measured,
+        reason="synthetic: a genuine anomaly",
+    )
+    space = tmp_path / "second"
+
+    again = _run_waived(
+        tmp_path=space,
+        graph=graph,
+        routes=_with_2024(data=data),
+        sleep=sleeper(),
+        waivers=(waiver,),
+    )
+
+    (still,) = _held(output=again)
+    assert price not in still.failed_checks
+    reported = status(
+        checked_at=again.run.started_at,
+        exported=read_exported(root=space / "space" / ACCESS_CLASS),
+    )
+    (standing,) = reported.held
+    assert standing.failed_checks == still.failed_checks
+
+
+def test_a_held_key_that_would_be_built_otherwise_now_is_not_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+
+    def changed_environment(**kwargs: object) -> CodeHashes:
+        hashes = code_hashes(**kwargs)  # ty: ignore[invalid-argument-type]
+        tables = {
+            asset: each.model_copy(update={"environment_hash": "f" * 64})
+            for asset, each in hashes.tables.items()
+        }
+        return hashes.model_copy(update={"tables": tables})
+
+    monkeypatch.setattr(runner_module, "code_hashes", changed_environment)
+
+    again = _run_waived(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_with_2024(data=_refund()),
+        sleep=sleep,
+        waivers=(_waiver(held=held),),
+    )
+
+    # Built again once its backoff has passed, as its data id changed
+    assert again.results == ()
+    assert _ledger(tmp_path=tmp_path).read(row_type=WaiverRow) == ()
+
+
+def test_a_held_key_whose_stored_profile_does_not_read_back_is_left_held(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    later = ProfileRow(
+        content_hash=held.content_hash,
+        column_name="price",
+        statistic="a_statistic_added_later",
+        category=None,
+        value=1.0,
+    )
+    _ledger(tmp_path=tmp_path).record(rows=[later])
+
+    again = _run_waived(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_with_2024(data=_refund()),
+        sleep=sleep,
+        waivers=(_waiver(held=held),),
+    )
+
+    # Built again once its backoff has passed, which fails at its profile
+    assert again.results == ()
+    assert _ledger(tmp_path=tmp_path).read(row_type=WaiverRow) == ()
+
+
+def test_a_held_key_is_released_once_readers_see_what_it_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    routes = _with_2024(data=_refund())
+    with monkeypatch.context() as patched:
+        patched.setattr(DiskStore, "publish", _refuse)
+        with pytest.raises(StoreError):
+            _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    ledger = _ledger(tmp_path=tmp_path)
+    (failed,) = [check for check in ledger.read(row_type=CheckRow) if not check.passed]
+    assert failed.measured is not None
+    waiver = Waiver(
+        asset=failed.asset,
+        key=failed.key,
+        content_hash=failed.content_hash,
+        validator=failed.validator,
+        column_name=failed.column_name,
+        measured=failed.measured,
+        reason="a refund, checked against the source",
+    )
+    sleep.clock.advance(by=timedelta(minutes=20))
+
+    # Its raw was never published, so it waits for the run that publishes it
+    finished = _run_waived(
+        tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep, waivers=(waiver,)
+    )
+    sleep.clock.advance(by=timedelta(minutes=20))
+    released = _run_waived(
+        tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep, waivers=(waiver,)
+    )
+
+    assert (SALES, "2024") not in _built(output=finished)
+    assert _built(output=released) == {(SALES, "2024"): failed.content_hash}
+
+
+def _tagged(*, data: bytes, etag: str) -> Reply:
+    return Reply(status=200, headers={"content-type": CSV, "etag": etag}, body=data)
+
+
+def _revised(*, etag: str, data: bytes) -> Routes:
+    # 2013 as first fetched; 2024 as the source now offers it
+    return _routes(
+        files={
+            "2013": _tagged(data=FIXTURES["2013"].read_bytes(), etag='"v1"'),
+            "2024": _tagged(data=data, etag=etag),
+        }
+    )
+
+
+# The same size as the fixture, so only the ETag tells the change
+REVISED = FIXTURES["2024"].read_bytes().replace(b'"275000"', b'"275001"', 1)
+
+
+def _published_once(*, tmp_path: Path, graph: Graph, sleep: Sleeper) -> RunOutput:
+    first = _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_revised(etag='"v1"', data=FIXTURES["2024"].read_bytes()),
+        sleep=sleep,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    return first
+
+
+def test_a_changed_raw_file_rebuilds_exactly_its_descendants(tmp_path: Path) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    first = _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    routes = _revised(etag='"v2"', data=REVISED)
+
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    built = _built(output=second)
+    assert list(built) == [(RAW, "2024"), (SALES, "2024")]
+    assert built[SALES, "2024"] != GOLDEN["2024"]
+    assert second.run.outcome == RunOutcome.SUCCEEDED
+    # Only the changed file is fetched, at both hops; the other is only asked after
+    assert [place.rpartition("/")[2] for place in routes.downloads()] == [
+        "pp-2024.csv"
+    ] * 2
+    assert _steps(tmp_path=tmp_path, run=second.run.run) == [
+        StepAction.PROBE,
+        StepAction.PLAN,
+        StepAction.FETCH,
+        StepAction.VALIDATE,
+        *JUDGED_BUILD,
+        StepAction.PUBLISH,
+    ]
+    store = _store(tmp_path=tmp_path)
+    assert dict(store.resolve(asset=SALES)) == {
+        "2013": GOLDEN["2013"],
+        "2024": built[SALES, "2024"],
+    }
+    # The old record and bytes stay
+    assert (
+        store.snapshot(at=first.run.run)[KeyRef(asset=SALES, key="2024")]
+        == (GOLDEN["2024"])
+    )
+    fetches = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
+    assert [(each.key, each.etag) for each in fetches] == [
+        ("2024", '"v1"'),
+        ("2013", '"v1"'),
+        ("2024", '"v2"'),
+    ]
+    sleep.clock.advance(by=timedelta(days=1))
+    again = _revised(etag='"v2"', data=REVISED)
+
+    third = _run(tmp_path=tmp_path, graph=graph, routes=again, sleep=sleep)
+
+    assert third.results == ()
+    assert again.downloads() == []
+    assert _states(tmp_path=tmp_path, graph=graph, clock=sleep.clock) == {
+        KeyState.CURRENT
+    }
+
+
+def test_a_file_fetched_again_as_it_was_changes_nothing(tmp_path: Path) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    first = _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    # A new ETag on the same bytes
+    routes = _revised(etag='"v2"', data=FIXTURES["2024"].read_bytes())
+
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    # Fetched and hashed, then nothing to rebuild or publish
+    assert list(_built(output=second)) == [(RAW, "2024")]
+    assert _steps(tmp_path=tmp_path, run=second.run.run) == [
+        StepAction.PROBE,
+        StepAction.PLAN,
+        StepAction.FETCH,
+        StepAction.VALIDATE,
+    ]
+    assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
+    sleep.clock.advance(by=timedelta(days=1))
+    again = _revised(etag='"v2"', data=FIXTURES["2024"].read_bytes())
+
+    # Compared with the newest fetch from now on
+    assert _run(tmp_path=tmp_path, graph=graph, routes=again, sleep=sleep).results == ()
+    assert again.downloads() == []
+
+
+def test_a_source_that_cannot_be_probed_is_fetched_again(tmp_path: Path) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=("2024",))
+    sleep = sleeper()
+    _run(tmp_path=tmp_path, graph=graph, routes=_fixture_routes(), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    # Refuses the HEAD, then sends the file
+    moved = f"http://prod1.{LAND_REGISTRY}/pp-2024.csv"
+    routes = Routes(
+        replies={
+            f"http://prod.{LAND_REGISTRY}/pp-2024.csv": [
+                Reply(status=301, headers={"location": moved})
+            ],
+            moved: [NOT_FOUND, _served(data=FIXTURES["2024"].read_bytes())],
+        }
+    )
+
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert list(_built(output=second)) == [(RAW, "2024")]
+    assert routes.downloads()[-1] == moved
+    assert second.run.outcome == RunOutcome.SUCCEEDED
+
+
+def test_a_changed_file_a_killed_run_fetched_is_taken_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+
+    def killed(*_: object, **__: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        # Killed once the changed file is fetched, while its table key is built
+        patched.setattr(runner_module, "build_key", killed)
+        with pytest.raises(KeyboardInterrupt):
+            _run(
+                tmp_path=tmp_path,
+                graph=graph,
+                routes=_revised(etag='"v2"', data=REVISED),
+                sleep=sleep,
+            )
+    sleep.clock.advance(by=timedelta(hours=1))
+    routes = _revised(etag='"v2"', data=REVISED)
+
+    finished = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert list(_built(output=finished)) == [(RAW, "2024"), (SALES, "2024")]
+    assert routes.downloads() == []
+    assert _store(tmp_path=tmp_path).resolve(asset=SALES)["2024"] != GOLDEN["2024"]
+
+
+def test_a_source_that_goes_back_to_an_earlier_file_is_fetched_again(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_revised(etag='"v2"', data=REVISED),
+        sleep=sleep,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    back = _revised(etag='"v1"', data=FIXTURES["2024"].read_bytes())
+
+    third = _run(tmp_path=tmp_path, graph=graph, routes=back, sleep=sleep)
+
+    # Downloaded, not taken from the first run, so the ledger says what it sent
+    assert list(_built(output=third)) == [(RAW, "2024"), (SALES, "2024")]
+    assert back.downloads() != []
+    assert _store(tmp_path=tmp_path).resolve(asset=SALES)["2024"] == GOLDEN["2024"]
+    fetches = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
+    assert [each.etag for each in fetches if each.key == "2024"] == [
+        '"v1"',
+        '"v2"',
+        '"v1"',
+    ]
+    sleep.clock.advance(by=timedelta(days=1))
+    again = _revised(etag='"v1"', data=FIXTURES["2024"].read_bytes())
+
+    assert _run(tmp_path=tmp_path, graph=graph, routes=again, sleep=sleep).results == ()
+    assert again.downloads() == []
+
+
+def test_a_size_only_source_back_at_an_earlier_size_is_fetched_again(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+
+    def offering(*, data: bytes) -> Routes:
+        # No ETag or Last-Modified, so only the size tells one file from another
+        return _routes(
+            files={
+                "2013": _served(data=FIXTURES["2013"].read_bytes()),
+                "2024": _served(data=data),
+            }
+        )
+
+    _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=offering(data=FIXTURES["2024"].read_bytes()),
+        sleep=sleep,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    longer = FIXTURES["2024"].read_bytes().replace(b'"275000"', b'"2750001"', 1)
+    _run(tmp_path=tmp_path, graph=graph, routes=offering(data=longer), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    # Other bytes of the first file's size
+    routes = offering(data=REVISED)
+
+    third = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    built = _built(output=third)
+    assert list(built) == [(RAW, "2024"), (SALES, "2024")]
+    assert routes.downloads() != []
+    assert built[SALES, "2024"] != GOLDEN["2024"]
+
+
+def test_a_held_download_the_source_still_offers_is_not_fetched_again(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    first = _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+
+    second = _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_revised(etag='"v2"', data=ERROR_PAGE),
+        sleep=sleep,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    routes = _revised(etag='"v2"', data=ERROR_PAGE)
+
+    third = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert [(type(each), each.asset, each.key) for each in second.results] == [
+        (Held, RAW, "2024"),
+        (Skipped, SALES, "2024"),
+    ]
+    # Readers keep what they saw; the hold stands without asking for it again
+    assert third.results == ()
+    assert third.run.outcome == RunOutcome.HELD
+    assert routes.downloads() == []
+    assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
+
+
+def test_a_held_key_whose_raw_changed_is_built_again_not_released(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    waivers = (_waiver(held=held),)
+
+    # Waived, but the source revised the file meanwhile
+    second = _run_waived(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_revised(etag='"v2"', data=REVISED),
+        sleep=sleep,
+        waivers=waivers,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    third = _run_waived(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_revised(etag='"v2"', data=REVISED),
+        sleep=sleep,
+        waivers=waivers,
+    )
+
+    # The new raw is taken up; the key waits out its backoff to be built from it
+    assert list(_built(output=second)) == [(RAW, "2024")]
+    built = _built(output=third)
+    assert list(built) == [(SALES, "2024")]
+    assert built[SALES, "2024"] != held.content_hash
+    # What the waiver named was never released, so no version of it waits
+    assert [
+        (version.content_hash, version.status)
+        for version in _ledger(tmp_path=tmp_path).read(row_type=VersionRow)
+        if version.key == "2024"
+    ] == [
+        (held.content_hash, VersionStatus.HELD),
+        (built[SALES, "2024"], VersionStatus.PUBLISHED),
+    ]
+    assert _states(tmp_path=tmp_path, graph=graph, clock=sleep.clock) == {
+        KeyState.CURRENT
+    }
+
+
+def _changed_then_gone() -> Routes:
+    # 2024 is asked after and found changed, then not there to fetch
+    asked = f"http://prod.{LAND_REGISTRY}/pp-2024.csv"
+    moved = f"http://prod1.{LAND_REGISTRY}/pp-2024.csv"
+    return Routes(
+        replies={
+            asked: [Reply(status=301, headers={"location": moved})],
+            moved: [
+                Reply(status=200, headers={"content-type": CSV, "etag": '"v2"'}),
+                NOT_FOUND,
+            ],
+            f"http://prod.{LAND_REGISTRY}/pp-2013.csv": [
+                _tagged(data=FIXTURES["2013"].read_bytes(), etag='"v1"')
+            ],
+        }
+    )
+
+
+def _watch_plans(*, monkeypatch: pytest.MonkeyPatch) -> list[Plan]:
+    plans: list[Plan] = []
+    planned = runner_module.next_plan
+
+    def watched(  # noqa: PLR0913 - as next_plan takes them
+        *,
+        planned_at: datetime,
+        expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
+        hashes: CodeHashes,
+        holdings: Holdings,
+        changed: Mapping[KeyRef, str],
+        budget: Budget,
+        asked: KeyFilter,
+    ) -> Plan:
+        made = planned(
+            planned_at=planned_at,
+            expected=expected,
+            hashes=hashes,
+            holdings=holdings,
+            changed=changed,
+            budget=budget,
+            asked=asked,
+        )
+        plans.append(made)
+        return made
+
+    monkeypatch.setattr(runner_module, "next_plan", watched)
+    return plans
+
+
+def test_what_a_changed_raw_waiting_out_its_backoff_refreshes_waits_for_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    _run(tmp_path=tmp_path, graph=graph, routes=_changed_then_gone(), sleep=sleep)
+    sleep.clock.advance(by=timedelta(minutes=10))
+    plans = _watch_plans(monkeypatch=monkeypatch)
+
+    third = _run(
+        tmp_path=tmp_path, graph=graph, routes=_changed_then_gone(), sleep=sleep
+    )
+
+    # The plan takes nothing the run would then leave as it is
+    (planned,) = plans
+    assert planned.taken == ()
+    (table,) = [
+        each
+        for each in planned.output.keys
+        if (each.asset, each.key) == (SALES, "2024")
+    ]
+    assert f"as it reads {RAW} 2024, which is left too" in table.reason
+    assert third.results == ()
+
+
+def test_a_backfill_asks_no_source_after_a_key_it_does_not_take(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    _published_once(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    routes = _revised(etag='"v1"', data=FIXTURES["2024"].read_bytes())
+
+    backfill = _run_asked(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=routes,
+        sleep=sleep,
+        waivers=(),
+        asked=KeyFilter(assets=frozenset({SALES}), first="2013", last="2013"),
+    )
+
+    assert backfill.results == ()
+    # Only the raw the key asked for reads is asked after, at both hops
+    assert [
+        (seen.method, seen.at.rpartition("/")[2])
+        for seen in routes.seen
+        if not seen.at.endswith(ROBOTS)
+    ] == [("HEAD", "pp-2013.csv")] * 2

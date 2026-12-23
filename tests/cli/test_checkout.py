@@ -6,6 +6,7 @@ from fryer.cli.checkout import (
     CHECKOUT,
     DATASETS,
     SOURCE,
+    WAIVERS,
     CheckoutError,
     checkout_code,
     git_state,
@@ -21,6 +22,7 @@ def test_fryer_runs_from_the_checkout_it_is_in() -> None:
     assert SOURCE == REPO / "src"
     assert CHECKOUT == REPO
     assert DATASETS == REPO / "datasets"
+    assert WAIVERS == REPO / "waivers.toml"
 
 
 def test_a_committed_tree_is_clean(tmp_path: Path) -> None:

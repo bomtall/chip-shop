@@ -67,6 +67,7 @@ def judge_download(
         content_hash=fetch.content_hash,
         checks=tuple(
             validator.check(subject=subject)
-            for validator in raw_validators(declaration=declaration)
+            for validator in raw_validators(declaration=declaration, key=fetch.key)
         ),
+        waived=(),
     )

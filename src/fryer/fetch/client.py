@@ -1,6 +1,7 @@
 import os
 import tempfile
 from contextlib import contextmanager
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO, Self
 
@@ -10,6 +11,7 @@ from fryer.fetch import headers
 from fryer.fetch.errors import FetchError, TransientError
 from fryer.fetch.hosts import declared_host, origin_of, redirected
 from fryer.fetch.pace import Pacer
+from fryer.fetch.probed import Probed
 from fryer.fetch.retry import transient_status, with_retries
 from fryer.fetch.robots import PATH, USER_AGENT, Robots
 from fryer.fetch.speed import at_least
@@ -26,6 +28,12 @@ if TYPE_CHECKING:
 
 # As many as a browser follows before deciding a site is going round in circles
 MOST_REDIRECTS = 5
+
+
+class Method(StrEnum):
+    GET = "GET"
+    # Asks what a GET would send, without the body, so a probe costs a request
+    HEAD = "HEAD"
 
 
 class HttpClient:
@@ -69,8 +77,13 @@ class HttpClient:
     ) -> None:
         self._http.close()
 
+    @property
+    def largest(self) -> int:
+        # The most bytes one fetch may keep, however many requests it takes
+        return self._policy.largest
+
     def download(
-        self, *, url: str, source: Source, media_type: str, into: Path
+        self, *, url: str, source: Source, media_types: frozenset[str], into: Path
     ) -> Download:
         # Into a new file in into, which is removed unless the whole of a 2xx
         # answer of the expected type arrived: an error page is never kept
@@ -82,7 +95,7 @@ class HttpClient:
                     attempt=lambda: self._attempt(
                         url=url,
                         source=source,
-                        media_type=media_type,
+                        media_types=media_types,
                         path=path,
                         file=file,
                     ),
@@ -93,12 +106,37 @@ class HttpClient:
             path.unlink(missing_ok=True)
             raise
 
+    def probe(self, *, url: str, source: Source) -> Probed:
+        # Paced, retried and kept to the declared hosts and robots.txt as a
+        # download is, each redirect followed with HEAD too
+        return with_retries(
+            attempt=lambda: self._probe(url=url, source=source),
+            policy=self._policy,
+            sleep=self._sleep,
+        )
+
+    def _probe(self, *, url: str, source: Source) -> Probed:
+        with self._final(
+            method=Method.HEAD, url=url, source=source, obey_robots=source.obey_robots
+        ) as response:
+            if not response.is_success:
+                msg = f"{response.url} answered {response.status_code}"
+                raise FetchError(msg)
+            return Probed(
+                final_url=str(response.url),
+                etag=response.headers.get("etag"),
+                last_modified=headers.last_modified(
+                    value=response.headers.get("last-modified")
+                ),
+                size=headers.size(value=response.headers.get("content-length")),
+            )
+
     def _attempt(
         self,
         *,
         url: str,
         source: Source,
-        media_type: str,
+        media_types: frozenset[str],
         path: Path,
         file: BinaryIO,
     ) -> Download:
@@ -106,15 +144,12 @@ class HttpClient:
         file.seek(0)
         file.truncate()
         obey = source.obey_robots
-        with self._final(url=url, source=source, obey_robots=obey) as response:
-            _check(response=response, media_type=media_type)
+        with self._final(
+            method=Method.GET, url=url, source=source, obey_robots=obey
+        ) as response:
+            _check(response=response, media_types=media_types)
             fetched_at = self._clock.now()
-            try:
-                file.writelines(self._body(response=response))
-            except httpx.DecodingError as error:
-                # Compressed though asked not to be, and not even that properly
-                msg = f"{response.url} sent a body that does not decode: {error}"
-                raise FetchError(msg) from error
+            file.writelines(self._body(response=response))
         if not file.tell():
             msg = f"{response.url} answered with no bytes"
             raise FetchError(msg)
@@ -131,11 +166,13 @@ class HttpClient:
 
     @contextmanager
     def _final(
-        self, *, url: str, source: Source, obey_robots: bool
+        self, *, method: Method, url: str, source: Source, obey_robots: bool
     ) -> Generator[httpx.Response]:
         # Follows redirects one hop at a time, each to a declared host
         for _ in range(MOST_REDIRECTS + 1):
-            response = self._send(url=url, source=source, obey_robots=obey_robots)
+            response = self._send(
+                method=method, url=url, source=source, obey_robots=obey_robots
+            )
             if not response.has_redirect_location:
                 try:
                     yield response
@@ -147,7 +184,9 @@ class HttpClient:
         msg = f"{url} was reached after more than {MOST_REDIRECTS} redirects"
         raise FetchError(msg)
 
-    def _send(self, *, url: str, source: Source, obey_robots: bool) -> httpx.Response:
+    def _send(
+        self, *, method: Method, url: str, source: Source, obey_robots: bool
+    ) -> httpx.Response:
         host = declared_host(url=url, hosts=source.hosts)
         interval = self._policy.interval
         if obey_robots:
@@ -159,7 +198,7 @@ class HttpClient:
                 at_least=interval, at_most=self._policy.longest_wait
             )
         self._pacer.wait(host=host, interval=interval)
-        response = self._http.send(self._http.build_request("GET", url), stream=True)
+        response = self._http.send(self._http.build_request(method, url), stream=True)
         try:
             transient_status(response=response)
         except TransientError:
@@ -175,7 +214,9 @@ class HttpClient:
         return self._robots[origin]
 
     def _read_robots(self, *, url: str, source: Source) -> Robots:
-        with self._final(url=url, source=source, obey_robots=False) as response:
+        with self._final(
+            method=Method.GET, url=url, source=source, obey_robots=False
+        ) as response:
             return Robots(
                 status=response.status_code,
                 text=b"".join(self._body(response=response)).decode(
@@ -186,20 +227,50 @@ class HttpClient:
     def _body(self, *, response: httpx.Response) -> Iterator[bytes]:
         # Each piece as it comes off the network, not gathered into larger
         # chunks first, so a trickle is measured while it is still running
+        url = str(response.url)
         return at_least(
-            chunks=response.iter_bytes(),
-            url=str(response.url),
+            chunks=_at_most(
+                chunks=_decoded(response=response),
+                url=url,
+                largest=self._policy.largest,
+            ),
+            url=url,
             policy=self._policy,
             clock=self._clock,
         )
 
 
-def _check(*, response: httpx.Response, media_type: str) -> None:
-    # Checked before a byte is written
+def _decoded(*, response: httpx.Response) -> Iterator[bytes]:
+    # Compressed though asked not to be, and not even that properly, as a file
+    # or a robots.txt may be: not transient, as it would come the same again
+    try:
+        yield from response.iter_bytes()
+    except httpx.DecodingError as error:
+        msg = f"{response.url} sent a body that does not decode: {error}"
+        raise FetchError(msg) from error
+
+
+def _at_most(*, chunks: Iterator[bytes], url: str, largest: int) -> Iterator[bytes]:
+    # Counted as it arrives, not by what the host says it will send, which it
+    # may leave out or get wrong. Not transient: a body too large once would be
+    # too large again
+    received = 0
+    for chunk in chunks:
+        received += len(chunk)
+        if received > largest:
+            msg = f"{url} sent more than {largest} bytes"
+            raise FetchError(msg)
+        yield chunk
+
+
+def _check(*, response: httpx.Response, media_types: frozenset[str]) -> None:
+    # Checked before a byte is written. A file may be served as any of several
+    # types, as one bucket serves zips put there at different times
     if not response.is_success:
         msg = f"{response.url} answered {response.status_code}"
         raise FetchError(msg)
     served = headers.media_type(value=response.headers.get("content-type"))
-    if served != media_type.lower():
-        msg = f"{response.url} served {served or 'no type'}, not {media_type}"
+    if served not in {each.lower() for each in media_types}:
+        expected = " or ".join(sorted(media_types))
+        msg = f"{response.url} served {served or 'no type'}, not {expected}"
         raise FetchError(msg)

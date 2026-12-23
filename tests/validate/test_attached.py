@@ -24,7 +24,7 @@ from fryer.validate.profiler import profile_data
 from fryer.validate.structure import ColumnsMatch, ColumnType, NotNull
 from fryer.validate.validator import Baseline, Subject, Validator, ValidatorName
 from fryer.validate.values import AllowedValues, ValueRange
-from tests.examples.golden import cleaned, declaration, fixtures
+from tests.examples.golden import collected, declaration, fixtures
 
 ASSET = "land_registry.price_paid"
 # The morning after the last day of the newest fixture
@@ -129,7 +129,7 @@ def _failed(*, data: pl.LazyFrame, key: str) -> list[tuple[ValidatorName, str | 
 
 @pytest.mark.parametrize("key", list(fixtures(asset=ASSET)))
 def test_the_land_registry_fixture_passes_them(key: str) -> None:
-    built = cleaned(asset=ASSET, raw=fixtures(asset=ASSET)[key])
+    built = collected(asset=ASSET, key=key, raw=fixtures(asset=ASSET)[key]).lazy()
 
     assert _failed(data=built, key=key) == []
 
@@ -159,7 +159,7 @@ def test_the_land_registry_fixture_passes_them(key: str) -> None:
 def test_a_corrupted_land_registry_key_is_caught(
     column: str, value: pl.Expr, failed: tuple[ValidatorName, ...]
 ) -> None:
-    built = cleaned(asset=ASSET, raw=fixtures(asset=ASSET)["2024"])
+    built = collected(asset=ASSET, key="2024", raw=fixtures(asset=ASSET)["2024"]).lazy()
     first = pl.int_range(pl.len()) == 0
     corrupted = built.with_columns(
         pl.when(first).then(value).otherwise(pl.col(column)).alias(column)
@@ -181,7 +181,7 @@ def test_a_corrupted_land_registry_key_is_caught(
 def test_a_land_registry_year_missing_a_month_is_caught(
     dropped: tuple[int, ...] | range,
 ) -> None:
-    built = cleaned(asset=ASSET, raw=fixtures(asset=ASSET)["2024"])
+    built = collected(asset=ASSET, key="2024", raw=fixtures(asset=ASSET)["2024"]).lazy()
     without = built.filter(~pl.col("date").dt.month().is_in(list(dropped)))
 
     assert _failed(data=without, key="2024") == [(ValidatorName.NO_DATE_GAPS, "date")]

@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 SOURCE = Path(__file__).parents[2]
 CHECKOUT = SOURCE.parent
 DATASETS = CHECKOUT / "datasets"
+WAIVERS = CHECKOUT / "waivers.toml"
 
 
 class CheckoutError(Exception):

@@ -27,6 +27,7 @@ from fryer.validate.raw_checks import (
     RawNotHtml,
     RawSizeChange,
 )
+from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
 from fryer.validate.structure import ColumnsMatch, ColumnType, NotNull
 from fryer.validate.values import AllowedValues, ValueRange
 
@@ -79,7 +80,14 @@ VALIDATORS: Mapping[ValidatorName, type[Validator]] = {
 # ledger's one table of checks, but judge bytes, not a built key
 RAW_VALIDATORS: Mapping[ValidatorName, type[RawValidator]] = {
     validator.name: validator
-    for validator in (RawNotEmpty, RawNotHtml, RawSizeChange, RawFieldCount)
+    for validator in (
+        RawNotEmpty,
+        RawNotHtml,
+        RawSizeChange,
+        RawFieldCount,
+        RawZipMembers,
+        RawZipFieldCount,
+    )
 }
 
 

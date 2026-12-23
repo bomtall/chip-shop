@@ -20,3 +20,11 @@ def last_modified(*, value: str | None) -> datetime | None:
 def media_type(*, value: str | None) -> str:
     # The type without its parameters, such as text/csv from text/csv; charset=utf-8
     return (value or "").partition(";")[0].strip().lower()
+
+
+def size(*, value: str | None) -> int | None:
+    # A Content-Length that is not a whole number of bytes says nothing, so it
+    # is as good as none
+    if value is None or not value.isascii() or not value.isdigit():
+        return None
+    return int(value)

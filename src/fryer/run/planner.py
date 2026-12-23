@@ -45,6 +45,7 @@ class _Known:
     versions: Mapping[KeyRef, list[VersionRow]]
     failed: Mapping[KeyRef, StepRow]
     unoffered: frozenset[KeyRef]
+    changed: Mapping[KeyRef, str]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -55,18 +56,21 @@ class _Judged:
     settled: bool
 
 
-def plan(
+def plan(  # noqa: PLR0913 - a pure function of everything it judges by
     *,
     planned_at: datetime,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
     hashes: Mapping[AssetName, AssetHashes],
     holdings: Holdings,
     unoffered: frozenset[KeyRef],
+    changed: Mapping[KeyRef, str],
 ) -> PlanOutput:
     # expected lists inputs before what reads them, so a key's reads are planned
-    # before it is. unoffered holds the raw keys the source said it does not offer
+    # before it is. unoffered holds the raw keys the source said it does not
+    # offer, and changed those whose source probing found changed, each with why
     _refuse_unhashed(expected=expected, hashes=hashes)
-    _refuse_unexpected(expected=expected, unoffered=unoffered)
+    _refuse_unexpected(expected=expected, refs=unoffered, what="unoffered")
+    _refuse_unexpected(expected=expected, refs=frozenset(changed), what="changed")
     recorded: dict[KeyRef, list[VersionRow]] = {}
     for version in holdings.versions:
         ref = KeyRef(asset=version.asset, key=version.key)
@@ -76,6 +80,7 @@ def plan(
         versions=recorded,
         failed=failed_attempts(steps=holdings.steps),
         unoffered=unoffered,
+        changed=changed,
     )
     judged: dict[KeyRef, _Judged] = {}
     for asset, keys in expected.items():
@@ -111,9 +116,11 @@ def plan(
 
 
 def _raw(*, ref: KeyRef, known: _Known) -> _Judged:
-    # Raw is named by its bytes alone, so held raw is current; a change upstream
-    # is found by probing the source, not by the plan
+    # Raw is named by its bytes alone, so held raw is current unless probing
+    # found its source changed, which the plan cannot see for itself
     if ref in known.snapshot:
+        if ref in known.changed:
+            return _unsettled(ref=ref, state=KeyState.STALE, reason=known.changed[ref])
         return _settled(ref=ref, reason="fetched")
     if ref in known.unoffered:
         return _unsettled(
@@ -320,7 +327,8 @@ def _refuse_unordered(
 def _refuse_unexpected(
     *,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
-    unoffered: frozenset[KeyRef],
+    refs: frozenset[KeyRef],
+    what: str,
 ) -> None:
     raw = {
         KeyRef(asset=asset, key=each.key)
@@ -328,7 +336,7 @@ def _refuse_unexpected(
         if asset.startswith(RAW_PREFIX)
         for each in keys
     }
-    stray = sorted(_named(ref=ref) for ref in unoffered - raw)
+    stray = sorted(_named(ref=ref) for ref in refs - raw)
     if stray:
-        msg = f"only expected raw keys can be unoffered, not {', '.join(stray)}"
+        msg = f"only expected raw keys can be {what}, not {', '.join(stray)}"
         raise PlanError(msg)

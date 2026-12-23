@@ -1,0 +1,480 @@
+name = "dfe.key_stage_4_school_performance"
+description = "GCSE and other key stage 4 results of each school in England, by pupil group, from the DfE's performance tables data set, one key per version of the data set."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0, from the Department for Education."
+
+[source]
+fetch = "http_file"
+# The performance tables schools data of the key stage 4 performance publication
+url = "https://api.education.gov.uk/statistics/v1/data-sets/19e39901-a96c-be76-b9c2-6af54ae076d2/csv?dataSetVersion={key}"
+hosts = ["api.education.gov.uk"]
+terms = "https://api.education.gov.uk/statistics/docs/"
+params = { media_type = "text/csv" }
+
+# A version's file never changes, and a new one, a patch included, may add,
+# drop or rename columns, so each is a key of its own and is declared as it
+# comes. Each holds the three latest academic years
+[keys]
+kind = "static"
+values = ["2.0.2"]
+
+[table]
+# The file names its columns in its first row, and writes a marker where it
+# has no value, quoting a field it leaves empty
+header_row = true
+quotes_empty_fields = true
+primary_key = ["time_period", "school_urn", "breakdown_topic", "breakdown"]
+
+# The academic year, as 202526 for 2025/26
+[table.columns.time_period]
+dtype = "str"
+
+[table.columns.time_identifier]
+dtype = "str"
+map = { "Academic year" = "academic_year" }
+
+[table.columns.geographic_level]
+dtype = "str"
+map = { "School" = "school" }
+
+[table.columns.country_code]
+dtype = "str"
+
+[table.columns.country_name]
+dtype = "str"
+
+# The local authority's number and the school's within it, run together
+[table.columns.school_laestab]
+dtype = "i64"
+kind = "identifier"
+
+# The unique reference number a school keeps for as long as it is open
+[table.columns.school_urn]
+dtype = "i64"
+kind = "identifier"
+
+[table.columns.school_name]
+dtype = "str"
+
+[table.columns.old_la_code]
+dtype = "str"
+
+[table.columns.new_la_code]
+dtype = "str"
+
+[table.columns.la_name]
+dtype = "str"
+
+# Whether the year's figures are provisional or final, not the data set's version
+[table.columns.version]
+dtype = "str"
+map = { "Final" = "final", "Provisional" = "provisional" }
+
+# A version's list of types is fixed with it, so a new type comes with a new version
+[table.columns.establishment_type_group]
+dtype = "str"
+
+[table.columns.establishment_type_group.map]
+"City technology college" = "city_technology_college"
+"Community school" = "community_school"
+"Community special school" = "community_special_school"
+"Converter academies" = "converter_academies"
+"Converter academies - special school" = "converter_academies_special_school"
+"Foundation school" = "foundation_school"
+"Foundation special school" = "foundation_special_school"
+"Free schools" = "free_schools"
+"Free schools - special school" = "free_schools_special_school"
+"Further education 14-16 colleges" = "further_education_14_16_colleges"
+"Independent schools" = "independent_schools"
+"Independent special schools" = "independent_special_schools"
+"Non-maintained special schools" = "non_maintained_special_schools"
+"Sponsored academies" = "sponsored_academies"
+"Sponsored academies - special school" = "sponsored_academies_special_school"
+"Studio schools" = "studio_schools"
+"University technical college" = "university_technical_college"
+"Voluntary aided school" = "voluntary_aided_school"
+"Voluntary controlled school" = "voluntary_controlled_school"
+
+[table.columns.breakdown_topic]
+dtype = "str"
+
+[table.columns.breakdown_topic.map]
+"Total" = "total"
+"Sex" = "sex"
+"Disadvantage status" = "disadvantage_status"
+"First language" = "first_language"
+"Prior attainment" = "prior_attainment"
+"Mobility" = "mobility"
+
+[table.columns.breakdown]
+dtype = "str"
+
+[table.columns.breakdown.map]
+"Total" = "total"
+"Boys" = "boys"
+"Girls" = "girls"
+"Disadvantaged" = "disadvantaged"
+"Not known to be disadvantaged" = "not_known_to_be_disadvantaged"
+"Known or believed to be other than English" = "known_or_believed_to_be_other_than_english"
+"Low prior attainment" = "low_prior_attainment"
+"Mid prior attainment" = "mid_prior_attainment"
+"High prior attainment" = "high_prior_attainment"
+"Non mobile" = "non_mobile"
+
+[table.columns.sex]
+dtype = "str"
+map = { "Total" = "total", "Boys" = "boys", "Girls" = "girls" }
+
+[table.columns.disadvantage_status]
+dtype = "str"
+map = { "Total" = "total", "Disadvantaged" = "disadvantaged", "Not known to be disadvantaged" = "not_known_to_be_disadvantaged" }
+
+[table.columns.first_language]
+dtype = "str"
+map = { "Total" = "total", "Known or believed to be other than English" = "known_or_believed_to_be_other_than_english" }
+
+[table.columns.prior_attainment]
+dtype = "str"
+
+[table.columns.prior_attainment.map]
+"Total" = "total"
+"Low prior attainment" = "low_prior_attainment"
+"Mid prior attainment" = "mid_prior_attainment"
+"High prior attainment" = "high_prior_attainment"
+
+[table.columns.mobility]
+dtype = "str"
+map = { "Total" = "total", "Non mobile" = "non_mobile" }
+
+# Every measure is kept as the source writes it, a number or a marker:
+# c, held back to protect pupils' confidentiality; u, of low reliability;
+# z, not applicable. Read as a number in a build of its own once one can run
+[table.columns.pupil_count]
+dtype = "str"
+
+[table.columns.pupil_percent]
+dtype = "str"
+
+[table.columns.attainment8_sum]
+dtype = "str"
+
+[table.columns.attainment8_average]
+dtype = "str"
+
+[table.columns.engmath_entering_total]
+dtype = "str"
+
+[table.columns.engmath_entering_percent]
+dtype = "str"
+
+[table.columns.engmath_97_total]
+dtype = "str"
+
+[table.columns.engmath_97_percent]
+dtype = "str"
+
+[table.columns.engmath_95_total]
+dtype = "str"
+
+[table.columns.engmath_95_percent]
+dtype = "str"
+
+[table.columns.engmath_94_total]
+dtype = "str"
+
+[table.columns.engmath_94_percent]
+dtype = "str"
+
+[table.columns.progress8_pupil_count]
+dtype = "str"
+
+[table.columns.progress8_sum]
+dtype = "str"
+
+[table.columns.progress8_average]
+dtype = "str"
+
+[table.columns.progress8_lower_95_ci]
+dtype = "str"
+
+[table.columns.progress8_upper_95_ci]
+dtype = "str"
+
+[table.columns.progress8eng_sum]
+dtype = "str"
+
+[table.columns.progress8eng_average]
+dtype = "str"
+
+[table.columns.progress8eng_lower_95_ci]
+dtype = "str"
+
+[table.columns.progress8eng_upper_95_ci]
+dtype = "str"
+
+[table.columns.progress8mat_sum]
+dtype = "str"
+
+[table.columns.progress8mat_average]
+dtype = "str"
+
+[table.columns.progress8mat_lower_95_ci]
+dtype = "str"
+
+[table.columns.progress8mat_upper_95_ci]
+dtype = "str"
+
+[table.columns.progress8ebacc_sum]
+dtype = "str"
+
+[table.columns.progress8ebacc_average]
+dtype = "str"
+
+[table.columns.progress8ebacc_lower_95_ci]
+dtype = "str"
+
+[table.columns.progress8ebacc_upper_95_ci]
+dtype = "str"
+
+[table.columns.progress8open_sum]
+dtype = "str"
+
+[table.columns.progress8open_average]
+dtype = "str"
+
+[table.columns.progress8open_lower_95_ci]
+dtype = "str"
+
+[table.columns.progress8open_upper_95_ci]
+dtype = "str"
+
+[table.columns.gcse_91_total]
+dtype = "str"
+
+[table.columns.gcse_91_percent]
+dtype = "str"
+
+[table.columns.eng_entering_total]
+dtype = "str"
+
+[table.columns.eng_entering_percent]
+dtype = "str"
+
+[table.columns.mat_entering_total]
+dtype = "str"
+
+[table.columns.mat_entering_percent]
+dtype = "str"
+
+[table.columns.sci_entering_total]
+dtype = "str"
+
+[table.columns.sci_entering_percent]
+dtype = "str"
+
+[table.columns.lan_entering_total]
+dtype = "str"
+
+[table.columns.lan_entering_percent]
+dtype = "str"
+
+[table.columns.hum_entering_total]
+dtype = "str"
+
+[table.columns.hum_entering_percent]
+dtype = "str"
+
+[table.columns.eng_95_total]
+dtype = "str"
+
+[table.columns.eng_95_percent]
+dtype = "str"
+
+[table.columns.mat_95_total]
+dtype = "str"
+
+[table.columns.mat_95_percent]
+dtype = "str"
+
+[table.columns.sci_95_total]
+dtype = "str"
+
+[table.columns.sci_95_percent]
+dtype = "str"
+
+[table.columns.lan_95_total]
+dtype = "str"
+
+[table.columns.lan_95_percent]
+dtype = "str"
+
+[table.columns.hum_95_total]
+dtype = "str"
+
+[table.columns.hum_95_percent]
+dtype = "str"
+
+[table.columns.eng_94_total]
+dtype = "str"
+
+[table.columns.eng_94_percent]
+dtype = "str"
+
+[table.columns.mat_94_total]
+dtype = "str"
+
+[table.columns.mat_94_percent]
+dtype = "str"
+
+[table.columns.sci_94_total]
+dtype = "str"
+
+[table.columns.sci_94_percent]
+dtype = "str"
+
+[table.columns.lan_94_total]
+dtype = "str"
+
+[table.columns.lan_94_percent]
+dtype = "str"
+
+[table.columns.hum_94_total]
+dtype = "str"
+
+[table.columns.hum_94_percent]
+dtype = "str"
+
+[table.columns.attainment8eng_sum]
+dtype = "str"
+
+[table.columns.attainment8eng_average]
+dtype = "str"
+
+[table.columns.attainment8mat_sum]
+dtype = "str"
+
+[table.columns.attainment8mat_average]
+dtype = "str"
+
+[table.columns.attainment8ebacc_sum]
+dtype = "str"
+
+[table.columns.attainment8ebacc_average]
+dtype = "str"
+
+[table.columns.attainment8open_sum]
+dtype = "str"
+
+[table.columns.attainment8open_average]
+dtype = "str"
+
+[table.columns.attainment8open_gcse_sum]
+dtype = "str"
+
+[table.columns.attainment8open_gcse_average]
+dtype = "str"
+
+[table.columns.attainment8open_nongcse_sum]
+dtype = "str"
+
+[table.columns.attainment8open_nongcse_average]
+dtype = "str"
+
+[table.columns.attainment8ebacc_slotfill_total]
+dtype = "str"
+
+[table.columns.attainment8ebacc_slotfill_average]
+dtype = "str"
+
+[table.columns.attainment8open_slotfill_total]
+dtype = "str"
+
+[table.columns.attainment8open_slotfill_average]
+dtype = "str"
+
+[table.columns.sci_triple_entering_total]
+dtype = "str"
+
+[table.columns.sci_triple_entering_percent]
+dtype = "str"
+
+[table.columns.lan_multiple_entering_total]
+dtype = "str"
+
+[table.columns.lan_multiple_entering_percent]
+dtype = "str"
+
+[table.columns.eng_91_total]
+dtype = "str"
+
+[table.columns.eng_91_percent]
+dtype = "str"
+
+[table.columns.mat_91_total]
+dtype = "str"
+
+[table.columns.mat_91_percent]
+dtype = "str"
+
+[table.columns.sci_91_total]
+dtype = "str"
+
+[table.columns.sci_91_percent]
+dtype = "str"
+
+[table.columns.lan_91_total]
+dtype = "str"
+
+[table.columns.lan_91_percent]
+dtype = "str"
+
+[table.columns.hum_91_total]
+dtype = "str"
+
+[table.columns.hum_91_percent]
+dtype = "str"
+
+[table.columns.gcse_five_engmath_total]
+dtype = "str"
+
+[table.columns.gcse_five_engmath_percent]
+dtype = "str"
+
+[table.columns.progress8_pupil_percent]
+dtype = "str"
+
+[table.columns.progress8_adjusted_total]
+dtype = "str"
+
+[table.columns.progress8_adjusted_percent]
+dtype = "str"
+
+[table.columns.progress8original_sum]
+dtype = "str"
+
+[table.columns.progress8original_average]
+dtype = "str"
+
+[table.columns.progress8original_lower_95_ci]
+dtype = "str"
+
+[table.columns.progress8original_upper_95_ci]
+dtype = "str"
+
+[table.columns.qual_entries_sum]
+dtype = "str"
+
+[table.columns.qual_entries_average]
+dtype = "str"
+
+[table.columns.gcse_entries_sum]
+dtype = "str"
+
+[table.columns.gcse_entries_average]
+dtype = "str"
+
+[table.columns.qual_entries_without_discounting_sum]
+dtype = "str"
+
+[table.columns.qual_entries_without_discounting_average]
+dtype = "str"

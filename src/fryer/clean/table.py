@@ -5,7 +5,9 @@ import polars as pl
 from fryer.clean.cast import cast_text
 from fryer.clean.codes import map_codes
 from fryer.clean.error import CleanError
+from fryer.clean.nulls import null_text
 from fryer.clean.rename import rename_columns
+from fryer.core.declaration import DType
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Column, Table
@@ -23,8 +25,13 @@ def clean_table(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
         },
     )
     _check_columns(table=table, schema=named.collect_schema())
+    nulled = named.with_columns(
+        null_text(column=name, nulls=column.nulls)
+        for name, column in table.columns.items()
+        if column.nulls
+    )
     # In declared order, so the table does not depend on the order of the source
-    return named.select(
+    return nulled.select(
         _clean_column(name=name, column=column)
         for name, column in table.columns.items()
     )
@@ -40,14 +47,28 @@ def _check_columns(*, table: Table, schema: pl.Schema) -> None:
     if undeclared:
         msg = f"the source has columns that are not declared: {', '.join(undeclared)}"
         raise CleanError(msg)
-    # The source's text, so a column is read one way however the source was parsed
-    typed = [name for name, dtype in schema.items() if dtype != pl.String]
+    # The source's text, so a column is read one way however the source was
+    # parsed; a shape alone is read as WKB, which has no text
+    typed = [
+        name
+        for name, dtype in schema.items()
+        if dtype != _read_as(column=table.columns[name])
+    ]
     if typed:
-        msg = f"cleaning reads text, and these columns are not: {', '.join(typed)}"
+        msg = (
+            "cleaning reads text, and a shape as WKB, and these columns are not:"
+            f" {', '.join(typed)}"
+        )
         raise CleanError(msg)
 
 
+def _read_as(*, column: Column) -> type[pl.DataType]:
+    return pl.Binary if column.dtype == DType.GEOMETRY else pl.String
+
+
 def _clean_column(*, name: str, column: Column) -> pl.Expr:
+    if column.dtype == DType.GEOMETRY:
+        return pl.col(name)
     if column.map is not None:
         return map_codes(column=name, codes=column.map)
     return cast_text(column=name, dtype=column.dtype, time_format=column.time_format)

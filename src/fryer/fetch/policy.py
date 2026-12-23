@@ -20,11 +20,16 @@ class Policy(Backoff):
     # never quite stops would otherwise outlast every timeout
     slowest: int = Field(gt=0)
     slow_after: Positive
+    # The most bytes one body may be, so a host that sends without end, or a
+    # redirect to the wrong file, cannot fill the disk it is written to
+    largest: int = Field(gt=0)
 
 
 # A nightly batch can afford to wait, and a public server should not notice it:
 # three retries over 35 seconds, one request a second to each host, and a
-# download started again if it averages under 10 kB a second past its first minute
+# download started again if it averages under 10 kB a second past its first
+# minute. No file is larger than 32 GiB: the largest a source serves today, a
+# month's police crime archive, is about 1.6 GB
 POLITE = Policy(
     attempts=4,
     first_wait=timedelta(seconds=5),
@@ -33,4 +38,5 @@ POLITE = Policy(
     timeout=timedelta(minutes=1),
     slowest=10_000,
     slow_after=timedelta(minutes=1),
+    largest=32 * 2**30,
 )

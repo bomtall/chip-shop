@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+,2016-03,City of London Police,City of London Police,-4.000000,54.000000,On or near Placeholder Way,E01990500,Fixtureton 050A,Anti-social behaviour,,
+000000000000000000000000000000000000000000000000000000000000000e,2016-03,City of London Police,City of London Police,-3.500000,54.300000,On or near Example Street,E01990501,Fixtureton 051B,Bicycle theft,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000000f,2016-03,City of London Police,City of London Police,-3.000000,54.600000,On or near Synthetic Road,E01990502,Fixtureton 052A,Burglary,Unable to prosecute suspect,

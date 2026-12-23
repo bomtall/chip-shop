@@ -10,6 +10,7 @@ from fryer.store.ledger_export import (
     StepRow,
     Table,
     VersionRow,
+    WaiverRow,
     current_export,
     scan_export,
 )
@@ -29,9 +30,12 @@ class Exported(FrozenModel):
     versions: tuple[VersionRow, ...]
     snapshot_entries: tuple[SnapshotEntryRow, ...]
     checks: tuple[CheckRow, ...]
+    waivers: tuple[WaiverRow, ...]
 
 
-NOTHING = Exported(runs=(), steps=(), versions=(), snapshot_entries=(), checks=())
+NOTHING = Exported(
+    runs=(), steps=(), versions=(), snapshot_entries=(), checks=(), waivers=()
+)
 
 
 def exported(*, root: Path) -> Exported:
@@ -51,6 +55,7 @@ def exported(*, root: Path) -> Exported:
             frames=frames, table=Table.SNAPSHOT_ENTRIES, row_type=SnapshotEntryRow
         ),
         checks=_rows(frames=frames, table=Table.CHECKS, row_type=CheckRow),
+        waivers=_rows(frames=frames, table=Table.WAIVERS, row_type=WaiverRow),
     )
 
 

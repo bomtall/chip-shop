@@ -13,6 +13,7 @@ from fryer.store.ledger_export import (
     StepOutcome,
     StepRow,
     VersionRow,
+    WaiverRow,
 )
 from tests.run.sample_output import (
     SALES_2025_REBUILT,
@@ -25,6 +26,7 @@ from tests.store.sample_export import (
     RAW,
     RAW_2024,
     SALES,
+    SALES_2025,
     SECOND,
     sample_rows,
     sample_time,
@@ -49,6 +51,7 @@ def _sample(*, more: tuple[Row, ...]) -> Exported:
         versions=_of(rows=rows, row_type=VersionRow),
         snapshot_entries=_of(rows=rows, row_type=SnapshotEntryRow),
         checks=_of(rows=rows, row_type=CheckRow),
+        waivers=_of(rows=rows, row_type=WaiverRow),
     )
 
 
@@ -147,6 +150,57 @@ def test_a_hold_whose_content_readers_now_see_stands_no_more() -> None:
     assert reported.held == ()
 
 
+def _waiver_of(*, check: CheckRow) -> WaiverRow:
+    # A check that measured nothing cannot be waived
+    assert check.measured is not None
+    return WaiverRow(
+        run=check.run,
+        asset=check.asset,
+        key=check.key,
+        content_hash=check.content_hash,
+        validator=check.validator,
+        column_name=check.column_name,
+        measured=check.measured,
+        reason="synthetic: genuine",
+    )
+
+
+def test_a_hold_lists_only_the_checks_no_waiver_excuses() -> None:
+    # As the run's alert does, so no one is asked to waive a check again
+    waived = _held_row().model_copy(
+        update={"validator": "value_range", "column_name": "price", "measured": "-5"}
+    )
+    more = (
+        *_third_run_holds_2025(checks=(waived, _held_row())),
+        _waiver_of(check=waived),
+    )
+
+    reported = status(checked_at=CHECKED, exported=_sample(more=more))
+
+    assert reported == sample_status()
+
+
+def test_a_waiver_of_other_content_leaves_its_check_holding() -> None:
+    other = _held_row().model_copy(update={"content_hash": SALES_2025})
+    more = (*_third_run_holds_2025(checks=(_held_row(),)), _waiver_of(check=other))
+
+    reported = status(checked_at=CHECKED, exported=_sample(more=more))
+
+    assert reported == sample_status()
+
+
+def test_a_hold_whose_every_failed_check_is_waived_is_refused() -> None:
+    more = (
+        *_third_run_holds_2025(checks=(_held_row(),)),
+        _waiver_of(check=_held_row()),
+    )
+
+    with pytest.raises(StatusError) as raised:
+        status(checked_at=CHECKED, exported=_sample(more=more))
+
+    assert "records no check that failed unwaived" in str(raised.value)
+
+
 def test_a_hold_with_no_failed_check_on_record_is_refused() -> None:
     more = _third_run_holds_2025(checks=())
 
@@ -155,7 +209,7 @@ def test_a_hold_with_no_failed_check_on_record_is_refused() -> None:
 
     assert (
         "land_registry.price_paid 2025 was held in run sample-run-3,"
-        " but the ledger records no check that failed"
+        " but the ledger records no check that failed unwaived"
     ) in str(raised.value)
 
 

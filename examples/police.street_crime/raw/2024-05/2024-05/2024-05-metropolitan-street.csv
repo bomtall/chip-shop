@@ -1,0 +1,10 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000004a,2024-05,Metropolitan Police Service,Metropolitan Police Service,-2.000000,53.000000,On or near Synthetic Road,E01992500,Fixtureton 250A,Other theft,Under investigation,
+000000000000000000000000000000000000000000000000000000000000004b,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.500000,53.300000,On or near Fixture Lane,E01992501,Fixtureton 251B,Possession of weapons,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000004c,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.000000,53.600000,On or near Sample Avenue,E01992502,Fixtureton 252A,Public order,Unable to prosecute suspect,
+,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.500000,52.500000,On or near Fixture Lane,E01992590,Fixtureton 259A,Anti-social behaviour,,
+,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.500000,52.500000,On or near Fixture Lane,E01992590,Fixtureton 259A,Anti-social behaviour,,
+000000000000000000000000000000000000000000000000000000000000004d,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.600000,52.600000,On or near Sample Avenue,E01992591,Fixtureton 259B,Burglary,Under investigation,
+000000000000000000000000000000000000000000000000000000000000004d,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.600000,52.600000,On or near Sample Avenue,E01992591,Fixtureton 259B,Other theft,Under investigation,
+000000000000000000000000000000000000000000000000000000000000004e,2024-05,Metropolitan Police Service,Metropolitan Police Service,,,No Location,,,Drugs,Local resolution,
+000000000000000000000000000000000000000000000000000000000000004f,2024-05,Metropolitan Police Service,Metropolitan Police Service,-1.700000,52.700000,"On or near Park, Test Close",E01992592,Fixtureton 259C,Robbery,Awaiting court outcome,Synthetic context for a fixture row

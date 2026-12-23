@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from fryer.validate.profile import (
     ColumnProfile,
     FlagProfile,
+    GeometryProfile,
     IdentifierProfile,
     Moments,
     NumberProfile,
@@ -59,6 +60,8 @@ def _column(*, name: str, first: ColumnProfile, second: ColumnProfile) -> Column
         return _texts(first=first, second=second)
     if isinstance(first, FlagProfile) and isinstance(second, FlagProfile):
         return _flags(first=first, second=second)
+    if isinstance(first, GeometryProfile) and isinstance(second, GeometryProfile):
+        return _shapes(first=first, second=second)
     msg = (
         f"{name} cannot combine a {type(first).__name__} with a {type(second).__name__}"
     )
@@ -126,6 +129,15 @@ def _flags(*, first: FlagProfile, second: FlagProfile) -> FlagProfile:
         count=first.count + second.count,
         null_count=first.null_count + second.null_count,
         true_count=first.true_count + second.true_count,
+    )
+
+
+def _shapes(*, first: GeometryProfile, second: GeometryProfile) -> GeometryProfile:
+    return GeometryProfile(
+        count=first.count + second.count,
+        null_count=first.null_count + second.null_count,
+        smallest=_least(first=first.smallest, second=second.smallest),
+        largest=_greatest(first=first.largest, second=second.largest),
     )
 
 

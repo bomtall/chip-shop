@@ -120,6 +120,28 @@ def test_any_other_failure_is_not_retried() -> None:
     assert attempt.calls == 1
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.UnsupportedProtocol("ftp"),
+        httpx.LocalProtocolError("bad header"),
+        httpx.DecodingError("not gzip"),
+    ],
+    ids=["a scheme httpx cannot send", "a request httpx cannot make", "a bad body"],
+)
+def test_any_other_failure_of_a_request_is_a_fetch_error(error: Exception) -> None:
+    sleep = sleeper()
+    attempt = Flaky(errors=[error])
+
+    with pytest.raises(FetchError) as raised:
+        with_retries(attempt=attempt, policy=POLITE, sleep=sleep)
+
+    assert f"the request failed: {error}" in str(raised.value)
+    assert raised.value.__cause__ is error
+    assert attempt.calls == 1
+    assert sleep.waits == []
+
+
 def _response(*, status: int, headers: dict[bytes, bytes]) -> httpx.Response:
     return httpx.Response(status, headers=headers, request=httpx.Request("GET", URL))
 

@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000007f,2024-05,West Yorkshire Police,West Yorkshire Police,-2.200000,50.600000,On or near Synthetic Road,E01994300,Fixtureton 430A,Drugs,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000080,2024-05,West Yorkshire Police,West Yorkshire Police,-1.700000,50.900000,On or near Fixture Lane,E01994301,Fixtureton 431B,Other crime,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000081,2024-05,West Yorkshire Police,West Yorkshire Police,-1.200000,51.200000,On or near Sample Avenue,E01994302,Fixtureton 432A,Other theft,Under investigation,

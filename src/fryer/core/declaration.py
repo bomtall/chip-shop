@@ -11,6 +11,8 @@ from fryer.core.period import Step, first_day
 
 # A source makes a raw asset named raw.<name>, so raw is not free as a namespace
 RAW_PREFIX = "raw."
+# Where a key goes in a source's url, as in pp-{key}.csv
+KEY_FIELD = "{key}"
 
 
 def _is_word(text: str) -> bool:
@@ -96,6 +98,9 @@ class DType(StrEnum):
     BOOL = auto()
     DATE = auto()
     DATETIME = auto()
+    # A shape, as WKB in longitude and latitude on WGS 84, read from a feature's
+    # geometry rather than from text
+    GEOMETRY = auto()
 
 
 # The dtypes whose text a time_format describes
@@ -130,6 +135,9 @@ class Column(FrozenModel):
     # when not given
     time_format: str | None = Field(default=None, min_length=1)
     map: dict[str, str] | None = Field(default=None, min_length=1)
+    # The text the source writes for a value it does not have, such as -1, read
+    # as null before the column is cast or mapped
+    nulls: tuple[Annotated[str, Field(min_length=1)], ...] = ()
     # The significant digits a float is hashed to: a sum computed in parallel can
     # differ in its last bits, which is not a change of data. A double holds 17
     digits: int | None = Field(default=None, ge=1, le=17)
@@ -148,6 +156,17 @@ class Column(FrozenModel):
         return self
 
     @model_validator(mode="after")
+    def _nulls_apart(self) -> Self:
+        if len(set(self.nulls)) != len(self.nulls):
+            msg = "nulls lists a text more than once"
+            raise ValueError(msg)
+        coded = sorted(set(self.nulls) & set(self.map or {}))
+        if coded:
+            msg = f"{', '.join(coded)} cannot be both null and a code that map labels"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _map_needs_str(self) -> Self:
         if self.map is not None and self.dtype != DType.STR:
             msg = f"map turns codes into labels, so dtype must be str, not {self.dtype}"
@@ -160,6 +179,16 @@ class Column(FrozenModel):
             msg = (
                 "time_format says how a date or datetime is written, so dtype must be"
                 f" date or datetime, not {self.dtype}"
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _shape_has_no_source_name(self) -> Self:
+        if self.dtype == DType.GEOMETRY and self.source_name is not None:
+            msg = (
+                "a geometry column is read from each feature's shape, not from a"
+                " named field, so it has no source_name"
             )
             raise ValueError(msg)
         return self
@@ -192,8 +221,21 @@ class RangeKeys(FrozenModel):
         return self
 
 
+class LinkListing(FrozenModel):
+    # A page that links to every key the source offers, at the source's url with
+    # the key in it, so a new release is found as a new link
+    kind: Literal["links"]
+    url: str
+    # The type the page is served as, so an error page is not read as one
+    media_type: str = Field(min_length=1)
+
+
 class DiscoveredKeys(FrozenModel):
     kind: Literal["discovered"]
+    # How a key is written, so text that is not one, such as last-5-years, is
+    # passed over. A key names a release, which need not hold that period alone
+    step: Step
+    listing: LinkListing
 
 
 class StaticKeys(FrozenModel):
@@ -259,6 +301,14 @@ class Source(FrozenModel):
 
 class Table(FrozenModel):
     primary_key: tuple[str, ...] = Field(min_length=1)
+    # Whether the source file's first row names its columns, which are then
+    # read by name; without one they are read by position
+    header_row: bool = False
+    # Whether the source quotes every field it leaves empty, as one that writes
+    # a marker where it has no value does: an empty field not quoted, or a short
+    # row, then went missing, and fails the build. Otherwise an empty field is
+    # null, quoted or not. A file without a header row is always read so
+    quotes_empty_fields: bool = False
     # In the order of the source's columns, for a source file without a header row
     columns: dict[Identifier, Column] = Field(min_length=1)
     suites: tuple[Identifier, ...] = ()
@@ -280,6 +330,23 @@ class Table(FrozenModel):
         return {
             name: column.source_name or name for name, column in self.columns.items()
         }
+
+    def shapes(self) -> list[str]:
+        # The geometry columns, by name, in column order
+        return [
+            name
+            for name, column in self.columns.items()
+            if column.dtype == DType.GEOMETRY
+        ]
+
+    @model_validator(mode="after")
+    def _one_shape(self) -> Self:
+        # A feature has one shape, so a table has one column to read it into
+        shapes = self.shapes()
+        if len(shapes) > 1:
+            msg = f"a table holds one geometry column at most, not {', '.join(shapes)}"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _one_column_per_source_column(self) -> Self:
@@ -372,4 +439,30 @@ class Declaration(FrozenModel):
         problem = next((message for broken, message in rules if broken), None)
         if problem is not None:
             raise ValueError(problem)
+        return self
+
+    @model_validator(mode="after")
+    def _listed_where_fetched(self) -> Self:
+        if self.source is None or not isinstance(self.keys, DiscoveredKeys):
+            return self
+        listing = urlsplit(self.keys.listing.url)
+        if listing.scheme not in {"http", "https"}:
+            msg = (
+                "keys.listing.url must be http or https, not"
+                f" {listing.scheme or 'missing'}"
+            )
+            raise ValueError(msg)
+        if listing.hostname not in self.source.hosts:
+            msg = (
+                f"keys.listing.url is on {listing.hostname}, which is not in"
+                " source.hosts"
+            )
+            raise ValueError(msg)
+        url = self.source.url or ""
+        if url.count(KEY_FIELD) != 1 or url.endswith(KEY_FIELD):
+            msg = (
+                "a listing of links finds each key in the source's url, so the url"
+                f" needs {KEY_FIELD} in it once, with text after it where a key ends"
+            )
+            raise ValueError(msg)
         return self

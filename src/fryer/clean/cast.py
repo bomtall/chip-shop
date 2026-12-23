@@ -36,11 +36,14 @@ def cast_text(*, column: str, dtype: DType, time_format: str | None) -> pl.Expr:
                 column=column,
                 time_format=ISO_DATE if time_format is None else time_format,
             )
-        case _:  # DType.DATETIME
+        case DType.DATETIME:
             return _datetime(
                 column=column,
                 time_format=ISO_DATETIME if time_format is None else time_format,
             )
+        case _:  # DType.GEOMETRY
+            msg = f"{column}: a shape is read as WKB from a feature, not from text"
+            raise CleanError(msg)
 
 
 def _float(*, column: str) -> pl.Expr:

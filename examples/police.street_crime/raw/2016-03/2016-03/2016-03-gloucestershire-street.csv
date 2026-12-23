@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000002a,2016-03,Gloucestershire Constabulary,Gloucestershire Constabulary,-4.100000,55.300000,On or near Fixture Lane,E01991400,Fixtureton 140A,Violence and sexual offences,Local resolution,
+,2016-03,Gloucestershire Constabulary,Gloucestershire Constabulary,-3.600000,50.600000,On or near Sample Avenue,E01991401,Fixtureton 141B,Anti-social behaviour,,
+000000000000000000000000000000000000000000000000000000000000002b,2016-03,Gloucestershire Constabulary,Gloucestershire Constabulary,-3.100000,50.900000,On or near Test Close,E01991402,Fixtureton 142A,Bicycle theft,Investigation complete; no suspect identified,

@@ -6,6 +6,7 @@ from fryer.core.settings import load_settings
 from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
 from fryer.run.code import code_hashes
+from fryer.run.discovery import discovered_keys
 from fryer.run.next_plan import next_plan
 from fryer.run.planner import Holdings
 from fryer.run.runner import run
@@ -13,13 +14,16 @@ from fryer.run.status import status
 from fryer.store.exported import exported
 from fryer.store.lookup import ACCESS_CLASS
 from fryer.store.manifests import Manifests
+from fryer.validate.waiver import load_waivers
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.cli.machine import Machine
+    from fryer.core.graph import Graph
     from fryer.core.settings import Settings
     from fryer.run.budget import Budget
+    from fryer.run.key_filter import KeyFilter
     from fryer.run.output import PlanOutput, RunOutput, StatusOutput
 
 
@@ -27,30 +31,47 @@ class CommandError(Exception):
     pass
 
 
-def plan_command(*, machine: Machine, budget: Budget) -> PlanOutput:
+def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanOutput:
     # Changes nothing: judged as a reader judges, from what readers see and
     # the ledger's newest export, so it does not see what a run killed part
     # way saved, which the next run takes up
     root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
     graph = load_graph(directory=machine.datasets)
-    expected = expected_keys(graph=graph, clock=machine.clock, discovered={})
+    _refuse_unknown(asked=asked, graph=graph)
+    snapshot = Manifests(root=root).snapshot(at=None)
+    # Without asking the sources, so a source that lists its keys is planned
+    # with the keys readers see, and a release it has just added is not shown
+    expected = expected_keys(
+        graph=graph,
+        clock=machine.clock,
+        discovered=discovered_keys(graph=graph, listed=(), snapshot=snapshot),
+    )
     known = exported(root=root)
     return next_plan(
         planned_at=machine.clock.now(),
         expected=expected,
         hashes=code_hashes(graph=graph, code=machine.code(), assets=expected),
         holdings=Holdings(
-            snapshot=dict(Manifests(root=root).snapshot(at=None)),
+            snapshot=dict(snapshot),
             versions=known.versions,
             steps=known.steps,
         ),
+        # Changes nothing and reaches no source, so nothing is probed: raw
+        # readers see is shown current, though the run may find it changed
+        changed={},
         budget=budget,
+        asked=asked,
     ).output
 
 
-def run_command(*, machine: Machine, budget: Budget) -> RunOutput:
+def run_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> RunOutput:
+    # A scheduled run asks for every key; a backfill for those it names
     settings = _settings(machine=machine)
     graph = load_graph(directory=machine.datasets)
+    _refuse_unknown(asked=asked, graph=graph)
+    # Read before anything is fetched, so a waiver that does not load refuses
+    # the run with nothing written
+    waivers = load_waivers(path=machine.waivers)
     code = machine.code()
     with HttpClient(
         transport=machine.transport(),
@@ -65,12 +86,29 @@ def run_command(*, machine: Machine, budget: Budget) -> RunOutput:
             client=client,
             code=code,
             budget=budget,
+            waivers=waivers,
+            asked=asked,
         )
 
 
 def status_command(*, machine: Machine) -> StatusOutput:
     root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
     return status(checked_at=machine.clock.now(), exported=exported(root=root))
+
+
+def _refuse_unknown(*, asked: KeyFilter, graph: Graph) -> None:
+    # Before anything is read or recorded, so a mistyped filter is not taken
+    # for one with nothing to do
+    unknown = sorted((asked.assets or frozenset()) - set(graph.inputs))
+    if unknown:
+        msg = f"no asset is named {', '.join(unknown)}"
+        raise CommandError(msg)
+    if asked.backwards():
+        msg = (
+            f"the first key asked for, {asked.first}, comes after the last,"
+            f" {asked.last}"
+        )
+        raise CommandError(msg)
 
 
 def _settings(*, machine: Machine) -> Settings:

@@ -6,8 +6,10 @@ from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash
 from fryer.run.output import Built, Held
 from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import CheckRow, StepOutcome
+from fryer.store.ledger_export import CheckRow, StepOutcome, WaiverRow
+from fryer.validate.rejudge import waive
 from fryer.validate.validator import Check
+from fryer.validate.waiver import Waiver
 
 if TYPE_CHECKING:
     from fryer.core.ids import RunId
@@ -19,9 +21,18 @@ class Judgement(FrozenModel):
     ref: KeyRef
     content_hash: ContentHash
     checks: tuple[Check, ...] = Field(min_length=1)
+    # The committed waivers that excuse a failed check; none for a download,
+    # which no waiver releases
+    waived: tuple[Waiver, ...]
 
     def failed(self) -> tuple[Check, ...]:
-        return tuple(check for check in self.checks if not check.passed)
+        # What holds the key: failed, and excused by no waiver
+        return waive(
+            ref=self.ref,
+            content_hash=self.content_hash,
+            checks=self.checks,
+            waivers=self.waived,
+        ).failing()
 
     def outcome(self) -> StepOutcome:
         return StepOutcome.HELD if self.failed() else StepOutcome.SUCCEEDED
@@ -56,3 +67,7 @@ class Judgement(FrozenModel):
             )
             for check in self.checks
         )
+
+    def waiver_rows(self, *, run: RunId) -> tuple[WaiverRow, ...]:
+        # For the ledger's waivers, as this run applied them
+        return tuple(waiver.row(run=run) for waiver in self.waived)

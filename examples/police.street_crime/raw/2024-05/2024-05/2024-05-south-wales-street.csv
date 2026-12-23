@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000063,2024-05,South Wales Police,South Wales Police,-3.200000,53.600000,On or near Sample Avenue,W01993300,Fixtureton 330A,Burglary,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000064,2024-05,South Wales Police,South Wales Police,-2.700000,53.900000,On or near Test Close,W01993301,Fixtureton 331B,Criminal damage and arson,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000065,2024-05,South Wales Police,South Wales Police,-2.200000,54.200000,On or near Placeholder Way,W01993302,Fixtureton 332A,Drugs,Under investigation,

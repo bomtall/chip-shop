@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from fryer.cli.checkout import DATASETS, SOURCE, checkout_code
+from fryer.cli.checkout import DATASETS, SOURCE, WAIVERS, checkout_code
 from fryer.core.clock import SystemClock
 from fryer.core.settings import current_user
 from fryer.fetch.wait import system_sleep
@@ -29,6 +29,8 @@ class Machine:
     # Opened only by a run, the one command that reaches the network
     transport: Callable[[], httpx.BaseTransport]
     datasets: Path
+    # Read only by a run, the one command that releases a held key
+    waivers: Path
     # Worked out only by a command that plans, as it runs uv and git
     code: Callable[[], Code]
 
@@ -41,5 +43,6 @@ def production_machine() -> Machine:
         sleep=system_sleep,
         transport=httpx.HTTPTransport,
         datasets=DATASETS,
+        waivers=WAIVERS,
         code=partial(checkout_code, source=SOURCE),
     )

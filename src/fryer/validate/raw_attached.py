@@ -1,14 +1,19 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
+from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.zip_members import members_of
 from fryer.validate.raw_checks import (
     RawFieldCount,
     RawNotEmpty,
     RawNotHtml,
     RawSizeChange,
 )
+from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
 
 if TYPE_CHECKING:
-    from fryer.core.declaration import Declaration
+    from collections.abc import Mapping
+
+    from fryer.core.declaration import Declaration, Key, Source, Table
     from fryer.validate.raw import RawValidator
 
 
@@ -16,20 +21,71 @@ class RawValidatorsError(Exception):
     pass
 
 
-def raw_validators(*, declaration: Declaration) -> tuple[RawValidator, ...]:
-    """Every validator a source's raw file is judged by, from its declaration."""
-    if declaration.source is None:
+def raw_validators(*, declaration: Declaration, key: Key) -> tuple[RawValidator, ...]:
+    """Every validator a key of a source's raw file is judged by."""
+    source = declaration.source
+    if source is None:
         msg = f"{declaration.name} fetches nothing, so has no raw file to judge"
         raise RawValidatorsError(msg)
     every = (
         RawNotEmpty(),
-        RawSizeChange(max_shrink=declaration.source.max_shrink),
+        RawSizeChange(max_shrink=source.max_shrink),
     )
-    table = declaration.table
-    if table is None or declaration.build is not None:
-        # Bytes that a build of its own reads, or that nothing reads as a table,
-        # have no shape declared to judge
+    if source.fetch not in FetchPattern:
+        # A pattern the runner has not got: what it fetches is unknown
         return every
+    table = declaration.table
+    return (
+        *every,
+        *RAW_CHECKS[FetchPattern(source.fetch)](
+            source=source,
+            key=key,
+            # Bytes that a build of its own reads, or that nothing reads as a
+            # table, have no shape declared to judge
+            table=None if declaration.build is not None else table,
+        ),
+    )
+
+
+class RawChecks(Protocol):
+    # What a pattern's raw is judged by beyond its size, given the table the
+    # config-driven build reads it into, or None where nothing does
+    def __call__(
+        self, *, source: Source, key: Key, table: Table | None
+    ) -> tuple[RawValidator, ...]: ...
+
+
+def _file(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:
+    del source, key
+    if table is None:
+        return ()
     # The config-driven build reads the file as CSV, a field for each declared
     # column, so an error page or a row of another width would not build
-    return (*every, RawNotHtml(), RawFieldCount(fields=len(table.columns)))
+    return (RawNotHtml(), RawFieldCount(fields=len(table.columns)))
+
+
+def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:
+    # Whatever reads it, a zip is judged whole, by the members its key names
+    members = members_of(source=source, key=key)
+    whole = (RawNotHtml(), RawZipMembers(members=members))
+    if table is None:
+        return whole
+    # The config-driven build reads each member by its header row
+    return (*whole, RawZipFieldCount(members=members))
+
+
+def _pages(
+    *, source: Source, key: Key, table: Table | None
+) -> tuple[RawValidator, ...]:
+    del source, key
+    # Pages of JSON, whose shape the fetch checked as it kept them
+    return () if table is None else (RawNotHtml(),)
+
+
+# One for every pattern the runner has, as fryer.run.patterns has its fetch,
+# probe and build, so a new pattern is judged as it is read, not by size alone
+RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
+    FetchPattern.HTTP_FILE: _file,
+    FetchPattern.HTTP_ZIP: _zip,
+    FetchPattern.ARCGIS_PAGED: _pages,
+}

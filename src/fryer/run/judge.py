@@ -4,21 +4,22 @@ from typing import TYPE_CHECKING
 from fryer.run.judgement import Judgement
 from fryer.run.nearest import nearest_first
 from fryer.store.interface import KeyRef
-from fryer.validate.attached import table_validators
 from fryer.validate.kinds import identifier_columns
-from fryer.validate.profile_rows import profile_of
+from fryer.validate.profile_rows import ProfileRowsError, profile_of
 from fryer.validate.profiler import profile_data
+from fryer.validate.rejudge import waive
 from fryer.validate.validator import Baseline
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from fryer.core.declaration import Key, Keys, Table
+    from fryer.core.declaration import Key, Table
     from fryer.core.ids import ContentHash
     from fryer.store.disk import DiskStore
     from fryer.store.ledger_export import ProfileRow
     from fryer.validate.profile import Profile
-    from fryer.validate.validator import Subject
+    from fryer.validate.validator import Subject, Validator
+    from fryer.validate.waiver import Waiver
 
 # How many other keys of an asset a key is compared with, as the plan's last
 # twelve months are for a monthly asset
@@ -41,6 +42,14 @@ class StoredProfiles:
         if content not in self._read:
             self._read[content] = profile_of(rows=self._rows[content])
         return self._read[content]
+
+    def kept(self, *, content: ContentHash) -> Profile:
+        # Of content judged before, whose profile was recorded as it was judged
+        profile = self.get(content=content)
+        if profile is None:
+            msg = f"no profile of {content} is stored, though it was judged"
+            raise ProfileRowsError(msg)
+        return profile
 
 
 def baseline_of(
@@ -79,14 +88,18 @@ def profile_key(*, store: DiskStore, table: Table, content: ContentHash) -> Prof
 
 
 def judge_key(
-    *, table: Table, keys: Keys | None, subject: Subject, content: ContentHash
+    *,
+    validators: Sequence[Validator],
+    subject: Subject,
+    content: ContentHash,
+    waivers: Sequence[Waiver],
 ) -> Judgement:
-    """Judge a built key by every validator its table's declaration attaches."""
-    return Judgement(
-        ref=KeyRef(asset=subject.asset, key=subject.key),
-        content_hash=content,
-        checks=tuple(
-            validator.check(subject=subject)
-            for validator in table_validators(table=table, keys=keys)
-        ),
-    )
+    """Judge a built key by the validators its table's declaration attaches.
+
+    A failed check that a committed waiver excuses does not hold the key, so
+    content built again as it was waived is released by the same waiver.
+    """
+    ref = KeyRef(asset=subject.asset, key=subject.key)
+    checks = tuple(validator.check(subject=subject) for validator in validators)
+    ruling = waive(ref=ref, content_hash=content, checks=checks, waivers=waivers)
+    return Judgement(ref=ref, content_hash=content, checks=checks, waived=ruling.waived)

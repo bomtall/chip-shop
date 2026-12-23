@@ -85,9 +85,24 @@ class FlagProfile(FrozenModel):
     true_count: int = Field(ge=0)
 
 
-# Read back as the right class by its fields, which differ between the five
+class GeometryProfile(FrozenModel):
+    count: int = Field(ge=0)
+    null_count: int = Field(ge=0)
+    # Sizes of a shape's WKB in bytes, which grow with its points, so a shape
+    # cut short or a boundary set at another resolution shows; None when the
+    # column holds no shapes
+    smallest: int | None
+    largest: int | None
+
+
+# Read back as the right class by its fields, which differ between the six
 ColumnProfile = (
-    NumberProfile | IdentifierProfile | TimeProfile | TextProfile | FlagProfile
+    NumberProfile
+    | IdentifierProfile
+    | TimeProfile
+    | TextProfile
+    | FlagProfile
+    | GeometryProfile
 )
 
 

@@ -5,21 +5,30 @@ from datetime import timedelta
 from enum import IntEnum
 from typing import TYPE_CHECKING, TextIO
 
+from pydantic import TypeAdapter, ValidationError
+
 from fryer.cli.checkout import CheckoutError
 from fryer.cli.commands import CommandError, plan_command, run_command, status_command
 from fryer.cli.machine import production_machine
 from fryer.cli.tables import human
 from fryer.core.data_id import DataIdError
+from fryer.core.declaration import AssetName
 from fryer.core.graph import GraphError
+from fryer.core.period import KeyFormatError
 from fryer.core.settings import SettingsError
 from fryer.run.budget import Budget
 from fryer.run.code import UnsupportedError
+from fryer.run.key_filter import EVERY_KEY, KeyFilter, period_bound
 from fryer.run.lock import LockError
 from fryer.run.output import Command, RunOutput, output_json
 from fryer.run.runner import RunError
 from fryer.run.status import StatusError
 from fryer.store.ledger import LedgerError
 from fryer.store.ledger_export import RunOutcome
+from fryer.validate.waiver import WaiverError
+
+# What an --asset must be, read as a declaration reads its name
+ASSET_NAME = TypeAdapter(AssetName)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -37,6 +46,15 @@ DAILY = Budget(
     duration=timedelta(hours=2),
     spend_gbp=0.0,
 )
+# A backfill's, for when someone wants keys done now: larger, but still an
+# end, so a backfill run by hand in the day is done before the night's run,
+# which the lock would refuse while it works
+BACKFILL = Budget(
+    keys=1_000,
+    bytes=100_000_000_000,
+    duration=timedelta(hours=8),
+    spend_gbp=0.0,
+)
 # What stops a command before it does what was asked, said in one line, not a
 # traceback; anything else is a fault in fryer, and shows where
 REFUSALS = (
@@ -50,6 +68,7 @@ REFUSALS = (
     SettingsError,
     StatusError,
     UnsupportedError,
+    WaiverError,
 )
 
 
@@ -113,51 +132,99 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print JSON, as its schema in schemas/ describes, not a table",
     )
+    daily = _budget_options(default=DAILY)
+    asked = _filter_options()
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        Command.PLAN,
+        parents=[form, daily, asked],
+        help="show what a run would do and why, or a backfill given its budget;"
+        " changes nothing",
+    )
+    commands.add_parser(
+        Command.RUN, parents=[form, daily], help="do the plan within the budget"
+    )
+    commands.add_parser(
+        Command.STATUS, parents=[form], help="the last run, held keys, freshness"
+    )
+    commands.add_parser(
+        Command.BACKFILL,
+        parents=[form, _budget_options(default=BACKFILL), asked],
+        help="do the plan for the keys asked for, and what they wait for, now",
+    )
+    return parser
+
+
+def _budget_options(*, default: Budget) -> argparse.ArgumentParser:
     budget = argparse.ArgumentParser(add_help=False)
     budget.add_argument(
         "--max-keys",
         type=_whole,
-        default=DAILY.keys,
+        default=default.keys,
         help="the most keys to work on (default %(default)s)",
     )
     budget.add_argument(
         "--max-bytes",
         type=_whole,
-        default=DAILY.bytes,
+        default=default.bytes,
         help="the most bytes to write, as estimated (default %(default)s)",
     )
     budget.add_argument(
         "--max-minutes",
         type=_whole,
-        default=int(DAILY.duration / timedelta(minutes=1)),
+        default=int(default.duration / timedelta(minutes=1)),
         help="the longest to take, as estimated (default %(default)s)",
     )
     budget.add_argument(
         "--max-spend-gbp",
         type=_pounds,
-        default=DAILY.spend_gbp,
+        default=default.spend_gbp,
         help="the most to pay outside services, in pounds (default %(default)s)",
     )
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser(
-        Command.PLAN,
-        parents=[form, budget],
-        help="show what a run would do and why; changes nothing",
+    return budget
+
+
+def _filter_options() -> argparse.ArgumentParser:
+    asked = argparse.ArgumentParser(add_help=False)
+    asked.add_argument(
+        "--asset",
+        action="append",
+        dest="assets",
+        type=_asset,
+        help="an asset to work on, raw or table, given again for more"
+        " (default every asset)",
     )
-    commands.add_parser(
-        Command.RUN, parents=[form, budget], help="do the plan within the budget"
+    asked.add_argument(
+        "--from",
+        dest="first",
+        type=_key,
+        help="the first period to work on, such as 2020, 2020-Q2 or 2020-06;"
+        " a key with any day in it or later counts, and a key that names no"
+        " period does not (default the oldest)",
     )
-    commands.add_parser(
-        Command.STATUS, parents=[form], help="the last run, held keys, freshness"
+    asked.add_argument(
+        "--to",
+        dest="last",
+        type=_key,
+        help="the last period to work on; a key with any day in it or earlier"
+        " counts, so 2022 takes 2022-12 (default the newest)",
     )
-    return parser
+    return asked
 
 
 def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> Output:
     if command == Command.PLAN:
-        return plan_command(machine=machine, budget=_budget(asked=asked))
+        return plan_command(
+            machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
+        )
     if command == Command.RUN:
-        return run_command(machine=machine, budget=_budget(asked=asked))
+        return run_command(
+            machine=machine, budget=_budget(asked=asked), asked=EVERY_KEY
+        )
+    if command == Command.BACKFILL:
+        return run_command(
+            machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
+        )
     return status_command(machine=machine)
 
 
@@ -168,6 +235,29 @@ def _budget(*, asked: argparse.Namespace) -> Budget:
         duration=timedelta(minutes=asked.max_minutes),
         spend_gbp=asked.max_spend_gbp,
     )
+
+
+def _filter(*, asked: argparse.Namespace) -> KeyFilter:
+    return KeyFilter(
+        assets=None if asked.assets is None else frozenset(asked.assets),
+        first=asked.first,
+        last=asked.last,
+    )
+
+
+def _asset(text: str) -> str:
+    try:
+        return ASSET_NAME.validate_python(text)
+    except ValidationError as error:
+        msg = f"{text!r} is not an asset's name, such as raw.land_registry.price_paid"
+        raise argparse.ArgumentTypeError(msg) from error
+
+
+def _key(text: str) -> str:
+    try:
+        return period_bound(text=text)
+    except KeyFormatError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def _whole(text: str) -> int:

@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000001e,2016-03,Dorset Police,Dorset Police,-3.500000,52.500000,On or near Test Close,E01991000,Fixtureton 100A,Bicycle theft,Under investigation,
+000000000000000000000000000000000000000000000000000000000000001f,2016-03,Dorset Police,Dorset Police,-3.000000,52.800000,On or near Placeholder Way,E01991001,Fixtureton 101B,Burglary,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000020,2016-03,Dorset Police,Dorset Police,-2.500000,53.100000,On or near Example Street,E01991002,Fixtureton 102A,Criminal damage and arson,Unable to prosecute suspect,

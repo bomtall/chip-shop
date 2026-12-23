@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000016,2016-03,Cumbria Constabulary,Cumbria Constabulary,-1.800000,55.400000,On or near Synthetic Road,E01990700,Fixtureton 070A,Other theft,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000017,2016-03,Cumbria Constabulary,Cumbria Constabulary,-1.300000,50.700000,On or near Fixture Lane,E01990701,Fixtureton 071B,Possession of weapons,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000018,2016-03,Cumbria Constabulary,Cumbria Constabulary,-0.800000,51.000000,On or near Sample Avenue,E01990702,Fixtureton 072A,Public order,Local resolution,

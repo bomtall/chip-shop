@@ -12,7 +12,7 @@ def main() -> None:
         asset = folder.name
         with tempfile.TemporaryDirectory() as directory:
             content = {
-                key: build(asset=asset, raw=raw, location=Path(directory))
+                key: build(asset=asset, key=key, raw=raw, location=Path(directory))
                 for key, raw in fixtures(asset=asset).items()
             }
         text = golden_text(golden=Golden(content=content))

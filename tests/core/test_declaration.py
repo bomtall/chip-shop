@@ -3,12 +3,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fryer.core.declaration import Access, AssetFormat, CollectedKeys, SourceFormat
+from fryer.core.declaration import (
+    Access,
+    AssetFormat,
+    CollectedKeys,
+    DiscoveredKeys,
+    SourceFormat,
+)
 from fryer.core.load import DeclarationError, load_declaration
+from fryer.core.period import Step
 from tests.core.declarations import (
     ARTICLE_PAGES,
     DATASETS,
     DERIVED,
+    DISCOVERED,
     FEED_ITEMS,
     MINIMAL,
     derived,
@@ -372,7 +380,7 @@ def test_proof_levels_load(tmp_path: Path, verify: str) -> None:
     "keys",
     [
         'kind = "static"\nvalues = ["north", "south"]',
-        'kind = "discovered"',
+        DISCOVERED,
         'kind = "range"\nstep = "month"\nstart = "2020-01"\nlag_steps = 6',
     ],
     ids=["static", "discovered", "range with a lag"],
@@ -549,3 +557,212 @@ def test_a_column_says_how_the_source_names_and_writes_it(tmp_path: Path) -> Non
     assert declaration.table is not None
     assert declaration.table.columns["sold"].time_format == "%d/%m/%Y"
     assert declaration.table.source_names() == {"id": "Sale ID", "sold": "sold"}
+
+
+def test_road_collisions_load_with_their_listing() -> None:
+    declaration = load_declaration(path=DATASETS / "dft.road_collisions.toml")
+
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert declaration.keys.step is Step.YEAR
+    assert declaration.keys.listing.url.startswith("https://www.gov.uk/api/content/")
+    assert declaration.table is not None
+    assert declaration.table.header_row
+    assert not declaration.table.quotes_empty_fields
+    assert declaration.table.columns["speed_limit"].nulls == ("-1", "99")
+
+
+def test_a_table_is_read_by_position_and_keeps_every_text(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=MINIMAL)
+    )
+
+    assert declaration.table is not None
+    assert not declaration.table.header_row
+    assert declaration.table.columns["id"].nulls == ()
+
+
+def _discovering(*, listing: str, url: str) -> str:
+    text = MINIMAL.replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"',
+        DISCOVERED.replace("https://data.example.org/releases", listing, 1),
+        1,
+    )
+    return text.replace("https://data.example.org/sales-{key}.csv", url, 1)
+
+
+@pytest.mark.parametrize(
+    ("listing", "url", "expected"),
+    [
+        pytest.param(
+            "https://www.example.org/releases",
+            "https://data.example.org/sales-{key}.csv",
+            "keys.listing.url is on www.example.org, which is not in source.hosts",
+            id="listing on an undeclared host",
+        ),
+        pytest.param(
+            "ftp://data.example.org/releases",
+            "https://data.example.org/sales-{key}.csv",
+            "keys.listing.url must be http or https, not ftp",
+            id="listing not on the web",
+        ),
+        pytest.param(
+            "data.example.org/releases",
+            "https://data.example.org/sales-{key}.csv",
+            "keys.listing.url must be http or https, not missing",
+            id="listing without a scheme",
+        ),
+        pytest.param(
+            "https://data.example.org/releases",
+            "https://data.example.org/sales.csv",
+            "needs {key} in it once, with text after it where a key ends",
+            id="url without a key",
+        ),
+        pytest.param(
+            "https://data.example.org/releases",
+            "https://data.example.org/{key}/sales-{key}.csv",
+            "needs {key} in it once",
+            id="url with two keys",
+        ),
+        pytest.param(
+            "https://data.example.org/releases",
+            "https://data.example.org/sales-{key}",
+            "with text after it where a key ends",
+            id="url ending in its key",
+        ),
+    ],
+)
+def test_a_listing_must_be_able_to_find_keys(
+    tmp_path: Path, listing: str, url: str, expected: str
+) -> None:
+    path = write_declaration(
+        directory=tmp_path,
+        name="example.sales",
+        text=_discovering(listing=listing, url=url),
+    )
+
+    assert expected in _problems(path=path)
+
+
+def test_a_listing_with_no_source_url_is_refused(tmp_path: Path) -> None:
+    text = _discovering(
+        listing="https://data.example.org/releases",
+        url="https://data.example.org/sales-{key}.csv",
+    ).replace('url = "https://data.example.org/sales-{key}.csv"\n', "", 1)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert "needs {key} in it once" in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    ("column", "expected"),
+    [
+        pytest.param(
+            'dtype = "str"\nnulls = ["-1", "-1"]',
+            "nulls lists a text more than once",
+            id="a text twice",
+        ),
+        pytest.param(
+            'dtype = "str"\nmap = { -1 = "missing", 1 = "one" }\nnulls = ["-1"]',
+            "-1 cannot be both null and a code that map labels",
+            id="a code made null",
+        ),
+        pytest.param(
+            'dtype = "str"\nnulls = [""]',
+            "at least 1 character",
+            id="an empty text",
+        ),
+    ],
+)
+def test_nulls_are_refused_where_they_mean_nothing_clear(
+    tmp_path: Path, column: str, expected: str
+) -> None:
+    text = MINIMAL.replace('dtype = "str"', column, 1)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+SHAPE = '[table.columns.outline]\ndtype = "geometry"\n'
+# MINIMAL fetched as features, which a geometry column reads the shapes of
+FEATURES = MINIMAL.replace('fetch = "http_file"', 'fetch = "arcgis_paged"', 1)
+
+
+def test_a_table_with_a_shape_loads(tmp_path: Path) -> None:
+    text = f"{FEATURES}\n{SHAPE}"
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["outline"].dtype == "geometry"
+
+
+@pytest.mark.parametrize(
+    ("columns", "expected"),
+    [
+        (
+            f'{SHAPE}source_name = "Shape"\n',
+            "a geometry column is read from each feature's shape",
+        ),
+        (
+            SHAPE + '\n[table.columns.centre]\ndtype = "geometry"\n',
+            "a table holds one geometry column at most, not outline, centre",
+        ),
+    ],
+    ids=["a shape with a source name", "two shapes"],
+)
+def test_a_shape_is_read_one_way_into_one_column(
+    tmp_path: Path, columns: str, expected: str
+) -> None:
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=f"{FEATURES}\n{columns}"
+    )
+
+    assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            FEATURES,
+            (
+                "table: arcgis_paged fetches features, each with a shape, so the"
+                " table needs a geometry column"
+            ),
+        ),
+        (
+            f"{MINIMAL}\n{SHAPE}",
+            (
+                "table.columns: http_file fetches no shapes, so the table can have"
+                " no geometry column, as outline is"
+            ),
+        ),
+    ],
+    ids=["features without a shape column", "a shape column without features"],
+)
+def test_a_table_that_does_not_fit_its_fetch_pattern_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_table_its_own_build_makes_may_hold_a_shape_of_any_pattern(
+    tmp_path: Path,
+) -> None:
+    # A build function, not the config-driven build, says how its table is made
+    text = MINIMAL.replace(
+        "\n[source]", '\nbuild = "fryer.derive.sales:outlines"\n\n[source]', 1
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.sales", text=f"{text}\n{SHAPE}"
+        )
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.shapes() == ["outline"]

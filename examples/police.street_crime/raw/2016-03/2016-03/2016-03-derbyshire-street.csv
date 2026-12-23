@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000019,2016-03,Derbyshire Constabulary,Derbyshire Constabulary,-0.700000,51.100000,On or near Fixture Lane,E01990800,Fixtureton 080A,Robbery,Awaiting court outcome,
+000000000000000000000000000000000000000000000000000000000000001a,2016-03,Derbyshire Constabulary,Derbyshire Constabulary,-0.200000,51.400000,On or near Sample Avenue,E01990801,Fixtureton 081B,Shoplifting,Local resolution,
+000000000000000000000000000000000000000000000000000000000000001b,2016-03,Derbyshire Constabulary,Derbyshire Constabulary,0.300000,51.700000,On or near Test Close,E01990802,Fixtureton 082A,Theft from the person,Under investigation,

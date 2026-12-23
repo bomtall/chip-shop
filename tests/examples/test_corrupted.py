@@ -38,11 +38,15 @@ def test_each_variant_of_an_example_has_its_file_and_its_fixture_key(
     assert {variant.key for variant in listed} <= set(fixtures(asset=asset))
 
 
+def _lines(*, path: Path) -> set[bytes]:
+    # Bytes, since a variant may be in no text encoding at all; a folder's are
+    # those of every file in it
+    files = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file()]
+    return {line for each in files for line in each.read_bytes().splitlines()}
+
+
 def _shared(*, variant: Path, fixture: Path) -> int:
-    # Bytes, since a variant may be in no text encoding at all
-    return len(
-        set(variant.read_bytes().splitlines()) & set(fixture.read_bytes().splitlines())
-    )
+    return len(_lines(path=variant) & _lines(path=fixture))
 
 
 @pytest.mark.parametrize(("asset", "variant"), VARIANTS)

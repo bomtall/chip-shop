@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000002f,2016-03,Gwent Police,Gwent Police,-1.900000,51.700000,On or near Test Close,W01991600,Fixtureton 160A,Other crime,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000030,2016-03,Gwent Police,Gwent Police,-1.400000,52.000000,On or near Placeholder Way,W01991601,Fixtureton 161B,Other theft,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000031,2016-03,Gwent Police,Gwent Police,-0.900000,52.300000,On or near Example Street,W01991602,Fixtureton 162A,Possession of weapons,Awaiting court outcome,

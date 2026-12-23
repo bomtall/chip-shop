@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000069,2024-05,Staffordshire Police,Staffordshire Police,-1.000000,55.000000,On or near Placeholder Way,E01993500,Fixtureton 350A,Public order,Under investigation,
+000000000000000000000000000000000000000000000000000000000000006a,2024-05,Staffordshire Police,Staffordshire Police,-0.500000,55.300000,On or near Example Street,E01993501,Fixtureton 351B,Robbery,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000006b,2024-05,Staffordshire Police,Staffordshire Police,0.000000,50.600000,On or near Synthetic Road,E01993502,Fixtureton 352A,Shoplifting,Unable to prosecute suspect,

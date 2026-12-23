@@ -1,11 +1,12 @@
 from typing import TYPE_CHECKING
 
 import polars as pl
+import pytest
 
 from fryer.core.ids import ContentHash
 from fryer.run.judge import NEIGHBOURS, StoredProfiles, baseline_of
 from fryer.store.interface import KeyRef
-from fryer.validate.profile_rows import profile_rows
+from fryer.validate.profile_rows import ProfileRowsError, profile_rows
 from fryer.validate.profiler import profile_data
 
 if TYPE_CHECKING:
@@ -45,6 +46,15 @@ def _seen(*, keys: tuple[str, ...]) -> dict[KeyRef, ContentHash]:
 
 def _years(*, profiles: tuple[Profile, ...]) -> list[int]:
     return [profile.row_count + 1990 for profile in profiles]
+
+
+def test_a_profile_kept_of_content_judged_before_must_be_stored() -> None:
+    profiles = _stored(keys=("2020",))
+
+    assert profiles.kept(content=_content(key="2020")) == PROFILES["2020"]
+    with pytest.raises(ProfileRowsError) as raised:
+        profiles.kept(content=_content(key="2021"))
+    assert _content(key="2021") in str(raised.value)
 
 
 def test_a_profile_the_ledger_holds_is_read_back_once_asked_for() -> None:

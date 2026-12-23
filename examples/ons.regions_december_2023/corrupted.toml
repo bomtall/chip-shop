@@ -1,0 +1,82 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "BUC"
+# A server's error page, sent under the type asked for
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_empty_download"
+key = "BUC"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+# The build
+
+[[variants]]
+name = "a_page_cut_off_mid_feature"
+key = "BUC"
+# The last page stops half way, and is too little of the file for its size to show
+build_error = "page 5 is not JSON"
+
+[[variants]]
+name = "a_page_on_the_british_national_grid"
+key = "BUC"
+# Its positions would be metres, not degrees
+build_error = "page 2 is not in longitude and latitude on WGS 84"
+
+[[variants]]
+name = "a_position_in_metres_not_degrees"
+key = "BUC"
+# A ring that starts and ends at an easting and northing
+build_error = "a position is not a longitude and a latitude on WGS 84"
+
+[[variants]]
+name = "a_position_with_a_height"
+key = "BUC"
+build_error = "a position is not two numbers, a longitude and a latitude"
+
+[[variants]]
+name = "a_ring_that_does_not_close"
+key = "BUC"
+build_error = "a polygon's ring does not end where it starts"
+
+[[variants]]
+name = "a_shape_of_another_kind"
+key = "BUC"
+# A collection of shapes, which no boundary is
+build_error = "a feature's shape is 'GeometryCollection'"
+
+[[variants]]
+name = "a_property_not_declared"
+key = "BUC"
+# Every region gains a name in Welsh, as a layer covering Wales has
+build_error = "the source has columns that are not declared: RGN23NMW"
+
+[[variants]]
+name = "a_feature_missing_a_property"
+key = "BUC"
+build_error = "a feature's properties are not those of the first feature"
+
+# The checks
+
+[[variants]]
+name = "a_code_used_twice"
+key = "BUC"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_region_without_a_code"
+key = "BUC"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_label_south_of_the_uk"
+key = "BUC"
+caught_by = [{ validator = "value_range", column_name = "latitude" }]

@@ -187,6 +187,7 @@ def test_a_quarantined_raw_key_is_retried_and_left_unpublished() -> None:
         hashes={},
         holdings=Holdings(snapshot={}, versions=(), steps=steps),
         unoffered=frozenset(),
+        changed={},
     )
 
     assert [key.state for key in planned.keys] == [KeyState.FAILED]

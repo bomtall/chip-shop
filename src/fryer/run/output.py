@@ -162,12 +162,15 @@ class Command(StrEnum):
     PLAN = auto()
     RUN = auto()
     STATUS = auto()
+    BACKFILL = auto()
 
 
 OUTPUTS: Mapping[Command, type[Output]] = {
     Command.PLAN: PlanOutput,
     Command.RUN: RunOutput,
     Command.STATUS: StatusOutput,
+    # A run of the keys asked for, so it says what it did as a run does
+    Command.BACKFILL: RunOutput,
 }
 
 

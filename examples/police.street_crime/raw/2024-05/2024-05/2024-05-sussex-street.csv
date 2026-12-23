@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000071,2024-05,Sussex Police,Sussex Police,-2.700000,52.100000,On or near Fixture Lane,E01993800,Fixtureton 380A,Criminal damage and arson,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000072,2024-05,Sussex Police,Sussex Police,-2.200000,52.400000,On or near Sample Avenue,E01993801,Fixtureton 381B,Drugs,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000073,2024-05,Sussex Police,Sussex Police,-1.700000,52.700000,On or near Test Close,E01993802,Fixtureton 382A,Other crime,Under investigation,
