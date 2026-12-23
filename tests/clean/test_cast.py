@@ -41,9 +41,24 @@ def _written[T](
     return [None if value is None else write(value) for value in values]
 
 
-@given(values=st.lists(st.none() | st.text()))
+# Python's white space includes all of polars', so text Python finds unpadded
+# polars does too
+UNPADDED = st.text().filter(lambda value: value == value.strip())
+PADDING = st.text(alphabet=" \t\u00a0", max_size=3)
+
+
+@given(values=st.lists(st.none() | UNPADDED))
 def test_text_stays_as_it_is(values: list[str | None]) -> None:
     assert _cast(text=values, dtype=DType.STR, time_format=None) == values
+
+
+@given(value=UNPADDED, before=PADDING, after=PADDING)
+def test_text_loses_the_white_space_around_it(
+    value: str, before: str, after: str
+) -> None:
+    padded = f"{before}{value}{after}"
+
+    assert _cast(text=[padded], dtype=DType.STR, time_format=None) == [value]
 
 
 @given(

@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **5.8b, 6.4, 6.5, 8.1, 8.4, 8.5 and 8.6**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.8, 5.9, and 6.1 to 6.3 are merged.
+Current steps: **4.8**, whose 2009 waits for a waiver, and **5.8b, 6.4, 6.5, 8.1, 8.4, 8.5 and 8.6**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.9, and 6.1 to 6.3 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -90,7 +90,7 @@ The first point where something runs end to end.
 | ☑ | 4.5 | `fryer plan`, `run` and `status`, with JSON output | Output against the 2.7 schemas | The golden examples match |
 | ☐ | 4.6 | The console component spike on the full price paid data: large table, cross-filter, map, graph | The written result: what works in marimo and what does not | A go or no-go for marimo, with evidence |
 | ☐ | 4.7 | `fryer ui` and the data graph page: every asset by name and hash | That it reads only the ledger export | The page shows the fixture's graph, headless in CI |
-| ☐ | 4.8 | The real Land Registry data built in a personal space | Row counts against the source; time and disk used | All years built; numbers recorded in the pull request |
+| ◐ | 4.8 | The real Land Registry data built in a personal space | Row counts against the source; time and disk used | All years built; numbers recorded in the pull request |
 
 ## Phase 5: Validation
 
