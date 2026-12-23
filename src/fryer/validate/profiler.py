@@ -170,9 +170,7 @@ def _statistics(*, value: pl.Expr, kind: _Kind) -> list[pl.Expr]:
                 value.min().alias("minimum"),
                 value.max().alias("maximum"),
                 value.mean().alias("mean"),
-                value.var(ddof=0).alias("variance"),
-                value.skew().alias("skew"),
-                value.kurtosis(fisher=False).alias("kurtosis"),
+                *_deviation_sums(value=value),
             ]
         case _Kind.TIME:
             return [value.min().alias("earliest"), value.max().alias("latest")]
@@ -233,49 +231,66 @@ def _built(
             return GeometryProfile.model_validate(summary)
 
 
-# polars's ratios lose every digit, and come out NaN or infinite, when the
-# spread is within a couple of floats of the mean, as for prices a ten-millionth
-# of a penny apart near a billion. Sixteen floats is well above where polars
-# was seen to fail and far below where a ratio could overflow instead
+def _deviation_sums(*, value: pl.Expr) -> list[pl.Expr]:
+    # Sums of powers of each value's deviation from the mean, taken in a second
+    # pass. polars's own variance, skew and kurtosis merge their threads' partial
+    # moments in whatever order the threads finish, so their last digits change
+    # from run to run; deviations are small, so summing them in any order
+    # rounds far less. Products, not powers, since a float power raises where a
+    # product overflows to infinity
+    deviation = value - value.mean()
+    square = deviation * deviation
+    return [
+        deviation.sum().alias("s1"),
+        square.sum().alias("s2"),
+        (square * deviation).sum().alias("s3"),
+        (square * square).sum().alias("s4"),
+    ]
+
+
+# When the spread is within a few floats of the mean, the deviations are only
+# rounding, and so are the third and fourth moments, which are then taken as
+# zero: as for prices a ten-millionth of a penny apart near a billion
 _ROUNDING_SPREAD = 16
+
+
+def _lost(*, variance: float, rounding: bool) -> bool:
+    # So too where the fourth power of the spread is below the smallest normal
+    # float, whose digits are lost; skew and kurtosis divide by it
+    return rounding or variance * variance < sys.float_info.min
 
 
 def _moments(*, name: str, summary: Mapping[str, Any]) -> Moments | None:
     count = summary["count"]
     if not count:
         return None
-    # polars keeps the central moments as it streams and reports them scaled;
-    # undoing the scale keeps their precision. Products, not powers, since a
-    # float power raises where a product overflows to infinity
-    mean, variance = summary["mean"], summary["variance"]
-    rounding = math.sqrt(variance) <= _ROUNDING_SPREAD * math.ulp(mean)
+    mean = summary["mean"]
+    s1, s2, s3, s4 = (summary[sum_] for sum_ in ("s1", "s2", "s3", "s4"))
+    # The mean is itself rounded, so the deviations sum to a little more or
+    # less than zero; the moments about the true mean follow from them
+    # exactly, as about any other point. Never below zero, where rounding could
+    # take a spread of nothing
+    shift = s1 / count
+    m2 = max(s2 - shift * s1, 0.0)
+    variance = m2 / count
+    lost = _lost(
+        variance=variance,
+        rounding=math.sqrt(variance) <= _ROUNDING_SPREAD * math.ulp(mean),
+    )
     return finite_moments(
         column=name,
         mean=mean,
-        m2=variance * count,
-        m3=_unscaled(
-            ratio=summary["skew"],
-            power=variance * variance**0.5,
-            count=count,
-            rounding=rounding,
-        ),
-        m4=_unscaled(
-            ratio=summary["kurtosis"],
-            power=variance * variance,
-            count=count,
-            rounding=rounding,
+        m2=m2,
+        m3=0.0 if lost else s3 - 3 * shift * s2 + 2 * shift * shift * s1,
+        m4=(
+            0.0
+            if lost
+            else s4
+            - 4 * shift * s3
+            + 6 * shift * shift * s2
+            - 3 * shift * shift * shift * s1
         ),
     )
-
-
-def _unscaled(*, ratio: float, power: float, count: int, rounding: bool) -> float:
-    # A ratio divides by a power of the variance, so polars gives NaN or infinity
-    # when that power is zero, or too small for a float, or when the spread is
-    # only rounding; the moment then is too small to tell from zero. A ratio
-    # that overflowed instead is left for finite_moments to refuse
-    if power < sys.float_info.min or (rounding and not math.isfinite(ratio)):
-        return 0.0
-    return ratio * power * count
 
 
 def _category_counts(*, dtype: pl.Enum, counts: pl.DataFrame) -> dict[str, int]:
