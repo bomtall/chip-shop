@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000066,2024-05,South Yorkshire Police,South Yorkshire Police,-2.100000,54.300000,On or near Test Close,E01993400,Fixtureton 340A,Other crime,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000067,2024-05,South Yorkshire Police,South Yorkshire Police,-1.600000,54.600000,On or near Placeholder Way,E01993401,Fixtureton 341B,Other theft,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000068,2024-05,South Yorkshire Police,South Yorkshire Police,-1.100000,54.900000,On or near Example Street,E01993402,Fixtureton 342A,Possession of weapons,Investigation complete; no suspect identified,

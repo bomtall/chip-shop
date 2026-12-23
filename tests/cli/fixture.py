@@ -28,6 +28,8 @@ CODE = Code(
     git_dirty=False,
     image_digest=None,
 )
+# The repo's own, which release nothing the fixture builds
+WAIVERS = Path(__file__).parents[2] / "waivers.toml"
 # Not a real account; settings only check it against a guarded space
 USER = "someone"
 
@@ -84,6 +86,7 @@ def fixture_machine(
         sleep=sleep,
         transport=lambda: mock_transport(routes=routes),
         datasets=fixture_datasets(folder=folder),
+        waivers=WAIVERS,
         code=lambda: CODE,
     )
 

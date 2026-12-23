@@ -2,13 +2,17 @@ import pytest
 from pydantic import ValidationError
 
 from fryer.core.declaration import Declaration
-from fryer.validate.raw_attached import RawValidatorsError, raw_validators
+from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.zip_members import Members
+from fryer.run.patterns import PATTERNS
+from fryer.validate.raw_attached import RAW_CHECKS, RawValidatorsError, raw_validators
 from fryer.validate.raw_checks import (
     RawFieldCount,
     RawNotEmpty,
     RawNotHtml,
     RawSizeChange,
 )
+from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
 from tests.examples.golden import declaration
 
 # Judged whatever the source holds; a source that names no shrink may shrink
@@ -37,7 +41,7 @@ TABLE = {
 
 def test_land_registry_is_judged_as_rows_of_its_sixteen_fields() -> None:
     assert raw_validators(
-        declaration=declaration(asset="land_registry.price_paid")
+        declaration=declaration(asset="land_registry.price_paid"), key="2024"
     ) == (
         *EVERY,
         RawNotHtml(),
@@ -48,17 +52,65 @@ def test_land_registry_is_judged_as_rows_of_its_sixteen_fields() -> None:
 def test_a_table_the_config_builds_has_its_width_judged() -> None:
     declared = Declaration.model_validate({**SOURCE, "table": TABLE})
 
-    assert raw_validators(declaration=declared) == (
+    assert raw_validators(declaration=declared, key="2024") == (
         *EVERY,
         RawNotHtml(),
         RawFieldCount(fields=2),
     )
 
 
+ZIPPED = {
+    **FETCH,
+    "fetch": "http_zip",
+    "url": "https://data.example.org/sales-{key}.zip",
+    "params": {"member_prefix": "{key}/", "member_suffix": ".csv"},
+}
+SALES_2024 = Members(prefix="2024/", suffix=".csv")
+
+
+def test_police_crime_is_judged_by_the_members_its_month_reads() -> None:
+    members = Members(prefix="2024-05/", suffix="-street.csv")
+
+    assert raw_validators(
+        declaration=declaration(asset="police.street_crime"), key="2024-05"
+    ) == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=members),
+        RawZipFieldCount(members=members),
+    )
+
+
+def test_a_zip_no_table_is_read_from_is_judged_whole_but_not_as_csv() -> None:
+    declared = Declaration.model_validate({**SOURCE, "source": ZIPPED})
+
+    assert raw_validators(declaration=declared, key="2024") == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=SALES_2024),
+    )
+
+
+def test_pages_of_features_are_judged_as_no_error_page() -> None:
+    # The fetch checked each page as JSON as it kept it, so no width is judged
+    assert raw_validators(
+        declaration=declaration(asset="ons.regions_december_2023"), key="BUC"
+    ) == (*EVERY, RawNotHtml())
+
+
+def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone() -> (
+    None
+):
+    source = {**FETCH, "fetch": "feed"}
+    declared = Declaration.model_validate({**SOURCE, "source": source, "table": TABLE})
+
+    assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
 def test_bytes_no_table_is_read_from_are_judged_by_size_alone() -> None:
     declared = Declaration.model_validate(SOURCE)
 
-    assert raw_validators(declaration=declared) == EVERY
+    assert raw_validators(declaration=declared, key="2024") == EVERY
 
 
 def test_a_file_a_build_of_its_own_reads_is_judged_by_size_alone() -> None:
@@ -67,14 +119,14 @@ def test_a_file_a_build_of_its_own_reads_is_judged_by_size_alone() -> None:
         {**SOURCE, "table": TABLE, "build": "fryer.example.sales:parse"}
     )
 
-    assert raw_validators(declaration=declared) == EVERY
+    assert raw_validators(declaration=declared, key="2024") == EVERY
 
 
 def test_a_source_sets_how_far_its_file_may_shrink() -> None:
     source = {**FETCH, "max_shrink": 0.2}
     declared = Declaration.model_validate({**SOURCE, "source": source})
 
-    assert raw_validators(declaration=declared) == (
+    assert raw_validators(declaration=declared, key="2024") == (
         RawNotEmpty(),
         RawSizeChange(max_shrink=0.2),
     )
@@ -105,6 +157,11 @@ def test_an_asset_that_fetches_nothing_has_no_raw_file() -> None:
     )
 
     with pytest.raises(RawValidatorsError) as raised:
-        raw_validators(declaration=declared)
+        raw_validators(declaration=declared, key="2024")
 
     assert "derived.sales_by_area fetches nothing" in str(raised.value)
+
+
+def test_every_pattern_the_runner_has_is_judged_as_it_is_read() -> None:
+    # Not by size alone, as a pattern the runner has not got is
+    assert set(RAW_CHECKS) == set(FetchPattern) == set(PATTERNS)

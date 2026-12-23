@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000082,2024-05,Wiltshire Police,Wiltshire Police,-1.100000,51.300000,On or near Fixture Lane,E01994400,Fixtureton 440A,Possession of weapons,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000083,2024-05,Wiltshire Police,Wiltshire Police,-0.600000,51.600000,On or near Sample Avenue,E01994401,Fixtureton 441B,Public order,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000084,2024-05,Wiltshire Police,Wiltshire Police,-0.100000,51.900000,On or near Test Close,E01994402,Fixtureton 442A,Robbery,Investigation complete; no suspect identified,

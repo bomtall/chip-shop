@@ -1,0 +1,10 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000010,2016-03,Cleveland Police,Cleveland Police,-2.900000,54.700000,On or near Example Street,E01990600,Fixtureton 060A,Criminal damage and arson,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000011,2016-03,Cleveland Police,Cleveland Police,-2.400000,55.000000,On or near Synthetic Road,E01990601,Fixtureton 061B,Drugs,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000012,2016-03,Cleveland Police,Cleveland Police,-1.900000,55.300000,On or near Fixture Lane,E01990602,Fixtureton 062A,Other crime,Awaiting court outcome,
+,2016-03,Cleveland Police,Cleveland Police,-1.500000,52.500000,On or near Fixture Lane,E01990690,Fixtureton 069A,Anti-social behaviour,,
+,2016-03,Cleveland Police,Cleveland Police,-1.500000,52.500000,On or near Fixture Lane,E01990690,Fixtureton 069A,Anti-social behaviour,,
+0000000000000000000000000000000000000000000000000000000000000013,2016-03,Cleveland Police,Cleveland Police,-1.600000,52.600000,On or near Sample Avenue,E01990691,Fixtureton 069B,Burglary,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000013,2016-03,Cleveland Police,Cleveland Police,-1.600000,52.600000,On or near Sample Avenue,E01990691,Fixtureton 069B,Other theft,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000014,2016-03,Cleveland Police,Cleveland Police,,,No Location,,,Drugs,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000015,2016-03,Cleveland Police,Cleveland Police,-1.700000,52.700000,"On or near Park, Test Close",E01990692,Fixtureton 069C,Robbery,Awaiting court outcome,Synthetic context for a fixture row

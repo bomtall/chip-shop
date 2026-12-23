@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.cli.checkout import checkout_code
-from fryer.cli.main import ExitStatus, entry
+from fryer.cli.main import BACKFILL, DAILY, ExitStatus, entry
 from fryer.run.lock import write_lock
-from fryer.run.output import PlanOutput, RunOutput, StatusOutput
+from fryer.run.output import Held, PlanOutput, RunOutput, StatusOutput
 from fryer.store.ledger import Ledger
 from fryer.store.ledger_export import RunOutcome, StepAction, StepOutcome, StepRow
 from fryer.store.lookup import ACCESS_CLASS
@@ -18,6 +18,7 @@ from tests.cli.fixture import (
     FIXTURES,
     RAW,
     SALES,
+    Said,
     fixture_machine,
     fixture_routes,
     in_space,
@@ -58,18 +59,19 @@ def test_a_second_run_does_nothing_and_says_so(tmp_path: Path) -> None:
     routes = served_fixture()
     machine = _machine(tmp_path=tmp_path, routes=routes)
     first = said(argv=["run"], machine=machine)
-    asked = len(routes.seen)
+    fetched = len(routes.downloads())
 
     second = said(argv=["run"], machine=machine)
 
     assert first.status == second.status == ExitStatus.SUCCEEDED
     assert first.err == second.err == ""
     assert "raw.land_registry.price_paid  2024  succeeded  207a99623575" in first.out
+    # It only asks whether each raw key changed, a second apart on each host
     assert second.out.endswith(
         ": succeeded, started 2026-11-01T02:00:03Z,"
-        " ended 2026-11-01T02:00:03Z\nnothing to do\n"
+        " ended 2026-11-01T02:00:06Z\nnothing to do\n"
     )
-    assert len(routes.seen) == asked
+    assert len(routes.downloads()) == fetched
     after = _plan(machine=machine, options=[])
     assert {each.state for each in after.keys} == {"current"}
 
@@ -238,6 +240,202 @@ def test_the_spend_line_is_taken_from_its_option(tmp_path: Path) -> None:
     assert free == paid
 
 
+def _results(*, done: Said) -> list[tuple[str, str, StepOutcome]]:
+    return [
+        (each.asset, each.key, each.outcome)
+        for each in RunOutput.model_validate_json(done.out).results
+    ]
+
+
+def test_a_backfill_does_only_what_was_asked(tmp_path: Path) -> None:
+    routes = served_fixture()
+    machine = _machine(tmp_path=tmp_path, routes=routes)
+
+    done = said(
+        argv=["backfill", "--json", "--asset", SALES, "--from", "2013", "--to", "2013"],
+        machine=machine,
+    )
+
+    assert done.status == ExitStatus.SUCCEEDED
+    # The table key asked for, with the raw key it reads, and nothing else
+    assert _results(done=done) == [
+        (RAW, "2013", StepOutcome.SUCCEEDED),
+        (SALES, "2013", StepOutcome.SUCCEEDED),
+    ]
+    fetched = [place for place in routes.places() if "/pp-" in place]
+    assert fetched
+    assert all(place.endswith("/pp-2013.csv") for place in fetched)
+    after = _reasons(plan=_plan(machine=machine, options=[]))
+    assert after[RAW, "2024"] == "not fetched yet"
+    assert after[SALES, "2024"] == "not built yet"
+
+
+def test_a_backfill_of_raw_alone_builds_nothing_from_it(tmp_path: Path) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=served_fixture())
+
+    done = said(argv=["backfill", "--json", "--asset", RAW], machine=machine)
+
+    assert done.status == ExitStatus.SUCCEEDED
+    assert _results(done=done) == [
+        (RAW, "2024", StepOutcome.SUCCEEDED),
+        (RAW, "2013", StepOutcome.SUCCEEDED),
+    ]
+
+
+def test_plan_shows_what_a_backfill_would_leave_out(tmp_path: Path) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    planned = _plan(machine=machine, options=["--asset", SALES, "--to", "2013"])
+
+    reasons = _reasons(plan=planned)
+    assert reasons[RAW, "2013"] == "not fetched yet"
+    assert reasons[SALES, "2013"] == "not built yet"
+    assert reasons[RAW, "2024"] == "not fetched yet; left out, as not asked for"
+    assert reasons[SALES, "2024"] == "not built yet; left out, as not asked for"
+
+
+def test_plan_shows_what_a_backfill_holds_back_with_a_key_past_its_budget(
+    tmp_path: Path,
+) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    planned = _plan(
+        machine=machine,
+        options=["--asset", SALES, "--from", "2013", "--to", "2013", "--max-keys", "1"],
+    )
+
+    reasons = _reasons(plan=planned)
+    assert reasons[SALES, "2013"] == (
+        "not built yet; left for a later run,"
+        " past the run's key budget with what it waits for"
+    )
+    assert reasons[RAW, "2013"] == (
+        f"not fetched yet; left for a later run with {SALES} 2013, which waits for it"
+    )
+    assert reasons[RAW, "2024"] == "not fetched yet; left out, as not asked for"
+
+
+def test_a_backfill_takes_its_budget_from_its_options(tmp_path: Path) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=served_fixture())
+
+    done = said(argv=["backfill", "--json", "--max-keys", "2"], machine=machine)
+
+    assert _results(done=done) == [
+        (RAW, "2024", StepOutcome.SUCCEEDED),
+        (SALES, "2024", StepOutcome.SUCCEEDED),
+    ]
+
+
+def test_a_backfill_has_a_larger_budget_than_a_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    with pytest.raises(SystemExit):
+        said(argv=["backfill", "--help"], machine=machine)
+
+    assert f"(default {BACKFILL.keys})" in capsys.readouterr().out
+    assert BACKFILL.keys > DAILY.keys
+    assert BACKFILL.bytes > DAILY.bytes
+    assert BACKFILL.duration > DAILY.duration
+
+
+def test_a_backfill_with_a_failed_key_exits_as_a_run_does(tmp_path: Path) -> None:
+    routes = fixture_routes(files={"2013": NOT_FOUND})
+    machine = _machine(tmp_path=tmp_path, routes=routes)
+
+    done = said(
+        argv=["backfill", "--json", "--from", "2013", "--to", "2013"], machine=machine
+    )
+
+    assert done.status == ExitStatus.FAILED
+    assert _results(done=done) == [
+        (RAW, "2013", StepOutcome.FAILED),
+        (SALES, "2013", StepOutcome.SKIPPED),
+    ]
+
+
+def test_a_range_ending_in_the_period_it_starts_in_is_asked_for(
+    tmp_path: Path,
+) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    planned = _plan(machine=machine, options=["--from", "2013-06", "--to", "2013"])
+
+    assert _reasons(plan=planned)[RAW, "2013"] == "not fetched yet"
+
+
+@pytest.mark.parametrize("command", ["plan", "backfill"])
+@pytest.mark.parametrize(
+    ("options", "refusal"),
+    [
+        (["--asset", "nowhere.sales"], "no asset is named nowhere.sales"),
+        (
+            ["--asset", SALES, "--asset", "a.b", "--asset", "raw.c.d"],
+            "no asset is named a.b, raw.c.d",
+        ),
+        (
+            ["--from", "2024", "--to", "2013"],
+            "the first key asked for, 2024, comes after the last, 2013",
+        ),
+    ],
+)
+def test_a_filter_that_asks_for_nothing_there_is_refused(
+    tmp_path: Path, command: str, options: list[str], refusal: str
+) -> None:
+    routes = served_fixture()
+    machine = _machine(tmp_path=tmp_path, routes=routes)
+
+    done = said(argv=[command, *options], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.out == ""
+    assert done.err == f"fryer {command}: {refusal}\n"
+    assert routes.seen == []
+    assert not (tmp_path / "space").exists()
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "refusal"),
+    [
+        ("--asset", "Not A Name", "'Not A Name' is not an asset's name"),
+        ("--asset", "raw.", "'raw.' is not an asset's name"),
+        ("--from", "", "'' is not a period"),
+        ("--to", "", "'' is not a period"),
+        # Part of a month, which a prefix would read as October to December
+        ("--from", "2013-1", "'2013-1' is not a period"),
+        ("--to", "all", "'all' is not a period"),
+    ],
+)
+def test_a_filter_that_is_not_one_is_refused(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    option: str,
+    value: str,
+    refusal: str,
+) -> None:
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    with pytest.raises(SystemExit) as raised:
+        said(argv=["backfill", option, value], machine=machine)
+
+    assert raised.value.code == 2  # noqa: PLR2004 - argparse's own status
+    assert refusal in capsys.readouterr().err
+    assert not (tmp_path / "space").exists()
+
+
+def test_a_run_takes_no_filter(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A filtered run is a backfill, and says so
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    with pytest.raises(SystemExit):
+        said(argv=["run", "--asset", SALES], machine=machine)
+
+    assert "unrecognized arguments: --asset" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("option", "value", "refusal"),
     [
@@ -286,6 +484,58 @@ def test_plan_and_status_need_the_space_a_run_writes_to(
         f"fryer {command}: this reads the space a run writes to,"
         " so it needs FRYER_PATH_WRITE\n"
     )
+
+
+def test_a_committed_waiver_releases_a_held_key_on_the_next_run(
+    tmp_path: Path,
+) -> None:
+    refund = FIXTURES["2024"].read_bytes().replace(b'"275000"', b'"-5"', 1)
+    files = {
+        key: Reply(status=200, headers={"content-type": CSV}, body=body)
+        for key, body in (("2013", FIXTURES["2013"].read_bytes()), ("2024", refund))
+    }
+    machine = _machine(tmp_path=tmp_path, routes=fixture_routes(files=files))
+    first = RunOutput.model_validate_json(
+        said(argv=["run", "--json"], machine=machine).out
+    )
+    (held,) = [each for each in first.results if isinstance(each, Held)]
+    (check,) = held.failed_checks
+    waivers = tmp_path / "waivers.toml"
+    waivers.write_text(
+        "[[waivers]]\n"
+        f'asset = "{SALES}"\n'
+        'key = "2024"\n'
+        f'content_hash = "{held.content_hash}"\n'
+        f'validator = "{check.validator}"\n'
+        f'column_name = "{check.column_name}"\n'
+        f"measured = {json.dumps(check.measured)}\n"
+        'reason = "a refund, checked against the source"\n',
+        encoding="utf-8",
+    )
+
+    done = said(argv=["run", "--json"], machine=replace(machine, waivers=waivers))
+
+    assert done.status == ExitStatus.SUCCEEDED
+    output = RunOutput.model_validate_json(done.out)
+    assert [(each.asset, each.key, each.outcome) for each in output.results] == [
+        (SALES, "2024", StepOutcome.SUCCEEDED)
+    ]
+
+
+def test_waivers_that_do_not_load_refuse_the_run_with_nothing_written(
+    tmp_path: Path,
+) -> None:
+    waivers = tmp_path / "waivers.toml"
+    waivers.write_text('[[waivers]]\nasset = "example.sales"\n', encoding="utf-8")
+    routes = served_fixture()
+    machine = replace(_machine(tmp_path=tmp_path, routes=routes), waivers=waivers)
+
+    done = said(argv=["run"], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.err.startswith(f"fryer run: {waivers}:")
+    assert routes.seen == []
+    assert not (tmp_path / "space").exists()
 
 
 def test_settings_that_do_not_load_are_refused(tmp_path: Path) -> None:
@@ -357,7 +607,7 @@ def test_a_hold_the_export_gives_no_reason_for_is_refused(tmp_path: Path) -> Non
     assert done.out == ""
     assert done.err == (
         f"fryer status: {SALES} 2025 was held in run {THIRD},"
-        " but the ledger records no check that failed\n"
+        " but the ledger records no check that failed unwaived\n"
     )
 
 

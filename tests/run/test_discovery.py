@@ -1,0 +1,195 @@
+from typing import TYPE_CHECKING
+
+from fryer.core.graph import Graph, load_graph
+from fryer.core.ids import ContentHash
+from fryer.fetch.client import HttpClient
+from fryer.fetch.policy import POLITE
+from fryer.run.discovery import Listed, discovered_keys, list_keys
+from fryer.store.interface import KeyRef
+from fryer.store.ledger_export import (
+    RunOutcome,
+    StepAction,
+    StepOutcome,
+    StepRow,
+)
+from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures, read_golden
+from tests.fetch.local import (
+    CSV,
+    NOT_FOUND,
+    START,
+    Reply,
+    Routes,
+    mock_transport,
+    sleeper,
+)
+from tests.run.test_runner import _built, _ledger, _run, _store
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+COLLISIONS = "dft.road_collisions"
+RAW = f"raw.{COLLISIONS}"
+PAGE = "https://www.gov.uk/api/content/government/statistical-data-sets/road-safety-open-data"
+DATA = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-{key}.csv"
+JSON = "application/json"
+LISTED = (EXAMPLES / COLLISIONS / LISTING).read_bytes()
+FIXTURES = fixtures(asset=COLLISIONS)
+
+
+def _graph(*, tmp_path: Path) -> Graph:
+    # The collisions alone, as the repo declares them
+    folder = tmp_path / "datasets"
+    folder.mkdir()
+    name = f"{COLLISIONS}.toml"
+    (folder / name).write_text((DATASETS / name).read_text(encoding="utf-8"))
+    return load_graph(directory=folder)
+
+
+def _page(*, body: bytes) -> Reply:
+    return Reply(status=200, headers={"content-type": JSON}, body=body)
+
+
+def _routes(*, pages: list[Reply], files: dict[str, bytes]) -> Routes:
+    served = {
+        DATA.replace("{key}", key): [
+            Reply(status=200, headers={"content-type": CSV}, body=data)
+        ]
+        for key, data in files.items()
+    }
+    return Routes(replies={PAGE: pages, **served})
+
+
+def _listed(*, tmp_path: Path, routes: Routes) -> tuple[Listed, ...]:
+    sleep = sleeper()
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        return list_keys(
+            graph=_graph(tmp_path=tmp_path),
+            client=client,
+            clock=sleep.clock,
+            into=tmp_path,
+        )
+
+
+def _listing_steps(*, tmp_path: Path) -> list[StepRow]:
+    # A listing is probed as a step of its asset; the probe of the files
+    # readers see is a step of the whole run
+    return [
+        step
+        for step in _ledger(tmp_path=tmp_path).read(row_type=StepRow)
+        if step.action == StepAction.PROBE and step.asset is not None
+    ]
+
+
+def test_a_listing_is_probed_for_what_it_offers(tmp_path: Path) -> None:
+    routes = _routes(pages=[_page(body=LISTED)], files={})
+
+    listed = _listed(tmp_path=tmp_path, routes=routes)
+
+    assert [(each.asset, each.offered, each.error) for each in listed] == [
+        (RAW, {"2024", "2025"}, None)
+    ]
+    assert START <= listed[0].started_at <= listed[0].ended_at
+    assert routes.places()[-1] == PAGE
+
+
+def test_a_listing_that_fails_is_a_failed_probe(tmp_path: Path) -> None:
+    listed = _listed(tmp_path=tmp_path, routes=_routes(pages=[NOT_FOUND], files={}))
+
+    assert [(each.offered, each.error) for each in listed] == [
+        (frozenset(), f"{PAGE} answered 404")
+    ]
+
+
+def test_a_listing_that_does_not_decode_is_a_failed_probe(tmp_path: Path) -> None:
+    # Marked compressed, though asked not to be, and not even that properly
+    page = Reply(
+        status=200,
+        headers={"content-type": JSON, "content-encoding": "gzip"},
+        body=LISTED,
+    )
+
+    listed = _listed(tmp_path=tmp_path, routes=_routes(pages=[page], files={}))
+
+    [(offered, error)] = [(each.offered, each.error) for each in listed]
+    assert offered == frozenset()
+    assert error is not None
+    assert "decompressing" in error
+
+
+def test_the_keys_readers_see_stay_expected_whatever_is_offered(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path)
+    content = ContentHash(read_golden(asset=COLLISIONS).content["2024"])
+    seen = {
+        KeyRef(asset=RAW, key="2021"): content,
+        KeyRef(asset=COLLISIONS, key="2022"): content,
+    }
+    listing = Listed(
+        asset=RAW,
+        started_at=START,
+        ended_at=START,
+        offered=frozenset({"2025"}),
+        error=None,
+    )
+
+    assert discovered_keys(graph=graph, listed=(listing,), snapshot=seen) == {
+        RAW: {"2021", "2025"}
+    }
+    # A plan asks no source, so it has what readers see alone
+    assert discovered_keys(graph=graph, listed=(), snapshot=seen) == {RAW: {"2021"}}
+
+
+def test_a_run_fetches_what_the_listing_offers_and_finds_a_new_year(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path)
+    files = {key: path.read_bytes() for key, path in FIXTURES.items()}
+    link = DATA.replace("{key}", "2025")
+    later = LISTED.decode().replace(link, f"{link} {DATA.replace('{key}', '2026')}")
+    routes = _routes(
+        pages=[_page(body=LISTED), _page(body=later.encode())],
+        files={**files, "2026": files["2025"]},
+    )
+    sleep = sleeper()
+
+    first = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert first.run.outcome == second.run.outcome == RunOutcome.SUCCEEDED
+    assert set(_built(output=first)) == {
+        (asset, key) for asset in (RAW, COLLISIONS) for key in ("2024", "2025")
+    }
+    # The new year alone, found without a change to code or config
+    assert set(_built(output=second)) == {(RAW, "2026"), (COLLISIONS, "2026")}
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=COLLISIONS)) == {
+        **read_golden(asset=COLLISIONS).content,
+        "2026": read_golden(asset=COLLISIONS).content["2025"],
+    }
+    assert [step.outcome for step in _listing_steps(tmp_path=tmp_path)] == [
+        StepOutcome.SUCCEEDED,
+        StepOutcome.SUCCEEDED,
+    ]
+
+
+def test_a_run_whose_listing_fails_keeps_its_keys_and_fails(tmp_path: Path) -> None:
+    graph = _graph(tmp_path=tmp_path)
+    files = {key: path.read_bytes() for key, path in FIXTURES.items()}
+    routes = _routes(pages=[_page(body=LISTED), NOT_FOUND], files=files)
+    sleep = sleeper()
+
+    _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    failed = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert failed.run.outcome == RunOutcome.FAILED
+    # Nothing to do: what readers see is still expected, and current
+    assert failed.results == ()
+    assert set(_store(tmp_path=tmp_path).resolve(asset=COLLISIONS)) == set(FIXTURES)
+    last = _listing_steps(tmp_path=tmp_path)[-1]
+    assert (last.run, last.asset, last.key) == (failed.run.run, RAW, None)
+    assert (last.outcome, last.error) == (StepOutcome.FAILED, f"{PAGE} answered 404")

@@ -1,0 +1,94 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the members it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2024-05"
+# A server's error page, sent under a type a zip may be served as
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2024-05"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_member_cut_off_mid_row"
+key = "2024-05"
+# The last row of one force stops after its eighth field, in a zip that is
+# otherwise whole
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2024-05"
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "a_place_name_not_in_utf_8"
+key = "2024-05"
+# One letter of a street name written in Latin-1
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+# The build
+
+[[variants]]
+name = "an_unknown_crime_type"
+key = "2024-05"
+# A crime type the declaration does not map, as a renamed category would be
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "an_unknown_force"
+key = "2024-05"
+# Under a name the declaration does not map, as a renamed force would be
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_column_renamed"
+key = "2024-05"
+# A header changed in one force's member, named in the error
+build_error = "2024-05/2024-05-merseyside-street.csv: LSOA code not in the table"
+
+[[variants]]
+name = "a_month_written_another_way"
+key = "2024-05"
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
+# The table
+
+[[variants]]
+name = "a_month_left_empty"
+key = "2024-05"
+caught_by = [{ validator = "not_null", column_name = "month" }]
+
+[[variants]]
+name = "a_month_in_the_future"
+key = "2024-05"
+caught_by = [{ validator = "not_in_the_future", column_name = "month" }]
+
+[[variants]]
+name = "a_latitude_outside_the_uk"
+key = "2024-05"
+caught_by = [{ validator = "value_range", column_name = "latitude" }]
+
+[[variants]]
+name = "an_lsoa_code_of_another_shape"
+key = "2024-05"
+caught_by = [{ validator = "text_format", column_name = "lsoa_code" }]

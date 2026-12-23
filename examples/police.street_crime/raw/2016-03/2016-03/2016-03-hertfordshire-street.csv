@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000035,2016-03,Hertfordshire Constabulary,Hertfordshire Constabulary,0.300000,53.100000,On or near Example Street,E01991800,Fixtureton 180A,Theft from the person,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000036,2016-03,Hertfordshire Constabulary,Hertfordshire Constabulary,-4.200000,53.400000,On or near Synthetic Road,E01991801,Fixtureton 181B,Vehicle crime,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000037,2016-03,Hertfordshire Constabulary,Hertfordshire Constabulary,-3.700000,53.700000,On or near Fixture Lane,E01991802,Fixtureton 182A,Violence and sexual offences,Under investigation,

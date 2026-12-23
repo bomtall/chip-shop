@@ -16,6 +16,7 @@ from tests.examples.golden import (
     every_key,
     fixtures,
     golden_text,
+    offered,
     read_golden,
 )
 
@@ -42,7 +43,7 @@ def test_each_fixture_key_is_a_key_of_its_asset(asset: str) -> None:
     listing = expected_keys(
         graph=load_graph(directory=DATASETS),
         clock=FrozenClock(at=LISTED_AT),
-        discovered={},
+        discovered=offered(),
     )
 
     keys = {each.key for each in listing[asset]}
@@ -66,7 +67,9 @@ def test_a_golden_is_written_as_regenerating_writes_it(asset: str) -> None:
 def test_each_key_of_an_example_builds_to_its_golden_hash(
     tmp_path: Path, asset: str, key: str
 ) -> None:
-    content = build(asset=asset, raw=fixtures(asset=asset)[key], location=tmp_path)
+    content = build(
+        asset=asset, key=key, raw=fixtures(asset=asset)[key], location=tmp_path
+    )
 
     assert content == read_golden(asset=asset).content[key]
 

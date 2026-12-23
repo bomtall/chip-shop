@@ -10,6 +10,7 @@ from fryer.store.ledger_export import ProfileRow
 from fryer.validate.profile import (
     ColumnProfile,
     FlagProfile,
+    GeometryProfile,
     IdentifierProfile,
     Moments,
     NumberProfile,
@@ -60,6 +61,9 @@ class Statistic(StrEnum):
     # One value's count, the value the row's category
     VALUE_COUNT = auto()
     TRUE_COUNT = auto()
+    # A shape's sizes in bytes
+    SMALLEST = auto()
+    LARGEST = auto()
     # A stored value is a float, which rounds a whole number above 2 ** 53, such
     # as a large identifier or a time in microseconds; the remainder is what the
     # rounding took off, small enough to be exact, so the two give it back
@@ -146,6 +150,12 @@ def _fields(*, column: ColumnProfile) -> list[_Field]:
             ]
         case TextProfile():
             return counts + _text_fields(column=column)
+        case GeometryProfile():
+            return [
+                *counts,
+                _plain(statistic=Statistic.SMALLEST, value=column.smallest),
+                _plain(statistic=Statistic.LARGEST, value=column.largest),
+            ]
         case _:  # FlagProfile
             true_count = _plain(statistic=Statistic.TRUE_COUNT, value=column.true_count)
             return [*counts, true_count]
@@ -304,6 +314,13 @@ def _column(*, stored: _Stored) -> ColumnProfile:
             shortest=stored.whole(statistic=Statistic.SHORTEST),
             longest=stored.whole(statistic=Statistic.LONGEST),
             counts=stored.counts(statistic=Statistic.VALUE_COUNT) if counted else None,
+        )
+    if stored.has(statistic=Statistic.SMALLEST):
+        return GeometryProfile(
+            count=count,
+            null_count=null_count,
+            smallest=stored.whole(statistic=Statistic.SMALLEST),
+            largest=stored.whole(statistic=Statistic.LARGEST),
         )
     if stored.has(statistic=Statistic.TRUE_COUNT):
         return FlagProfile(

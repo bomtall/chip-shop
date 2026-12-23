@@ -1,0 +1,79 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2.0.2"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2.0.2"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "2.0.2"
+# The header and two whole rows, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2.0.2"
+# The last row stops after its fortieth field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2.0.2"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_column_renamed_in_a_new_version"
+key = "2.0.2"
+# As versions do, a patch among them: one column renamed, so each row still has
+# its 130 fields
+build_error = "the source has no column eng_95_total"
+
+[[variants]]
+name = "an_unknown_breakdown"
+key = "2.0.2"
+# A code the declaration does not map, which a lenient map would make a null
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_urn_that_is_not_a_number"
+key = "2.0.2"
+build_error = "conversion from `str` to `i64` failed in column 'school_urn'"
+
+[[variants]]
+name = "a_measure_left_empty_unquoted"
+key = "2.0.2"
+# The source writes a marker where it has no value, so an empty field is one
+# that went missing
+build_error = "or an empty one not quoted"
+
+# The built key
+
+[[variants]]
+name = "a_school_urn_used_twice"
+key = "2.0.2"
+# The second school's total for 2025/26 given the first school's numbers
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_school_urn_left_empty"
+key = "2.0.2"
+caught_by = [{ validator = "primary_key_not_null" }]

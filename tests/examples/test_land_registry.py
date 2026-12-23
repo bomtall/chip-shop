@@ -3,7 +3,13 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
-from tests.examples.golden import build, cleaned, every_key, fixtures, read_golden
+from tests.examples.golden import (
+    build,
+    collected,
+    every_key,
+    fixtures,
+    read_golden,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,14 +50,14 @@ def test_a_change_to_one_field_of_the_fixture_changes_its_hash(
     text = original.read_text(encoding="utf-8")
     changed.write_text(text.replace('"275000"', '"275001"', 1), encoding="utf-8")
 
-    content = build(asset=ASSET, raw=changed, location=tmp_path / "store")
+    content = build(asset=ASSET, key="2024", raw=changed, location=tmp_path / "store")
 
     assert content != read_golden(asset=ASSET).content["2024"]
 
 
 @pytest.mark.parametrize("key", list(fixtures(asset=ASSET)))
 def test_each_key_holds_only_sales_of_its_year(key: str) -> None:
-    sales = cleaned(asset=ASSET, raw=fixtures(asset=ASSET)[key]).collect()
+    sales = collected(asset=ASSET, key=key, raw=fixtures(asset=ASSET)[key])
 
     assert set(sales["date"].dt.year()) == {int(key)}
 
@@ -64,6 +70,6 @@ def test_a_download_cut_off_between_fields_fails_the_build(tmp_path: Path) -> No
     cut.write_text(text.rstrip("\n").rsplit(",", 2)[0] + "\n", encoding="utf-8")
 
     with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
-        build(asset=ASSET, raw=cut, location=tmp_path / "store")
+        build(asset=ASSET, key="2024", raw=cut, location=tmp_path / "store")
 
     assert "a row has fewer than the 16 fields declared" in str(raised.value)

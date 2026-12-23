@@ -7,6 +7,7 @@ import pytest
 from fryer.fetch.client import MOST_REDIRECTS, HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
+from fryer.fetch.probed import Probed
 from fryer.fetch.robots import USER_AGENT
 from tests.fetch.local import (
     CSV,
@@ -61,7 +62,7 @@ def _download(
         url=url,
         # The client goes by the source's hosts, not its url
         source=source(url=f"https://{hosts[0]}/", hosts=hosts, obey_robots=obey_robots),
-        media_type=CSV,
+        media_types=frozenset({CSV}),
         into=into,
     )
 
@@ -477,7 +478,7 @@ def test_a_media_type_is_matched_whatever_its_case(tmp_path: Path) -> None:
         download = client.download(
             url=URL,
             source=source(url=URL, hosts=(FILES,), obey_robots=False),
-            media_type="Text/CSV",
+            media_types=frozenset({"Text/CSV"}),
             into=tmp_path,
         )
 
@@ -508,6 +509,71 @@ def test_a_body_that_does_not_decode_is_refused(tmp_path: Path) -> None:
 
     assert f"{URL} sent a body that does not decode" in str(raised.value)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_robots_txt_that_does_not_decode_is_refused(tmp_path: Path) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == ROBOTS
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/plain", "content-encoding": "gzip"},
+            stream=httpx.ByteStream(b"User-agent: *"),
+        )
+
+    sleep = sleeper()
+    with (
+        HttpClient(
+            transport=httpx.MockTransport(handle),
+            policy=POLITE,
+            clock=sleep.clock,
+            sleep=sleep,
+        ) as client,
+        pytest.raises(FetchError) as raised,
+    ):
+        _download(
+            client=client, url=URL, hosts=(FILES,), obey_robots=True, into=tmp_path
+        )
+
+    assert f"{ROBOTS} sent a body that does not decode" in str(raised.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+def _limited(*, largest: int, routes: Routes) -> HttpClient:
+    sleep = sleeper()
+    return HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE.model_copy(update={"largest": largest}),
+        clock=sleep.clock,
+        sleep=sleep,
+    )
+
+
+def test_a_body_as_large_as_allowed_is_kept(tmp_path: Path) -> None:
+    routes = Routes(replies={URL: [FILE]})
+
+    with _limited(largest=len(DATA), routes=routes) as client:
+        download = _download(
+            client=client, url=URL, hosts=(FILES,), obey_robots=False, into=tmp_path
+        )
+
+    assert download.path.read_bytes() == DATA
+
+
+def test_a_body_larger_than_allowed_is_refused_and_not_kept(tmp_path: Path) -> None:
+    # Once, not retried: a body too large is too large again
+    routes = Routes(replies={URL: [FILE]})
+
+    with (
+        _limited(largest=len(DATA) - 1, routes=routes) as client,
+        pytest.raises(FetchError) as raised,
+    ):
+        _download(
+            client=client, url=URL, hosts=(FILES,), obey_robots=False, into=tmp_path
+        )
+
+    assert f"{URL} sent more than {len(DATA) - 1} bytes" in str(raised.value)
+    assert list(tmp_path.iterdir()) == []
+    assert routes.places() == [URL]
 
 
 class Closing(httpx.SyncByteStream):
@@ -641,3 +707,100 @@ def test_robots_txt_too_slow_to_wait_for_is_read_again(tmp_path: Path) -> None:
     assert download.path.read_bytes() == DATA
     assert sleep.waits == [timedelta(seconds=5), SECOND]
     assert [trickle.sent for trickle in trickles] == [BROKEN_OFF]
+
+
+def _probe(*, routes: Routes, hosts: tuple[str, ...], obey_robots: bool) -> Probed:
+    with _client(routes=routes, sleep=sleeper()) as client:
+        return client.probe(
+            url=URL,
+            source=source(
+                url=f"https://{hosts[0]}/", hosts=hosts, obey_robots=obey_robots
+            ),
+        )
+
+
+def test_a_probe_asks_with_head_what_the_source_says_of_its_file() -> None:
+    moved_to = f"https://{MIRROR}/data/a.csv"
+    said = Reply(
+        status=200,
+        headers={
+            "content-type": CSV,
+            "etag": '"v2"',
+            "last-modified": "Fri, 30 Oct 2026 09:00:00 GMT",
+            "content-length": "2048",
+        },
+    )
+    routes = Routes(replies={URL: [_moved(to=moved_to)], moved_to: [said]})
+
+    probed = _probe(routes=routes, hosts=(FILES, MIRROR), obey_robots=False)
+
+    assert probed == Probed(
+        final_url=moved_to,
+        etag='"v2"',
+        last_modified=datetime(2026, 10, 30, 9, 0, tzinfo=UTC),
+        size=2048,
+    )
+    # Each hop asked with HEAD, so no body is sent
+    assert [(seen.method, seen.at) for seen in routes.seen] == [
+        ("HEAD", URL),
+        ("HEAD", moved_to),
+    ]
+
+
+def test_a_probe_of_a_source_that_says_nothing_says_nothing() -> None:
+    def handle(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": CSV})
+
+    sleep = sleeper()
+    with HttpClient(
+        transport=httpx.MockTransport(handle),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        probed = client.probe(
+            url=URL,
+            source=source(url=f"https://{FILES}/", hosts=(FILES,), obey_robots=False),
+        )
+
+    assert (probed.etag, probed.last_modified, probed.size) == (None, None, None)
+
+
+def test_a_probe_keeps_to_robots_txt_and_the_declared_hosts() -> None:
+    robots = Reply(status=200, body=b"User-agent: *\nDisallow: /data/\n")
+    refused = Routes(replies={ROBOTS: [robots], URL: [FILE]})
+    elsewhere = Routes(replies={URL: [FILE]})
+
+    with pytest.raises(FetchError) as by_robots:
+        _probe(routes=refused, hosts=(FILES,), obey_robots=True)
+    with pytest.raises(FetchError) as by_host:
+        _probe(routes=elsewhere, hosts=(MIRROR,), obey_robots=True)
+
+    assert f"robots.txt refuses {URL}" in str(by_robots.value)
+    assert [(seen.method, seen.at) for seen in refused.seen] == [("GET", ROBOTS)]
+    assert "which the source does not declare" in str(by_host.value)
+    assert elsewhere.seen == []
+
+
+def test_a_probe_is_paced_and_asked_again_when_the_server_is_busy() -> None:
+    busy = Reply(status=503, headers={"retry-after": "30"})
+    routes = Routes(replies={URL: [busy, FILE]})
+    sleep = sleeper()
+
+    with _client(routes=routes, sleep=sleep) as client:
+        given = source(url=f"https://{FILES}/", hosts=(FILES,), obey_robots=False)
+        client.probe(url=URL, source=given)
+        client.probe(url=URL, source=given)
+
+    assert routes.places() == [URL] * 3
+    # The retry waits as asked; the next probe waits out the host's interval
+    assert sleep.waits == [timedelta(seconds=30), SECOND]
+
+
+def test_a_probe_answered_with_an_error_is_refused() -> None:
+    routes = Routes(replies={URL: [Reply(status=405)]})
+
+    with pytest.raises(FetchError) as raised:
+        _probe(routes=routes, hosts=(FILES,), obey_robots=False)
+
+    assert f"{URL} answered 405" in str(raised.value)

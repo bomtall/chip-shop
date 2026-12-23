@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000005e,2024-05,Nottinghamshire Police,Nottinghamshire Police,-0.400000,52.200000,On or near Synthetic Road,E01993100,Fixtureton 310A,Shoplifting,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000005f,2024-05,Nottinghamshire Police,Nottinghamshire Police,0.100000,52.500000,On or near Fixture Lane,E01993101,Fixtureton 311B,Theft from the person,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000060,2024-05,Nottinghamshire Police,Nottinghamshire Police,-4.400000,52.800000,On or near Sample Avenue,E01993102,Fixtureton 312A,Vehicle crime,Awaiting court outcome,

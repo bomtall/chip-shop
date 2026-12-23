@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000040,2016-03,Leicestershire Police,Leicestershire Police,-0.300000,50.900000,On or near Test Close,E01992200,Fixtureton 220A,Robbery,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000041,2016-03,Leicestershire Police,Leicestershire Police,0.200000,51.200000,On or near Placeholder Way,E01992201,Fixtureton 221B,Shoplifting,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000042,2016-03,Leicestershire Police,Leicestershire Police,-4.300000,51.500000,On or near Example Street,E01992202,Fixtureton 222A,Theft from the person,Local resolution,

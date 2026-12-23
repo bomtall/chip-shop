@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000074,2024-05,Thames Valley Police,Thames Valley Police,-1.600000,52.800000,On or near Sample Avenue,E01993900,Fixtureton 390A,Other theft,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000075,2024-05,Thames Valley Police,Thames Valley Police,-1.100000,53.100000,On or near Test Close,E01993901,Fixtureton 391B,Possession of weapons,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000076,2024-05,Thames Valley Police,Thames Valley Police,-0.600000,53.400000,On or near Placeholder Way,E01993902,Fixtureton 392A,Public order,Investigation complete; no suspect identified,

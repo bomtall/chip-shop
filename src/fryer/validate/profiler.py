@@ -8,6 +8,7 @@ import polars as pl
 from fryer.validate.profile import (
     ColumnProfile,
     FlagProfile,
+    GeometryProfile,
     IdentifierProfile,
     Moments,
     NumberProfile,
@@ -31,6 +32,7 @@ class _Kind(StrEnum):
     TIME = auto()
     TEXT = auto()
     FLAG = auto()
+    SHAPE = auto()
 
 
 def profile_data(*, data: pl.LazyFrame, identifiers: frozenset[str]) -> Profile:
@@ -116,6 +118,9 @@ def _kind(*, name: str, dtype: pl.DataType) -> _Kind:
         return _Kind.TIME
     if isinstance(dtype, pl.String | pl.Categorical | pl.Enum):
         return _Kind.TEXT
+    # The one binary a table holds is a shape in WKB
+    if isinstance(dtype, pl.Binary):
+        return _Kind.SHAPE
     msg = f"{name} is {dtype}, which a profile has no statistics for"
     raise ProfileError(msg)
 
@@ -128,7 +133,7 @@ def _prepared(*, name: str, kind: _Kind) -> pl.Expr:
         case _Kind.TIME:
             # A date is taken as midnight UTC
             return value.cast(pl.Datetime("us", "UTC")).alias(name)
-        case _:  # _Kind.IDENTIFIER, _Kind.TEXT or _Kind.FLAG
+        case _:  # _Kind.IDENTIFIER, _Kind.TEXT, _Kind.FLAG or _Kind.SHAPE
             return value
 
 
@@ -177,8 +182,11 @@ def _statistics(*, value: pl.Expr, kind: _Kind) -> list[pl.Expr]:
                 lengths.min().alias("shortest"),
                 lengths.max().alias("longest"),
             ]
-        case _:  # _Kind.FLAG
+        case _Kind.FLAG:
             return [value.sum().alias("true_count")]
+        case _:  # _Kind.SHAPE
+            sizes = value.bin.size()
+            return [sizes.min().alias("smallest"), sizes.max().alias("largest")]
 
 
 def _counted(*, data: pl.LazyFrame, name: str, kind: _Kind) -> pl.LazyFrame:
@@ -217,8 +225,10 @@ def _built(
         case _Kind.TEXT:
             # Only an enum declares its values, so only its shares can be compared
             return TextProfile.model_validate({**summary, "counts": shares.get(name)})
-        case _:  # _Kind.FLAG
+        case _Kind.FLAG:
             return FlagProfile.model_validate(summary)
+        case _:  # _Kind.SHAPE
+            return GeometryProfile.model_validate(summary)
 
 
 def _deviation_sums(*, value: pl.Expr) -> list[pl.Expr]:

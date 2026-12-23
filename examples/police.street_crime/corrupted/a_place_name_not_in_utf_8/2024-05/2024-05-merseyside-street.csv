@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000047,2024-05,Merseyside Police,Merseyside Police,-3.100000,52.300000,On or near Examplé Street,E01992400,Fixtureton 240A,Criminal damage and arson,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000048,2024-05,Merseyside Police,Merseyside Police,-2.600000,52.600000,On or near Synthetic Road,E01992401,Fixtureton 241B,Drugs,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000049,2024-05,Merseyside Police,Merseyside Police,-2.100000,52.900000,On or near Fixture Lane,E01992402,Fixtureton 242A,Other crime,Investigation complete; no suspect identified,

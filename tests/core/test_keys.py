@@ -10,6 +10,7 @@ from fryer.core.keys import ALL_KEY, ExpectedKey, KeysError, expected_keys
 from tests.core.declarations import (
     ARTICLE_PAGES,
     DATASETS,
+    DISCOVERED,
     FEED_ITEMS,
     MINIMAL,
     MONTHLY,
@@ -30,6 +31,9 @@ WINTER = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 # December 2010 to June 2026, six months behind December 2026
 CRIME_MONTHS = 187
 STATIC = 'kind = "static"\nvalues = ["2021", "2011"]'
+# The repo's datasets that discover their keys, offering none, so the keys
+# listed are the ranges alone
+NONE_OFFERED = {"raw.dft.road_collisions": frozenset[str]()}
 
 
 def _graph(*, directory: Path, texts: dict[str, str]) -> Graph:
@@ -58,7 +62,9 @@ def _years(*, first: int, last: int) -> list[str]:
 def test_land_registry_is_listed_from_1995_to_this_year() -> None:
     graph = load_graph(directory=DATASETS)
 
-    listing = expected_keys(graph=graph, clock=FrozenClock(at=WINTER), discovered={})
+    listing = expected_keys(
+        graph=graph, clock=FrozenClock(at=WINTER), discovered=NONE_OFFERED
+    )
 
     raw = f"raw.{LAND_REGISTRY}"
     assert [each.key for each in listing[raw]] == _years(first=1995, last=2026)
@@ -99,9 +105,9 @@ def test_this_year_becomes_a_key_on_new_year() -> None:
     graph = load_graph(directory=DATASETS)
     clock = FrozenClock(at=datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC))
 
-    before = expected_keys(graph=graph, clock=clock, discovered={})
+    before = expected_keys(graph=graph, clock=clock, discovered=NONE_OFFERED)
     clock.advance(by=timedelta(seconds=1))
-    after = expected_keys(graph=graph, clock=clock, discovered={})
+    after = expected_keys(graph=graph, clock=clock, discovered=NONE_OFFERED)
 
     assert before[LAND_REGISTRY][-1].key == "2026"
     assert after[LAND_REGISTRY][-1].key == "2027"
@@ -200,7 +206,7 @@ def test_static_keys_are_listed_in_order(tmp_path: Path) -> None:
 
 
 def test_discovered_keys_are_what_the_source_offers(tmp_path: Path) -> None:
-    text = listed(name="example.releases", keys='kind = "discovered"')
+    text = listed(name="example.releases", keys=DISCOVERED)
     graph = _graph(directory=tmp_path, texts={"example.releases": text})
     offer = {"raw.example.releases": frozenset({"2025-05", "2024-11"})}
 
@@ -349,7 +355,7 @@ def test_all_makes_one_key_from_every_key(tmp_path: Path) -> None:
 
 
 def test_latest_joins_the_newest_key_to_every_key(tmp_path: Path) -> None:
-    releases = listed(name="example.areas", keys='kind = "discovered"')
+    releases = listed(name="example.areas", keys=DISCOVERED)
     graph = _graph(
         directory=tmp_path,
         texts={
@@ -420,7 +426,7 @@ def test_latest_of_an_empty_offer_gives_no_keys(tmp_path: Path) -> None:
         directory=tmp_path,
         texts={
             "example.sales": MINIMAL,
-            "example.areas": listed(name="example.areas", keys='kind = "discovered"'),
+            "example.areas": listed(name="example.areas", keys=DISCOVERED),
             "derived.by_area": derived(
                 name="derived.by_area",
                 reads={"example.sales": "same", "example.areas": "latest"},
@@ -465,11 +471,7 @@ def _refusal(*, graph: Graph, discovered: dict[str, frozenset[str]]) -> str:
 def test_a_discovered_source_needs_its_offer(tmp_path: Path) -> None:
     graph = _graph(
         directory=tmp_path,
-        texts={
-            "example.releases": listed(
-                name="example.releases", keys='kind = "discovered"'
-            )
-        },
+        texts={"example.releases": listed(name="example.releases", keys=DISCOVERED)},
     )
 
     assert (

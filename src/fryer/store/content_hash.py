@@ -6,6 +6,7 @@ import duckdb
 import polars as pl
 
 from fryer.core.ids import ContentHash
+from fryer.store.geoparquet import GeoParquetError, shape_columns
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -28,6 +29,8 @@ class Kind(StrEnum):
     BOOL = auto()
     DATE = auto()
     DATETIME = auto()
+    # WKB, in longitude and latitude on WGS 84, as GeoParquet metadata says
+    GEOMETRY = auto()
 
 
 # Enum and Categorical are text, with a fixed or an open set of values
@@ -40,6 +43,7 @@ KINDS: Mapping[type[pl.DataType], Kind] = {
     pl.Boolean: Kind.BOOL,
     pl.Date: Kind.DATE,
     pl.Datetime: Kind.DATETIME,
+    pl.Binary: Kind.GEOMETRY,
 }
 
 
@@ -63,6 +67,9 @@ def parquet_hash(*, path: Path, digits: Mapping[str, int]) -> ContentHash:
     connection = duckdb.connect()
     # A time with a zone is written in the session's zone, so fix it
     connection.execute("SET TimeZone = 'UTC'")
+    # A shape is read as the bytes stored, not as DuckDB's own geometry, so
+    # its hash does not hang on how DuckDB reads or writes one
+    connection.execute("SET enable_geoparquet_conversion = false")
     # The names, kinds and digits count, and are written so no name can pass for
     # another: the same values under other names or kinds hash differently
     header = json.dumps(
@@ -112,12 +119,31 @@ def _kinds(*, path: Path, digits: Mapping[str, int]) -> dict[str, Kind]:
         f"digits are given for {name}, which is not a float"
         for name in sorted(set(digits) - floats)
     ]
+    problems += _shape_problems(path=path, schema=schema)
     if not schema:
         problems.append("it has no columns")
     if problems:
         msg = f"{path} cannot be hashed: {', '.join(problems)}"
         raise ContentHashError(msg)
     return {name: kind for name, kind in kinds.items() if kind is not None}
+
+
+def _shape_problems(*, path: Path, schema: Mapping[str, pl.DataType]) -> list[str]:
+    # Bytes are a shape only where the file's GeoParquet metadata says so
+    try:
+        shapes = shape_columns(path=path)
+    except GeoParquetError as error:
+        return [str(error)]
+    binary = {name for name, dtype in schema.items() if dtype == pl.Binary}
+    problems = [
+        f"{name} is binary, which only a shape in GeoParquet may be"
+        for name in sorted(binary - shapes)
+    ]
+    problems += [
+        f"GeoParquet names {name} a shape, which is not a binary column"
+        for name in sorted(shapes - binary)
+    ]
+    return problems
 
 
 def _kind(*, dtype: pl.DataType) -> Kind | None:
@@ -144,6 +170,8 @@ def _written(*, name: str, kind: Kind, digits: Mapping[str, int]) -> str:
                 f"CASE WHEN isnan({column}) THEN 'nan' WHEN {column} = 0 THEN '0'"
                 f" ELSE printf('%.{digits[name] - 1}e', {column}) END"
             )
+        case Kind.GEOMETRY:
+            text = f"hex({column})"
         case _:
             text = f"CAST({column} AS VARCHAR)"
     return f"coalesce({text}, {_literal(text=NULL)})"

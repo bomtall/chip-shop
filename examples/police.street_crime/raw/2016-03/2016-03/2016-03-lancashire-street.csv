@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000003d,2016-03,Lancashire Constabulary,Lancashire Constabulary,-1.400000,55.200000,On or near Sample Avenue,E01992100,Fixtureton 210A,Other theft,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000003e,2016-03,Lancashire Constabulary,Lancashire Constabulary,-0.900000,50.500000,On or near Test Close,E01992101,Fixtureton 211B,Possession of weapons,Unable to prosecute suspect,
+000000000000000000000000000000000000000000000000000000000000003f,2016-03,Lancashire Constabulary,Lancashire Constabulary,-0.400000,50.800000,On or near Placeholder Way,E01992102,Fixtureton 212A,Public order,Awaiting court outcome,

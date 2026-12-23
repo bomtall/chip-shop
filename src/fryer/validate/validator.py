@@ -53,6 +53,8 @@ class ValidatorName(StrEnum):
     RAW_NOT_HTML = auto()
     RAW_SIZE_CHANGE = auto()
     RAW_FIELD_COUNT = auto()
+    RAW_ZIP_MEMBERS = auto()
+    RAW_ZIP_FIELD_COUNT = auto()
 
 
 class Check(FrozenModel):

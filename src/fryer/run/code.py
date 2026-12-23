@@ -3,22 +3,19 @@ from typing import TYPE_CHECKING
 
 from pydantic import Field
 
-from fryer.clean.configured import build_configured
 from fryer.core.code_hash import reached_code
 from fryer.core.data_id import config_hash
 from fryer.core.declaration import RAW_PREFIX, AssetName, Declaration, Source, Table
+from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import Digest
-from fryer.fetch import http_file
+from fryer.run.patterns import PATTERNS, Pattern
 from fryer.run.planner import AssetHashes
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from fryer.core.graph import Graph
-
-# The one fetch pattern so far, named as a source's fetch names it
-HTTP_FILE = "http_file"
 
 
 class Code(FrozenModel):
@@ -78,23 +75,29 @@ def table_of(*, declaration: Declaration) -> Table:
     return declaration.table
 
 
-def _fetch_hash(*, asset: str, declaration: Declaration, code: Code) -> str:
-    fetch = source_of(declaration=declaration).fetch
-    if fetch != HTTP_FILE:
-        msg = f"{asset} is fetched by {fetch}, which no runner runs yet"
+def pattern_of(*, asset: str, source: Source) -> Pattern:
+    if source.fetch not in FetchPattern:
+        msg = f"{asset} is fetched by {source.fetch}, which no runner runs yet"
         raise UnsupportedError(msg)
+    return PATTERNS[FetchPattern(source.fetch)]
+
+
+def _fetch_hash(*, asset: str, declaration: Declaration, code: Code) -> str:
+    pattern = pattern_of(asset=asset, source=source_of(declaration=declaration))
     # Named by the function the runner calls, so the hash follows that code
-    return _hash(code=code, module=http_file.fetch.__module__)
+    return _hash(code=code, module=pattern.fetch.__module__)
 
 
 def _table_hashes(*, asset: str, declaration: Declaration, code: Code) -> AssetHashes:
     if declaration.build is not None:
         msg = f"{asset} names a build, {declaration.build}, which no runner runs yet"
         raise UnsupportedError(msg)
+    # Without a build of its own, a table is built from its own source's raw
+    pattern = pattern_of(asset=asset, source=source_of(declaration=declaration))
     return AssetHashes(
-        # The reader and the cleaning both decide what a key holds, and the
-        # config-driven build reaches both
-        code_hash=_hash(code=code, module=build_configured.__module__),
+        # The reader and the cleaning both decide what a key holds, and each
+        # pattern's build reaches both
+        code_hash=_hash(code=code, module=pattern.build.__module__),
         config_hash=config_hash(declaration=declaration),
         environment_hash=code.environment_hash,
     )

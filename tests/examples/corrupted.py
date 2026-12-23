@@ -2,13 +2,13 @@ import tomllib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self
 
-import polars as pl
 from pydantic import Field, model_validator
 
 from fryer.core.declaration import RAW_PREFIX, Identifier, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import RunId
 from fryer.run.quarantine import judge_download
+from fryer.run.runner import BUILD_ERRORS
 from fryer.store.disk import DiskStore
 from fryer.store.fetch_record import Download, record_fetch
 from fryer.store.interface import KeyRef
@@ -18,20 +18,23 @@ from fryer.validate.profiler import profile_data
 from fryer.validate.validator import Baseline, Subject, ValidatorName
 from tests.examples.golden import (
     EXAMPLES,
-    FIXTURE_SUFFIX,
-    cleaned,
+    collected,
     declaration,
     declared_table,
+    named,
 )
+from tests.examples.zipped import overlaid, served
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import polars as pl
+
     from fryer.store.ledger_export import FetchRow
     from fryer.validate.validator import Check
 
-# Beside an example's raw fixture: one file per variant, named by it, and what
-# each must be caught by
+# Beside an example's raw fixture: one file or folder per variant, named by it,
+# and what each must be caught by
 CORRUPTED = "corrupted"
 VARIANTS = "corrupted.toml"
 # Any fixed time after every fixture key, as a run judges a key after its period
@@ -86,7 +89,7 @@ def variants(*, asset: str) -> tuple[Variant, ...]:
 
 def variant_files(*, asset: str) -> dict[str, Path]:
     files = sorted((EXAMPLES / asset / CORRUPTED).iterdir())
-    return {path.name.removesuffix(FIXTURE_SUFFIX): path for path in files}
+    return {named(path=path): path for path in files}
 
 
 def _caught(*, checks: tuple[Check, ...]) -> frozenset[Caught]:
@@ -152,17 +155,31 @@ def judged(
     *, asset: str, key: Key, published: Path, raw: Path, location: Path
 ) -> Found:
     """Judge a download of a key as a run does: raw, then built, then checked."""
+    # Each in a folder of its own, as a key judged against its own fixture
+    # is served twice under one name
+    folders = location / "download", location / "published"
+    for folder in folders:
+        folder.mkdir()
+    if raw.is_dir():
+        raw = overlaid(variant=raw, fixture=published, into=location)
+    raw = served(raw=raw, into=folders[0])
     failed = _caught(
         checks=_raw_checks(
-            asset=asset, key=key, published=published, raw=raw, location=location
+            asset=asset,
+            key=key,
+            published=served(raw=published, into=folders[1]),
+            raw=raw,
+            location=location,
         )
     )
     if failed:
         # Quarantined, so nothing is built from it
         return Found(failed=failed, build_error=None)
     try:
-        built = cleaned(asset=asset, raw=raw).collect()
-    except pl.exceptions.PolarsError as error:
+        built = collected(asset=asset, key=key, raw=raw)
+    # As a run fails a build: a file of other columns is refused before a row
+    # is read, and a value that does not clean as declared while reading
+    except BUILD_ERRORS as error:
         return Found(failed=frozenset(), build_error=str(error))
     return Found(
         failed=_caught(checks=_table_checks(asset=asset, key=key, built=built)),

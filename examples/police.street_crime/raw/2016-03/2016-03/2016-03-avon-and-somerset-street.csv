@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000002,2016-03,Avon and Somerset Constabulary,Avon and Somerset Constabulary,-4.500000,50.500000,On or near Example Street,E01990000,Fixtureton 000A,Burglary,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000003,2016-03,Avon and Somerset Constabulary,Avon and Somerset Constabulary,-4.000000,50.800000,On or near Synthetic Road,E01990001,Fixtureton 001B,Criminal damage and arson,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000004,2016-03,Avon and Somerset Constabulary,Avon and Somerset Constabulary,-3.500000,51.100000,On or near Fixture Lane,E01990002,Fixtureton 002A,Drugs,Unable to prosecute suspect,

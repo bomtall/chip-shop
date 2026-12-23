@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000003a,2016-03,Kent Police,Kent Police,-2.500000,54.500000,On or near Fixture Lane,E01992000,Fixtureton 200A,Criminal damage and arson,Under investigation,
+000000000000000000000000000000000000000000000000000000000000003b,2016-03,Kent Police,Kent Police,-2.000000,54.800000,On or near Sample Avenue,E01992001,Fixtureton 201B,Drugs,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000003c,2016-03,Kent Police,Kent Police,-1.500000,55.100000,On or near Test Close,E01992002,Fixtureton 202A,Other crime,Unable to prosecute suspect,

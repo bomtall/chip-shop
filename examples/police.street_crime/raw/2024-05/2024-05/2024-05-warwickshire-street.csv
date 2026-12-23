@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000077,2024-05,Warwickshire Police,Warwickshire Police,-0.500000,53.500000,On or near Test Close,E01994000,Fixtureton 400A,Robbery,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000078,2024-05,Warwickshire Police,Warwickshire Police,0.000000,53.800000,On or near Placeholder Way,E01994001,Fixtureton 401B,Shoplifting,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000079,2024-05,Warwickshire Police,Warwickshire Police,-4.500000,54.100000,On or near Example Street,E01994002,Fixtureton 402A,Theft from the person,Unable to prosecute suspect,

@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000007a,2024-05,West Mercia Police,West Mercia Police,-4.400000,54.200000,On or near Placeholder Way,E01994100,Fixtureton 410A,Vehicle crime,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000007b,2024-05,West Mercia Police,West Mercia Police,-3.900000,54.500000,On or near Example Street,E01994101,Fixtureton 411B,Violence and sexual offences,Unable to prosecute suspect,
+,2024-05,West Mercia Police,West Mercia Police,-3.400000,54.800000,On or near Synthetic Road,E01994102,Fixtureton 412A,Anti-social behaviour,,

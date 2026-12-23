@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000027,2016-03,Essex Police,Essex Police,-0.200000,54.600000,On or near Synthetic Road,E01991300,Fixtureton 130A,Shoplifting,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000028,2016-03,Essex Police,Essex Police,0.300000,54.900000,On or near Fixture Lane,E01991301,Fixtureton 131B,Theft from the person,Local resolution,
+0000000000000000000000000000000000000000000000000000000000000029,2016-03,Essex Police,Essex Police,-4.200000,55.200000,On or near Sample Avenue,E01991302,Fixtureton 132A,Vehicle crime,Under investigation,

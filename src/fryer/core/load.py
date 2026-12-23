@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, NoReturn
 from pydantic import ValidationError
 
 from fryer.core.declaration import Declaration
+from fryer.core.fetch_pattern import pattern_problems
 from fryer.core.vocabulary import vocabulary_problems
 
 if TYPE_CHECKING:
@@ -38,6 +39,9 @@ def load_declaration(*, path: Path) -> Declaration:
         problems = vocabulary_problems(table=declaration.table)
         if problems:
             _refuse(path=path, problems=problems)
+    problems = pattern_problems(declaration=declaration)
+    if problems:
+        _refuse(path=path, problems=problems)
     if path.stem != declaration.name:
         msg = (
             f"{path}: a declaration file is named after its asset,"

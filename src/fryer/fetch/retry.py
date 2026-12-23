@@ -57,6 +57,11 @@ def with_retries[T](*, attempt: Callable[[], T], policy: Policy, sleep: Sleep) -
                 msg = f"asked to wait {pause}, longer than the policy allows: {error}"
                 raise FetchError(msg) from error
             sleep(duration=pause)
+        except httpx.HTTPError as error:
+            # Any other failure of the request, such as a scheme httpx cannot
+            # send, would be the same next time, and is the source's, not fryer's
+            msg = f"the request failed: {error}"
+            raise FetchError(msg) from error
 
 
 def _pause(*, policy: Policy, failures: int, error: Exception) -> timedelta:

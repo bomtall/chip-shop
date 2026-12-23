@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000053,2024-05,North Wales Police,North Wales Police,0.200000,54.400000,On or near Sample Avenue,W01992700,Fixtureton 270A,Vehicle crime,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000054,2024-05,North Wales Police,North Wales Police,-4.300000,54.700000,On or near Test Close,W01992701,Fixtureton 271B,Violence and sexual offences,Awaiting court outcome,
+,2024-05,North Wales Police,North Wales Police,-3.800000,55.000000,On or near Placeholder Way,W01992702,Fixtureton 272A,Anti-social behaviour,,

@@ -10,12 +10,15 @@ from fryer.core.data_id import DataIdParts, data_id, inputs_hash
 from fryer.core.declaration import RAW_PREFIX, AssetName, Key
 from fryer.core.keys import expected_keys
 from fryer.core.settings import Env
-from fryer.fetch import http_file
+from fryer.core.zip_members import MembersError
 from fryer.fetch.errors import FetchError
 from fryer.run.attempts import failed_attempts
 from fryer.run.build import build_key
-from fryer.run.code import code_hashes, source_of, table_of
+from fryer.run.cleared import cleared
+from fryer.run.code import code_hashes, pattern_of, source_of, table_of
+from fryer.run.discovery import discovered_keys, list_keys
 from fryer.run.judge import StoredProfiles, baseline_of, judge_key, profile_key
+from fryer.run.judgement import Judgement
 from fryer.run.lock import write_lock
 from fryer.run.next_plan import next_plan
 from fryer.run.outcome import run_outcome
@@ -28,7 +31,9 @@ from fryer.run.output import (
     Skipped,
 )
 from fryer.run.planner import Holdings
+from fryer.run.probing import Probes, probe_held, unchanged
 from fryer.run.quarantine import judge_download
+from fryer.run.release import held_version, judged_again, stored_judgement
 from fryer.run.run_id import new_run_id
 from fryer.store.disk import DiskStore
 from fryer.store.fetch_record import record_fetch
@@ -50,8 +55,10 @@ from fryer.store.ledger_export import (
     VersionStatus,
 )
 from fryer.store.lookup import ACCESS_CLASS
+from fryer.validate.attached import table_validators
 from fryer.validate.profile import ProfileError
 from fryer.validate.profile_rows import profile_rows
+from fryer.validate.rejudge import Verdict, rejudge
 from fryer.validate.validator import Subject
 
 if TYPE_CHECKING:
@@ -66,13 +73,16 @@ if TYPE_CHECKING:
     from fryer.fetch.client import HttpClient
     from fryer.run.budget import Budget
     from fryer.run.code import Code, CodeHashes
-    from fryer.run.judgement import Judgement
+    from fryer.run.discovery import Listed
+    from fryer.run.key_filter import KeyFilter
+    from fryer.validate.validator import Baseline
+    from fryer.validate.waiver import Waiver
 
 # Beside the access class trees, private to the service account
 LEDGER = "ledger"
 # What a build fails with when a source does not read as declared; anything
 # else is a fault in fryer, and ends the run
-BUILD_ERRORS = (CleanError, pl.exceptions.PolarsError, StoreError)
+BUILD_ERRORS = (CleanError, MembersError, pl.exceptions.PolarsError, StoreError)
 # A key reading one of these this run is skipped, not built: a held key's
 # readers keep their last good version, as it does
 NOT_THERE = frozenset({StepOutcome.FAILED, StepOutcome.HELD, StepOutcome.SKIPPED})
@@ -102,6 +112,14 @@ class _Ended:
 SKIPPED = _Ended(outcome=StepOutcome.SKIPPED, bytes_written=0, error=None)
 
 
+@dataclass(frozen=True, kw_only=True)
+class _Building:
+    # What a table key is built from, and so the data id it is built as
+    reads: Mapping[AssetName, Mapping[Key, ContentHash]]
+    parts: DataIdParts
+    built: DataId
+
+
 def _succeeded(*, bytes_written: int) -> _Ended:
     return _Ended(
         outcome=StepOutcome.SUCCEEDED, bytes_written=bytes_written, error=None
@@ -116,11 +134,16 @@ def run(  # noqa: PLR0913 - each is worked out once, by the caller
     client: HttpClient,
     code: Code,
     budget: Budget,
+    waivers: Sequence[Waiver],
+    asked: KeyFilter,
 ) -> RunOutput:
     # Plan, fetch, build, judge and publish, under the single-writer lock, as
-    # much as the budget allows. Keys never built are worked on, and failed ones
-    # once their backoff has passed; stale and unavailable keys wait for the
-    # steps that bring promotion and probing
+    # much as the budget allows of the keys asked for. Keys never built are
+    # worked on, and failed ones once their backoff has passed, and raw whose
+    # source changed, with what reads it; other stale keys wait for promotion,
+    # and unavailable ones for sources to be asked what they offer. Held keys
+    # asked for are judged again first, with today's validators and waivers, so
+    # one released is published with no rebuild
     location = _location(settings=settings, code=code)
     with write_lock(location=location):
         store = DiskStore(location=location)
@@ -140,6 +163,8 @@ def run(  # noqa: PLR0913 - each is worked out once, by the caller
                 client=client,
                 work=Path(work),
                 budget=budget,
+                waivers=tuple(waivers),
+                asked=asked,
             ).go(started=started, location=location, code=code)
 
 
@@ -164,6 +189,8 @@ class _Run:
     client: HttpClient
     work: Path
     budget: Budget
+    waivers: tuple[Waiver, ...]
+    asked: KeyFilter
     _results: list[KeyResult] = field(default_factory=list, init=False)
     _outcomes: dict[KeyRef, StepOutcome] = field(default_factory=dict, init=False)
     _pointers: dict[KeyRef, ContentHash] = field(default_factory=dict, init=False)
@@ -176,11 +203,23 @@ class _Run:
     _snapshot: Mapping[KeyRef, ContentHash] = field(default_factory=dict, init=False)
     _order: dict[AssetName, tuple[Key, ...]] = field(default_factory=dict, init=False)
     _profiles: StoredProfiles = field(default_factory=StoredProfiles, init=False)
+    _probes: Probes = field(
+        default_factory=lambda: Probes(heads={}, stale={}), init=False
+    )
 
     def go(self, *, started: datetime, location: Path, code: Code) -> RunOutput:
-        # Listed and hashed before anything is recorded, so a graph the runner
-        # cannot run is refused with nothing written
-        expected = expected_keys(graph=self.graph, clock=self.clock, discovered={})
+        # Each source that lists its keys is asked what it offers first, so the
+        # keys can be listed. Listed and hashed before anything is recorded, so
+        # a graph the runner cannot run is refused with nothing written
+        listed = list_keys(
+            graph=self.graph, client=self.client, clock=self.clock, into=self.work
+        )
+        discovered = discovered_keys(
+            graph=self.graph, listed=listed, snapshot=self.store.snapshot(at=None)
+        )
+        expected = expected_keys(
+            graph=self.graph, clock=self.clock, discovered=discovered
+        )
         hashes = code_hashes(graph=self.graph, code=code, assets=expected)
         begun = RunRow(
             run=self.run,
@@ -193,6 +232,8 @@ class _Run:
             outcome=RunOutcome.INTERRUPTED,
         )
         self.ledger.record(rows=[begun])
+        listings = [self._listing(listed=each) for each in listed]
+        self.ledger.record(rows=listings)
         self._finish_publishes()
         self._versions = self.ledger.read(row_type=VersionRow)
         self._fetches = self.ledger.read(row_type=FetchRow)
@@ -207,6 +248,10 @@ class _Run:
             for asset, keys in expected.items()
             for each in keys
         }
+        self._probes = self._probe(expected=expected, reads=reads)
+        # Before planning, so a released key is planned as pending, and what
+        # reads it is built this run
+        self._judge_held(expected=reads, hashes=hashes)
         for ref in self._plan(expected=expected, hashes=hashes):
             self._work_on(ref=ref, expected=reads[ref], hashes=hashes)
         self._publish()
@@ -216,8 +261,13 @@ class _Run:
                 **begun.model_dump(),
                 "ended_at": self.clock.now(),
                 # A key the graph no longer expects is nothing to report
+                # A listing that failed is a failure too, though its keys
+                # stand as they were
                 "outcome": run_outcome(
-                    standing=[step for ref, step in standing.items() if ref in reads]
+                    standing=[
+                        *(step for ref, step in standing.items() if ref in reads),
+                        *listings,
+                    ]
                 ),
             }
         )
@@ -237,6 +287,41 @@ class _Run:
             ):
                 self._record_published(run=each.run, rows=[])
 
+    def _probe(
+        self,
+        *,
+        expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
+        reads: Mapping[KeyRef, ExpectedKey],
+    ) -> Probes:
+        # Only what the run may take: the keys asked for and what they read, so
+        # a backfill of one key asks no source after any other
+        asked = {ref for ref in reads if self.asked.asks(ref=ref)}
+        wanted = asked | _upstream(refs=asked, expected=reads)
+        started = self.clock.now()
+        probes = probe_held(
+            client=self.client,
+            graph=self.graph,
+            expected={
+                asset: tuple(
+                    each for each in keys if KeyRef(asset=asset, key=each.key) in wanted
+                )
+                for asset, keys in expected.items()
+            },
+            snapshot=self._snapshot,
+            fetches=self._fetches,
+            checks=self._checks,
+        )
+        # A run with no raw readers see asked nothing, so says nothing of it
+        if probes.heads or probes.stale:
+            step = self._step(
+                action=StepAction.PROBE,
+                ref=None,
+                started=started,
+                ended=_succeeded(bytes_written=0),
+            )
+            self.ledger.record(rows=[step])
+        return probes
+
     def _plan(
         self,
         *,
@@ -253,7 +338,9 @@ class _Run:
                 versions=self._versions,
                 steps=self.ledger.read(row_type=StepRow),
             ),
+            changed=self._probes.stale,
             budget=self.budget,
+            asked=self.asked,
         )
         step = self._step(
             action=StepAction.PLAN,
@@ -275,7 +362,8 @@ class _Run:
                     for each in self._fetches
                     if _ref(row=each) == ref
                     and each.code_hash == code_hash
-                    and self._cleared(fetch=each)
+                    and cleared(fetch=each, checks=self._checks)
+                    and self._offered(ref=ref, fetch=each)
                 ]
             )
             if fetched is None:
@@ -283,34 +371,29 @@ class _Run:
             else:
                 self._done(ref=ref, content=fetched)
             return
-        inputs = [
-            KeyRef(asset=asset, key=key)
-            for asset, keys in expected.reads.items()
-            for key in keys
-        ]
-        if blocked(inputs=inputs, outcomes=self._outcomes):
+        if blocked(inputs=_inputs(expected=expected), outcomes=self._outcomes):
             self._skip(ref=ref)
             return
-        held = self._seen()
         # An input left alone this run, in a state a later step works on,
         # leaves what reads it alone too
-        if not all(each in held for each in inputs):
+        building = self._building(ref=ref, expected=expected, hashes=hashes)
+        if building is None:
             return
-        reads = {
-            asset: {key: held[KeyRef(asset=asset, key=key)] for key in keys}
-            for asset, keys in expected.reads.items()
-        }
-        parts = DataIdParts(
-            **hashes.tables[ref.asset].model_dump(),
-            inputs_hash=inputs_hash(inputs=reads),
-        )
-        built = data_id(parts=parts)
+        # Its input fetched again came out as it was, so readers already see
+        # what this would build, and it is left as it is
+        if any(
+            _ref(row=each) == ref
+            and each.data_id == building.built
+            and each.content_hash == self._snapshot.get(ref)
+            for each in self._versions
+        ):
+            return
         saved = self._kept(
             contents=[
                 each.content_hash
                 for each in self._versions
                 if _ref(row=each) == ref
-                and each.data_id == built
+                and each.data_id == building.built
                 and each.status == VersionStatus.PENDING
             ]
         )
@@ -319,28 +402,156 @@ class _Run:
             return
         self._build(
             ref=ref,
-            reads=reads,
-            parts=parts,
-            built=built,
+            building=building,
             # A config-driven table reads its own source's raw, key for key
-            raw=held[KeyRef(asset=f"{RAW_PREFIX}{ref.asset}", key=ref.key)],
+            raw=self._seen()[KeyRef(asset=f"{RAW_PREFIX}{ref.asset}", key=ref.key)],
+        )
+
+    def _building(
+        self, *, ref: KeyRef, expected: ExpectedKey, hashes: CodeHashes
+    ) -> _Building | None:
+        # What a table key would be built from now, None while readers will not
+        # see every key it reads
+        held = self._seen()
+        if not all(each in held for each in _inputs(expected=expected)):
+            return None
+        reads = {
+            asset: {key: held[KeyRef(asset=asset, key=key)] for key in keys}
+            for asset, keys in expected.reads.items()
+        }
+        parts = DataIdParts(
+            **hashes.tables[ref.asset].model_dump(),
+            inputs_hash=inputs_hash(inputs=reads),
+        )
+        return _Building(reads=reads, parts=parts, built=data_id(parts=parts))
+
+    def _judge_held(
+        self, *, expected: Mapping[KeyRef, ExpectedKey], hashes: CodeHashes
+    ) -> None:
+        # Every table key asked for that a check holds, whatever its backoff, as
+        # judging what was kept costs no fetch and no build; a backfill releases
+        # nothing it did not ask for. A key still held is left as it was, to be
+        # built again once its backoff has passed, as before. Nor is one released
+        # whose raw changed at its source: the plan builds it again from what
+        # the source sends now, and a release of what that replaces would be
+        # built over in the same run
+        standing = failed_attempts(steps=self.ledger.read(row_type=StepRow))
+        for ref, each in expected.items():
+            if (
+                ref in standing
+                and not ref.asset.startswith(RAW_PREFIX)
+                and self.asked.asks(ref=ref)
+                and not any(
+                    read in self._probes.stale
+                    for read in _upstream(refs=[ref], expected=expected)
+                )
+            ):
+                self._judge_again(
+                    ref=ref, expected=each, hashes=hashes, attempt=standing[ref]
+                )
+
+    def _judge_again(
+        self,
+        *,
+        ref: KeyRef,
+        expected: ExpectedKey,
+        hashes: CodeHashes,
+        attempt: StepRow,
+    ) -> None:
+        building = self._building(ref=ref, expected=expected, hashes=hashes)
+        if building is None:
+            return
+        version = held_version(
+            ref=ref, attempt=attempt, versions=self._versions, built=building.built
+        )
+        if version is None or not self.store.holds(content=version.content_hash):
+            return
+        content = version.content_hash
+        declaration = self.graph.declarations[ref.asset]
+        validators = table_validators(
+            table=table_of(declaration=declaration), keys=declaration.keys
+        )
+        try:
+            profile = self._profiles.kept(content=content)
+            baseline = self._baseline_of(ref=ref)
+        except ProfileError:
+            # Left held: built again, it meets the same profile, and fails as
+            # a key judged against an unreadable profile does
+            return
+        ruling = rejudge(
+            stored=stored_judgement(
+                version=version,
+                attempt=attempt,
+                checks=self._checks,
+                profile=profile,
+                baseline=baseline,
+            ),
+            validators=validators,
+            waivers=self.waivers,
+        )
+        if ruling.verdict == Verdict.HELD:
+            return
+        judged_at = self.clock.now()
+        judgement = (
+            Judgement(
+                ref=ref,
+                content_hash=content,
+                checks=ruling.checks,
+                waived=ruling.waived,
+            )
+            if ruling.verdict == Verdict.PASSED
+            # Only its rows can settle it, which are read as stored, not built
+            else judge_key(
+                validators=validators,
+                subject=Subject(
+                    asset=ref.asset,
+                    key=ref.key,
+                    data=self.store.scan_object(content=content),
+                    profile=profile,
+                    baseline=baseline,
+                    judged_at=judged_at,
+                ),
+                content=content,
+                waivers=self.waivers,
+            )
+        )
+        again = judged_again(
+            version=version, run=self.run, passed=not judgement.failed()
+        )
+        self._versions = (*self._versions, again)
+        self.ledger.record(
+            rows=[again, *self._judged(judgement=judgement, at=judged_at)]
+        )
+        self._decided(judgement=judgement)
+
+    def _baseline_of(self, *, ref: KeyRef) -> Baseline:
+        return baseline_of(
+            ref=ref,
+            order=self._order[ref.asset],
+            previous=self._snapshot.get(ref),
+            seen=self._seen(),
+            profiles=self._profiles,
         )
 
     def _seen(self) -> dict[KeyRef, ContentHash]:
         # What readers will see once the run publishes what it has made so far
         return {**self._snapshot, **self._pointers}
 
-    def _cleared(self, *, fetch: FetchRow) -> bool:
-        # A download is taken up only if the run that fetched it judged it and
-        # found nothing wrong: a quarantined one is never built from
-        checks = [
-            check.passed
-            for check in self._checks
-            if check.run == fetch.run
-            and _ref(row=check) == _ref(row=fetch)
-            and check.content_hash == fetch.content_hash
-        ]
-        return bool(checks) and all(checks)
+    def _offered(self, *, ref: KeyRef, fetch: FetchRow) -> bool:
+        # Whether a download is of what the source offers now, as far as the
+        # run knows: one whose source changed is taken up only if it is the
+        # key's newest fetch and of the file the probe found. An older one
+        # matching may be a different file of the same size, and taking it up
+        # records no fetch, so the key would be found changed again next run
+        if ref not in self._probes.stale:
+            return True
+        probed = self._probes.heads.get(ref)
+        newest = [each for each in self._fetches if _ref(row=each) == ref][-1]
+        return (
+            probed is not None
+            and fetch == newest
+            and unchanged(probed=probed, fetch=fetch)
+        )
 
     def _kept(self, *, contents: Sequence[ContentHash]) -> ContentHash | None:
         # The newest an earlier run saved that the store still holds
@@ -351,13 +562,11 @@ class _Run:
 
     def _fetch(self, *, ref: KeyRef, code_hash: str) -> None:
         declaration = self.graph.declarations[ref.asset.removeprefix(RAW_PREFIX)]
+        source = source_of(declaration=declaration)
         started = self.clock.now()
         try:
-            download = http_file.fetch(
-                client=self.client,
-                source=source_of(declaration=declaration),
-                key=ref.key,
-                into=self.work,
+            download = pattern_of(asset=ref.asset, source=source).fetch(
+                client=self.client, source=source, key=ref.key, into=self.work
             )
         except FetchError as error:
             self._fail(
@@ -398,20 +607,19 @@ class _Run:
         )
         self._decided(judgement=judgement)
 
-    def _build(
-        self,
-        *,
-        ref: KeyRef,
-        reads: Mapping[AssetName, Mapping[Key, ContentHash]],
-        parts: DataIdParts,
-        built: DataId,
-        raw: ContentHash,
-    ) -> None:
+    def _build(self, *, ref: KeyRef, building: _Building, raw: ContentHash) -> None:
         declaration = self.graph.declarations[ref.asset]
         table = table_of(declaration=declaration)
         started = self.clock.now()
         try:
-            content = build_key(store=self.store, table=table, raw=raw, work=self.work)
+            content = build_key(
+                store=self.store,
+                source=source_of(declaration=declaration),
+                table=table,
+                key=ref.key,
+                raw=raw,
+                work=self.work,
+            )
         except BUILD_ERRORS as error:
             self._fail(
                 ref=ref,
@@ -459,13 +667,7 @@ class _Run:
         )
         judged_at = self.clock.now()
         try:
-            baseline = baseline_of(
-                ref=ref,
-                order=self._order[ref.asset],
-                previous=self._snapshot.get(ref),
-                seen=self._seen(),
-                profiles=self._profiles,
-            )
+            baseline = self._baseline_of(ref=ref)
         except ProfileError as error:
             # A stored profile that does not read back fails the keys judged
             # against it, not the run, and is not left out, which would judge
@@ -479,8 +681,7 @@ class _Run:
             )
             return
         judgement = judge_key(
-            table=table,
-            keys=declaration.keys,
+            validators=table_validators(table=table, keys=declaration.keys),
             subject=Subject(
                 asset=ref.asset,
                 key=ref.key,
@@ -490,14 +691,15 @@ class _Run:
                 judged_at=judged_at,
             ),
             content=content,
+            waivers=self.waivers,
         )
         version = VersionRow(
             run=self.run,
             asset=ref.asset,
             key=ref.key,
             content_hash=content,
-            data_id=built,
-            **parts.model_dump(),
+            data_id=building.built,
+            **building.parts.model_dump(),
             bytes=size,
             # Published with the rest of the run, or taken up by the next; a
             # held one is kept unpublished, to be inspected or waived
@@ -507,12 +709,12 @@ class _Run:
         )
         inputs = [
             InputRow(
-                data_id=built,
+                data_id=building.built,
                 input_asset=asset,
                 input_key=key,
                 input_content_hash=read,
             )
-            for asset, keys in reads.items()
+            for asset, keys in building.reads.items()
             for key, read in keys.items()
         ]
         # Saved together as soon as it is judged, so a run killed later loses
@@ -568,7 +770,11 @@ class _Run:
             started=at,
             ended=_Ended(outcome=judgement.outcome(), bytes_written=0, error=None),
         )
-        return [*judgement.check_rows(run=self.run), step]
+        return [
+            *judgement.check_rows(run=self.run),
+            *judgement.waiver_rows(run=self.run),
+            step,
+        ]
 
     def _decided(self, *, judgement: Judgement) -> None:
         result = judgement.result()
@@ -581,7 +787,10 @@ class _Run:
 
     def _done(self, *, ref: KeyRef, content: ContentHash) -> None:
         self._outcomes[ref] = StepOutcome.SUCCEEDED
-        self._pointers[ref] = content
+        # Raw fetched again as it was is no news to readers, so publishes nothing;
+        # a table key is, as its version waits to be published
+        if not ref.asset.startswith(RAW_PREFIX) or self._snapshot.get(ref) != content:
+            self._pointers[ref] = content
         self._results.append(
             Built(
                 asset=ref.asset,
@@ -626,6 +835,23 @@ class _Run:
             Skipped(asset=ref.asset, key=ref.key, outcome=StepOutcome.SKIPPED)
         )
 
+    def _listing(self, *, listed: Listed) -> StepRow:
+        # A probe of the whole asset, so it is no key's attempt
+        return StepRow(
+            run=self.run,
+            action=StepAction.PROBE,
+            asset=listed.asset,
+            key=None,
+            started_at=listed.started_at,
+            ended_at=listed.ended_at,
+            bytes_written=0,
+            spend_gbp=0.0,
+            outcome=StepOutcome.SUCCEEDED
+            if listed.error is None
+            else StepOutcome.FAILED,
+            error=listed.error,
+        )
+
     def _step(
         self,
         *,
@@ -649,5 +875,23 @@ class _Run:
         )
 
 
-def _ref(*, row: VersionRow | FetchRow | CheckRow) -> KeyRef:
+def _inputs(*, expected: ExpectedKey) -> list[KeyRef]:
+    return [
+        KeyRef(asset=asset, key=key)
+        for asset, keys in expected.reads.items()
+        for key in keys
+    ]
+
+
+def _upstream(
+    *, refs: Iterable[KeyRef], expected: Mapping[KeyRef, ExpectedKey]
+) -> set[KeyRef]:
+    # Every key the keys read, at any depth; the graph has no cycle, so it ends
+    reads = [read for ref in refs for read in _inputs(expected=expected[ref])]
+    for read in reads:
+        reads.extend(_inputs(expected=expected[read]))
+    return set(reads)
+
+
+def _ref(*, row: VersionRow | FetchRow) -> KeyRef:
     return KeyRef(asset=row.asset, key=row.key)

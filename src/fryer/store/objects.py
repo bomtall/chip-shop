@@ -7,6 +7,7 @@ import polars as pl
 
 from fryer.store.content_hash import ContentHashError, parquet_hash
 from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER, checked, linked, sync
+from fryer.store.geoparquet import geo_metadata
 from fryer.store.interface import StoreError
 
 if TYPE_CHECKING:
@@ -87,7 +88,8 @@ def _write(*, table: pl.LazyFrame, primary_key: Sequence[str], path: Path) -> No
     # Sorted by the key, then by every other column, so the same rows in any
     # order are written as the same bytes, and a reader of a few keys reads
     # only the row groups that hold them
-    names = list(table.collect_schema())
+    schema = table.collect_schema()
+    names = list(schema)
     missing = [name for name in primary_key if name not in names]
     if missing:
         msg = f"the primary key names columns the table does not have: {missing}"
@@ -99,6 +101,7 @@ def _write(*, table: pl.LazyFrame, primary_key: Sequence[str], path: Path) -> No
         compression="zstd",
         row_group_size=ROW_GROUP_SIZE,
         sync_on_close="all",
+        metadata=geo_metadata(schema=schema),
     )
 
 

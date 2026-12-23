@@ -1,0 +1,64 @@
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
+
+from fryer.clean.configured import build_configured
+from fryer.clean.configured_features import build_features
+from fryer.clean.zipped import build_zipped
+from fryer.core.fetch_pattern import FetchPattern
+from fryer.fetch import arcgis_paged, http_file, http_zip
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    import polars as pl
+
+    from fryer.clean.raw_key import RawKey
+    from fryer.core.declaration import Key, Source, Table
+    from fryer.fetch.client import HttpClient
+    from fryer.fetch.probed import Probed
+    from fryer.store.fetch_record import Download
+
+
+class Fetch(Protocol):
+    def __call__(
+        self, *, client: HttpClient, source: Source, key: Key, into: Path
+    ) -> Download: ...
+
+
+class Probe(Protocol):
+    def __call__(self, *, client: HttpClient, source: Source, key: Key) -> Probed: ...
+
+
+class Build(Protocol):
+    def __call__(self, *, table: Table, raw: RawKey) -> pl.LazyFrame: ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class Pattern:
+    # How a source of one pattern is fetched, asked cheaply whether what it
+    # offers changed, and read by the config-driven build. The fetch and the
+    # build are each named by the function the runner calls, so the code hash
+    # of each follows that code
+    fetch: Fetch
+    probe: Probe
+    build: Build
+
+
+PATTERNS: Mapping[FetchPattern, Pattern] = {
+    # One file of text, read by its header row or by position, asked after
+    # with a HEAD
+    FetchPattern.HTTP_FILE: Pattern(
+        fetch=http_file.fetch, probe=http_file.probe, build=build_configured
+    ),
+    # One zip, kept whole, read by the members a key names. It is one file at
+    # the url with the key in it, as for http_file, so it is asked after alike
+    FetchPattern.HTTP_ZIP: Pattern(
+        fetch=http_zip.fetch, probe=http_file.probe, build=build_zipped
+    ),
+    # Pages of GeoJSON features, a shape and its properties each, asked after
+    # by the count that starts a fetch
+    FetchPattern.ARCGIS_PAGED: Pattern(
+        fetch=arcgis_paged.fetch, probe=arcgis_paged.probe, build=build_features
+    ),
+}

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, BinaryIO
 
 from fryer.core.ids import ContentHash, RunId
 from fryer.store.content_hash import ContentHashError, parquet_hash
+from fryer.store.geoparquet import geo_metadata
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.joined import joined
 
@@ -49,7 +50,7 @@ class MemoryStore:
         # Hashed as the real store will hash it, from the Parquet polars writes
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "table.parquet"
-            frame.write_parquet(path)
+            frame.write_parquet(path, metadata=geo_metadata(schema=frame.schema))
             try:
                 content = parquet_hash(path=path, digits=digits)
             except ContentHashError as error:

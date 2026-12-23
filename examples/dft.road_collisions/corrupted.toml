@@ -1,0 +1,116 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2025"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2025"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "2025"
+# Whole rows under the header, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2025"
+# The last row stops after its twentieth field, which the build would pad
+# with nulls, as a row read by its header is
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2025"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_column_under_its_old_name"
+key = "2025"
+# collision_severity under the name it had before 2024, accident_severity
+build_error = "the source has no column collision_severity"
+
+[[variants]]
+name = "an_unknown_severity_code"
+key = "2025"
+# A code the declaration does not map, the sign of a new data guide
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_day_that_does_not_exist"
+key = "2025"
+# The 31st of November
+build_error = "conversion from `str` to `date` failed in column 'date'"
+
+[[variants]]
+name = "a_vehicle_count_with_a_fraction"
+key = "2025"
+build_error = "conversion from `str` to `i64` failed in column 'number_of_vehicles'"
+
+# The built key
+
+[[variants]]
+name = "a_collision_index_used_twice"
+key = "2025"
+# The August collision under the April collision's index
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_collision_index_left_empty"
+key = "2025"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_collision_with_no_date"
+key = "2025"
+# The second March collision's, so every month keeps one
+caught_by = [{ validator = "not_null", column_name = "date" }]
+
+[[variants]]
+name = "a_collision_in_the_future"
+key = "2025"
+# The second September collision moved to 2027, after the time judged, so
+# the months from 2026 to it are missing too
+caught_by = [
+    { validator = "not_in_the_future", column_name = "date" },
+    { validator = "no_date_gaps", column_name = "date" },
+]
+
+[[variants]]
+name = "a_year_missing_june"
+key = "2025"
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "a_latitude_outside_great_britain"
+key = "2025"
+caught_by = [{ validator = "value_range", column_name = "latitude" }]
+
+[[variants]]
+name = "an_lsoa_code_cut_short"
+key = "2025"
+caught_by = [
+    { validator = "text_format", column_name = "lsoa_of_accident_location" },
+]
+
+[[variants]]
+name = "every_casualty_count_ten_times_over"
+key = "2025"
+caught_by = [{ validator = "mean", column_name = "number_of_casualties" }]

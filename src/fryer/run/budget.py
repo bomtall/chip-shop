@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from fryer.core.declaration import AssetName
     from fryer.core.keys import ExpectedKey
     from fryer.run.estimates import Cost
+    from fryer.run.key_filter import KeyFilter
     from fryer.run.output import PlannedKey
     from fryer.run.planner import Holdings
 
@@ -55,6 +56,10 @@ class Plan(FrozenModel):
     taken: tuple[KeyRef, ...]
 
 
+# The states whose key, last attempted and failed, waits out its backoff
+_RETRIED = frozenset({KeyState.FAILED, KeyState.STALE})
+
+
 @dataclass(frozen=True, kw_only=True)
 class _Totals:
     keys: int
@@ -63,18 +68,22 @@ class _Totals:
     spend_gbp: float
 
 
-def budgeted(
+def budgeted(  # noqa: PLR0913 - as next_plan passes them on
     *,
     plan: PlanOutput,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
     holdings: Holdings,
     budget: Budget,
+    refreshed: frozenset[KeyRef],
+    asked: KeyFilter,
 ) -> Plan:
-    # plan is what fryer.run.planner made of the same expected keys and holdings
-    alone = _left_alone(plan=plan, holdings=holdings)
+    # plan is what fryer.run.planner made of the same expected keys and
+    # holdings, and refreshed what fryer.run.refresh found changed upstream
+    alone = _left_alone(plan=plan, holdings=holdings, refreshed=refreshed)
     return cut(
         plan=plan,
         alone=alone,
+        refreshed=refreshed,
         reads={
             KeyRef(asset=asset, key=each.key): tuple(
                 KeyRef(asset=read, key=key)
@@ -99,23 +108,31 @@ def budgeted(
             holdings=holdings,
         ),
         budget=budget,
+        asked=asked,
     )
 
 
-def _left_alone(*, plan: PlanOutput, holdings: Holdings) -> dict[KeyRef, LeftAlone]:
+def _left_alone(
+    *, plan: PlanOutput, holdings: Holdings, refreshed: frozenset[KeyRef]
+) -> dict[KeyRef, LeftAlone]:
     # As step 6.3 settles: stale keys wait for promotion (phase 7), and so does a
     # failed key readers see something under, since building it again changes
-    # what they see; any other failed key waits out its backoff
+    # what they see, unless only the data upstream changed (step 6.4); any other
+    # failed key, and a refreshed one whose last attempt failed, waits out its
+    # backoff
     due = waiting(steps=holdings.steps, retries=RETRIES, now=plan.planned_at)
     alone: dict[KeyRef, LeftAlone] = {}
     for each in plan.keys:
         ref = _ref(key=each)
         seen = ref in holdings.snapshot
-        if each.state == KeyState.STALE or (each.state == KeyState.FAILED and seen):
+        promoted = each.state == KeyState.STALE or (
+            each.state == KeyState.FAILED and seen
+        )
+        if promoted and ref not in refreshed:
             alone[ref] = LeftAlone(
                 why="left as readers see it until promotion", seen=seen
             )
-        elif each.state == KeyState.FAILED and ref in due:
+        elif each.state in _RETRIED and ref in due:
             alone[ref] = LeftAlone(
                 why="left for a later run, waiting out its backoff until "
                 f"{due[ref].isoformat()}",
@@ -128,10 +145,12 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
     *,
     plan: PlanOutput,
     alone: Mapping[KeyRef, LeftAlone],
+    refreshed: frozenset[KeyRef],
     reads: Mapping[KeyRef, tuple[KeyRef, ...]],
     pending: frozenset[KeyRef],
     costs: Mapping[KeyRef, Cost],
     budget: Budget,
+    asked: KeyFilter,
 ) -> Plan:
     # Each asset's newest key is chosen before any asset's next, so the newest
     # data is usable while history fills in, and a key is taken only with every
@@ -139,18 +158,30 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
     # run. A key that does not fit is passed over, not the end of the run, so one
     # large key does not hold back smaller ones. A key estimated at nothing costs
     # only its place in the key line. A key left alone costs nothing, and what
-    # reads one readers see nothing under is left too, as the run leaves it
+    # reads one readers see nothing under is left too, as the run leaves it.
+    # Only a key asked for is chosen, so a backfill works what it asks for and
+    # what that waits for, and nothing it would not use
     worked = [
         ref
         for ref in (_ref(key=each) for each in plan.keys if each.state in WORKED)
         if ref not in alone
     ]
-    needs = _needs(plan=plan, worked=worked, reads=reads, pending=pending, alone=alone)
+    needs = _needs(
+        plan=plan,
+        worked=worked,
+        reads=reads,
+        pending=pending,
+        alone=alone,
+        refreshed=refreshed,
+    )
     totals = _Totals(keys=0, bytes=0, duration=timedelta(0), spend_gbp=0.0)
     taken: set[KeyRef] = set()
     left = {ref: each.why for ref, each in alone.items()}
+    # What waits for each key not asked for itself, from the first key asked for
+    # that was left with it
+    held: dict[KeyRef, KeyRef] = {}
     for ref in _newest_of_each_asset_first(worked=worked):
-        if ref in taken or ref in left:
+        if ref in taken or ref in left or not asked.asks(ref=ref):
             continue
         bundle = _bundle(ref=ref, needs=needs, taken=taken)
         behind = next((need for need in bundle if need in left), None)
@@ -160,6 +191,7 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
                 f"left for a later run, as it {how} {_named(ref=behind)},"
                 " which is left too"
             )
+            _hold(bundle=bundle, held=held)
             continue
         after = totals
         for each in bundle:
@@ -168,9 +200,17 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
         if over is not None:
             more = "" if len(bundle) == 1 else " with what it waits for"
             left[ref] = f"left for a later run, past the run's {over} budget{more}"
+            _hold(bundle=bundle, held=held)
             continue
         totals = after
         taken.update(bundle)
+    for ref in worked:
+        if ref not in taken and ref not in left:
+            left[ref] = (
+                f"left for a later run with {_named(ref=held[ref])}, which waits for it"
+                if ref in held
+                else "left out, as not asked for"
+            )
     return Plan(
         output=PlanOutput(
             planned_at=plan.planned_at,
@@ -187,34 +227,41 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
     )
 
 
-def _needs(
+def _needs(  # noqa: PLR0913 - what cut worked out, passed on whole
     *,
     plan: PlanOutput,
     worked: list[KeyRef],
     reads: Mapping[KeyRef, tuple[KeyRef, ...]],
     pending: frozenset[KeyRef],
     alone: Mapping[KeyRef, LeftAlone],
+    refreshed: frozenset[KeyRef],
 ) -> dict[KeyRef, tuple[KeyRef, ...]]:
     # The keys each worked key waits for: worked ones, and those left alone that
     # readers see nothing under, which wait for nothing. An asset being rebuilt
-    # moves as a whole, so what reads any of its unpublished keys waits for all
+    # moves as a whole, so what reads any of its unpublished keys waits for all;
+    # a key refreshed by new data upstream moves alone, as no logic changed, and
+    # waits for that data: one it reads that changed upstream but is left alone,
+    # as raw waiting out its backoff, would build it as readers already see it
     moving = {
         each.asset
         for each in plan.keys
-        if each.state == KeyState.STALE and _ref(key=each) not in alone
+        if each.state == KeyState.STALE
+        and _ref(key=each) not in alone
+        and _ref(key=each) not in refreshed
     } | {ref.asset for ref in pending}
     of_asset: dict[AssetName, list[KeyRef]] = {}
     for ref in worked:
         of_asset.setdefault(ref.asset, []).append(ref)
     unseen = [ref for ref, each in alone.items() if not each.seen]
+    behind = [ref for ref in alone if ref in refreshed]
     waitable = {*worked, *unseen}
-    needs: dict[KeyRef, tuple[KeyRef, ...]] = dict.fromkeys(unseen, ())
+    needs: dict[KeyRef, tuple[KeyRef, ...]] = dict.fromkeys([*unseen, *behind], ())
     for ref in worked:
         waits: dict[KeyRef, None] = {}
         for read in reads[ref]:
             if read.asset in moving and (read in waitable or read in pending):
                 waits.update(dict.fromkeys(of_asset.get(read.asset, [])))
-            if read in waitable:
+            if read in waitable or (ref in refreshed and read in behind):
                 waits[read] = None
         needs[ref] = tuple(waits)
     return needs
@@ -244,6 +291,13 @@ def _bundle(
             need for need in needs[each] if need not in taken and need not in bundle
         )
     return bundle
+
+
+def _hold(*, bundle: list[KeyRef], held: dict[KeyRef, KeyRef]) -> None:
+    # What the key first in the bundle waits for is held back with it, not
+    # left out, as it was asked for with that key
+    for need in bundle[1:]:
+        held.setdefault(need, bundle[0])
 
 
 def _plus(*, totals: _Totals, cost: Cost) -> _Totals:

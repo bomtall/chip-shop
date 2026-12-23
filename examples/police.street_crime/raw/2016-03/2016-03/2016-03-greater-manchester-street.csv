@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000002c,2016-03,Greater Manchester Police,Greater Manchester Police,-3.000000,51.000000,On or near Sample Avenue,E01991500,Fixtureton 150A,Burglary,Under investigation,
+000000000000000000000000000000000000000000000000000000000000002d,2016-03,Greater Manchester Police,Greater Manchester Police,-2.500000,51.300000,On or near Test Close,E01991501,Fixtureton 151B,Criminal damage and arson,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000002e,2016-03,Greater Manchester Police,Greater Manchester Police,-2.000000,51.600000,On or near Placeholder Way,E01991502,Fixtureton 152A,Drugs,Unable to prosecute suspect,

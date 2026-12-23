@@ -9,6 +9,7 @@ from fryer.core.ids import ContentHash
 from fryer.store.ledger_export import ProfileRow
 from fryer.validate.profile import (
     FlagProfile,
+    GeometryProfile,
     IdentifierProfile,
     Moments,
     NumberProfile,
@@ -94,6 +95,8 @@ PROFILE = Profile(
             counts=None,
         ),
         "new_build": FlagProfile(count=4, null_count=0, true_count=1),
+        "outline": GeometryProfile(count=3, null_count=1, smallest=21, largest=93),
+        "no_shape": GeometryProfile(count=0, null_count=4, smallest=None, largest=None),
     },
 )
 

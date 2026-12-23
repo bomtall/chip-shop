@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000005b,2024-05,Northumbria Police,Northumbria Police,-1.500000,51.500000,On or near Example Street,E01993000,Fixtureton 300A,Possession of weapons,Under investigation,
+000000000000000000000000000000000000000000000000000000000000005c,2024-05,Northumbria Police,Northumbria Police,-1.000000,51.800000,On or near Synthetic Road,E01993001,Fixtureton 301B,Public order,Investigation complete; no suspect identified,
+000000000000000000000000000000000000000000000000000000000000005d,2024-05,Northumbria Police,Northumbria Police,-0.500000,52.100000,On or near Fixture Lane,E01993002,Fixtureton 302A,Robbery,Unable to prosecute suspect,

@@ -7,6 +7,7 @@ from fryer.core.data_id import DataIdParts, data_id, inputs_hash
 from fryer.core.ids import ContentHash
 from fryer.core.keys import ALL_KEY, ExpectedKey
 from fryer.run.budget import Budget, budgeted
+from fryer.run.key_filter import EVERY_KEY
 from fryer.run.output import KeyState
 from fryer.run.planner import AssetHashes, Holdings, PlanError, plan
 from fryer.store.interface import KeyRef
@@ -137,6 +138,7 @@ def _plan(
         hashes=hashes,
         holdings=holdings,
         unoffered=unoffered,
+        changed={},
     )
 
 
@@ -618,6 +620,7 @@ def test_inputs_must_be_expected_before_what_reads_them() -> None:
             hashes={SALES: HASHES[SALES]},
             holdings=_built(years=YEARS),
             unoffered=frozenset(),
+            changed={},
         )
 
     assert (
@@ -688,12 +691,15 @@ def test_a_plan_is_cut_to_its_budget_newest_first() -> None:
             hashes=HASHES,
             holdings=holdings,
             unoffered=frozenset(),
+            changed={},
         ),
         expected=expected,
         holdings=holdings,
         budget=Budget(
             keys=100, bytes=1_600, duration=timedelta(hours=1), spend_gbp=0.0
         ),
+        refreshed=frozenset(),
+        asked=EVERY_KEY,
     )
 
     # Each new key is estimated from its nearest neighbour on record
@@ -734,4 +740,49 @@ def test_a_plan_is_cut_to_its_budget_newest_first() -> None:
             "reads example.sales 2026, which is not built yet;"
             " left as readers see it until promotion"
         ),
+    )
+
+
+def test_raw_whose_source_changed_is_stale_and_so_is_what_reads_it() -> None:
+    raw = KeyRef(asset=RAW, key="2025")
+    why = "the source changed since run synthetic-run-1 fetched it: its ETag changed"
+
+    states = _states(
+        output=plan(
+            planned_at=PLANNED_AT,
+            expected=_expected(years=YEARS),
+            hashes=HASHES,
+            holdings=_built(years=YEARS),
+            unoffered=frozenset(),
+            changed={raw: why},
+        )
+    )
+
+    assert states[RAW, "2025"] == (KeyState.STALE, why)
+    assert states[SALES, "2025"] == (
+        KeyState.STALE,
+        "reads raw.example.sales 2025, which is stale and built first",
+    )
+    assert states[SUMMARY, ALL_KEY] == (
+        KeyState.STALE,
+        "reads example.sales 2025, which is stale and built first",
+    )
+    # Nothing else
+    assert states[RAW, "2024"] == (KeyState.CURRENT, "fetched")
+    assert states[SALES, "2024"] == (KeyState.CURRENT, "data id matches")
+
+
+def test_only_expected_raw_keys_can_be_changed() -> None:
+    with pytest.raises(PlanError) as raised:
+        plan(
+            planned_at=PLANNED_AT,
+            expected=_expected(years=YEARS),
+            hashes=HASHES,
+            holdings=_built(years=YEARS),
+            unoffered=frozenset(),
+            changed={KeyRef(asset=SALES, key="2024"): "synthetic reason"},
+        )
+
+    assert "only expected raw keys can be changed, not example.sales 2024" in str(
+        raised.value
     )

@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.8**, the real Land Registry data, and **5.8b, 8.1, 8.4, 8.5 and 8.6**, built in parallel. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.9, and 6.1 to 6.3 are merged.
+Current steps: **4.8**, whose 2009 waits for a waiver, and **5.8b, 6.4, 6.5, 8.1, 8.4, 8.5 and 8.6**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.9, and 6.1 to 6.3 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -106,7 +106,7 @@ The first point where something runs end to end.
 | ☑ | 5.6 | Raw validators and quarantine | A bad download is kept but never built from |
 | ☑ | 5.7 | Holds in the runner, and the alert text | A failing key is held and its descendants skipped |
 | ☑ | 5.8 | Waivers, and re-judging from stored profiles | A waiver releases a held key with no rebuild |
-| ☐ | 5.8b | Waivers and re-judging in the runner: load `waivers.toml`, release a waived key, re-judge held keys from stored profiles, record waiver rows | A waived key is published without a rebuild |
+| ◐ | 5.8b | Waivers and re-judging in the runner: load `waivers.toml`, release a waived key, re-judge held keys from stored profiles, record waiver rows | A waived key is published without a rebuild |
 | ☑ | 5.9 | Corrupted variants for every example dataset, checked in CI | A validator that stops catching its defect fails CI |
 | ☐ | 5.10 | The Validation console page | Held keys show measured against expected and the waiver entry |
 
@@ -117,8 +117,8 @@ The first point where something runs end to end.
 | ☑ | 6.1 | The planner as a pure function, with all five key states | Every state is reached in a test |
 | ☑ | 6.2 | Ordering and budgets | A plan is cut to its budget, newest first |
 | ☑ | 6.3 | Retries, failure containment, exit status | A failed key skips its descendants only |
-| ☐ | 6.4 | Detecting upstream change in `probe()` and propagating it | A changed raw file rebuilds exactly its descendants |
-| ☐ | 6.5 | `fryer backfill` | A filtered backfill does only what was asked |
+| ◐ | 6.4 | Detecting upstream change in `probe()` and propagating it | A changed raw file rebuilds exactly its descendants |
+| ◐ | 6.5 | `fryer backfill` | A filtered backfill does only what was asked |
 | ☐ | 6.6 | Resuming after an interruption | A killed run loses at most one key |
 | ☐ | 6.7 | The Plan and Runs console pages | The pages show the next plan and the last runs |
 
@@ -141,12 +141,12 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ☐ | 8.1 | The `http_zip` pattern and police crime | Fixture builds to its golden hash; validators attached |
+| ◐ | 8.1 | The `http_zip` pattern and police crime | Fixture builds to its golden hash; validators attached |
 | ☐ | 8.2 | ONS postcode directory, with release discovery | A new release is found without a code change |
 | ☐ | 8.3 | OS Code-Point Open | As 8.1 |
-| ☐ | 8.4 | DfT road accidents, with data guide discovery | As 8.2 |
-| ☐ | 8.5 | The `arcgis_paged` pattern and ONS geography; settle how geometry is built | Geometry round-trips through the store |
-| ☐ | 8.6 | School performance through the DfE statistics API | As 8.1 |
+| ◐ | 8.4 | DfT road accidents, with data guide discovery | As 8.2 |
+| ◐ | 8.5 | The `arcgis_paged` pattern and ONS geography; settle how geometry is built | Geometry round-trips through the store |
+| ◐ | 8.6 | School performance through the DfE statistics API | As 8.1 |
 | ☐ | 8.7 | The Sources console page | Every source shows its last probe and change |
 
 ## Phase 9: Derived data and analysis

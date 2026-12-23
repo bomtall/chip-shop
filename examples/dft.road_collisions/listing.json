@@ -1,0 +1,13 @@
+{
+  "title": "Road safety open data",
+  "details": {
+    "attachments": [
+      {
+        "url": "https://assets.publishing.service.gov.uk/media/000000000000000000000000/dft-road-casualty-statistics-road-safety-open-dataset-data-guide-2025.xlsx",
+        "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "title": "Open dataset data guide"
+      }
+    ],
+    "body": "<div class=\"govspeak\"><h2 id=\"about-this-data\">About this data</h2>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-provisional-2026.csv\">collision-provisional-2026.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-provisional-2026.csv\">vehicle-provisional-2026.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2025.csv\">collision-2025.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-2025.csv\">vehicle-2025.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-1979-latest-published-year.csv\">collision-1979-latest-published-year.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-last-5-years.csv\">collision-last-5-years.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2024.csv\">collision-2024.csv</a></p>\n<p><a href=\"https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-casualty-2024.csv\">casualty-2024.csv</a></p>\n</div>"
+  }
+}

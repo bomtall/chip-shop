@@ -70,8 +70,34 @@ def test_each_declared_dtype_passes(column: str, dtype: DType) -> None:
     assert check.column_name == column
 
 
+# A shape, built from a feature, so judged apart from the sales
+SHAPES = pl.DataFrame(
+    {"area": ["a"], "outline": [bytes.fromhex("0101000000" + "00" * 16)]}
+)
+
+
 def test_every_dtype_is_judged() -> None:
-    assert set(DTYPES.values()) == set(DType)
+    assert set(DTYPES.values()) | {DType.GEOMETRY} == set(DType)
+
+
+def test_a_shape_held_as_wkb_passes() -> None:
+    check = ColumnType(column="outline", dtype=DType.GEOMETRY).check(
+        subject=subject_of(data=SHAPES)
+    )
+
+    assert check.passed
+    assert check.expected == "geometry, held as Binary"
+
+
+def test_a_shape_held_as_text_fails() -> None:
+    written = SHAPES.with_columns(pl.lit("POINT (0 0)").alias("outline"))
+
+    check = ColumnType(column="outline", dtype=DType.GEOMETRY).check(
+        subject=subject_of(data=written)
+    )
+
+    assert not check.passed
+    assert check.measured == "String"
 
 
 def test_a_column_of_another_dtype_fails() -> None:

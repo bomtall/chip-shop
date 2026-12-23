@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000050,2024-05,Norfolk Constabulary,Norfolk Constabulary,-0.900000,53.700000,On or near Fixture Lane,E01992600,Fixtureton 260A,Robbery,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000051,2024-05,Norfolk Constabulary,Norfolk Constabulary,-0.400000,54.000000,On or near Sample Avenue,E01992601,Fixtureton 261B,Shoplifting,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000052,2024-05,Norfolk Constabulary,Norfolk Constabulary,0.100000,54.300000,On or near Test Close,E01992602,Fixtureton 262A,Theft from the person,Awaiting court outcome,

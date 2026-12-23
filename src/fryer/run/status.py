@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from fryer.core.declaration import AssetName, Key
     from fryer.core.ids import ContentHash, RunId
     from fryer.store.exported import Exported
-    from fryer.store.ledger_export import SnapshotEntryRow
+    from fryer.store.ledger_export import CheckRow, SnapshotEntryRow
 
 
 class StatusError(Exception):
@@ -55,17 +55,11 @@ def _held(
         )
         if holding is None:
             continue
-        failed = [
-            check
-            for check in exported.checks
-            if check.run == holding.run
-            and KeyRef(asset=check.asset, key=check.key) == ref
-            and not check.passed
-        ]
+        failed = _holding_checks(exported=exported, ref=ref, run=holding.run)
         if not failed:
             msg = (
                 f"{ref.asset} {ref.key} was held in run {holding.run},"
-                " but the ledger records no check that failed"
+                " but the ledger records no check that failed unwaived"
             )
             raise StatusError(msg)
         content = failed[0].content_hash
@@ -90,6 +84,25 @@ def _held(
             )
         )
     return held
+
+
+def _holding_checks(*, exported: Exported, ref: KeyRef, run: RunId) -> list[CheckRow]:
+    # A waived check is recorded failed, as measured, but holds nothing, so
+    # status lists only what is still failing, as the run's alert does
+    waived = {
+        (waiver.content_hash, waiver.validator, waiver.column_name, waiver.measured)
+        for waiver in exported.waivers
+        if waiver.run == run and KeyRef(asset=waiver.asset, key=waiver.key) == ref
+    }
+    return [
+        check
+        for check in exported.checks
+        if check.run == run
+        and KeyRef(asset=check.asset, key=check.key) == ref
+        and not check.passed
+        and (check.content_hash, check.validator, check.column_name, check.measured)
+        not in waived
+    ]
 
 
 def _freshness(

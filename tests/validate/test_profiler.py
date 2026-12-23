@@ -8,6 +8,7 @@ from polars.io.plugins import register_io_source
 
 from fryer.validate.profile import (
     FlagProfile,
+    GeometryProfile,
     IdentifierProfile,
     Moments,
     NumberProfile,
@@ -354,3 +355,21 @@ def test_a_frame_with_no_columns_is_refused() -> None:
     assert "no columns has nothing to profile" in _refusal(
         data=pl.LazyFrame(), identifiers=NO_IDENTIFIERS
     )
+
+
+def test_a_shape_is_profiled_by_the_sizes_of_its_wkb() -> None:
+    point = bytes.fromhex("0101000000" + "00" * 16)
+    square = bytes.fromhex("0103000000" + "01000000" + "05000000" + "00" * 80)
+    data = pl.LazyFrame(
+        {"outline": [point, square, None], "none": [None, None, None]},
+        schema={"outline": pl.Binary, "none": pl.Binary},
+    )
+
+    profile = profile_data(data=data, identifiers=NO_IDENTIFIERS)
+
+    assert profile.columns == {
+        "outline": GeometryProfile(
+            count=2, null_count=1, smallest=len(point), largest=len(square)
+        ),
+        "none": GeometryProfile(count=0, null_count=3, smallest=None, largest=None),
+    }

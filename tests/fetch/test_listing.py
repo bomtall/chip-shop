@@ -1,0 +1,133 @@
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fryer.core.declaration import DiscoveredKeys, LinkListing, Source
+from fryer.core.period import Step
+from fryer.fetch.client import HttpClient
+from fryer.fetch.errors import FetchError
+from fryer.fetch.listing import discover, keys_linked
+from fryer.fetch.policy import POLITE
+from tests.fetch.local import NOT_FOUND, Reply, Routes, mock_transport, sleeper
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+URL = "https://data.example.org/files/sales-{key}.csv"
+PAGE = "https://www.example.org/releases"
+HTML = "text/html"
+LISTED = b"""<ul>
+<li><a href="https://data.example.org/files/sales-2025.csv">2025</a></li>
+<li><a href="https://data.example.org/files/sales-provisional-2026.csv">so far</a></li>
+<li><a href="https://data.example.org/files/sales-2024.csv">2024</a></li>
+<li><a href="https://data.example.org/files/sales-last-5-years.csv">recent</a></li>
+<li><a href="https://data.example.org/files/costs-2023.csv">costs</a></li>
+</ul>
+"""
+KEYS = DiscoveredKeys(
+    kind="discovered",
+    step=Step.YEAR,
+    listing=LinkListing(kind="links", url=PAGE, media_type=HTML),
+)
+
+
+def _source(*, url: str | None) -> Source:
+    return Source(
+        fetch="http_file",
+        url=url,
+        hosts=("www.example.org", "data.example.org"),
+        terms="Synthetic test data",
+        params={"media_type": "text/csv"},
+    )
+
+
+def _discover(*, replies: list[Reply], url: str | None, into: Path) -> frozenset[str]:
+    routes = Routes(replies={PAGE: replies})
+    sleep = sleeper()
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        return discover(client=client, source=_source(url=url), keys=KEYS, into=into)
+
+
+def _page(*, body: bytes, media_type: str) -> Reply:
+    return Reply(status=200, headers={"content-type": media_type}, body=body)
+
+
+def test_the_keys_linked_are_the_years_at_the_source_url() -> None:
+    found = keys_linked(text=LISTED.decode(), url=URL, step=Step.YEAR)
+
+    assert found == {"2024", "2025"}
+
+
+def test_a_link_given_twice_is_one_key() -> None:
+    text = LISTED.decode() * 2
+
+    assert keys_linked(text=text, url=URL, step=Step.YEAR) == {"2024", "2025"}
+
+
+def test_keys_are_read_in_the_format_of_their_step() -> None:
+    text = "sales-2025-05.csv sales-2025-5.csv sales-2025.csv sales-2024-11.csv"
+
+    found = keys_linked(text=text, url="sales-{key}.csv", step=Step.MONTH)
+
+    assert found == {"2025-05", "2024-11"}
+
+
+def test_a_start_of_a_link_cut_off_before_its_end_finds_nothing() -> None:
+    text = "https://data.example.org/files/sales-2025"
+
+    assert keys_linked(text=text, url=URL, step=Step.YEAR) == frozenset()
+
+
+def test_a_page_listing_a_new_year_offers_it(tmp_path: Path) -> None:
+    later = LISTED.replace(
+        b"<ul>\n",
+        b'<ul>\n<li><a href="https://data.example.org/files/sales-2026.csv">x</a>\n',
+    )
+
+    found = _discover(
+        replies=[_page(body=later, media_type=HTML)], url=URL, into=tmp_path
+    )
+
+    assert found == {"2024", "2025", "2026"}
+    # The page is read and let go, never kept
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "problem"),
+    [
+        (NOT_FOUND, "answered 404"),
+        (_page(body=LISTED, media_type="text/csv"), "served text/csv, not text/html"),
+        (
+            _page(body="<p>caf\u00e9</p>".encode("latin-1"), media_type=HTML),
+            "is not text in UTF-8",
+        ),
+        (
+            _page(body=b"<p>Nothing published yet</p>", media_type=HTML),
+            "links to no year key at https://data.example.org/files/sales-{key}.csv",
+        ),
+    ],
+    ids=["a missing page", "a page of another type", "not UTF-8", "no key linked"],
+)
+def test_a_listing_that_cannot_be_read_fails_the_probe(
+    tmp_path: Path, reply: Reply, problem: str
+) -> None:
+    with pytest.raises(FetchError) as raised:
+        _discover(replies=[reply], url=URL, into=tmp_path)
+
+    assert problem in str(raised.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_source_without_a_url_has_nothing_to_find(tmp_path: Path) -> None:
+    with pytest.raises(FetchError) as raised:
+        _discover(
+            replies=[_page(body=LISTED, media_type=HTML)], url=None, into=tmp_path
+        )
+
+    assert "finds each key in the source's url, which is missing" in str(raised.value)

@@ -1,0 +1,240 @@
+name = "dft.road_collisions"
+description = "Personal injury collisions on public roads in Great Britain reported to the police and recorded in STATS19, from the Department for Transport, one key per year of final data."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+url = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-{key}.csv"
+# The listing is the GOV.UK page's own JSON, read from www.gov.uk
+hosts = ["www.gov.uk", "data.dft.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/road-safety-open-data"
+params = { media_type = "text/csv" }
+
+[keys]
+kind = "discovered"
+step = "year"
+# A final year is added each July. The page also links to a provisional half
+# year, the last five years together and every year since 1979 together, none
+# of them a year's key, so they are passed over. It links to each year since
+# 2021 alone; the years before are only in the file of every year
+listing = { kind = "links", url = "https://www.gov.uk/api/content/government/statistical-data-sets/road-safety-open-data", media_type = "application/json" }
+
+[table]
+header_row = true
+primary_key = ["collision_index"]
+# Judged by month, so a month missing between a year's first and last
+# collision is caught. Discovered keys name a year, but need not hold one alone
+suites = ["monthly_series"]
+
+# The codes are labelled as the data guide of 2025 labels them. The source
+# writes -1 for data missing or out of range, read as null. A code that no map
+# lists fails the build, the sign to read the newest guide
+
+[table.columns.collision_index]
+dtype = "str"
+
+[table.columns.collision_year]
+dtype = "i64"
+
+[table.columns.collision_ref_no]
+dtype = "str"
+
+# Left empty where the place is not known
+
+[table.columns.location_easting_osgr]
+dtype = "i64"
+
+[table.columns.location_northing_osgr]
+dtype = "i64"
+
+[table.columns.longitude]
+dtype = "f64"
+kind = "longitude"
+digits = 10
+
+[table.columns.latitude]
+dtype = "f64"
+kind = "latitude"
+digits = 10
+
+[table.columns.police_force]
+dtype = "str"
+
+[table.columns.collision_severity]
+dtype = "str"
+map = { 1 = "fatal", 2 = "serious", 3 = "slight" }
+
+[table.columns.number_of_vehicles]
+dtype = "i64"
+bounds = { mean = [1, 3] }
+
+[table.columns.number_of_casualties]
+dtype = "i64"
+bounds = { mean = [1, 2] }
+
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+time_format = "%d/%m/%Y"
+
+[table.columns.day_of_week]
+dtype = "str"
+map = { 1 = "sunday", 2 = "monday", 3 = "tuesday", 4 = "wednesday", 5 = "thursday", 6 = "friday", 7 = "saturday" }
+
+# The time of day as HH:MM, left as text, as there is no dtype for a time alone
+[table.columns.time]
+dtype = "str"
+
+# No longer recorded from the 2024 data on, so -1 throughout
+
+[table.columns.local_authority_district]
+dtype = "str"
+nulls = ["-1"]
+
+# ONS area codes, as the guide links to the ONS code lists
+
+[table.columns.local_authority_ons_district]
+dtype = "str"
+
+[table.columns.local_authority_highway]
+dtype = "str"
+
+[table.columns.local_authority_highway_current]
+dtype = "str"
+nulls = ["-1"]
+
+[table.columns.first_road_class]
+dtype = "str"
+map = { 1 = "motorway", 2 = "a_motorway", 3 = "a", 4 = "b", 5 = "c", 6 = "unclassified" }
+nulls = ["-1"]
+
+# 0 for a C or unclassified road, which has no official number
+[table.columns.first_road_number]
+dtype = "i64"
+nulls = ["-1"]
+
+[table.columns.road_type]
+dtype = "str"
+map = { 1 = "roundabout", 2 = "one_way_street", 3 = "dual_carriageway", 6 = "single_carriageway", 7 = "slip_road", 9 = "unknown", 12 = "one_way_street_or_slip_road" }
+nulls = ["-1"]
+
+# 99 where a self-completed report did not know it
+[table.columns.speed_limit]
+dtype = "i64"
+nulls = ["-1", "99"]
+bounds = { median = [20, 70] }
+
+# The _historic columns are as the 2011 STATS19 specification collected them,
+# and the columns of the same name without it as the 2024 one does
+
+[table.columns.junction_detail_historic]
+dtype = "str"
+map = { 0 = "not_at_or_within_20_metres_of_junction", 1 = "roundabout", 2 = "mini_roundabout", 3 = "t_or_staggered_junction", 5 = "slip_road", 6 = "crossroads", 7 = "more_than_4_arms_not_roundabout", 8 = "private_drive_or_entrance", 9 = "other_junction", 99 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.junction_detail]
+dtype = "str"
+map = { 0 = "not_at_or_within_20_metres_of_junction", 13 = "t_or_staggered_junction", 16 = "crossroads", 17 = "more_than_four_arms_not_roundabout", 18 = "using_private_drive_or_entrance", 19 = "other_junction", 99 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.junction_control]
+dtype = "str"
+map = { 0 = "not_at_or_within_20_metres_of_junction", 1 = "authorised_person", 2 = "auto_traffic_signal", 3 = "stop_sign", 4 = "give_way_or_uncontrolled", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.second_road_class]
+dtype = "str"
+map = { 0 = "not_at_or_within_20_metres_of_junction", 1 = "motorway", 2 = "a_motorway", 3 = "a", 4 = "b", 5 = "c", 6 = "unclassified", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.second_road_number]
+dtype = "i64"
+nulls = ["-1"]
+
+[table.columns.pedestrian_crossing_human_control_historic]
+dtype = "str"
+map = { 0 = "none_within_50_metres", 1 = "school_crossing_patrol", 2 = "other_authorised_person", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.pedestrian_crossing_physical_facilities_historic]
+dtype = "str"
+map = { 0 = "none_within_50_metres", 1 = "zebra", 4 = "pelican_puffin_toucan_or_similar_non_junction_light_crossing", 5 = "pedestrian_phase_at_traffic_signal_junction", 7 = "footbridge_or_subway", 8 = "central_refuge", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.pedestrian_crossing]
+dtype = "str"
+map = { 0 = "none_within_50_metres", 11 = "school_crossing_patrol", 12 = "other_authorised_person", 13 = "zebra", 14 = "pedestrian_light_crossing", 15 = "pedestrian_phase_at_traffic_signal", 16 = "footbridge_or_subway", 17 = "central_refuge_no_other_controls", 99 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.light_conditions]
+dtype = "str"
+map = { 1 = "daylight", 4 = "darkness_lights_lit", 5 = "darkness_lights_unlit", 6 = "darkness_no_lighting", 7 = "darkness_lighting_unknown" }
+nulls = ["-1"]
+
+[table.columns.weather_conditions]
+dtype = "str"
+map = { 1 = "fine_no_high_winds", 2 = "raining_no_high_winds", 3 = "snowing_no_high_winds", 4 = "fine_high_winds", 5 = "raining_high_winds", 6 = "snowing_high_winds", 7 = "fog_or_mist", 8 = "other", 9 = "unknown" }
+nulls = ["-1"]
+
+[table.columns.road_surface_conditions]
+dtype = "str"
+map = { 1 = "dry", 2 = "wet_or_damp", 3 = "snow", 4 = "frost_or_ice", 5 = "flood_over_3cm_deep", 6 = "oil_or_diesel", 7 = "mud", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.special_conditions_at_site]
+dtype = "str"
+map = { 0 = "none", 1 = "auto_traffic_signal_out", 2 = "auto_signal_part_defective", 3 = "road_sign_or_marking_defective_or_obscured", 4 = "roadworks", 5 = "road_surface_defective", 6 = "oil_or_diesel", 7 = "mud", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.carriageway_hazards_historic]
+dtype = "str"
+map = { 0 = "none", 1 = "vehicle_load_on_road", 2 = "other_object_on_road", 3 = "previous_accident", 4 = "dog_on_road", 5 = "other_animal_on_road", 6 = "pedestrian_in_carriageway_not_injured", 7 = "any_animal_in_carriageway_except_ridden_horse", 9 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.carriageway_hazards]
+dtype = "str"
+map = { 0 = "none", 11 = "defective_traffic_signals", 12 = "permanent_road_signing_or_markings_defective_obscured_or_inadequate", 13 = "roadworks", 14 = "oil_or_diesel", 15 = "mud", 16 = "dislodged_vehicle_load_in_carriageway", 17 = "other_object_in_carriageway", 18 = "involvement_with_previous_collision", 19 = "pedestrian_in_carriageway_not_injured", 20 = "any_animal_in_carriageway_except_ridden_horse", 21 = "poor_or_defective_road_surface", 99 = "unknown_self_reported" }
+nulls = ["-1"]
+
+[table.columns.urban_or_rural_area]
+dtype = "str"
+map = { 1 = "urban", 2 = "rural", 3 = "unallocated" }
+nulls = ["-1"]
+
+[table.columns.did_police_officer_attend_scene_of_accident]
+dtype = "str"
+map = { 1 = "yes", 2 = "no", 3 = "no_reported_by_self_completion_form" }
+nulls = ["-1"]
+
+# Trunk roads are those National Highways manages
+[table.columns.trunk_road_flag]
+dtype = "str"
+map = { 1 = "trunk", 2 = "non_trunk" }
+nulls = ["-1"]
+
+# England and Wales only, so -1 in Scotland
+[table.columns.lsoa_of_accident_location]
+dtype = "str"
+kind = "lsoa_code"
+nulls = ["-1"]
+
+# Collected from 2023, where a force collects it
+[table.columns.enhanced_severity_collision]
+dtype = "str"
+map = { 1 = "fatal", 5 = "very_serious", 6 = "moderately_serious", 7 = "less_serious", 3 = "slight" }
+nulls = ["-1"]
+
+[table.columns.collision_injury_based]
+dtype = "str"
+map = { 0 = "severity_reporting", 1 = "injury_code_reporting" }
+
+# The chance that the collision would have been serious, or slight, had every
+# force reported injuries as an injury-based system does
+[table.columns.collision_adjusted_severity_serious]
+dtype = "f64"
+digits = 10
+
+[table.columns.collision_adjusted_severity_slight]
+dtype = "f64"
+digits = 10

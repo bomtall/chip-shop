@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000024,2016-03,Dyfed-Powys Police,Dyfed-Powys Police,-1.300000,53.900000,On or near Example Street,W01991200,Fixtureton 120A,Possession of weapons,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000025,2016-03,Dyfed-Powys Police,Dyfed-Powys Police,-0.800000,54.200000,On or near Synthetic Road,W01991201,Fixtureton 121B,Public order,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000026,2016-03,Dyfed-Powys Police,Dyfed-Powys Police,-0.300000,54.500000,On or near Fixture Lane,W01991202,Fixtureton 122A,Robbery,Local resolution,

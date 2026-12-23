@@ -34,6 +34,7 @@ NOT_FOUND = Reply(status=404, headers={"content-type": "text/html"}, body=b"<p>n
 class Seen:
     at: str
     user_agent: str
+    method: str
 
 
 class Routes:
@@ -44,20 +45,30 @@ class Routes:
         self.seen: list[Seen] = []
         self._replies = {at: list(each) for at, each in replies.items()}
 
-    def answer(self, *, at: str, user_agent: str) -> Reply:
-        self.seen.append(Seen(at=at, user_agent=user_agent))
+    def answer(self, *, at: str, user_agent: str, method: str) -> Reply:
+        self.seen.append(Seen(at=at, user_agent=user_agent, method=method))
         replies = self._replies.get(at, [NOT_FOUND])
         return replies.pop(0) if len(replies) > 1 else replies[0]
 
     def places(self) -> list[str]:
         return [seen.at for seen in self.seen]
 
+    def downloads(self) -> list[str]:
+        # The files fetched: not those only asked after, nor robots.txt
+        return [
+            seen.at
+            for seen in self.seen
+            if seen.method == "GET" and not seen.at.endswith(ROBOTS)
+        ]
+
 
 def mock_transport(*, routes: Routes) -> httpx.MockTransport:
     # Routes keyed by whole url, for hosts that need not exist
     def handle(request: httpx.Request) -> httpx.Response:
         reply = routes.answer(
-            at=str(request.url), user_agent=request.headers["user-agent"]
+            at=str(request.url),
+            user_agent=request.headers["user-agent"],
+            method=request.method,
         )
         return httpx.Response(reply.status, headers=reply.headers, content=reply.body)
 
@@ -87,7 +98,9 @@ def _handler(*, routes: Routes) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             reply = routes.answer(
-                at=self.path, user_agent=self.headers.get("user-agent", "")
+                at=self.path,
+                user_agent=self.headers.get("user-agent", ""),
+                method="GET",
             )
             self.send_response(reply.status)
             for name, value in reply.headers.items():

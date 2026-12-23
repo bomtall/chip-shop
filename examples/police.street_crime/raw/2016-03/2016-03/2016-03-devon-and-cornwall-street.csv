@@ -1,0 +1,4 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+000000000000000000000000000000000000000000000000000000000000001c,2016-03,Devon & Cornwall Police,Devon & Cornwall Police,0.400000,51.800000,On or near Sample Avenue,E01990900,Fixtureton 090A,Vehicle crime,Local resolution,
+000000000000000000000000000000000000000000000000000000000000001d,2016-03,Devon & Cornwall Police,Devon & Cornwall Police,-4.100000,52.100000,On or near Test Close,E01990901,Fixtureton 091B,Violence and sexual offences,Under investigation,
+,2016-03,Devon & Cornwall Police,Devon & Cornwall Police,-3.600000,52.400000,On or near Placeholder Way,E01990902,Fixtureton 092A,Anti-social behaviour,,

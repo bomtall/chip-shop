@@ -1,0 +1,77 @@
+name = "ons.regions_december_2023"
+description = "The regions of England as of December 2023 and their outlines, one key per resolution the ONS publishes them at: BFE, full resolution to the extent of the realm, out to the low water mark; BFC, full resolution clipped to the coastline at the high water mark; then, clipped too, BGC, generalised to 20 m; BSC, super generalised to 200 m; and BUC, ultra generalised to 500 m."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2023."
+
+[source]
+fetch = "arcgis_paged"
+# The ONS's own ArcGIS organisation, which hosts every boundary set it publishes
+url = "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Regions_December_2023_Boundaries_EN_{key}/FeatureServer/0/query"
+hosts = ["services1.arcgis.com"]
+terms = "https://www.ons.gov.uk/methodology/geography/licences"
+# One region a page, as a region at full resolution is a large shape
+params = { page_size = 1, order_by = "FID" }
+
+[keys]
+kind = "static"
+values = ["BFE", "BFC", "BGC", "BSC", "BUC"]
+
+[table]
+primary_key = ["code"]
+
+[table.columns.fid]
+dtype = "i64"
+kind = "identifier"
+# The layer's object id, which numbers the regions afresh each time it is published
+source_name = "FID"
+
+[table.columns.code]
+dtype = "str"
+source_name = "RGN23CD"
+
+[table.columns.name]
+dtype = "str"
+source_name = "RGN23NM"
+
+# Where the ONS puts a label for the region, on the British National Grid in metres
+
+[table.columns.easting]
+dtype = "i64"
+source_name = "BNG_E"
+
+[table.columns.northing]
+dtype = "i64"
+source_name = "BNG_N"
+
+# The same point in degrees. The source holds each in a 32-bit float, about seven digits
+
+[table.columns.longitude]
+dtype = "f64"
+kind = "longitude"
+source_name = "LONG"
+digits = 7
+
+[table.columns.latitude]
+dtype = "f64"
+kind = "latitude"
+source_name = "LAT"
+digits = 7
+
+# Worked out by ArcGIS on the grid the layer is kept in, so in square metres and metres
+
+[table.columns.area]
+dtype = "f64"
+source_name = "Shape__Area"
+digits = 17
+
+[table.columns.perimeter]
+dtype = "f64"
+source_name = "Shape__Length"
+digits = 17
+
+[table.columns.global_id]
+dtype = "str"
+source_name = "GlobalID"
+
+[table.columns.geometry]
+dtype = "geometry"

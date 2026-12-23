@@ -226,3 +226,48 @@ def test_land_registry_moving_its_file_to_prod1_is_followed(tmp_path: Path) -> N
 
     assert (download.url, download.final_url) == (asked, moved_to)
     assert download.path.read_bytes() == DATA
+
+
+def _probe_client(*, routes: Routes) -> HttpClient:
+    sleep = sleeper()
+    return HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    )
+
+
+def test_a_probe_asks_after_the_key_file_quoted_as_a_fetch_is() -> None:
+    asked = f"http://{HOST}/pp-..%2Fx%3Fy%3D1.csv"
+    routes = Routes(replies={asked: [FILE]})
+
+    with _probe_client(routes=routes) as client:
+        probed = http_file.probe(
+            client=client,
+            source=source(
+                url=f"http://{HOST}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=False
+            ),
+            key="../x?y=1",
+        )
+
+    assert probed.final_url == asked
+    assert probed.size == len(DATA)
+    assert [(seen.method, seen.at) for seen in routes.seen] == [("HEAD", asked)]
+
+
+def test_a_probe_of_a_source_without_a_url_is_refused() -> None:
+    routes = Routes(replies={})
+
+    with (
+        _probe_client(routes=routes) as client,
+        pytest.raises(FetchError) as raised,
+    ):
+        http_file.probe(
+            client=client,
+            source=_bare(params={"media_type": CSV}, url=None),
+            key="2024",
+        )
+
+    assert "http_file needs the source's url" in str(raised.value)
+    assert routes.seen == []

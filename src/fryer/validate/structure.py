@@ -24,6 +24,7 @@ _HELD_AS: Mapping[DType, dy.Column] = {
     DType.BOOL: dy.Bool(),
     DType.DATE: dy.Date(),
     DType.DATETIME: dy.Datetime(time_unit="us", time_zone="UTC"),
+    DType.GEOMETRY: dy.Binary(),
 }
 
 

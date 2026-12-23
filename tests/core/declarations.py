@@ -101,6 +101,18 @@ window = "day"
 """
 
 
+# Keys a page of links lists, at MINIMAL's url with each key in it
+DISCOVERED = """\
+kind = "discovered"
+step = "month"
+
+[keys.listing]
+kind = "links"
+url = "https://data.example.org/releases"
+media_type = "text/html"
+"""
+
+
 def write_declaration(*, directory: Path, name: str, text: str) -> Path:
     path = directory / f"{name}.toml"
     path.write_text(text, encoding="utf-8")

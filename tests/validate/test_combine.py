@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from fryer.validate.combine import combine_profiles
 from fryer.validate.profile import (
     FlagProfile,
+    GeometryProfile,
     IdentifierProfile,
     Moments,
     NumberProfile,
@@ -220,3 +221,41 @@ def test_keys_whose_moments_together_overflow_a_float_are_refused() -> None:
         combine_profiles(profiles=keys)
 
     assert "rate has values too far apart for their moments" in str(raised.value)
+
+
+def test_shapes_combine_to_the_extremes_of_their_sizes() -> None:
+    keys = [
+        Profile(
+            row_count=3,
+            columns={
+                "outline": GeometryProfile(
+                    count=2, null_count=1, smallest=21, largest=93
+                )
+            },
+        ),
+        Profile(
+            row_count=1,
+            columns={
+                "outline": GeometryProfile(
+                    count=0, null_count=1, smallest=None, largest=None
+                )
+            },
+        ),
+        Profile(
+            row_count=2,
+            columns={
+                "outline": GeometryProfile(
+                    count=2, null_count=0, smallest=13, largest=61
+                )
+            },
+        ),
+    ]
+
+    combined = combine_profiles(profiles=keys)
+
+    assert combined == Profile(
+        row_count=6,
+        columns={
+            "outline": GeometryProfile(count=4, null_count=2, smallest=13, largest=93)
+        },
+    )

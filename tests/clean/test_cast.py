@@ -320,3 +320,12 @@ def test_an_offset_joined_to_what_follows_is_refused(after: str) -> None:
     assert "sold: an offset must end the time or be followed by white space" in str(
         raised.value
     )
+
+
+def test_a_shape_is_not_cast_from_text() -> None:
+    with pytest.raises(CleanError) as raised:
+        cast_text(column="outline", dtype=DType.GEOMETRY, time_format=None)
+
+    assert "outline: a shape is read as WKB from a feature, not from text" in str(
+        raised.value
+    )
