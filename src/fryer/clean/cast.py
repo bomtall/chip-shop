@@ -24,7 +24,9 @@ def cast_text(*, column: str, dtype: DType, time_format: str | None) -> pl.Expr:
     text = pl.col(column)
     match dtype:
         case DType.STR:
-            return text
+            # Spaces around a value are padding, never part of it: Land
+            # Registry's 2009 file pads some postcodes to eight characters
+            return text.str.strip_chars()
         case DType.I64:
             return text.cast(pl.Int64, strict=True)
         case DType.F64:
