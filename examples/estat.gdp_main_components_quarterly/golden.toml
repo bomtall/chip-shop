@@ -1,0 +1,6 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"CLV_PCH_PRE" = "60afe5c338db8cfda6f5778beb64caf884b0ccbc030d589f3529e98084c6cbd1"
+"CP_MEUR" = "84086d20cd36fca99da06ee2d6c4f17fc050229cc199a0a2b7b78a50208a0166"

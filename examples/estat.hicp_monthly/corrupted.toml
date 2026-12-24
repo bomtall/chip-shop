@@ -1,0 +1,79 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "RCH_A"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "RCH_A"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "RCH_A"
+# The header and two whole rows, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "RCH_A"
+# The last row stops after its fifth field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "RCH_A"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_new_version_of_the_dataflow"
+key = "RCH_A"
+# Another version of the dataflow on every row, as a new structure would
+# have, which the declaration does not map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "coicop18_under_its_old_name"
+key = "RCH_A"
+# The classification under the name it had before ECOICOP 2, in 2026
+build_error = "the source has no column coicop18"
+
+[[variants]]
+name = "a_value_written_as_a_colon"
+key = "RCH_A"
+# As Eurostat's tab-separated files write a value they lack
+build_error = "conversion from `str` to `f64` failed in column 'obs_value'"
+
+# The built key
+
+[[variants]]
+name = "a_period_given_twice"
+key = "RCH_A"
+# The first series' second row given the period of its first
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_geo_left_empty"
+key = "RCH_A"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "every_rate_as_a_share_of_one"
+key = "RCH_A"
+# Not per cent, so none reaches 10
+caught_by = [{ validator = "maximum", column_name = "obs_value" }]
