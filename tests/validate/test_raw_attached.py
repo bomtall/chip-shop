@@ -98,6 +98,13 @@ def test_pages_of_features_are_judged_as_no_error_page() -> None:
     ) == (*EVERY, RawNotHtml())
 
 
+def test_pages_of_world_bank_records_are_judged_as_no_error_page() -> None:
+    # As pages of features are, since the fetch checked each as it kept it
+    assert raw_validators(
+        declaration=declaration(asset="world_bank.population"), key="SP.POP.TOTL"
+    ) == (*EVERY, RawNotHtml())
+
+
 def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone() -> (
     None
 ):

@@ -1,9 +1,9 @@
-import json
 from typing import TYPE_CHECKING
 
 import polars as pl
 
 from fryer.clean.error import CleanError
+from fryer.clean.json_text import json_text, parsed_page
 from fryer.clean.wkb import wkb_of
 
 if TYPE_CHECKING:
@@ -45,11 +45,7 @@ def _geometry_column(*, table: Table) -> str:
 
 
 def _features(*, line: bytes, number: int) -> Iterator[dict[str, object]]:
-    try:
-        page = json.loads(line, parse_constant=_refuse_constant)
-    except ValueError as error:
-        msg = f"page {number} is not JSON: {error}"
-        raise CleanError(msg) from error
+    page = parsed_page(line=line, number=number)
     if not isinstance(page, dict) or page.get("type") != "FeatureCollection":
         msg = f"page {number} is not a GeoJSON FeatureCollection"
         raise CleanError(msg)
@@ -67,12 +63,6 @@ def _features(*, line: bytes, number: int) -> Iterator[dict[str, object]]:
             raise CleanError(msg)
         _refuse_members(found=feature, allowed=FEATURE_MEMBERS, what="a feature")
         yield feature
-
-
-def _refuse_constant(constant: str) -> object:
-    # Python's reader takes NaN and Infinity, which JSON does not have
-    msg = f"{constant} is not a JSON value"
-    raise CleanError(msg)
 
 
 def _refuse_members(
@@ -107,7 +97,7 @@ class _Rows:
             msg = "a feature's properties are not those of the first feature"
             raise CleanError(msg)
         for name, value in properties.items():
-            self._columns[name].append(_text(value=value))
+            self._columns[name].append(json_text(value=value))
         self._shapes.append(wkb_of(geometry=feature.get("geometry")))
 
     def frame(self) -> pl.DataFrame:
@@ -121,22 +111,3 @@ class _Rows:
                 self._shape: pl.Binary,
             },
         )
-
-
-def _text(*, value: object) -> str | None:
-    # As JSON wrote it, so casting the text gives the value the source meant:
-    # a float's repr is the shortest text that reads back as that float
-    match value:
-        case None:
-            return None
-        case bool():
-            return "true" if value else "false"
-        case str():
-            return value
-        case int():
-            return str(value)
-        case float():
-            return repr(value)
-        case _:
-            msg = "a property holds a list or an object, not a value"
-            raise CleanError(msg)

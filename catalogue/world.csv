@@ -1,5 +1,4 @@
 source,theme,title,id,url,evidence,original_source
-wb,Economy,GDP growth,NY.GDP.MKTP.KD.ZG,https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG,compiled from country reports,World Bank WDI
 wb,Economy,"GDP per capita, PPP",NY.GDP.PCAP.PP.CD,https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD,compiled from country reports,World Bank WDI
 wb,Economy,"Inflation, consumer prices",FP.CPI.TOTL.ZG,https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG,compiled from country reports,World Bank WDI
 wb,Economy,"Manufacturing, medium and high-tech share",NV.MNF.TECH.ZS.UN,https://data.worldbank.org/indicator/NV.MNF.TECH.ZS.UN,compiled from country reports,World Bank WDI
@@ -10,10 +9,8 @@ wb,Trade and finance,"External debt, % of GNI",DT.DOD.DECT.GN.ZS,https://data.wo
 wb,Trade and finance,Personal remittances received,BX.TRF.PWKR.CD.DT,https://data.worldbank.org/indicator/BX.TRF.PWKR.CD.DT,compiled from country reports,World Bank WDI
 wb,Trade and finance,Container port traffic,IS.SHP.GOOD.TU,https://data.worldbank.org/indicator/IS.SHP.GOOD.TU,compiled from country reports,World Bank WDI
 wb,Trade and finance,"High-technology exports, % of manufactured",TX.VAL.TECH.MF.ZS,https://data.worldbank.org/indicator/TX.VAL.TECH.MF.ZS,compiled from country reports,World Bank WDI
-wb,Population,Population,SP.POP.TOTL,https://data.worldbank.org/indicator/SP.POP.TOTL,modelled or estimated,World Bank WDI
 wb,Population,Population growth,SP.POP.GROW,https://data.worldbank.org/indicator/SP.POP.GROW,modelled or estimated,World Bank WDI
 wb,Population,Fertility rate,SP.DYN.TFRT.IN,https://data.worldbank.org/indicator/SP.DYN.TFRT.IN,modelled or estimated,World Bank WDI
-wb,Population,Life expectancy,SP.DYN.LE00.IN,https://data.worldbank.org/indicator/SP.DYN.LE00.IN,modelled or estimated,World Bank WDI
 wb,Population,"Population aged 65 and over, %",SP.POP.65UP.TO.ZS,https://data.worldbank.org/indicator/SP.POP.65UP.TO.ZS,modelled or estimated,World Bank WDI
 wb,Population,Age dependency ratio,SP.POP.DPND,https://data.worldbank.org/indicator/SP.POP.DPND,modelled or estimated,World Bank WDI
 wb,Population,"Urban population, %",SP.URB.TOTL.IN.ZS,https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS,modelled or estimated,World Bank WDI

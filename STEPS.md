@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.8**, whose 2009 waits for a waiver, and **5.8b, 6.4, 6.5, 8.1, 8.4, 8.5 and 8.6**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.9, and 6.1 to 6.3 are merged.
+Current steps: **4.8**, whose 2009 waits for a waiver, and **5.8b, 6.4, 6.5, 8.1, 8.4, 8.5 and 8.6**, built in parallel and waiting for review. **16.5a to 16.5d** are built in parallel too, and wait for review. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.9, and 6.1 to 6.3 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -245,5 +245,12 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1 |
 | ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1; a changed page layout fails loudly, not silently |
 | ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`) | As 16.1 |
-| ☐ | 16.5 | World Bank, IMF, BIS, WHO and Eurostat (`catalogue/world.csv`), with the statistical performance score per country | As 16.1; a slow or timed-out API is retried, not failed at once |
+| ◐ | 16.5a | The World Bank (`catalogue/world.csv`, source `wb`): the `world_bank_paged` pattern, one key per indicator holding its whole series, and its first three indicators, population, GDP growth and life expectancy | As 16.1, a new release being an update of the source, which the probe finds; a slow or timed-out API is retried, not failed at once |
+| ◐ | 16.5b | Eurostat (`estat`), its six datasets through `http_file` | As 16.1 |
+| ◐ | 16.5c | BIS (`bis`), its first datasets through `http_zip`, from its bulk flat files | As 16.1 |
+| ◐ | 16.5d | The four climate files (`file`) through `http_file` | As 16.1 |
+| ☐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country | As 16.5a |
+| ☐ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
+| ☐ | 16.5g | The remaining BIS datasets | As 16.1 |
+| ☐ | 16.5h | IMF (`imf`), once an interface that serves non-browser clients is found: the DataMapper API answered 403 Access Denied to one on 2026-12-24, and is not to be worked around with a browser user agent, as decision 12 settles for the DfE site | As 16.5a |
 | ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |
