@@ -98,7 +98,4 @@ who,Health,Tobacco use,M_Est_tob_curr_std,https://ghoapi.azureedge.net/api/M_Est
 who,Health,Alcohol consumption,SA_0000001688,https://ghoapi.azureedge.net/api/SA_0000001688,WHO estimates and country reports,World Health Organization
 who,Health,Fine particulate air pollution (PM2.5),SDGPM25,https://ghoapi.azureedge.net/api/SDGPM25,WHO estimates and country reports,World Health Organization
 who,Health,Anaemia in young children,NUTRITION_ANAEMIA_CHILDREN_PREV,https://ghoapi.azureedge.net/api/NUTRITION_ANAEMIA_CHILDREN_PREV,WHO estimates and country reports,World Health Organization
-file,Climate and energy,"Global CO2 concentration, monthly",https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_gl.csv,https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_mm_gl.csv,direct measurement,NOAA
-file,Climate and energy,"Global CO2 growth rate, annual",https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_gr_gl.csv,https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_gr_gl.csv,direct measurement,NOAA
-file,Climate and energy,CO2 and greenhouse gas emissions by country,https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv,https://raw.githubusercontent.com/owid/co2-data/master/owid-co2-data.csv,research compilation,"Our World in Data, from cited sources"
 file,Climate and energy,Energy and electricity mix by country,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,research compilation,"Our World in Data, from cited sources"
