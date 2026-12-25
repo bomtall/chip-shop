@@ -260,6 +260,117 @@ def test_a_redirect_within_a_host_is_followed(tmp_path: Path) -> None:
     assert (download.url, download.final_url) == (URL, moved_to)
 
 
+def test_a_redirect_to_a_signed_link_is_recorded_without_its_signature(
+    tmp_path: Path,
+) -> None:
+    start = f"https://{FILES}/downloads?area=GB"
+    signed = f"https://{MIRROR}/data/a.zip?se=2026-12-24&sig=secret"
+    routes = Routes(replies={start: [_moved(to=signed)], signed: [FILE]})
+
+    with _client(routes=routes, sleep=sleeper()) as client:
+        download = _download(
+            client=client,
+            url=start,
+            hosts=(FILES, MIRROR),
+            obey_robots=False,
+            into=tmp_path,
+        )
+
+    # The link is followed as given, and kept, as the ledger is exported,
+    # only as far as it names the file
+    assert routes.places() == [start, signed]
+    assert (download.url, download.final_url) == (start, f"https://{MIRROR}/data/a.zip")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        Reply(status=403),
+        Reply(status=200, headers={"content-type": "text/html"}, body=b"<p>no</p>"),
+        Reply(status=200, headers={"content-type": CSV}),
+    ],
+    ids=["an error", "a page of another type", "no bytes"],
+)
+def test_a_signed_link_refused_is_named_without_its_signature(
+    reply: Reply, tmp_path: Path
+) -> None:
+    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
+    routes = Routes(replies={URL: [_moved(to=signed)], signed: [reply]})
+
+    refusal = _refusal(
+        routes=routes, hosts=(FILES, MIRROR), obey_robots=False, into=tmp_path
+    )
+
+    assert f"https://{MIRROR}/data/a.csv " in refusal
+    assert "secret" not in refusal
+
+
+def test_a_signed_link_probed_is_recorded_without_its_signature() -> None:
+    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
+    said = Reply(status=200, headers={"content-type": CSV})
+    routes = Routes(replies={URL: [_moved(to=signed)], signed: [said]})
+
+    probed = _probe(routes=routes, hosts=(FILES, MIRROR), obey_robots=False)
+
+    assert probed.final_url == f"https://{MIRROR}/data/a.csv"
+
+
+def test_a_signed_link_probed_and_refused_is_named_without_its_signature() -> None:
+    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
+    routes = Routes(replies={URL: [_moved(to=signed)], signed: [Reply(status=403)]})
+
+    with pytest.raises(FetchError) as raised:
+        _probe(routes=routes, hosts=(FILES, MIRROR), obey_robots=False)
+
+    assert f"https://{MIRROR}/data/a.csv answered 403" in str(raised.value)
+    assert "secret" not in str(raised.value)
+
+
+def test_a_signed_link_given_up_on_is_named_without_its_signature(
+    tmp_path: Path,
+) -> None:
+    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
+    routes = Routes(
+        replies={
+            URL: [_moved(to=signed)] * POLITE.attempts,
+            signed: [Reply(status=503)] * POLITE.attempts,
+        }
+    )
+
+    refusal = _refusal(
+        routes=routes, hosts=(FILES, MIRROR), obey_robots=False, into=tmp_path
+    )
+
+    assert f"https://{MIRROR}/data/a.csv answered 503" in refusal
+    assert "secret" not in refusal
+
+
+def test_a_signed_link_robots_txt_refuses_is_named_without_its_signature(
+    tmp_path: Path,
+) -> None:
+    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
+    routes = Routes(
+        replies={
+            f"https://{FILES}/robots.txt": [Reply(status=404)],
+            URL: [_moved(to=signed)],
+            f"https://{MIRROR}/robots.txt": [
+                Reply(
+                    status=200,
+                    headers={"content-type": "text/plain"},
+                    body=b"User-agent: *\nDisallow: /\n",
+                )
+            ],
+        }
+    )
+
+    refusal = _refusal(
+        routes=routes, hosts=(FILES, MIRROR), obey_robots=True, into=tmp_path
+    )
+
+    assert f"robots.txt refuses https://{MIRROR}/data/a.csv" in refusal
+    assert "secret" not in refusal
+
+
 def test_a_redirect_to_an_undeclared_host_is_refused_before_it_is_contacted(
     tmp_path: Path,
 ) -> None:
@@ -735,6 +846,7 @@ def test_a_probe_asks_with_head_what_the_source_says_of_its_file() -> None:
     probed = _probe(routes=routes, hosts=(FILES, MIRROR), obey_robots=False)
 
     assert probed == Probed(
+        url=URL,
         final_url=moved_to,
         etag='"v2"',
         last_modified=datetime(2026, 10, 30, 9, 0, tzinfo=UTC),

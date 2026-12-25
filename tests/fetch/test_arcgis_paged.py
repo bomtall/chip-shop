@@ -12,7 +12,7 @@ from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
 from tests.core.declarations import DATASETS
-from tests.fetch.local import Reply, Routes, mock_transport, sleeper
+from tests.fetch.local import Reply, Routes, at, mock_transport, sleeper
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -114,7 +114,9 @@ def _fetch(*, routes: Routes, source: Source, into: Path, key: str = "BUC") -> D
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        return arcgis_paged.fetch(client=client, source=source, key=key, into=into)
+        return arcgis_paged.fetch(
+            client=client, source=source, located=at(source=source, key=key), into=into
+        )
 
 
 def _three() -> Routes:
@@ -214,15 +216,6 @@ def test_a_source_without_what_arcgis_paged_reads_is_refused(
     assert "arcgis_paged needs params page_size and order_by, and no others" in str(
         raised.value
     )
-
-
-def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
-    source = _source().model_copy(update={"url": None})
-
-    with pytest.raises(FetchError) as raised:
-        _fetch(routes=_three(), source=source, into=tmp_path)
-
-    assert "arcgis_paged needs the source's url" in str(raised.value)
 
 
 ERROR = {"error": {"code": 400, "message": "", "details": ["bad outFields"]}}
@@ -378,7 +371,12 @@ def test_pages_past_the_policys_largest_together_are_never_kept(
         ) as client,
         pytest.raises(FetchError) as raised,
     ):
-        arcgis_paged.fetch(client=client, source=_source(), key="BUC", into=tmp_path)
+        arcgis_paged.fetch(
+            client=client,
+            source=_source(),
+            located=at(source=_source(), key="BUC"),
+            into=tmp_path,
+        )
 
     assert f"{ASKED} sent more than {largest} bytes over its pages" in str(raised.value)
     assert list(tmp_path.iterdir()) == []
@@ -398,7 +396,10 @@ def test_the_ons_regions_are_paged_whole(tmp_path: Path) -> None:
         sleep=sleep,
     ) as client:
         download = arcgis_paged.fetch(
-            client=client, source=declaration.source, key="BUC", into=tmp_path
+            client=client,
+            source=declaration.source,
+            located=at(source=declaration.source, key="BUC"),
+            into=tmp_path,
         )
 
     pages = download.path.read_bytes().splitlines()
@@ -417,9 +418,13 @@ def test_a_probe_asks_for_the_count_alone_and_gives_the_layers_version() -> None
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        probed = arcgis_paged.probe(client=client, source=_source(), key="BUC")
+        probed = arcgis_paged.probe(
+            client=client, source=_source(), located=at(source=_source(), key="BUC")
+        )
 
     assert routes.places() == [ROBOTS, COUNT]
+    # Asked as the fetch records it, so a probe compares with the fetch's url
+    assert probed.url == ASKED
     assert probed.final_url == COUNT
     assert probed.etag == VERSION
     assert probed.last_modified == datetime(2024, 2, 27, 18, 18, 23, tzinfo=UTC)

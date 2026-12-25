@@ -3,7 +3,7 @@ import zipfile
 import pytest
 
 from fryer.core import zip_members
-from fryer.core.declaration import Source
+from fryer.core.declaration import Column, DType, Source, Table
 from fryer.core.zip_members import (
     Members,
     MembersError,
@@ -11,6 +11,7 @@ from fryer.core.zip_members import (
     member_chunks,
     members_of,
     named_members,
+    positional_names,
 )
 from tests.core.zips import (
     OTHER_STREET,
@@ -191,3 +192,18 @@ def test_a_member_is_read_whole_in_pieces(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert b"".join(chunks) == ROWS
     assert len(chunks) > 1
+
+
+def test_positional_names_leave_out_what_the_reader_adds() -> None:
+    table = Table(
+        primary_key=("id",),
+        header_row=False,
+        columns={
+            "id": Column(dtype=DType.STR),
+            "member": Column(dtype=DType.STR, source_name="zip_member"),
+            "place": Column(dtype=DType.STR),
+            "row": Column(dtype=DType.STR, source_name="zip_row"),
+        },
+    )
+
+    assert positional_names(table=table) == ["id", "place"]

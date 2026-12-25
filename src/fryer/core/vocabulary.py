@@ -21,8 +21,13 @@ class ColumnKind(StrEnum):
     EVENT_DATE = auto()
     POSTCODE = auto()
     LSOA_CODE = auto()
+    # Any GSS code, of any area of the UK, the Channel Islands or the Isle of Man
+    GSS_CODE = auto()
     LATITUDE = auto()
     LONGITUDE = auto()
+    # Metres east and north of the British National Grid's origin
+    EASTING = auto()
+    NORTHING = auto()
 
 
 # The dtypes each kind can hold. An identifier is an integer, as the profiler
@@ -33,8 +38,11 @@ KIND_DTYPES: Mapping[ColumnKind, frozenset[DType]] = {
     ColumnKind.EVENT_DATE: TIME_DTYPES,
     ColumnKind.POSTCODE: frozenset({DType.STR}),
     ColumnKind.LSOA_CODE: frozenset({DType.STR}),
+    ColumnKind.GSS_CODE: frozenset({DType.STR}),
     ColumnKind.LATITUDE: frozenset({DType.F64}),
     ColumnKind.LONGITUDE: frozenset({DType.F64}),
+    ColumnKind.EASTING: NUMBER_DTYPES,
+    ColumnKind.NORTHING: NUMBER_DTYPES,
 }
 
 

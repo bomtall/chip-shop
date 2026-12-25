@@ -70,6 +70,48 @@ def test_the_source_is_renamed_cast_and_mapped_into_declared_order(
     assert_frame_equal(clean_table(table=TABLE, raw=raw).collect(), CLEAN)
 
 
+RENAMED = TABLE.model_copy(
+    update={
+        "columns": {
+            **TABLE.columns,
+            "price": TABLE.columns["price"].model_copy(
+                update={"also_named": ("Price Paid", "Amount")}
+            ),
+        }
+    }
+)
+
+
+@pytest.mark.parametrize("header", ["price", "Price Paid", "Amount"])
+def test_a_column_is_read_by_whichever_of_its_names_the_source_has(
+    header: str,
+) -> None:
+    # So one declaration reads a release from before a rename and one after
+    raw = _raw(
+        columns={header if name == "price" else name: v for name, v in RAW.items()}
+    )
+
+    assert_frame_equal(clean_table(table=RENAMED, raw=raw).collect(), CLEAN)
+
+
+def test_a_source_with_two_of_a_columns_names_is_refused() -> None:
+    raw = _raw(columns={**RAW, "Amount": RAW["price"]})
+
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=RENAMED, raw=raw)
+
+    assert "the source has price more than once, as price, Amount" in str(raised.value)
+
+
+def test_a_column_with_none_of_its_names_is_missing_by_its_source_name() -> None:
+    columns = {name: values for name, values in RAW.items() if name != "price"}
+
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=RENAMED, raw=_raw(columns=columns))
+
+    assert "the source has no column price" in str(raised.value)
+
+
 def test_a_column_missing_from_the_source_is_refused() -> None:
     columns = {name: values for name, values in RAW.items() if name != "price"}
 

@@ -149,7 +149,7 @@ def _response(*, status: int, headers: dict[bytes, bytes]) -> httpx.Response:
 @pytest.mark.parametrize("status", [408, 429, 500, 502, 503, 504])
 def test_a_busy_or_failing_server_is_transient(status: int) -> None:
     with pytest.raises(TransientError) as raised:
-        transient_status(response=_response(status=status, headers={}))
+        transient_status(response=_response(status=status, headers={}), url=URL)
 
     assert f"{URL} answered {status}" in str(raised.value)
     assert raised.value.retry_after is None
@@ -157,7 +157,7 @@ def test_a_busy_or_failing_server_is_transient(status: int) -> None:
 
 @pytest.mark.parametrize("status", [200, 301, 400, 403, 404, 501])
 def test_any_other_answer_is_not(status: int) -> None:
-    transient_status(response=_response(status=status, headers={}))
+    transient_status(response=_response(status=status, headers={}), url=URL)
 
 
 @pytest.mark.parametrize(
@@ -182,7 +182,7 @@ def test_a_retry_after_is_read_in_seconds(
 ) -> None:
     with pytest.raises(TransientError) as raised:
         transient_status(
-            response=_response(status=503, headers={b"retry-after": value})
+            response=_response(status=503, headers={b"retry-after": value}), url=URL
         )
 
     assert raised.value.retry_after == retry_after

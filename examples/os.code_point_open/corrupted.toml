@@ -1,0 +1,111 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the members it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "GB"
+# A server's error page, sent under a type a zip may be served as
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "GB"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_member_cut_off_mid_row"
+key = "GB"
+# The last row of one area stops after its third field, in a zip that is
+# otherwise whole
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "GB"
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "a_column_added"
+key = "GB"
+# Every row of every member one field wider, as a new column would make them,
+# which no row's width alone gives away
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_header_row_in_each_member"
+key = "GB"
+# The columns' codes, from the document that gives them, written as the
+# first row of every member, which is read as a postcode like any other
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "an_easting_left_empty_unquoted"
+key = "GB"
+# Every text field is quoted and no number is left empty, so an empty field
+# is one gone missing
+build_error = "a row has fewer than the 10 fields declared, or one not quoted"
+
+[[variants]]
+name = "an_easting_with_a_fraction"
+key = "GB"
+build_error = "conversion from `str` to `i64` failed in column 'easting'"
+
+[[variants]]
+name = "an_unknown_positional_quality"
+key = "GB"
+# A quality the declaration does not map, as a new way of placing a point
+# would be
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_postcode_in_northern_ireland"
+key = "GB"
+# A country the declaration does not map, as Code-Point Open covers Great
+# Britain alone
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The table
+
+[[variants]]
+name = "a_postcode_without_its_space"
+key = "GB"
+caught_by = [{ validator = "text_format", column_name = "postcode" }]
+
+[[variants]]
+name = "a_postcode_used_twice"
+key = "GB"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_postcode_left_empty"
+key = "GB"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "an_easting_and_northing_swapped"
+key = "GB"
+# The northing of a point in Aberdeen as its easting, east of the grid
+caught_by = [{ validator = "value_range", column_name = "easting" }]
+
+[[variants]]
+name = "a_northing_beyond_the_grid"
+key = "GB"
+caught_by = [{ validator = "value_range", column_name = "northing" }]
