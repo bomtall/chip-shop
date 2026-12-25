@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from fryer.core.keys import ExpectedKey
+from fryer.run.awaiting import Awaiting
 from fryer.run.budget import Budget, budgeted, cut
 from fryer.run.estimates import Cost
 from fryer.run.key_filter import EVERY_KEY, KeyFilter
@@ -20,6 +21,10 @@ DERIVED = "derived.sales_by_region"
 NOTHING = Cost(bytes=None, duration=None, spend_gbp=None)
 PLANNED_AT = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 WIDE = Budget(keys=100, bytes=10_000, duration=timedelta(hours=1), spend_gbp=1.0)
+# Nothing waits for promotion
+NO_WAITS = Awaiting(
+    rebuilt=frozenset(), withheld=frozenset(), behind={}, pending=frozenset()
+)
 
 
 def _key(*, asset: str, key: str, state: KeyState) -> PlannedKey:
@@ -72,6 +77,8 @@ def test_keys_past_the_key_budget_are_left_for_a_later_run_and_say_so() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads={KeyRef(asset=RAW, key=each.key): () for each in keys},
         pending=frozenset(),
         costs={KeyRef(asset=RAW, key=each.key): NOTHING for each in keys},
@@ -118,6 +125,8 @@ def test_a_key_that_does_not_fit_is_passed_over_for_one_that_does(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=dict.fromkeys(refs, ()),
         # The middle key would pass the budget; the oldest has nothing on record
         pending=frozenset(),
@@ -140,6 +149,8 @@ def test_what_reads_a_key_left_out_is_left_too_at_any_depth() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         # Too large for the run, so the older raw key waits
@@ -176,6 +187,8 @@ def test_each_assets_newest_key_goes_before_any_assets_next() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=dict.fromkeys(refs, NOTHING),
@@ -202,6 +215,8 @@ def test_a_key_is_taken_only_with_what_it_waits_for() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=costs,
@@ -212,6 +227,8 @@ def test_a_key_is_taken_only_with_what_it_waits_for() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=costs,
@@ -239,6 +256,8 @@ def test_a_key_is_taken_with_what_it_waits_for_at_any_depth() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs=dict.fromkeys(refs, NOTHING),
@@ -278,6 +297,8 @@ def test_what_reads_an_asset_being_rebuilt_waits_for_all_of_it(
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(refs[:2] if unpublished == KeyState.STALE else refs[1:2]),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset({refs[0]} if unpublished == KeyState.CURRENT else ()),
         costs={
@@ -310,6 +331,8 @@ def test_what_reads_an_asset_being_rebuilt_names_the_key_it_waits_for() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(refs[:2]),
+        withheld=frozenset(),
         reads={**_by_year(keys=keys), refs[3]: (refs[0],)},
         pending=frozenset(),
         costs={
@@ -321,9 +344,38 @@ def test_what_reads_an_asset_being_rebuilt_names_the_key_it_waits_for() -> None:
     )
 
     assert done.taken == (refs[0],)
+    assert done.unpublished == {refs[0]}
     assert _reasons(keys=done.output.keys)[f"{DERIVED} 2023"] == (
         "not built yet; left for a later run, "
         f"as it waits for {SALES} 2024, which is left too"
+    )
+
+
+def test_a_new_key_of_an_asset_whose_logic_changed_is_built_unpublished() -> None:
+    keys = (
+        _key(asset=SALES, key="2025", state=KeyState.MISSING),
+        _key(asset=SALES, key="2024", state=KeyState.STALE),
+    )
+    refs = [KeyRef(asset=SALES, key=each.key) for each in keys]
+
+    done = cut(
+        plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
+        alone={},
+        refreshed=frozenset(),
+        rebuilt=frozenset(refs[1:]),
+        withheld=frozenset(refs[:1]),
+        reads=dict.fromkeys(refs, ()),
+        pending=frozenset(),
+        costs=dict.fromkeys(refs, Cost(bytes=1, duration=None, spend_gbp=None)),
+        budget=WIDE,
+        asked=EVERY_KEY,
+    )
+
+    assert done.taken == tuple(refs)
+    assert done.unpublished == set(refs)
+    assert _reasons(keys=done.output.keys)[f"{SALES} 2025"] == (
+        "not built yet; built unpublished, as its asset's logic changed,"
+        " to be published with the rest of it"
     )
 
 
@@ -336,6 +388,8 @@ def test_a_key_past_several_lines_names_the_first_the_budget_lists() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=dict.fromkeys(refs, ()),
         pending=frozenset(),
         costs=dict.fromkeys(refs, every),
@@ -372,6 +426,9 @@ def test_a_version_waiting_for_the_rest_of_its_asset_holds_back_what_reads_it() 
         # The missing key is estimated as large as its pending neighbour
         budget=WIDE.model_copy(update={"bytes": 5}),
         refreshed=frozenset(),
+        waits=NO_WAITS.model_copy(
+            update={"pending": frozenset({KeyRef(asset=SALES, key="2025")})}
+        ),
         asked=EVERY_KEY,
     )
 
@@ -394,6 +451,8 @@ def test_keys_with_nothing_to_do_are_never_cut_and_cost_nothing() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=dict.fromkeys(refs, ()),
         pending=frozenset(),
         costs={refs[1]: NOTHING},
@@ -461,6 +520,7 @@ def test_a_key_the_run_leaves_alone_costs_nothing_and_says_why() -> None:
         # Room for one key, which none of those left alone takes
         budget=WIDE.model_copy(update={"keys": 1}),
         refreshed=frozenset(),
+        waits=NO_WAITS,
         asked=EVERY_KEY,
     )
 
@@ -468,11 +528,13 @@ def test_a_key_the_run_leaves_alone_costs_nothing_and_says_why() -> None:
     assert _reasons(keys=done.output.keys) == {
         f"{RAW} 2025": "not built yet; left for a later run, waiting out its"
         " backoff until 2026-12-15T10:00:00+00:00",
-        f"{RAW} 2024": "not built yet; left as readers see it until promotion",
+        f"{RAW} 2024": "not built yet; left for a later run, waiting out its"
+        " backoff until 2026-12-15T10:00:00+00:00",
         f"{SALES} 2025": "not built yet; left for a later run,"
         f" as it reads {RAW} 2025, which is left too",
         f"{SALES} 2024": "not built yet",
-        f"{SALES} 2023": "not built yet; left as readers see it until promotion",
+        f"{SALES} 2023": "not built yet; left for a later run, past the run's key"
+        " budget",
     }
 
 
@@ -491,6 +553,8 @@ def test_keys_refreshed_by_new_data_upstream_move_alone() -> None:
         plan=PlanOutput(planned_at=PLANNED_AT, keys=keys),
         alone={},
         refreshed=frozenset(refs),
+        rebuilt=frozenset(),
+        withheld=frozenset(),
         reads=_by_year(keys=keys),
         pending=frozenset(),
         costs={
@@ -548,14 +612,21 @@ def test_a_refreshed_key_is_worked_unless_waiting_out_its_backoff() -> None:
             ),
         ),
         budget=WIDE,
-        # All but the last, whose code changed
+        # All but the last, whose code changed, so it is rebuilt to be compared
         refreshed=frozenset(refs[:4]),
+        waits=Awaiting(
+            rebuilt=frozenset(refs[4:]),
+            withheld=frozenset(),
+            behind={},
+            pending=frozenset(),
+        ),
         asked=EVERY_KEY,
     )
 
     # What is refreshed by raw left alone waits for it: built from what readers
     # see of it, it would come out as readers see it, and build nothing
-    assert done.taken == (refs[1], refs[3])
+    assert done.taken == (refs[1], refs[3], refs[4])
+    assert done.unpublished == {refs[4]}
     assert _reasons(keys=done.output.keys) == {
         f"{RAW} 2025": "not built yet; left for a later run, waiting out its"
         " backoff until 2026-12-15T10:00:00+00:00",
@@ -563,7 +634,8 @@ def test_a_refreshed_key_is_worked_unless_waiting_out_its_backoff() -> None:
         f"{SALES} 2025": f"not built yet; left for a later run, as it reads {RAW}"
         " 2025, which is left too",
         f"{SALES} 2024": "not built yet",
-        f"{SALES} 2023": "not built yet; left as readers see it until promotion",
+        f"{SALES} 2023": "not built yet; rebuilt unpublished, to be compared with"
+        " what readers see",
     }
 
 
@@ -591,6 +663,7 @@ def test_a_filtered_plan_takes_the_keys_asked_for_with_what_they_wait_for() -> N
         holdings=Holdings(snapshot={}, versions=(), steps=()),
         budget=WIDE,
         refreshed=frozenset(),
+        waits=NO_WAITS,
         asked=KeyFilter(assets=frozenset({SALES}), first="2024", last="2024"),
     )
 
@@ -617,6 +690,7 @@ def test_a_key_asked_for_is_cut_to_the_budget_with_what_it_waits_for() -> None:
         holdings=Holdings(snapshot={}, versions=(), steps=()),
         budget=WIDE.model_copy(update={"keys": 2}),
         refreshed=frozenset(),
+        waits=NO_WAITS,
         asked=KeyFilter(assets=frozenset({DERIVED}), first=None, last=None),
     )
 
@@ -655,6 +729,7 @@ def test_what_a_key_asked_for_waits_for_is_held_with_it_when_it_waits() -> None:
         holdings=Holdings(snapshot={}, versions=(), steps=(failed,)),
         budget=WIDE,
         refreshed=frozenset(),
+        waits=NO_WAITS,
         asked=KeyFilter(assets=frozenset({DERIVED}), first=None, last=None),
     )
 
@@ -686,6 +761,7 @@ def test_a_key_asked_for_waits_out_the_backoff_of_what_it_reads() -> None:
         holdings=Holdings(snapshot={}, versions=(), steps=(failed,)),
         budget=WIDE,
         refreshed=frozenset(),
+        waits=NO_WAITS,
         asked=KeyFilter(assets=frozenset({SALES}), first=None, last=None),
     )
 

@@ -158,10 +158,13 @@ def test_every_problem_is_listed_at_once(tmp_path: Path) -> None:
 
     problems = _load(tmp_path=tmp_path, text=text).splitlines()
 
-    kinds = "identifier, money_gbp, event_date, postcode, lsoa_code, latitude"
+    kinds = (
+        "identifier, money_gbp, event_date, postcode, lsoa_code, gss_code,"
+        " latitude, longitude, easting"
+    )
     suites = "daily_series, monthly_series, yearly_series"
     assert problems[1:] == [
-        f"  table.columns.code.kind: zip is not a kind: {kinds}, longitude",
+        f"  table.columns.code.kind: zip is not a kind: {kinds}, northing",
         f"  table.suites: weekly_series is not a suite: {suites}",
         (
             "  table.suites: weekly_series judge the event_date columns, and the"

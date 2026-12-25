@@ -31,8 +31,8 @@ def _members(*, data: bytes) -> Check:
     )
 
 
-def _field_count(*, data: bytes) -> Check:
-    return RawZipFieldCount(members=STREETS).check(
+def _field_count(*, data: bytes, fields: int | None) -> Check:
+    return RawZipFieldCount(members=STREETS, fields=fields).check(
         subject=raw_subject_of(data=data, previous_size=None)
     )
 
@@ -95,7 +95,7 @@ def test_a_member_that_does_not_read_back_as_written_fails() -> None:
 
 
 def test_members_whose_rows_match_their_headers_pass() -> None:
-    assert _field_count(data=ARCHIVE) == Check(
+    assert _field_count(data=ARCHIVE, fields=None) == Check(
         validator=ValidatorName.RAW_ZIP_FIELD_COUNT,
         column_name=None,
         passed=True,
@@ -112,14 +112,47 @@ def test_members_whose_rows_match_their_headers_pass() -> None:
     ],
 )
 def test_rows_of_another_width_fail(rows: bytes, other: int) -> None:
-    check = _field_count(data=deflated(members={STREET: ROWS, OTHER_STREET: rows}))
+    check = _field_count(
+        data=deflated(members={STREET: ROWS, OTHER_STREET: rows}), fields=None
+    )
+
+    assert not check.passed
+    assert check.measured == str(other)
+
+
+def test_members_with_no_header_row_are_judged_by_the_fields_declared() -> None:
+    rows = b'"1","Example Street"\r\n"2","Sample Road"\r\n'
+
+    assert _field_count(data=deflated(members={STREET: rows}), fields=2) == Check(
+        validator=ValidatorName.RAW_ZIP_FIELD_COUNT,
+        column_name=None,
+        passed=True,
+        measured="0",
+        expected="every row of every member has 2 fields",
+    )
+
+
+@pytest.mark.parametrize(
+    ("rows", "other"),
+    [
+        pytest.param(b'"1"\r\n"2","y"\r\n', 1, id="the first row cut short"),
+        pytest.param(b'"1","x","z"\r\n"2","y","z"\r\n', 2, id="a field added"),
+    ],
+)
+def test_members_with_no_header_row_of_another_width_fail(
+    rows: bytes, other: int
+) -> None:
+    # Every row counts, the first too, as none of them is a header
+    check = _field_count(data=deflated(members={STREET: rows}), fields=2)
 
     assert not check.passed
     assert check.measured == str(other)
 
 
 def test_a_member_with_a_byte_order_mark_is_read_as_the_build_reads_it() -> None:
-    check = _field_count(data=deflated(members={STREET: b"\xef\xbb\xbf" + ROWS}))
+    check = _field_count(
+        data=deflated(members={STREET: b"\xef\xbb\xbf" + ROWS}), fields=None
+    )
 
     assert check.passed
 
@@ -142,7 +175,7 @@ def test_a_member_with_a_byte_order_mark_is_read_as_the_build_reads_it() -> None
     ],
 )
 def test_members_that_are_not_csv_fail(data: bytes, found: str) -> None:
-    check = _field_count(data=data)
+    check = _field_count(data=data, fields=None)
 
     assert not check.passed
     assert check.measured is not None

@@ -14,20 +14,23 @@ if TYPE_CHECKING:
     import polars as pl
 
     from fryer.clean.raw_key import RawKey
-    from fryer.core.declaration import Key, Source, Table
+    from fryer.core.declaration import Source, Table
     from fryer.fetch.client import HttpClient
+    from fryer.fetch.located import Located
     from fryer.fetch.probed import Probed
     from fryer.store.fetch_record import Download
 
 
 class Fetch(Protocol):
     def __call__(
-        self, *, client: HttpClient, source: Source, key: Key, into: Path
+        self, *, client: HttpClient, source: Source, located: Located, into: Path
     ) -> Download: ...
 
 
 class Probe(Protocol):
-    def __call__(self, *, client: HttpClient, source: Source, key: Key) -> Probed: ...
+    def __call__(
+        self, *, client: HttpClient, source: Source, located: Located
+    ) -> Probed: ...
 
 
 class Build(Protocol):
@@ -51,8 +54,8 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     FetchPattern.HTTP_FILE: Pattern(
         fetch=http_file.fetch, probe=http_file.probe, build=build_configured
     ),
-    # One zip, kept whole, read by the members a key names. It is one file at
-    # the url with the key in it, as for http_file, so it is asked after alike
+    # One zip, kept whole, read by the members a key names. It is one file
+    # where the key's file is, as for http_file, so it is asked after alike
     FetchPattern.HTTP_ZIP: Pattern(
         fetch=http_zip.fetch, probe=http_file.probe, build=build_zipped
     ),

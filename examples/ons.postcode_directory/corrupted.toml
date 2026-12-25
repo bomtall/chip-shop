@@ -1,0 +1,80 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the members it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-11"
+# A server's error page, sent under a type a zip may be served as
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-11"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2026-11"
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_column_renamed_in_a_new_release"
+key = "2026-11"
+# As a release does when the areas of a column are updated, lad26cd to lad27cd
+build_error = "Data/ONSPD_NOV_2026_UK.csv: lad26cd not in the table"
+
+[[variants]]
+name = "an_unknown_grid_reference_code"
+key = "2026-11"
+# A code the declaration does not map, as a new release's guide may add
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_month_written_another_way"
+key = "2026-11"
+build_error = "conversion from `str` to `date` failed in column 'introduced'"
+
+# The table
+
+[[variants]]
+name = "a_postcode_without_its_space"
+key = "2026-11"
+caught_by = [{ validator = "text_format", column_name = "postcode" }]
+
+[[variants]]
+name = "a_postcode_used_twice"
+key = "2026-11"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "an_lsoa_code_cut_short"
+key = "2026-11"
+caught_by = [{ validator = "text_format", column_name = "lsoa_2021_code" }]
+
+[[variants]]
+name = "a_latitude_outside_the_uk"
+key = "2026-11"
+caught_by = [{ validator = "value_range", column_name = "latitude" }]
+
+[[variants]]
+name = "an_introduction_in_the_future"
+key = "2026-11"
+caught_by = [{ validator = "not_in_the_future", column_name = "introduced" }]

@@ -118,3 +118,27 @@ def test_a_new_year_upstream_refreshes_what_reads_every_year() -> None:
 
     # The new keys are missing, which a run works anyway
     assert found == {SUMMARY_ALL}
+
+
+def test_new_data_is_no_refresh_while_another_key_of_its_asset_is_of_old_logic() -> (
+    None
+):
+    # 2025 came out of a rebuild by the new code as readers see it, 2024 not
+    holdings = _built(years=YEARS)
+    rebuilt = next(
+        version.model_copy(update=CHANGED[SALES].model_dump())
+        for version in holdings.versions
+        if KeyRef(asset=version.asset, key=version.key) == SALES_2025
+    )
+
+    found = _refreshed(
+        years=YEARS,
+        hashes=CHANGED,
+        holdings=holdings.model_copy(
+            update={"versions": (*holdings.versions, rebuilt)}
+        ),
+        changed={RAW_2025: WHY},
+    )
+
+    # Built by the new code, 2025 would be new logic beside 2024's old
+    assert found == {RAW_2025}

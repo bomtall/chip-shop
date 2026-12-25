@@ -10,15 +10,15 @@ from pydantic import Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
 from fryer.fetch.errors import FetchError
-from fryer.fetch.http_file import key_url
 from fryer.fetch.probed import Probed
 from fryer.store.fetch_record import Download
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from fryer.core.declaration import Key, Source
+    from fryer.core.declaration import Source
     from fryer.fetch.client import HttpClient
+    from fryer.fetch.located import Located
 
 # ArcGIS serves GeoJSON as JSON
 MEDIA_TYPES = frozenset({"application/json"})
@@ -60,11 +60,13 @@ class _Version:
         return cls(etag=download.etag, last_modified=download.last_modified)
 
 
-def fetch(*, client: HttpClient, source: Source, key: Key, into: Path) -> Download:
+def fetch(
+    *, client: HttpClient, source: Source, located: Located, into: Path
+) -> Download:
     # Every feature of one layer, a page at a time, into one file: the features
     # are counted first, so the pages are known to hold all of them, once
     paging = _paging(source=source)
-    asked = _asked(source=source, key=key, paging=paging)
+    asked = _asked(located=located, paging=paging)
     handle, name = tempfile.mkstemp(dir=into)
     path = Path(name)
     try:
@@ -93,14 +95,16 @@ def fetch(*, client: HttpClient, source: Source, key: Key, into: Path) -> Downlo
     )
 
 
-def probe(*, client: HttpClient, source: Source, key: Key) -> Probed:
+def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     # The count a fetch starts with, and nothing more: its ETag and Last-Modified
     # are the layer's version, which the fetch record keeps. Its size is the
     # count's, not the pages', so is not compared
-    asked = _asked(source=source, key=key, paging=_paging(source=source))
+    asked = _asked(located=located, paging=_paging(source=source))
     with tempfile.TemporaryDirectory() as folder:
         counted = _counted(client=client, source=source, asked=asked, into=Path(folder))
+    # Asked as the fetch is, whose record keeps the pages' url, not the count's
     return Probed(
+        url=asked,
         final_url=counted.download.final_url,
         etag=counted.download.etag,
         last_modified=counted.download.last_modified,
@@ -108,7 +112,7 @@ def probe(*, client: HttpClient, source: Source, key: Key) -> Probed:
     )
 
 
-def _asked(*, source: Source, key: Key, paging: Paging) -> str:
+def _asked(*, located: Located, paging: Paging) -> str:
     # Every feature of the layer, in one fixed order, in WGS 84
     query = {
         "where": "1=1",
@@ -117,7 +121,7 @@ def _asked(*, source: Source, key: Key, paging: Paging) -> str:
         "orderByFields": paging.order_by,
         "f": "geojson",
     }
-    return f"{key_url(source=source, key=key)}?{urlencode(query)}"
+    return f"{located.url}?{urlencode(query)}"
 
 
 def _counted(*, client: HttpClient, source: Source, asked: str, into: Path) -> _Answer:

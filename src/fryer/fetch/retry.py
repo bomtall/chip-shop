@@ -34,10 +34,12 @@ TRANSIENT_ERRORS = (
 )
 
 
-def transient_status(*, response: httpx.Response) -> None:
+def transient_status(*, response: httpx.Response, url: str) -> None:
+    # url is the response's as it may be shown, as a failure given up on is
+    # stored with the step
     if response.status_code in TRANSIENT_STATUSES:
         raise TransientError(
-            reason=f"{response.url} answered {response.status_code}",
+            reason=f"{url} answered {response.status_code}",
             retry_after=_retry_after(value=response.headers.get("retry-after", "")),
         )
 

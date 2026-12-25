@@ -2,13 +2,13 @@ from typing import TYPE_CHECKING
 
 from fryer.core.zip_members import MembersError, members_of
 from fryer.fetch.errors import FetchError
-from fryer.fetch.http_file import key_url
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fryer.core.declaration import Key, Source
+    from fryer.core.declaration import Source
     from fryer.fetch.client import HttpClient
+    from fryer.fetch.located import Located
     from fryer.store.fetch_record import Download
 
 # The types a zip is served as. One bucket serves its zips as more than one,
@@ -24,14 +24,17 @@ ZIP_TYPES = frozenset(
 )
 
 
-def fetch(*, client: HttpClient, source: Source, key: Key, into: Path) -> Download:
-    # One zip per key, at the source's url with the key in it, kept whole as
-    # served; the build reads the members the source names from it
-    url = key_url(source=source, key=key)
+def fetch(
+    *, client: HttpClient, source: Source, located: Located, into: Path
+) -> Download:
+    # One zip per key, kept whole as served; the build reads the members the
+    # source names from it
     try:
         # Before a byte is fetched, so a source that names no members does not
         # download a zip that nothing could read
-        members_of(source=source, key=key)
+        members_of(source=source, key=located.key)
     except MembersError as error:
         raise FetchError(str(error)) from error
-    return client.download(url=url, source=source, media_types=ZIP_TYPES, into=into)
+    return client.download(
+        url=located.url, source=source, media_types=ZIP_TYPES, into=into
+    )

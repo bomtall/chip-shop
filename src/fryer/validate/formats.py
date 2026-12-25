@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 class Format(StrEnum):
     POSTCODE = auto()
     LSOA_CODE = auto()
+    GSS_CODE = auto()
 
 
 # The shapes a value may take, read character by character, since regular
@@ -38,6 +39,10 @@ _SHAPES: Mapping[Format, tuple[str, ...]] = {
     ),
     # England's and Wales's, as the GSS codes them
     Format.LSOA_CODE: ("E01999999", "W01999999"),
+    # A letter for the country, then the entity and the area, as the GSS codes
+    # every area; S99999999 and the like are its pseudo codes, for a postcode
+    # in no area of the kind
+    Format.GSS_CODE: ("A99999999",),
 }
 _CLASSES: Mapping[str, tuple[str, ...]] = {
     "A": tuple(string.ascii_uppercase),
