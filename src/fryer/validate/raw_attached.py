@@ -74,6 +74,17 @@ def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator
     return (*whole, RawZipFieldCount(members=members))
 
 
+def _series(
+    *, source: Source, key: Key, table: Table | None
+) -> tuple[RawValidator, ...]:
+    del source, key
+    if table is None:
+        return ()
+    # The config-driven build reads the file as CSV of a column per series, as
+    # many as the release has, so the width of its first row is every row's
+    return (RawNotHtml(), RawFieldCount(fields=None))
+
+
 def _pages(
     *, source: Source, key: Key, table: Table | None
 ) -> tuple[RawValidator, ...]:
@@ -88,4 +99,5 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.HTTP_FILE: _file,
     FetchPattern.HTTP_ZIP: _zip,
     FetchPattern.ARCGIS_PAGED: _pages,
+    FetchPattern.ONS_TIME_SERIES: _series,
 }

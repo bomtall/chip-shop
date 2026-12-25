@@ -6,6 +6,7 @@ import pytest
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.zipped import build_zipped
 from fryer.core.code_hash import reached_code
 from fryer.core.data_id import DataIdParts, data_id
@@ -236,3 +237,38 @@ def test_each_fetch_pattern_hashes_its_own_fetch_and_build() -> None:
     assert hashes.tables[REGIONS].code_hash == (
         reached_code(root=SRC, entries=("fryer.clean.configured_features",)).code_hash
     )
+
+
+def test_an_ons_time_series_is_hashed_by_the_file_fetch_and_its_own_reader() -> None:
+    graph = load_graph(directory=DATASETS)
+    prices = "ons.consumer_price_inflation"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{prices}", prices]
+    )
+
+    # Fetched and asked after as any one file is
+    assert hashes.fetches[f"raw.{prices}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    )
+    reader = reached_code(root=SRC, entries=(build_time_series.__module__,))
+    assert hashes.tables[prices].code_hash == reader.code_hash
+    assert {
+        "fryer.clean.ons_time_series",
+        "fryer.clean.ons_periods",
+        "fryer.clean.table",
+        "fryer.clean.cast",
+    } <= set(reader.modules)
+    assert not {"fryer.clean.headed", "fryer.clean.headerless"} & set(reader.modules)
+    assert not [
+        module
+        for module in reader.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
+    # So adding it gave no other dataset a new data id
+    for build in (build_configured, build_zipped, build_features):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert "fryer.clean.ons_time_series" not in reached.modules

@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import arcgis_paged, http_file, http_zip
@@ -60,5 +61,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # by the count that starts a fetch
     FetchPattern.ARCGIS_PAGED: Pattern(
         fetch=arcgis_paged.fetch, probe=arcgis_paged.probe, build=build_features
+    ),
+    # One file, fetched and asked after as for http_file, whose columns are
+    # series, read as a row per value
+    FetchPattern.ONS_TIME_SERIES: Pattern(
+        fetch=http_file.fetch, probe=http_file.probe, build=build_time_series
     ),
 }
