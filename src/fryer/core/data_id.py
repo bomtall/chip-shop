@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
     from pydantic.main import IncEx
 
-    from fryer.core.declaration import AssetName, Declaration, Key
+    from fryer.core.declaration import AssetName, Column, Declaration, Key
     from fryer.core.ids import ContentHash
 
 # Fields that cannot change what a key contains, so changing one rebuilds nothing.
@@ -27,6 +27,12 @@ LEFT_OUT_OF_TABLE = frozenset({"suites", "validators"})
 # Another name a column may have only lets a file headed so build, as a
 # release that renames it is, so naming one rebuilds no release already read
 LEFT_OUT_OF_COLUMNS = frozenset({"bounds", "also_named"})
+# The keys whose files have a column are hashed only where declared, so a
+# column with neither end keeps the hash it had before ranges were declared.
+# A range does decide what a key holds: narrowed past a key built while the
+# column was open, it nulls a column that key's file has, so the key must be
+# rebuilt, and refused, rather than keep values its declaration denies
+RANGE_ENDS = ("first_key", "last_key")
 LEFT_OUT_OF_SOURCE = frozenset({"max_shrink"})
 
 
@@ -52,17 +58,24 @@ def config_hash(*, declaration: Declaration) -> str:
         "source": set(LEFT_OUT_OF_SOURCE),
         "table": {
             **dict.fromkeys(LEFT_OUT_OF_TABLE, True),
-            "columns": {"__all__": set(LEFT_OUT_OF_COLUMNS)},
+            "columns": {"__all__": {*LEFT_OUT_OF_COLUMNS, *RANGE_ENDS}},
         },
     }
     config = declaration.model_dump(mode="json", exclude=exclude)
-    if config["table"] is not None:
+    if declaration.table is not None:
+        declared = declaration.table.columns
         # A file without a header row is read by position, so the order of the
         # columns is content; a list keeps it where sorting the keys would not
         config["table"]["columns"] = [
-            [name, column] for name, column in config["table"]["columns"].items()
+            [name, {**column, **_range(column=declared[name])}]
+            for name, column in config["table"]["columns"].items()
         ]
     return _hash_json(value=config)
+
+
+def _range(*, column: Column) -> dict[str, Key]:
+    ends = dict(zip(RANGE_ENDS, (column.first_key, column.last_key), strict=True))
+    return {end: key for end, key in ends.items() if key is not None}
 
 
 def environment_hash(*, export: str, python: str) -> str:

@@ -1,5 +1,4 @@
 import tempfile
-import tomllib
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,8 +14,8 @@ from fryer.core.declaration import (
     Source,
     Table,
 )
-from fryer.core.frozen import FrozenModel
-from fryer.core.ids import ContentHash, Digest
+from fryer.core.golden import EXAMPLES as EXAMPLES_FOLDER
+from fryer.core.golden import Golden, golden_path, parse_golden
 from fryer.core.load import load_declaration
 from fryer.fetch.listing import offered as listing_offers
 from fryer.run.build import configured, digits_of
@@ -26,13 +25,14 @@ from tests.examples.zipped import served
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from fryer.core.ids import ContentHash
+
 REPO = Path(__file__).parents[2]
 DATASETS = REPO / "datasets"
 # One folder per dataset, named after it: its raw fixture, a file or a folder
 # per key, named by it, and the content hash each key builds to
-EXAMPLES = REPO / "examples"
+EXAMPLES = REPO / EXAMPLES_FOLDER
 RAW = "raw"
-GOLDEN = "golden.toml"
 # Beside the raw fixture of a dataset that discovers its keys: its source's
 # listing as the source serves it, trimmed, and with no real data in it
 LISTING = "listing.json"
@@ -45,10 +45,6 @@ HEADING = f"""\
 # The content hash each key's fixture builds to. A change here declares a change
 # to the data; it is made only by {REGENERATE}
 """
-
-
-class Golden(FrozenModel):
-    content: dict[Key, Digest]
 
 
 def declaration(*, asset: str) -> Declaration:
@@ -83,8 +79,8 @@ def fixtures(*, asset: str) -> dict[Key, Path]:
 
 
 def read_golden(*, asset: str) -> Golden:
-    text = (EXAMPLES / asset / GOLDEN).read_text(encoding="utf-8")
-    return Golden.model_validate(tomllib.loads(text))
+    path = golden_path(asset=asset)
+    return parse_golden(text=(REPO / path).read_text(encoding="utf-8"), where=str(path))
 
 
 def golden_text(*, golden: Golden) -> str:

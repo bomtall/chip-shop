@@ -17,6 +17,7 @@ from fryer.validate.validator import ValidatorName
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.examples.zipped import served
 from tests.fetch.local import Reply, Routes, Sleeper, mock_transport, sleeper
+from tests.run.goldens import UNDECLARED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -104,6 +105,7 @@ def _run_with(
             budget=ROOMY,
             waivers=(),
             asked=EVERY_KEY,
+            goldens=UNDECLARED,
         )
 
 

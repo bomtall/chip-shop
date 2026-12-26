@@ -129,6 +129,15 @@ def test_a_key_listed_twice_is_refused(
     assert expected in _refusal(model=type(output), data=data)
 
 
+def test_an_asset_held_twice_is_refused() -> None:
+    data = _dumped(output=sample_status())
+    data["held_assets"] = [*data["held_assets"], data["held_assets"][0]]
+
+    assert "held_assets lists ons.postcode_directory" in _refusal(
+        model=StatusOutput, data=data
+    )
+
+
 @pytest.mark.parametrize("model", [Held, HeldKey])
 def test_a_hold_lists_only_failed_checks(model: type[Held | HeldKey]) -> None:
     data = {

@@ -8,11 +8,13 @@ from fryer.cli.checkout import (
     SOURCE,
     WAIVERS,
     CheckoutError,
+    CheckoutGoldens,
     checkout_code,
     git_state,
     outside_git,
 )
 from fryer.core.data_id import environment_hash, interpreter, locked_export
+from fryer.core.golden import Golden, GoldenError, golden_path
 from tests.cli.repo import committed, git
 
 REPO = Path(__file__).parents[2]
@@ -104,3 +106,66 @@ def test_the_code_of_this_checkout() -> None:
     assert code.git_sha == state.sha
     assert code.git_dirty == state.dirty
     assert code.image_digest is None
+
+
+SALES = "land_registry.price_paid"
+OLD = Golden(content={"2013": "a" * 64})
+NEW = Golden(content={"2013": "b" * 64})
+
+
+def _write_golden(*, folder: Path, golden: Golden) -> None:
+    path = folder / golden_path(asset=SALES)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'[content]\n"2013" = "{golden.content["2013"]}"\n', encoding="utf-8"
+    )
+
+
+def _golden_commit(*, folder: Path, golden: Golden) -> str:
+    _write_golden(folder=folder, golden=golden)
+    git(folder=folder, arguments=("add", "examples"))
+    git(folder=folder, arguments=("commit", "--quiet", "-m", "golden"))
+    return git(folder=folder, arguments=("rev-parse", "HEAD")).strip()
+
+
+def test_a_golden_is_read_as_the_checkout_holds_it_and_as_each_commit_did(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "repo"
+    before = committed(folder=folder)
+    old = _golden_commit(folder=folder, golden=OLD)
+    # Changed, and not committed yet, as in a personal space
+    _write_golden(folder=folder, golden=NEW)
+    goldens = CheckoutGoldens(checkout=folder)
+
+    assert goldens.now(asset=SALES) == NEW
+    assert goldens.at(commit=old, asset=SALES) == OLD
+    # A commit from before the example was added has none
+    assert goldens.at(commit=before, asset=SALES) is None
+    assert goldens.now(asset="ons.postcode_directory") is None
+
+
+def test_a_commit_not_in_the_checkout_is_refused(tmp_path: Path) -> None:
+    committed(folder=tmp_path / "repo")
+    goldens = CheckoutGoldens(checkout=tmp_path / "repo")
+
+    with pytest.raises(GoldenError) as raised:
+        goldens.at(commit="f" * 40, asset=SALES)
+
+    assert f"commit {'f' * 40} is not in" in str(raised.value)
+
+
+def test_a_golden_that_does_not_read_is_refused(tmp_path: Path) -> None:
+    folder = tmp_path / "repo"
+    committed(folder=folder)
+    path = folder / golden_path(asset=SALES)
+    path.parent.mkdir(parents=True)
+    path.write_text('[content]\n"2013" = "not a hash"\n', encoding="utf-8")
+    git(folder=folder, arguments=("add", "examples"))
+    git(folder=folder, arguments=("commit", "--quiet", "-m", "broken"))
+    sha = git(folder=folder, arguments=("rev-parse", "HEAD")).strip()
+
+    with pytest.raises(GoldenError) as raised:
+        CheckoutGoldens(checkout=folder).at(commit=sha, asset=SALES)
+
+    assert f"golden.toml at commit {sha} is not a golden file" in str(raised.value)
