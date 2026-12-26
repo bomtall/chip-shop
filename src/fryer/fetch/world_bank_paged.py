@@ -10,7 +10,6 @@ from pydantic import AfterValidator, Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
 from fryer.fetch.errors import FetchError
-from fryer.fetch.http_file import key_url
 from fryer.fetch.json_pages import json_page, page_file
 from fryer.fetch.probed import Probed
 from fryer.store.fetch_record import Download
@@ -21,6 +20,7 @@ if TYPE_CHECKING:
     from fryer.core.declaration import Key, Source
     from fryer.fetch.client import HttpClient
     from fryer.fetch.json_pages import Page
+    from fryer.fetch.located import Located
 
 # Records asked for in each page, about 250 kB of them, so a page that times
 # out is little to ask for again. Pages of this size of every economy are
@@ -96,12 +96,14 @@ class _Version:
         )
 
 
-def fetch(*, client: HttpClient, source: Source, key: Key, into: Path) -> Download:
+def fetch(
+    *, client: HttpClient, source: Source, located: Located, into: Path
+) -> Download:
     # Every record of one indicator, a page at a time, into one file. The first
     # page says how many records there are, so the pages are known to hold all
     # of them, once
     _refuse_params(source=source)
-    asked = _asked(source=source, key=key, per_page=PER_PAGE)
+    asked = _asked(located=located, per_page=PER_PAGE)
     with page_file(into=into, asked=asked.url, largest=client.largest) as pages:
         first = _answer(client=client, source=source, asked=asked, number=1, into=into)
         _check_pages(metadata=first.metadata, asked=asked)
@@ -113,7 +115,7 @@ def fetch(*, client: HttpClient, source: Source, key: Key, into: Path) -> Downlo
             if _Version.of(metadata=answer.metadata) != version:
                 msg = f"{asked.url} changed while it was paged"
                 raise FetchError(msg)
-            _check_records(answer=answer, key=key)
+            _check_records(answer=answer, key=located.key)
             pages.keep(body=answer.page.body, url=answer.page.download.url)
     # The API's own Last-Modified is when its cache took a copy of each url, a
     # different time for each page and each day, so it says nothing of the
@@ -129,17 +131,19 @@ def fetch(*, client: HttpClient, source: Source, key: Key, into: Path) -> Downlo
     )
 
 
-def probe(*, client: HttpClient, source: Source, key: Key) -> Probed:
+def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     # The first page of a single record, which says the day the source was last
     # updated, as the fetch record keeps it. Its size is the page's, not the
     # pages', so is not compared
     _refuse_params(source=source)
-    asked = _asked(source=source, key=key, per_page=PROBED)
+    asked = _asked(located=located, per_page=PROBED)
     with tempfile.TemporaryDirectory() as folder:
         first = _answer(
             client=client, source=source, asked=asked, number=1, into=Path(folder)
         )
+    # Asked as the fetch is, whose record keeps the pages' url, not the probe's
     return Probed(
+        url=_asked(located=located, per_page=PER_PAGE).url,
         final_url=first.page.download.final_url,
         etag=None,
         last_modified=first.metadata.updated(),
@@ -153,9 +157,9 @@ def _refuse_params(*, source: Source) -> None:
         raise FetchError(msg)
 
 
-def _asked(*, source: Source, key: Key, per_page: int) -> _Asked:
+def _asked(*, located: Located, per_page: int) -> _Asked:
     query = urlencode({"format": "json", "per_page": per_page})
-    return _Asked(url=f"{key_url(source=source, key=key)}?{query}", per_page=per_page)
+    return _Asked(url=f"{located.url}?{query}", per_page=per_page)
 
 
 def _final(*, asked: _Asked, page: Page) -> str:

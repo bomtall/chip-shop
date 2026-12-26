@@ -1,0 +1,86 @@
+name = "os.code_point_open"
+description = "Every current postcode unit in Great Britain, with the point on the British National Grid it is placed at and the areas that point falls in, as Ordnance Survey's Code-Point Open last released it."
+licence = "OGL-3.0"
+attribution = "Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains National Statistics data © Crown copyright and database right."
+
+[source]
+fetch = "http_zip"
+# The downloads API offers only the newest release, at a url that names none:
+# it redirects to the release's zip, by a link signed for an hour, in a
+# storage account. A release replaces the one before, as a new version of the
+# key, since postcodes that end drop out of it
+url = "https://api.os.uk/downloads/v1/products/CodePointOpen/downloads?area={key}&format=CSV&redirect"
+hosts = ["api.os.uk", "omseprd1stdstordownload.blob.core.windows.net"]
+terms = "https://docs.os.uk/os-downloads/products/areas-and-zones-portfolio/code-point-open/code-point-open-overview"
+# One member a postcode area. The documents beside them, the column headers
+# among them, are kept in the raw file, unread
+params = { member_prefix = "Data/CSV/", member_suffix = ".csv" }
+
+[keys]
+kind = "static"
+# The one area the API offers, Great Britain
+values = ["GB"]
+
+[table]
+primary_key = ["postcode"]
+# A member of data has no header row; the zip gives the columns once, in a
+# document of their own, so they are declared here in its order instead
+
+[table.columns.postcode]
+dtype = "str"
+kind = "postcode"
+
+# How the point was placed, from within the building of an address to none
+
+[table.columns.positional_quality]
+dtype = "str"
+
+[table.columns.positional_quality.map]
+"10" = "within_the_nearest_matched_building"
+"20" = "within_the_nearest_matched_building_by_inspection"
+"30" = "within_50_metres"
+"40" = "mean_of_addresses_since_deleted"
+"50" = "estimated_from_neighbouring_postcodes"
+"60" = "postcode_sector_mean"
+"90" = "no_coordinates"
+
+# In whole metres. A postcode without coordinates is placed at 0, which is
+# read as null, as no postcode is at the grid's origin
+
+[table.columns.easting]
+dtype = "i64"
+kind = "easting"
+nulls = ["0"]
+
+[table.columns.northing]
+dtype = "i64"
+kind = "northing"
+nulls = ["0"]
+
+[table.columns.country]
+dtype = "str"
+
+[table.columns.country.map]
+"E92000001" = "england"
+"S92000003" = "scotland"
+"W92000004" = "wales"
+
+# The GSS codes of the areas the point falls in, each null where it falls in
+# none: most fall in no county, the NHS regions are England's alone, and a
+# postcode without a point, or placed at its sector's mean, falls in no
+# district or ward
+
+[table.columns.nhs_region_code]
+dtype = "str"
+
+[table.columns.nhs_health_authority_code]
+dtype = "str"
+
+[table.columns.county_code]
+dtype = "str"
+
+[table.columns.district_code]
+dtype = "str"
+
+[table.columns.ward_code]
+dtype = "str"

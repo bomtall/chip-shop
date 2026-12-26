@@ -16,7 +16,7 @@ from tests.examples.golden import (
     fixtures,
     read_golden,
 )
-from tests.fetch.local import sleeper
+from tests.fetch.local import at, sleeper
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -101,6 +101,7 @@ def test_a_change_to_one_value_of_the_fixture_changes_its_hash(
 def test_the_population_is_paged_whole(tmp_path: Path) -> None:
     # Every economy and year, about 4 MB in pages of 1000, from the World Bank
     source = declared_source(asset="world_bank.population")
+    located = at(source=source, key="SP.POP.TOTL")
     sleep = sleeper()
 
     with HttpClient(
@@ -109,9 +110,9 @@ def test_the_population_is_paged_whole(tmp_path: Path) -> None:
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        probed = world_bank_paged.probe(client=client, source=source, key="SP.POP.TOTL")
+        probed = world_bank_paged.probe(client=client, source=source, located=located)
         download = world_bank_paged.fetch(
-            client=client, source=source, key="SP.POP.TOTL", into=tmp_path
+            client=client, source=source, located=located, into=tmp_path
         )
 
     pages = [json.loads(page) for page in download.path.read_bytes().splitlines()]

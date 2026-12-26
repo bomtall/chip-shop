@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 POSTCODES = TextFormat(column="postcode", format=Format.POSTCODE)
 LSOA_CODES = TextFormat(column="lsoa_code", format=Format.LSOA_CODE)
+GSS_CODES = TextFormat(column="lsoa_code", format=Format.GSS_CODE)
 
 
 def _check(*, validator: TextFormat, values: Sequence[str | None]) -> Check:
@@ -89,6 +90,20 @@ def test_an_english_or_welsh_lsoa_code_fits(code: str) -> None:
 )
 def test_any_other_lsoa_code_fails(code: str) -> None:
     check = _check(validator=LSOA_CODES, values=["E01000002", code, "W01000003"])
+
+    assert check.measured == "1"
+
+
+@pytest.mark.parametrize("code", ["S01000001", "N21000192", "L99999999", "E06000001"])
+def test_a_gss_code_of_any_area_fits(code: str) -> None:
+    assert _check(validator=GSS_CODES, values=["E01000002", code, "W01000003"]).passed
+
+
+@pytest.mark.parametrize(
+    "code", ["95GG20S1", "E0100001", "E010000011", "e01000001", "E0100000A"]
+)
+def test_any_other_gss_code_fails(code: str) -> None:
+    check = _check(validator=GSS_CODES, values=["E01000002", code, "W01000003"])
 
     assert check.measured == "1"
 

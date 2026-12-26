@@ -9,7 +9,7 @@ from fryer.fetch import world_bank_paged
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
-from tests.fetch.local import Reply, Routes, mock_transport, sleeper
+from tests.fetch.local import Reply, Routes, at, mock_transport, sleeper
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -117,7 +117,10 @@ def _fetch(*, routes: Routes, source: Source, into: Path) -> Download:
         sleep=sleep,
     ) as client:
         return world_bank_paged.fetch(
-            client=client, source=source, key=INDICATOR, into=into
+            client=client,
+            source=source,
+            located=at(source=source, key=INDICATOR),
+            into=into,
         )
 
 
@@ -181,7 +184,10 @@ def test_a_page_the_api_was_too_busy_to_send_is_asked_for_again(
         sleep=sleep,
     ) as client:
         download = world_bank_paged.fetch(
-            client=client, source=_source(), key=INDICATOR, into=tmp_path
+            client=client,
+            source=_source(),
+            located=at(source=_source(), key=INDICATOR),
+            into=tmp_path,
         )
 
     assert download.path.read_bytes() == FIRST.body + b"\n" + LAST.body + b"\n"
@@ -201,6 +207,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
         fetch="world_bank_paged", hosts=(HOST,), terms="Synthetic test data"
     )
 
+    # Where its key is located, as for every pattern, before a byte is fetched
     with pytest.raises(FetchError) as raised:
         _fetch(routes=_three(), source=source, into=tmp_path)
 
@@ -419,7 +426,10 @@ def test_pages_past_the_policys_largest_together_are_never_kept(
         pytest.raises(FetchError) as raised,
     ):
         world_bank_paged.fetch(
-            client=client, source=_source(), key=INDICATOR, into=tmp_path
+            client=client,
+            source=_source(),
+            located=at(source=_source(), key=INDICATOR),
+            into=tmp_path,
         )
 
     assert f"{ASKED} sent more than {largest} bytes over its pages" in str(raised.value)
@@ -441,9 +451,13 @@ def test_a_probe_asks_for_one_record_and_gives_the_day_the_source_was_updated() 
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        probed = world_bank_paged.probe(client=client, source=_source(), key=INDICATOR)
+        probed = world_bank_paged.probe(
+            client=client, source=_source(), located=at(source=_source(), key=INDICATOR)
+        )
 
     assert routes.places() == [ROBOTS, f"{one}&page=1"]
+    # Asked as the fetch records it, so a probe compares with the fetch's url
+    assert probed.url == ASKED
     assert probed.final_url == f"{one}&page=1"
     assert probed.etag is None
     assert probed.last_modified == datetime(2026, 12, 16, tzinfo=UTC)
@@ -452,6 +466,7 @@ def test_a_probe_asks_for_one_record_and_gives_the_day_the_source_was_updated() 
 
 
 def test_a_probe_of_a_source_with_params_is_refused() -> None:
+    source = _source(params={"per_page": 50})
     sleep = sleeper()
 
     with (
@@ -464,7 +479,7 @@ def test_a_probe_of_a_source_with_params_is_refused() -> None:
         pytest.raises(FetchError) as raised,
     ):
         world_bank_paged.probe(
-            client=client, source=_source(params={"per_page": 50}), key=INDICATOR
+            client=client, source=source, located=at(source=source, key=INDICATOR)
         )
 
     assert "world_bank_paged reads no params" in str(raised.value)

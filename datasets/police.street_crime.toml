@@ -28,6 +28,8 @@ lag_steps = 2
 # can be given to more than one row, and whole rows repeat. So a row is keyed
 # by where it was read: its force's member and its place in it
 primary_key = ["member", "row"]
+# Each force's member names its columns in its first row
+header_row = true
 
 # In the order of the source's columns, then the two the reader adds
 

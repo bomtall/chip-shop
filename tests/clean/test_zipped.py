@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
 from fryer.clean.error import CleanError
@@ -21,8 +22,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    import polars as pl
-
 # Each key's street members, as police crime names them
 STREETS = Source(
     fetch="http_zip",
@@ -33,9 +32,12 @@ STREETS = Source(
 )
 KEY = "2024-05"
 TEXT = Column(dtype=DType.STR)
-PLACES = Table(primary_key=("id",), columns={"id": TEXT, "place": TEXT})
+PLACES = Table(
+    primary_key=("id",), header_row=True, columns={"id": TEXT, "place": TEXT}
+)
 KEYED = Table(
     primary_key=("member", "row"),
+    header_row=True,
     columns={
         "id": TEXT,
         "place": TEXT,
@@ -43,6 +45,12 @@ KEYED = Table(
         "row": Column(dtype=DType.I64, source_name="zip_row"),
     },
 )
+
+
+# The same, with no header row in a member, as Code-Point Open writes them
+UNHEADED = PLACES.model_copy(update={"header_row": False})
+UNHEADED_KEYED = KEYED.model_copy(update={"header_row": False})
+UNHEADED_ROWS = b'"1","Example Street"\r\n"2",""\r\n'
 
 
 def _built(*, table: Table, data: bytes, tmp_path: Path) -> pl.DataFrame:
@@ -166,3 +174,35 @@ def test_a_member_whose_columns_differ_is_named_in_the_error(tmp_path: Path) -> 
     assert f"{OTHER_STREET}: the source has columns that are not declared: extra" in (
         refusal
     )
+
+
+def test_a_member_with_no_header_row_is_read_by_position(tmp_path: Path) -> None:
+    data = deflated(members={STREET: UNHEADED_ROWS, OTHER_STREET: b'"3","x"\r\n'})
+
+    built = _built(table=UNHEADED, data=data, tmp_path=tmp_path)
+
+    assert built.to_dict(as_series=False) == {
+        "id": ["1", "2", "3"],
+        "place": ["Example Street", None, "x"],
+    }
+
+
+def test_a_member_with_no_header_row_is_keyed_from_its_first_row(
+    tmp_path: Path,
+) -> None:
+    data = deflated(members={STREET: UNHEADED_ROWS})
+
+    built = _built(table=UNHEADED_KEYED, data=data, tmp_path=tmp_path)
+
+    assert built.select("member", "row").rows() == [(STREET, 1), (STREET, 2)]
+
+
+def test_a_member_with_no_header_row_and_a_field_not_quoted_fails(
+    tmp_path: Path,
+) -> None:
+    data = deflated(members={STREET: b'"1",\r\n'})
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(table=UNHEADED, data=data, tmp_path=tmp_path)
+
+    assert "a row has fewer than the 2 fields declared" in str(raised.value)

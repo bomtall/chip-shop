@@ -13,6 +13,8 @@ from fryer.core.period import Step, first_day
 RAW_PREFIX = "raw."
 # Where a key goes in a source's url, as in pp-{key}.csv
 KEY_FIELD = "{key}"
+# Where an item's id goes in the url of an ArcGIS item's file
+ITEM_FIELD = "{item}"
 
 
 def _is_word(text: str) -> bool:
@@ -131,6 +133,10 @@ class Column(FrozenModel):
     kind: Identifier | None = None
     # The column's header in the source file, when it is not the column's name
     source_name: str | None = Field(default=None, min_length=1)
+    # Other headers the source gives it, as a release that renames it does, so
+    # one declaration reads every release: a file is read by whichever of its
+    # names its header has. A file read by position is read by its source_name
+    also_named: tuple[Annotated[str, Field(min_length=1)], ...] = ()
     # How a date or datetime is written in the source, in strftime codes; ISO 8601
     # when not given
     time_format: str | None = Field(default=None, min_length=1)
@@ -185,10 +191,12 @@ class Column(FrozenModel):
 
     @model_validator(mode="after")
     def _shape_has_no_source_name(self) -> Self:
-        if self.dtype == DType.GEOMETRY and self.source_name is not None:
+        if self.dtype == DType.GEOMETRY and (
+            self.source_name is not None or self.also_named
+        ):
             msg = (
                 "a geometry column is read from each feature's shape, not from a"
-                " named field, so it has no source_name"
+                " named field, so it has no source_name or also_named"
             )
             raise ValueError(msg)
         return self
@@ -230,12 +238,43 @@ class LinkListing(FrozenModel):
     media_type: str = Field(min_length=1)
 
 
+class ItemListing(FrozenModel):
+    # ArcGIS Online's search results, as JSON, each item a file named by the
+    # release it holds, so a new release is found as a new item. An item's
+    # file is at a url of its id, which no key gives, so each key's url is the
+    # one its item was listed with
+    kind: Literal["arcgis_items"]
+    url: str
+    media_type: str = Field(min_length=1)
+    # How an item's file is named, in strftime codes, such as ONSPD_%b_%Y.zip,
+    # so an item named otherwise, such as a user guide, is passed over
+    names: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+    # Where an item's file is, with {item} for its id
+    file_url: str
+    # The oldest key offered, as a source may lay out its older releases
+    # otherwise than its table reads them
+    start: Key
+
+
+Listing = Annotated[LinkListing | ItemListing, Field(discriminator="kind")]
+
+
 class DiscoveredKeys(FrozenModel):
     kind: Literal["discovered"]
     # How a key is written, so text that is not one, such as last-5-years, is
     # passed over. A key names a release, which need not hold that period alone
     step: Step
-    listing: LinkListing
+    listing: Listing
+
+    @model_validator(mode="after")
+    def _start_fits_step(self) -> Self:
+        if isinstance(self.listing, ItemListing):
+            try:
+                first_day(step=self.step, key=self.listing.start)
+            except ValueError as error:
+                msg = f"listing.start {error}"
+                raise ValueError(msg) from error
+        return self
 
 
 class StaticKeys(FrozenModel):
@@ -348,9 +387,16 @@ class Table(FrozenModel):
             raise ValueError(msg)
         return self
 
+    def read_names(self) -> dict[str, tuple[str, ...]]:
+        # Every header each column may have in the source, its source name first
+        return {
+            name: (source, *self.columns[name].also_named)
+            for name, source in self.source_names().items()
+        }
+
     @model_validator(mode="after")
     def _one_column_per_source_column(self) -> Self:
-        read = list(self.source_names().values())
+        read = [each for names in self.read_names().values() for each in names]
         repeated = sorted({name for name in read if read.count(name) > 1})
         if repeated:
             msg = f"more than one column is read from {', '.join(repeated)}"
@@ -445,19 +491,13 @@ class Declaration(FrozenModel):
     def _listed_where_fetched(self) -> Self:
         if self.source is None or not isinstance(self.keys, DiscoveredKeys):
             return self
-        listing = urlsplit(self.keys.listing.url)
-        if listing.scheme not in {"http", "https"}:
-            msg = (
-                "keys.listing.url must be http or https, not"
-                f" {listing.scheme or 'missing'}"
-            )
-            raise ValueError(msg)
-        if listing.hostname not in self.source.hosts:
-            msg = (
-                f"keys.listing.url is on {listing.hostname}, which is not in"
-                " source.hosts"
-            )
-            raise ValueError(msg)
+        listing = self.keys.listing
+        _refuse_off_hosts(
+            field="keys.listing.url", url=listing.url, hosts=self.source.hosts
+        )
+        if isinstance(listing, ItemListing):
+            _items_located(listing=listing, source=self.source)
+            return self
         url = self.source.url or ""
         if url.count(KEY_FIELD) != 1 or url.endswith(KEY_FIELD):
             msg = (
@@ -466,3 +506,30 @@ class Declaration(FrozenModel):
             )
             raise ValueError(msg)
         return self
+
+
+def _refuse_off_hosts(*, field: str, url: str, hosts: tuple[str, ...]) -> None:
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"}:
+        msg = f"{field} must be http or https, not {parts.scheme or 'missing'}"
+        raise ValueError(msg)
+    if parts.hostname not in hosts:
+        msg = f"{field} is on {parts.hostname}, which is not in source.hosts"
+        raise ValueError(msg)
+
+
+def _items_located(*, listing: ItemListing, source: Source) -> None:
+    # Each key's file is where its item is, so a url of the source's own would
+    # name a second place for it
+    if source.url is not None:
+        msg = (
+            "a listing of items gives each key its item's url, so the source"
+            " declares no url"
+        )
+        raise ValueError(msg)
+    _refuse_off_hosts(
+        field="keys.listing.file_url", url=listing.file_url, hosts=source.hosts
+    )
+    if listing.file_url.count(ITEM_FIELD) != 1:
+        msg = f"keys.listing.file_url needs {ITEM_FIELD} in it once, for an item's id"
+        raise ValueError(msg)

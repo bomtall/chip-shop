@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.zip_members import members_of
+from fryer.core.zip_members import members_of, positional_names
 from fryer.validate.raw_checks import (
     RawFieldCount,
     RawNotEmpty,
@@ -70,8 +70,10 @@ def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator
     whole = (RawNotHtml(), RawZipMembers(members=members))
     if table is None:
         return whole
-    # The config-driven build reads each member by its header row
-    return (*whole, RawZipFieldCount(members=members))
+    # The config-driven build reads each member by its header row, or by
+    # position as the declared columns where it has none
+    fields = None if table.header_row else len(positional_names(table=table))
+    return (*whole, RawZipFieldCount(members=members, fields=fields))
 
 
 def _pages(

@@ -11,6 +11,7 @@ from tests.examples.golden import (
     DATASETS,
     EXAMPLES,
     GOLDEN,
+    STALE,
     build,
     declaration,
     every_key,
@@ -38,6 +39,14 @@ def test_every_dataset_that_fetches_has_an_example() -> None:
     assert sorted(fetched) == ASSETS
 
 
+def test_every_dataset_has_an_example() -> None:
+    # Only an example's golden can declare a change to a dataset's output, so
+    # a dataset without one could change unseen
+    graph = load_graph(directory=DATASETS)
+
+    assert sorted(graph.declarations) == ASSETS
+
+
 @pytest.mark.parametrize("asset", ASSETS)
 def test_each_fixture_key_is_a_key_of_its_asset(asset: str) -> None:
     listing = expected_keys(
@@ -52,15 +61,19 @@ def test_each_fixture_key_is_a_key_of_its_asset(asset: str) -> None:
 
 @pytest.mark.parametrize("asset", ASSETS)
 def test_a_golden_lists_each_key_of_its_fixture(asset: str) -> None:
-    assert list(read_golden(asset=asset).content) == list(fixtures(asset=asset))
+    listed = list(read_golden(asset=asset).content)
+
+    path = EXAMPLES / asset / GOLDEN
+    assert listed == list(fixtures(asset=asset)), f"{path} {STALE}"
 
 
 @pytest.mark.parametrize("asset", ASSETS)
 def test_a_golden_is_written_as_regenerating_writes_it(asset: str) -> None:
     golden = read_golden(asset=asset)
 
-    written = (EXAMPLES / asset / GOLDEN).read_text(encoding="utf-8")
-    assert written == golden_text(golden=golden)
+    path = EXAMPLES / asset / GOLDEN
+    written = path.read_text(encoding="utf-8")
+    assert written == golden_text(golden=golden), f"{path} {STALE}"
 
 
 @pytest.mark.parametrize(("asset", "key"), KEYS)
@@ -71,7 +84,8 @@ def test_each_key_of_an_example_builds_to_its_golden_hash(
         asset=asset, key=key, raw=fixtures(asset=asset)[key], location=tmp_path
     )
 
-    assert content == read_golden(asset=asset).content[key]
+    path = EXAMPLES / asset / GOLDEN
+    assert content == read_golden(asset=asset).content[key], f"{path} {STALE}"
 
 
 @pytest.mark.parametrize("asset", ASSETS)

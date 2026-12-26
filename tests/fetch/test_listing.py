@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fryer.core.declaration import DiscoveredKeys, LinkListing, Source
+from fryer.core.declaration import DiscoveredKeys, ItemListing, LinkListing, Source
 from fryer.core.period import Step
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 URL = "https://data.example.org/files/sales-{key}.csv"
 PAGE = "https://www.example.org/releases"
 HTML = "text/html"
+JSON = "application/json"
 LISTED = b"""<ul>
 <li><a href="https://data.example.org/files/sales-2025.csv">2025</a></li>
 <li><a href="https://data.example.org/files/sales-provisional-2026.csv">so far</a></li>
@@ -41,7 +42,7 @@ def _source(*, url: str | None) -> Source:
     )
 
 
-def _discover(*, replies: list[Reply], url: str | None, into: Path) -> frozenset[str]:
+def _discover(*, replies: list[Reply], url: str | None, into: Path) -> dict[str, str]:
     routes = Routes(replies={PAGE: replies})
     sleep = sleeper()
     with HttpClient(
@@ -93,7 +94,10 @@ def test_a_page_listing_a_new_year_offers_it(tmp_path: Path) -> None:
         replies=[_page(body=later, media_type=HTML)], url=URL, into=tmp_path
     )
 
-    assert found == {"2024", "2025", "2026"}
+    assert found == {
+        key: f"https://data.example.org/files/sales-{key}.csv"
+        for key in ("2024", "2025", "2026")
+    }
     # The page is read and let go, never kept
     assert list(tmp_path.iterdir()) == []
 
@@ -114,7 +118,7 @@ def test_a_page_listing_a_new_year_offers_it(tmp_path: Path) -> None:
     ],
     ids=["a missing page", "a page of another type", "not UTF-8", "no key linked"],
 )
-def test_a_listing_that_cannot_be_read_fails_the_probe(
+def test_a_listing_that_cannot_be_read_fails_the_listing(
     tmp_path: Path, reply: Reply, problem: str
 ) -> None:
     with pytest.raises(FetchError) as raised:
@@ -131,3 +135,48 @@ def test_a_source_without_a_url_has_nothing_to_find(tmp_path: Path) -> None:
         )
 
     assert "finds each key in the source's url, which is missing" in str(raised.value)
+
+
+SEARCH = "https://www.example.org/sharing/rest/search?q=sales&f=json"
+ITEMS = DiscoveredKeys(
+    kind="discovered",
+    step=Step.MONTH,
+    listing=ItemListing(
+        kind="arcgis_items",
+        url=SEARCH,
+        media_type=JSON,
+        names=("SALES_%b_%Y.zip",),
+        file_url="https://www.example.org/items/{item}/data",
+        start="2025-01",
+    ),
+)
+
+
+def _discover_items(*, body: bytes, into: Path) -> dict[str, str]:
+    routes = Routes(replies={SEARCH: [_page(body=body, media_type=JSON)]})
+    sleep = sleeper()
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        return discover(client=client, source=_source(url=None), keys=ITEMS, into=into)
+
+
+def test_a_search_offers_each_release_at_its_items_file(tmp_path: Path) -> None:
+    body = b'{"results": [{"id": "a1", "name": "SALES_NOV_2025.zip"}]}'
+
+    found = _discover_items(body=body, into=tmp_path)
+
+    assert found == {"2025-11": "https://www.example.org/items/a1/data"}
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_search_that_lists_no_release_fails_the_listing(tmp_path: Path) -> None:
+    body = b'{"results": [{"id": "a1", "name": "SALES_User_Guide.zip"}]}'
+
+    with pytest.raises(FetchError) as raised:
+        _discover_items(body=body, into=tmp_path)
+
+    assert f"{SEARCH} lists no item named as a month release" in str(raised.value)
