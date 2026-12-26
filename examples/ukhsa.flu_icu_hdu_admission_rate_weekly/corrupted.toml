@@ -1,0 +1,27 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every UKHSA
+# metric shares are shown in ukhsa.flu_hospital_admission_rate_weekly
+
+# The checks
+
+[[variants]]
+name = "a_week_given_two_values"
+key = "influenza_healthcare_ICUHDUadmissionRateByWeek"
+# As the real series gives all ages two in the week of 2018-01-01
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_rate_per_million"
+key = "influenza_healthcare_ICUHDUadmissionRateByWeek"
+# Ten times each, as a rate per million people rather than per 100,000
+caught_by = [{ validator = "maximum", column_name = "metric_value" }]
+
+[[variants]]
+name = "the_hospital_admission_rate_in_its_place"
+key = "influenza_healthcare_ICUHDUadmissionRateByWeek"
+# Every admission to hospital under this metric's name, which only the size of
+# the rates tells apart
+caught_by = [{ validator = "maximum", column_name = "metric_value" }]

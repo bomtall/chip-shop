@@ -3,10 +3,17 @@ from typing import TYPE_CHECKING, Protocol
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.fetch import arcgis_paged, http_file, http_zip, world_bank_paged
+from fryer.fetch import (
+    arcgis_paged,
+    http_file,
+    http_zip,
+    ukhsa_paged,
+    world_bank_paged,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -71,5 +78,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
         fetch=world_bank_paged.fetch,
         probe=world_bank_paged.probe,
         build=build_world_bank,
+    ),
+    # Pages of JSON records, each of a metric's week, which say nothing of when
+    # they were revised, so a probe asks nothing and a run fetches them again
+    FetchPattern.UKHSA_PAGED: Pattern(
+        fetch=ukhsa_paged.fetch, probe=ukhsa_paged.probe, build=build_ukhsa
     ),
 }

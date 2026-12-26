@@ -17,6 +17,8 @@ class FetchPattern(StrEnum):
     ARCGIS_PAGED = auto()
     # The World Bank's Indicators API, every record of one indicator a key
     WORLD_BANK_PAGED = auto()
+    # The UKHSA data dashboard's API, every record of one metric a key
+    UKHSA_PAGED = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the
