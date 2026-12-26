@@ -7,6 +7,7 @@ from fryer.run.status import StatusError, status
 from fryer.store.exported import NOTHING, Exported
 from fryer.store.ledger_export import (
     CheckRow,
+    InputRow,
     RunRow,
     SnapshotEntryRow,
     StepAction,
@@ -50,6 +51,7 @@ def _sample(*, more: tuple[Row, ...]) -> Exported:
         runs=_of(rows=rows, row_type=RunRow),
         steps=_of(rows=rows, row_type=StepRow),
         versions=_of(rows=rows, row_type=VersionRow),
+        inputs=_of(rows=rows, row_type=InputRow),
         snapshot_entries=_of(rows=rows, row_type=SnapshotEntryRow),
         checks=_of(rows=rows, row_type=CheckRow),
         waivers=_of(rows=rows, row_type=WaiverRow),

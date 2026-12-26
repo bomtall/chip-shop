@@ -86,13 +86,16 @@ def _assert_moments(*, moments: Moments | None, values: Sequence[float]) -> None
     spread = float(max(abs(deviation) for deviation in deviations))
     scale = spread + 1e-6 * abs(float(mean))
     assert moments.mean == pytest.approx(float(mean), rel=1e-12, abs=1e-9 * scale)
-    variance = float(sum(deviation**2 for deviation in deviations) / len(exact))
-    checked = (
-        (moments.m2,)
-        if _lost_with_the_variance(moments=moments, variance=variance)
-        else (moments.m2, moments.m3, moments.m4)
-    )
-    for power, measured in enumerate(checked, start=2):
+    variance = sum(deviation**2 for deviation in deviations) / len(exact)
+    # The profiler takes the third and fourth moments as lost where the
+    # variance squared is below the smallest normal float, twice it here since
+    # its own rounded variance may fall either side of the line. It marks them
+    # with a zero fourth moment, beside which skew and kurtosis read neither,
+    # so a combination's third moment from lost parts has no meaning to check
+    lost = variance * variance < 2 * Fraction(sys.float_info.min)
+    marked = lost and moments.m4 == 0.0
+    measures = (moments.m2,) if marked else (moments.m2, moments.m3, moments.m4)
+    for power, measured in enumerate(measures, start=2):
         true = float(sum(deviation**power for deviation in deviations))
         # A moment below the smallest normal float has lost its digits, and the
         # profiler takes it as zero
@@ -100,16 +103,6 @@ def _assert_moments(*, moments: Moments | None, values: Sequence[float]) -> None
             1e-9 * len(values) * scale**power, len(values) * sys.float_info.min
         )
         assert measured == pytest.approx(true, rel=1e-9, abs=tolerance)
-
-
-def _lost_with_the_variance(*, moments: Moments, variance: float) -> bool:
-    # Where the variance squared is below the smallest normal float, the
-    # profiler takes the third and fourth moments as zero together, as kurtosis
-    # divides by it; near that floor its own rounded variance decides, so
-    # either the zeros or the true moments are right
-    return (
-        moments.m3 == moments.m4 == 0.0 and variance * variance < 2 * sys.float_info.min
-    )
 
 
 def _priced(*, price: float | None) -> dict[str, object]:
@@ -120,9 +113,15 @@ def _priced(*, price: float | None) -> dict[str, object]:
 @given(keys=KEYS)
 # Found by hypothesis: a fourth moment of about 1e-311, too small for a normal float
 @example(keys=[[_priced(price=price) for price in (None, 0.0, 2.985e-78)]])
-# Found by hypothesis: a variance whose square is below the smallest normal float,
-# with a third moment of about 1e-242 that is not
-@example(keys=[[_priced(price=price) for price in (0.0, 0.0, 3.5100263070830607e-81)]])
+# And a third moment of about 1e-293, a normal float, from a variance whose
+# square is not, whole and combined from keys
+@example(keys=[[_priced(price=price) for price in (0.0, 0.0, 3.4699808688163654e-98)]])
+@example(
+    keys=[
+        [_priced(price=price) for price in (None, None, 0.0)],
+        [_priced(price=price) for price in (None, 0.0, 0.0, 3.4699808688163654e-98)],
+    ]
+)
 def test_an_asset_combined_from_its_keys_equals_its_whole_profile(
     keys: list[list[dict[str, object]]],
 ) -> None:

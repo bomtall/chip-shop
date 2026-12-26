@@ -186,6 +186,7 @@ def test_an_alias_leaves_its_new_key_to_the_plan_and_its_budget(
         changed={},
         budget=no_keys.budget,
         asked=EVERY_KEY,
+        proofs={},
     )
     (left,) = [
         each

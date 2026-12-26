@@ -1,6 +1,14 @@
 from typing import TYPE_CHECKING
 
-from fryer.run.output import Built, Failed, Held, PlanOutput, RunOutput
+from fryer.run.output import (
+    AgainstOutput,
+    Built,
+    Expected,
+    Failed,
+    Held,
+    PlanOutput,
+    RunOutput,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -10,7 +18,8 @@ if TYPE_CHECKING:
     from fryer.store.ledger_export import RunRow
     from fryer.validate.validator import Check
 
-# Enough of a content hash to tell one from another; the JSON holds them whole
+# Enough of a content hash or a commit to tell one from another; the JSON
+# holds them whole
 SHORT_HASH = 12
 GAP = "  "
 
@@ -21,6 +30,8 @@ def human(*, output: Output) -> str:
         return _plan(output=output)
     if isinstance(output, RunOutput):
         return _run(output=output)
+    if isinstance(output, AgainstOutput):
+        return _against(output=output)
     return _status(output=output)
 
 
@@ -38,6 +49,36 @@ def _plan(*, output: PlanOutput) -> str:
             for each in output.keys
         ],
     )
+
+
+def _against(*, output: AgainstOutput) -> str:
+    dirty = ", with uncommitted changes" if output.dirty else ""
+    text = (
+        f"{output.head[:SHORT_HASH]}{dirty} against {output.against}"
+        f" ({output.commit[:SHORT_HASH]})\n"
+    )
+    if output.hashing_changed:
+        text += (
+            "the code that works out data ids changed, and both are hashed by the"
+            " code now, so every asset's data id may change beyond what is shown\n"
+        )
+    # An asset of the same logic that reads one whose logic changes rebuilds
+    # too, as new data, so its reviewer is shown it
+    moving = [
+        each
+        for each in output.assets
+        if each.expected != Expected.UNCHANGED or each.upstream
+    ]
+    unchanged = len(output.assets) - len(moving)
+    if moving:
+        text += _table(
+            header=("asset", "expected", "proof", "rebuilds", "reason"),
+            rows=[
+                (each.asset, each.expected, each.proof, each.rebuilds, each.reason)
+                for each in moving
+            ],
+        )
+    return text + f"{unchanged} of {len(output.assets)} assets unchanged\n"
 
 
 def _run(*, output: RunOutput) -> str:

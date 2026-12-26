@@ -36,13 +36,15 @@ from fryer.validate.reconciliation import (
     TotalConserved,
 )
 from fryer.validate.structure import ColumnsMatch, ColumnType, NotNull
+from fryer.validate.validator import ValidatorName
 from fryer.validate.values import AllowedValues, ValueRange
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from fryer.core.declaration import DeclaredValidator
     from fryer.validate.raw import RawValidator
-    from fryer.validate.validator import Validator, ValidatorName
+    from fryer.validate.validator import Validator
 
 
 class RegistryError(Exception):
@@ -109,3 +111,15 @@ def load_validator(*, name: ValidatorName, params: Mapping[str, object]) -> Vali
         raise RegistryError(msg)
     # params come from a dataset's config; the validator's class checks them
     return VALIDATORS[name].model_validate(params)
+
+
+def declared_validator(*, declared: DeclaredValidator) -> Validator:
+    # A declaration names a validator as text, so a name that is none is
+    # refused here, and parameters its class does not take by pydantic
+    if declared.name not in VALIDATORS:
+        msg = (
+            f"{declared.name} is not a validator of a built key:"
+            f" {', '.join(sorted(VALIDATORS))}"
+        )
+        raise RegistryError(msg)
+    return load_validator(name=ValidatorName(declared.name), params=declared.params)

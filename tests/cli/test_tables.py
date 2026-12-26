@@ -1,14 +1,16 @@
 from fryer.cli.tables import SHORT_HASH, human
-from fryer.run.output import RunOutput
+from fryer.run.output import Expected, RunOutput
 from tests.run.sample_output import (
+    PULL_REQUEST,
     SALES_2025_REBUILT,
     THIRD_RUN,
     held_postcodes,
+    sample_against,
     sample_plan,
     sample_run,
     sample_status,
 )
-from tests.store.sample_export import SALES_2024
+from tests.store.sample_export import GIT_SHA, SALES_2024
 
 THIRD = (
     "run sample-run-3: failed, started 2026-11-03T02:00:00Z, ended 2026-11-03T02:08:00Z"
@@ -102,3 +104,48 @@ def test_a_check_of_one_column_names_it() -> None:
     text = human(output=status.model_copy(update={"held": (one,)}))
 
     assert "row_count_bounds on price" in text
+
+
+def test_a_plan_against_a_commit_lists_what_moves_and_counts_the_rest() -> None:
+    lines = _lines(text=human(output=sample_against()))
+
+    assert (
+        lines[0] == f"{PULL_REQUEST[:SHORT_HASH]} against main ({GIT_SHA[:SHORT_HASH]})"
+    )
+    assert lines[1] == "asset expected proof rebuilds reason"
+    assert lines[2].startswith(
+        "land_registry.price_paid alias_or_hold keys:2 drawn_keys code changed;"
+    )
+    assert lines[3].startswith(
+        "ons.postcode_directory promote full every_key config changed;"
+    )
+    assert lines[4:] == ["1 of 3 assets unchanged"]
+
+
+def test_a_plan_against_says_when_it_may_miss_a_change() -> None:
+    output = sample_against().model_copy(
+        update={"dirty": True, "hashing_changed": True, "assets": ()}
+    )
+
+    lines = _lines(text=human(output=output))
+
+    assert lines[0].endswith(
+        ", with uncommitted changes against main (" + GIT_SHA[:SHORT_HASH] + ")"
+    )
+    assert "the code that works out data ids changed" in lines[1]
+    # With nothing to list, no empty table
+    assert lines[2:] == ["0 of 0 assets unchanged"]
+
+
+def test_a_plan_against_lists_what_rebuilds_for_what_it_reads() -> None:
+    sample = sample_against()
+    reader = sample.assets[2].model_copy(
+        update={"upstream": ("land_registry.price_paid",), "reason": "reads it"}
+    )
+    output = sample.model_copy(update={"assets": (*sample.assets[:2], reader)})
+
+    lines = _lines(text=human(output=output))
+
+    assert reader.expected == Expected.UNCHANGED
+    assert lines[4] == f"{reader.asset} unchanged full nothing reads it"
+    assert lines[5:] == ["0 of 3 assets unchanged"]

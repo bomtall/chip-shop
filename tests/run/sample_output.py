@@ -6,17 +6,22 @@ from typing import TYPE_CHECKING
 from fryer.core.ids import ContentHash, RunId
 from fryer.run.output import (
     OUTPUTS,
+    AgainstOutput,
+    AssetChange,
     AssetFreshness,
     Built,
     Command,
+    Expected,
     Failed,
     Held,
     HeldAsset,
     HeldKey,
     KeyState,
+    LogicPart,
     Output,
     PlannedKey,
     PlanOutput,
+    Rebuilds,
     RunOutput,
     Skipped,
     StatusOutput,
@@ -212,12 +217,94 @@ def sample_status() -> StatusOutput:
     )
 
 
+# A pull request that tidies sales' cleaning, with its golden left alone, and
+# adds a column to the postcodes, declared by a golden it regenerated
+PULL_REQUEST = synthetic_hash(label="pull request")[:40]
+REGIONS = "ons.regions_december_2023"
+
+
+def _change(  # noqa: PLR0913 - one field each, as the output holds them
+    *,
+    asset: str,
+    expected: Expected,
+    changed: tuple[LogicPart, ...],
+    golden_keys: tuple[str, ...],
+    upstream: tuple[str, ...],
+    proof: str,
+    rebuilds: Rebuilds,
+    reason: str,
+) -> AssetChange:
+    return AssetChange(
+        asset=asset,
+        expected=expected,
+        changed=changed,
+        golden_keys=golden_keys,
+        upstream=upstream,
+        proof=proof,
+        rebuilds=rebuilds,
+        reason=reason,
+    )
+
+
+def sample_against() -> AgainstOutput:
+    return AgainstOutput(
+        against="main",
+        commit=GIT_SHA,
+        head=PULL_REQUEST,
+        dirty=False,
+        hashing_changed=False,
+        assets=(
+            _change(
+                asset=SALES,
+                expected=Expected.ALIAS_OR_HOLD,
+                changed=(LogicPart.CODE,),
+                golden_keys=(),
+                upstream=(),
+                proof="keys:2",
+                rebuilds=Rebuilds.DRAWN_KEYS,
+                reason=(
+                    f"code changed; examples/{SALES}/golden.toml is unchanged,"
+                    " so keys:2 rebuilds 2 of its keys drawn by the new logic,"
+                    " and any key whose inputs moved since it was built; the rest"
+                    " alias unrebuilt if those rebuild as readers see them, and"
+                    " the asset holds whole if one differs, as nothing declares it"
+                ),
+            ),
+            _change(
+                asset=POSTCODES,
+                expected=Expected.PROMOTE,
+                changed=(LogicPart.CONFIG,),
+                golden_keys=("2024-11",),
+                upstream=(),
+                proof="full",
+                rebuilds=Rebuilds.EVERY_KEY,
+                reason=(
+                    f"config changed; examples/{POSTCODES}/golden.toml changed for"
+                    " 2024-11, which declares it, so each key rebuilt to other"
+                    " content is promoted, with the rest of the asset"
+                ),
+            ),
+            _change(
+                asset=REGIONS,
+                expected=Expected.UNCHANGED,
+                changed=(),
+                golden_keys=(),
+                upstream=(),
+                proof="full",
+                rebuilds=Rebuilds.NOTHING,
+                reason="same code, config and environment: nothing rebuilds",
+            ),
+        ),
+    )
+
+
 SAMPLES: Mapping[Command, Callable[[], Output]] = {
     Command.PLAN: sample_plan,
     Command.RUN: sample_run,
     Command.STATUS: sample_status,
     # A backfill says what it did as a run does
     Command.BACKFILL: sample_run,
+    Command.PLAN_AGAINST: sample_against,
 }
 
 

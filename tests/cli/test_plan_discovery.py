@@ -1,9 +1,11 @@
 from typing import TYPE_CHECKING
 
+from fryer.cli.checkout import CONSOLE
 from fryer.cli.machine import Machine
 from fryer.cli.main import ExitStatus
 from fryer.run.output import PlanOutput
-from tests.cli.fixture import CODE, USER, WAIVERS, in_space, said
+from tests.cli.commits import NO_COMMITS
+from tests.cli.fixture import CODE, USER, WAIVERS, Served, in_space, said
 from tests.examples.golden import DATASETS
 from tests.fetch.local import Routes, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
@@ -38,6 +40,9 @@ def _machine(*, tmp_path: Path, routes: Routes) -> Machine:
         waivers=WAIVERS,
         code=lambda: CODE,
         goldens=UNDECLARED,
+        commits=NO_COMMITS,
+        console=CONSOLE,
+        serve=Served(),
     )
 
 

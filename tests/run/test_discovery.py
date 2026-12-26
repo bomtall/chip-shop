@@ -204,17 +204,28 @@ SEARCH = (
     "%22+AND+type%3A%22CSV+Collection%22+AND+owner%3AONSGeography_data&f=json"
     "&sortField=modified&sortOrder=desc&num=100"
 )
-NOVEMBER = "https://www.arcgis.com/sharing/rest/content/items/00000000000000000000000000002611/data"
+ITEMS = "https://www.arcgis.com/sharing/rest/content/items/"
+# Each release of the example's listing, at its invented item
+RELEASES = {
+    "2025-08": f"{ITEMS}00000000000000000000000000002508/data",
+    "2026-05": f"{ITEMS}00000000000000000000000000002605/data",
+    "2026-08": f"{ITEMS}00000000000000000000000000002608/data",
+    "2026-11": f"{ITEMS}00000000000000000000000000002611/data",
+}
 
 
 def _postcode_routes(*, searches: list[Reply], tmp_path: Path) -> Routes:
-    archive = zip_folder(
-        folder=fixtures(asset=POSTCODES)["2026-11"], to=tmp_path / "served.zip"
-    ).read_bytes()
-    zipped = Reply(
-        status=200, headers={"content-type": "application/zip"}, body=archive
-    )
-    return Routes(replies={SEARCH: searches, NOVEMBER: [zipped]})
+    served = {
+        RELEASES[key]: [
+            Reply(
+                status=200,
+                headers={"content-type": "application/zip"},
+                body=zip_folder(folder=folder, to=tmp_path / f"{key}.zip").read_bytes(),
+            )
+        ]
+        for key, folder in fixtures(asset=POSTCODES).items()
+    }
+    return Routes(replies={SEARCH: searches, **served})
 
 
 def test_a_key_is_fetched_from_the_url_its_listing_gave_and_asked_after_there(
@@ -222,7 +233,7 @@ def test_a_key_is_fetched_from_the_url_its_listing_gave_and_asked_after_there(
 ) -> None:
     graph = _graph(tmp_path=tmp_path, asset=POSTCODES)
     search = _page(body=(EXAMPLES / POSTCODES / LISTING).read_bytes())
-    # The second search fails, so the key readers see is asked after where it
+    # The second search fails, so each key readers see is asked after where it
     # was fetched from, as no listing says where it is now
     routes = _postcode_routes(searches=[search, NOT_FOUND], tmp_path=tmp_path)
     sleep = sleeper()
@@ -232,17 +243,18 @@ def test_a_key_is_fetched_from_the_url_its_listing_gave_and_asked_after_there(
 
     assert first.run.outcome == RunOutcome.SUCCEEDED
     assert set(_built(output=first)) == {
-        (RAW_POSTCODES, "2026-11"),
-        (POSTCODES, "2026-11"),
+        (asset, key) for key in RELEASES for asset in (RAW_POSTCODES, POSTCODES)
     }
-    [fetched] = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
-    assert (fetched.key, fetched.url) == ("2026-11", NOVEMBER)
+    fetched = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
+    assert {(each.key, each.url) for each in fetched} == set(RELEASES.items())
     assert dict(_store(tmp_path=tmp_path).resolve(asset=POSTCODES)) == dict(
         read_golden(asset=POSTCODES).content
     )
     assert second.run.outcome == RunOutcome.FAILED
     assert second.results == ()
-    assert [(seen.method, seen.at) for seen in routes.seen[-2:]] == [
-        ("GET", SEARCH),
-        ("HEAD", NOVEMBER),
-    ]
+    asked = routes.seen[-len(RELEASES) - 1 :]
+    assert asked[0].method == "GET"
+    assert asked[0].at == SEARCH
+    assert {(seen.method, seen.at) for seen in asked[1:]} == {
+        ("HEAD", url) for url in RELEASES.values()
+    }

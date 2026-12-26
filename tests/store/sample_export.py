@@ -2,6 +2,8 @@ import hashlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import polars as pl
+
 from fryer.core.ids import ContentHash, DataId, RunId
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import (
@@ -26,7 +28,7 @@ from fryer.store.ledger_export import (
 from fryer.validate.validator import ValidatorName
 
 if TYPE_CHECKING:
-    import polars as pl
+    from pathlib import Path
 
 RAW = "raw.land_registry.price_paid"
 SALES = "land_registry.price_paid"
@@ -490,3 +492,23 @@ def sample_tables() -> dict[Table, pl.DataFrame]:
         table: to_frame(row_type=ROWS[table], rows=rows)
         for table, rows in sample_rows().items()
     }
+
+
+def written_before(*, path: Path) -> None:
+    # Rewrites an export as though written before most of each fixed list was
+    # added: each list holds only the values its rows use, in reverse, so a
+    # reader that matched lists by position would misread every row. An
+    # export is made read-only, so it is opened up to be written over
+    path.chmod(0o700)
+    for table in Table:
+        file = path / f"{table}.parquet"
+        frame = pl.read_parquet(file)
+        older = [
+            pl.col(name).cast(
+                pl.Enum(sorted(frame[name].unique().cast(pl.String), reverse=True))
+            )
+            for name, dtype in frame.schema.items()
+            if isinstance(dtype, pl.Enum)
+        ]
+        file.chmod(0o600)
+        frame.with_columns(older).write_parquet(file)

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.data_id import data_id
+from fryer.core.declaration import ProofKind, ProofLevel
 from fryer.core.keys import ExpectedKey
 from fryer.run.awaiting import Awaiting, awaiting
 from fryer.run.budget import budgeted
@@ -11,7 +12,7 @@ from fryer.run.key_filter import EVERY_KEY
 from fryer.run.output import KeyState, PlannedKey, PlanOutput
 from fryer.run.planner import AssetHashes, Holdings, data_id_parts
 from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import VersionStatus
+from fryer.store.ledger_export import VersionRow, VersionStatus
 from tests.run.test_budget import WIDE
 from tests.run.test_estimates import synthetic_content, version_row
 from tests.store.sample_export import synthetic_hash
@@ -37,7 +38,11 @@ RAW_2024 = KeyRef(asset=RAW, key="2024")
 SALES_2024 = KeyRef(asset=SALES, key="2024")
 DERIVED_2024 = KeyRef(asset=DERIVED, key="2024")
 NOTHING = Awaiting(
-    rebuilt=frozenset(), withheld=frozenset(), behind={}, pending=frozenset()
+    rebuilt=frozenset(),
+    withheld=frozenset(),
+    behind={},
+    trusted={},
+    pending=frozenset(),
 )
 
 
@@ -76,12 +81,14 @@ def test_a_change_of_logic_is_rebuilt_and_what_reads_it_waits() -> None:
         hashes={SALES: HASHES, DERIVED: HASHES},
         holdings=Holdings(snapshot=snapshot, versions=(), steps=()),
         refreshed=frozenset(),
+        proofs={},
     )
 
     assert found == Awaiting(
         rebuilt=frozenset({SALES_2024}),
         withheld=frozenset(),
         behind={DERIVED_2024: SALES_2024},
+        trusted={},
         pending=frozenset(),
     )
 
@@ -108,6 +115,7 @@ def test_a_rebuild_recorded_pending_to_other_content_still_waits() -> None:
         holdings=Holdings(snapshot=snapshot, versions=(pending,), steps=()),
         # What reads it is the same code on other data, but that data waits
         refreshed=frozenset({DERIVED_2024}),
+        proofs={},
     )
 
     assert found.rebuilt == {SALES_2024}
@@ -135,6 +143,7 @@ def test_a_refresh_or_a_rebuild_to_what_readers_see_waits_for_nothing() -> None:
         hashes={SALES: HASHES, DERIVED: HASHES},
         holdings=Holdings(snapshot=snapshot, versions=(identical,), steps=()),
         refreshed=frozenset(),
+        proofs={},
     )
 
     assert found == NOTHING.model_copy(update={"pending": frozenset({SALES_2024})})
@@ -155,6 +164,7 @@ def test_a_refreshed_key_reading_what_readers_do_not_see_waits_for_nothing() -> 
             snapshot=_seen(SALES_2024, DERIVED_2024), versions=(), steps=()
         ),
         refreshed=frozenset({SALES_2024, DERIVED_2024}),
+        proofs={},
     )
 
     assert found == NOTHING
@@ -212,6 +222,7 @@ def test_a_new_key_of_an_asset_whose_logic_changed_is_withheld(
             snapshot=snapshot, versions=(published, built_before), steps=()
         ),
         refreshed=frozenset(),
+        proofs={},
     )
 
     assert found.withheld == withheld
@@ -249,6 +260,7 @@ def test_a_pending_version_a_later_change_superseded_moves_nothing() -> None:
         hashes={SALES: HASHES, DERIVED: HASHES},
         holdings=Holdings(snapshot=snapshot, versions=versions, steps=()),
         refreshed=frozenset(),
+        proofs={},
     )
 
     assert found.pending == {SALES_2024, RAW_2024}
@@ -282,4 +294,113 @@ def test_what_waits_for_promotion_is_left_as_readers_see_it_and_says_so() -> Non
     assert done.output.keys[2].reason == (
         f"data id changed; left as readers see it, as it reads {SALES} 2024,"
         " which waits for promotion"
+    )
+
+
+@pytest.mark.parametrize(
+    ("level", "why"),
+    [
+        pytest.param(
+            ProofLevel(kind=ProofKind.EXAMPLES, keys=None),
+            "proof level, examples, trusts its examples, so it is aliased with no"
+            " rebuild",
+            id="examples",
+        ),
+        pytest.param(
+            ProofLevel(kind=ProofKind.KEYS, keys=1),
+            "proof level, keys:1, rebuilds other keys, and it is aliased if they"
+            " come out as readers see them",
+            id="keys",
+        ),
+    ],
+)
+def test_a_key_its_proof_level_does_not_rebuild_is_left_and_so_is_what_reads_it(
+    level: ProofLevel, why: str
+) -> None:
+    # Trusted under examples, which rebuilds no key; the plan says why for
+    # either level
+    snapshot = _seen(RAW_2024, SALES_2024, DERIVED_2024)
+    states = {
+        RAW_2024: KeyState.CURRENT,
+        SALES_2024: KeyState.STALE,
+        DERIVED_2024: KeyState.STALE,
+    }
+
+    found = _trusting(snapshot=snapshot, states=states, refreshed=frozenset())
+
+    assert found == Awaiting(
+        rebuilt=frozenset(),
+        withheld=frozenset(),
+        behind={DERIVED_2024: SALES_2024},
+        trusted={SALES_2024: ProofLevel(kind=ProofKind.EXAMPLES, keys=None)},
+        pending=frozenset(),
+    )
+
+    done = budgeted(
+        plan=_plan(states=states),
+        expected=EXPECTED,
+        holdings=Holdings(
+            snapshot=snapshot, versions=_built_before(snapshot=snapshot), steps=()
+        ),
+        budget=WIDE,
+        refreshed=frozenset(),
+        waits=found.model_copy(update={"trusted": {SALES_2024: level}}),
+        asked=EVERY_KEY,
+    )
+
+    assert done.taken == ()
+    assert done.output.keys[1].reason == (
+        f"data id changed; left as readers see it, as its asset's {why}"
+    )
+
+
+def test_a_key_reading_raw_this_run_refetches_is_rebuilt_not_trusted() -> None:
+    # Aliased, it would be said to be built from raw it never read
+    snapshot = _seen(RAW_2024, SALES_2024, DERIVED_2024)
+    states = {
+        RAW_2024: KeyState.STALE,
+        SALES_2024: KeyState.STALE,
+        DERIVED_2024: KeyState.STALE,
+    }
+
+    found = _trusting(snapshot=snapshot, states=states, refreshed=frozenset({RAW_2024}))
+
+    assert found == Awaiting(
+        rebuilt=frozenset({SALES_2024}),
+        withheld=frozenset(),
+        behind={DERIVED_2024: SALES_2024},
+        trusted={},
+        pending=frozenset(),
+    )
+
+
+def _built_before(*, snapshot: dict[KeyRef, ContentHash]) -> tuple[VersionRow, ...]:
+    # What readers see of sales, built by other code from the raw they see
+    return (
+        version_row(key="2024", content=snapshot[SALES_2024], size=1).model_copy(
+            update={
+                "code_hash": synthetic_hash(label="old code"),
+                "inputs_hash": data_id_parts(
+                    reads={RAW: ("2024",)}, hashes=HASHES, snapshot=snapshot
+                ).inputs_hash,
+            }
+        ),
+    )
+
+
+def _trusting(
+    *,
+    snapshot: dict[KeyRef, ContentHash],
+    states: dict[KeyRef, KeyState],
+    refreshed: frozenset[KeyRef],
+) -> Awaiting:
+    return awaiting(
+        plan=_plan(states=states),
+        expected=EXPECTED,
+        hashes={SALES: HASHES, DERIVED: HASHES},
+        holdings=Holdings(
+            snapshot=snapshot, versions=_built_before(snapshot=snapshot), steps=()
+        ),
+        refreshed=refreshed,
+        proofs={SALES: ProofLevel(kind=ProofKind.EXAMPLES, keys=None)},
     )

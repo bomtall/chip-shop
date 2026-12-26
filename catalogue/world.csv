@@ -25,22 +25,4 @@ bis,Money and markets,International debt securities,WS_DEBT_SEC2_PUB,https://dat
 bis,Money and markets,Exchange-traded derivatives,WS_XTD_DERIV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,OTC derivatives outstanding,WS_OTC_DERIV2,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Triennial survey: FX and derivatives turnover,WS_DER_OTC_TOV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-who,Health,Life expectancy at birth,WHOSIS_000001,https://ghoapi.azureedge.net/api/WHOSIS_000001,WHO estimates and country reports,World Health Organization
-who,Health,Healthy life expectancy,WHOSIS_000002,https://ghoapi.azureedge.net/api/WHOSIS_000002,WHO estimates and country reports,World Health Organization
-who,Health,Under-five mortality,MDG_0000000007,https://ghoapi.azureedge.net/api/MDG_0000000007,WHO estimates and country reports,World Health Organization
-who,Health,Maternal mortality,MDG_0000000026,https://ghoapi.azureedge.net/api/MDG_0000000026,WHO estimates and country reports,World Health Organization
-who,Health,Early death from major chronic disease,NCDMORT3070,https://ghoapi.azureedge.net/api/NCDMORT3070,WHO estimates and country reports,World Health Organization
-who,Health,Adult obesity,NCD_BMI_30A,https://ghoapi.azureedge.net/api/NCD_BMI_30A,WHO estimates and country reports,World Health Organization
-who,Health,Universal health coverage index,UHC_INDEX_REPORTED,https://ghoapi.azureedge.net/api/UHC_INDEX_REPORTED,WHO estimates and country reports,World Health Organization
-who,Health,"Health spending, % of GDP",GHED_CHEGDP_SHA2011,https://ghoapi.azureedge.net/api/GHED_CHEGDP_SHA2011,WHO estimates and country reports,World Health Organization
-who,Health,"Doctors per 10,000 people",HWF_0001,https://ghoapi.azureedge.net/api/HWF_0001,WHO estimates and country reports,World Health Organization
-who,Health,"Measles vaccination, first dose",WHS8_110,https://ghoapi.azureedge.net/api/WHS8_110,WHO estimates and country reports,World Health Organization
-who,Health,DTP3 vaccination,WHS4_100,https://ghoapi.azureedge.net/api/WHS4_100,WHO estimates and country reports,World Health Organization
-who,Health,Tuberculosis incidence,MDG_0000000020,https://ghoapi.azureedge.net/api/MDG_0000000020,WHO estimates and country reports,World Health Organization
-who,Health,People living with HIV,HIV_0000000001,https://ghoapi.azureedge.net/api/HIV_0000000001,WHO estimates and country reports,World Health Organization
-who,Health,Malaria incidence,MALARIA_EST_INCIDENCE,https://ghoapi.azureedge.net/api/MALARIA_EST_INCIDENCE,WHO estimates and country reports,World Health Organization
-who,Health,Tobacco use,M_Est_tob_curr_std,https://ghoapi.azureedge.net/api/M_Est_tob_curr_std,WHO estimates and country reports,World Health Organization
-who,Health,Alcohol consumption,SA_0000001688,https://ghoapi.azureedge.net/api/SA_0000001688,WHO estimates and country reports,World Health Organization
-who,Health,Fine particulate air pollution (PM2.5),SDGPM25,https://ghoapi.azureedge.net/api/SDGPM25,WHO estimates and country reports,World Health Organization
-who,Health,Anaemia in young children,NUTRITION_ANAEMIA_CHILDREN_PREV,https://ghoapi.azureedge.net/api/NUTRITION_ANAEMIA_CHILDREN_PREV,WHO estimates and country reports,World Health Organization
 file,Climate and energy,Energy and electricity mix by country,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,research compilation,"Our World in Data, from cited sources"
