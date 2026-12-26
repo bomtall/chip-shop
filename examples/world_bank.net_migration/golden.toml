@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"SM.POP.NETM" = "1ae8c0a7b26592c3cfaf353060f1bbc3d98a12ffda056bf25ffbfac85ad86bf3"

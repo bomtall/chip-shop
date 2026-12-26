@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"SP.POP.65UP.TO.ZS" = "654d0a06759ea2b2b9ed673b981fb0a7a997acba5ec0fb2a45fba2b2663a40b6"

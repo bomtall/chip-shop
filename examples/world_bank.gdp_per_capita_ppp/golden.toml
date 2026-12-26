@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"NY.GDP.PCAP.PP.CD" = "c038788296673e7b9d457cc95c51f68b9105b3d198d34e2e58c482ab98dc6566"

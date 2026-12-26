@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"BX.KLT.DINV.CD.WD" = "770a908742f11762dfae41d1c291a454c4f1931739774a8fb4212a7dbbd5dbcb"

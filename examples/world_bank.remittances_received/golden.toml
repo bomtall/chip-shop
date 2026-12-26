@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"BX.TRF.PWKR.CD.DT" = "8ec53f0ab3356f9cecbaaff699be4613212eb9fd4eecef5e18512e9628871a0b"

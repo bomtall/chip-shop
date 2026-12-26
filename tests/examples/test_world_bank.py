@@ -11,6 +11,7 @@ from tests.examples.golden import ASSETS as EXAMPLES
 from tests.examples.golden import (
     build,
     collected,
+    declaration,
     declared_source,
     every_key,
     fixtures,
@@ -24,6 +25,16 @@ if TYPE_CHECKING:
 ASSETS = [asset for asset in EXAMPLES if asset.startswith("world_bank.")]
 # Each indicator's one key, its id
 KEYS = [(asset, key) for asset in ASSETS for key in fixtures(asset=asset)]
+POPULATION = "world_bank.population"
+# What a declaration says of its own indicator: its name, what it is and who
+# to credit, its key, and its value's type, digits and bounds
+OWN = {
+    "name": True,
+    "description": True,
+    "attribution": True,
+    "keys": {"values"},
+    "table": {"columns": {"value": {"dtype", "digits", "bounds"}}},
+}
 # ISO 3166 leaves the codes from QM to QZ to its users, so no country has one,
 # and the World Bank gives none to an economy or an aggregate
 FAKE_FIRST = "Q"
@@ -34,6 +45,25 @@ FAKE_NAME = "Synthetic "
 def _fake(*, code: str) -> bool:
     low, high = FAKE_SECOND
     return code[:1] == FAKE_FIRST and low <= code[1:2] <= high
+
+
+def test_each_declares_the_same_source_and_table_but_for_its_own_indicator() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # its pattern; so a change to one is made to every one
+    declared = {
+        asset: declaration(asset=asset).model_dump(exclude=OWN) for asset in ASSETS
+    }
+
+    assert all(each == declared[POPULATION] for each in declared.values())
+
+
+@pytest.mark.parametrize(("asset", "key"), KEYS)
+def test_each_says_and_credits_the_indicator_it_holds(asset: str, key: str) -> None:
+    # So a copy made from another indicator's declaration names its own
+    declared = declaration(asset=asset)
+
+    assert f"the World Bank's indicator {key}," in declared.description
+    assert declared.attribution.endswith(f" ({key}).")
 
 
 @pytest.mark.parametrize("asset", ASSETS)

@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"SG.GEN.PARL.ZS" = "1ec3be382d64f8018e50f7d41fa4d1f454e5252da0b7e3b56fa7a2c97d9a90dd"

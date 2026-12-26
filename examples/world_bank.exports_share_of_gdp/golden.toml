@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"NE.EXP.GNFS.ZS" = "76317806e2e66eed752f19fe1d78ad056ebafe5145aac0af8c7b4a656da35720"

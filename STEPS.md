@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.8**, whose 2009 waits for a waiver, and **6.6, 7.3, 8.2b and 9.2**, built in parallel and waiting for review. **16.1a and 16.5a to 16.5d** are built in parallel too, and wait for review. Phases 1 to 3, steps 4.1 to 4.6, 5.1 to 5.9, 5.8b, 6.1 to 6.5, 7.1, 7.2, 8.1 to 8.6 are merged.
+Current steps: **4.8**, whose 2009 waits for a waiver, and **6.6, 7.3, 8.2b and 9.2**, built in parallel and waiting for review. **16.1a and 16.5a to 16.5d** are built in parallel too, and wait for review. **16.4b and 16.5e to 16.5g** are built in parallel, and wait for review. Phases 1 to 3, steps 4.1 to 4.6, 5.1 to 5.9, 5.8b, 6.1 to 6.5, 7.1, 7.2, 8.1 to 8.6 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -247,13 +247,14 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
 | ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1b |
 | ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1b; a changed page layout fails loudly, not silently |
-| ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
+| ☐ | 16.4a | The public health outcomes framework (`phof`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
+| ◐ | 16.4b | UKHSA (`ukhsa`), its three flu series, through the UKHSA data dashboard's API | As 16.1b |
 | ◐ | 16.5a | The World Bank (`catalogue/world.csv`, source `wb`): the `world_bank_paged` pattern, one key per indicator holding its whole series, and its first three indicators, population, GDP growth and life expectancy | As 16.1b, a new release being an update of the source, which the probe finds; a slow or timed-out API is retried, not failed at once |
 | ◐ | 16.5b | Eurostat (`estat`), its six datasets through `http_file` | As 16.1b |
 | ◐ | 16.5c | BIS (`bis`), its first datasets through `http_zip`, from its bulk flat files | As 16.1b |
 | ◐ | 16.5d | Our World in Data's CO2 and greenhouse gas emissions file, from its maintained catalogue, through `http_file`. NOAA's two files are left out, as its `robots.txt` disallows them; OWID's energy file waits until the Energy Institute's terms can be read | As 16.1b |
-| ☐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country | As 16.5a |
-| ☐ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
-| ☐ | 16.5g | The remaining BIS datasets | As 16.1b |
+| ◐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country | As 16.5a |
+| ◐ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
+| ◐ | 16.5g | The remaining BIS datasets | As 16.1b |
 | ☐ | 16.5h | IMF (`imf`), once an interface that serves non-browser clients is found: the DataMapper API answered 403 Access Denied to one on 2026-12-24, and is not to be worked around with a browser user agent, as decision 12 settles for the DfE site | As 16.5a |
 | ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |

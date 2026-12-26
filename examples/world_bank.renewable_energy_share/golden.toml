@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"EG.FEC.RNEW.ZS" = "f9620b1b232f95d185b9230b6486f0797bd4011bd4401cbf8a596c46b55ad1b9"
