@@ -15,6 +15,7 @@ from fryer.store.disk import DiskStore
 from fryer.store.ledger_export import RunOutcome
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.fetch.local import Reply, Routes, Sleeper, mock_transport
+from tests.run.goldens import UNDECLARED
 from tests.run.test_runner import CODE, ROOMY
 
 if TYPE_CHECKING:
@@ -66,6 +67,7 @@ def _run(*, tmp_path: Path, routes: Routes, sleep: Sleeper) -> RunOutput:
             code=CODE,
             budget=ROOMY,
             waivers=(),
+            goldens=UNDECLARED,
             asked=EVERY_KEY,
         )
 

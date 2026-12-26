@@ -20,4 +20,5 @@ def build_time_series(*, table: Table, raw: RawKey) -> pl.LazyFrame:
         raw=scan_time_series(
             path=raw.path, quotes_empty_fields=table.quotes_empty_fields
         ),
+        key=raw.key,
     )
