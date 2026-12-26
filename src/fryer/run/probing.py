@@ -7,6 +7,7 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.probed import Probed
 from fryer.run.cleared import cleared
 from fryer.run.code import pattern_of, source_of
+from fryer.run.discovery import located
 from fryer.store.interface import KeyRef
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ def probe_held(  # noqa: PLR0913 - each is read once, by the run
     graph: Graph,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
     snapshot: Mapping[KeyRef, ContentHash],
+    listed: Mapping[KeyRef, str],
     fetches: Sequence[FetchRow],
     checks: Sequence[CheckRow],
 ) -> Probes:
@@ -61,7 +63,17 @@ def probe_held(  # noqa: PLR0913 - each is read once, by the run
             if held is None:
                 continue
             try:
-                probed = probe(client=client, source=source, key=each.key)
+                probed = probe(
+                    client=client,
+                    source=source,
+                    located=located(
+                        source=source,
+                        keys=declaration.keys,
+                        ref=ref,
+                        listed=listed,
+                        fetches=fetches,
+                    ),
+                )
             except FetchError as error:
                 # The fetch that follows fails as loudly, or finds out by hashing
                 stale[ref] = (
@@ -98,6 +110,13 @@ def stale_reason(
     if not fetches:
         return "no fetch of it is on record to compare the source with"
     newest = fetches[-1]
+    if probed.url != newest.url:
+        # Another file, as a release republished under a new item is, however
+        # alike its markers are
+        return (
+            f"its file moved since run {newest.run} fetched it, from {newest.url}"
+            f" to {probed.url}"
+        )
     same = _compared(probed=probed, fetch=newest)
     if not same:
         return (
@@ -117,10 +136,11 @@ def stale_reason(
 
 
 def unchanged(*, probed: Probed, fetch: FetchRow) -> bool:
-    # Whether a fetch is of the file the source offers now, by every marker
-    # both give; one with none to compare is never known to be
+    # Whether a fetch is of the file the source offers now: asked for where it
+    # is now, and the same by every marker both give; one with none to compare
+    # is never known to be
     same = _compared(probed=probed, fetch=fetch)
-    return bool(same) and all(same.values())
+    return probed.url == fetch.url and bool(same) and all(same.values())
 
 
 def _compared(*, probed: Probed, fetch: FetchRow) -> dict[Marker, bool]:

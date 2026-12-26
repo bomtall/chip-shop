@@ -71,6 +71,10 @@ def _sales(*, root: Path, text: str) -> str:
             ('[table.columns.price]\ndtype = "i64"\nbounds = { median = [1, 9] }\n'),
         ),
         (
+            '[table.columns.price]\ndtype = "i64"\n',
+            '[table.columns.price]\ndtype = "i64"\nalso_named = ["Price Paid"]\n',
+        ),
+        (
             'terms = "https://data.example.org/terms"\n',
             'terms = "https://data.example.org/terms"\nobey_robots = true\n',
         ),
@@ -92,6 +96,7 @@ def _sales(*, root: Path, text: str) -> str:
         "its validators",
         "its suites",
         "a column's bounds",
+        "another name a column may have",
         "how far its raw file may shrink",
         "a default written out",
         "the order of fields",

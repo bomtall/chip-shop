@@ -11,12 +11,19 @@ from fryer.core.frozen import FrozenModel
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from fryer.core.declaration import Key, Source
+    from fryer.core.declaration import Key, Source, Table
 
 # The parameters http_zip reads: how the names of the members read from a
 # key's zip start and end, as in {key}/ and -street.csv
 MEMBER_PREFIX = "member_prefix"
 MEMBER_SUFFIX = "member_suffix"
+# The source names of the two columns the reader adds for a table that declares
+# them: the member a row was read from, and the row's number in it, counting
+# from 1 after the header, if it has one. A source whose rows have no key of
+# their own, as police crime's have none, is keyed by them
+MEMBER = "zip_member"
+ROW = "zip_row"
+ADDED = (MEMBER, ROW)
 # Limits on what is read from one zip, so that a zip bomb, or a zip of very
 # many small members, cannot fill the disk it is read onto. Far above any
 # source's key: a month of police crime is 44 members and about 120 MB
@@ -75,6 +82,13 @@ def members_of(*, source: Source, key: Key) -> Members:
     return Members(
         prefix=prefix.replace(KEY_FIELD, key), suffix=suffix.replace(KEY_FIELD, key)
     )
+
+
+def positional_names(*, table: Table) -> list[str]:
+    # The fields of a member with no header row: the declared columns in the
+    # source, by position, but for the two the reader adds. Here, not with the
+    # reader, so the raw checks count the same fields without the build
+    return [name for name in table.source_names().values() if name not in ADDED]
 
 
 def named_members(

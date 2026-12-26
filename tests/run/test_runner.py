@@ -14,8 +14,11 @@ from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
 from fryer.run import build as build_module
 from fryer.run import runner as runner_module
+from fryer.run.awaiting import current_data_ids
 from fryer.run.budget import Budget, Plan
 from fryer.run.code import Code, CodeHashes, UnsupportedError, code_hashes
+from fryer.run.comparison import Comparison, comparisons, described
+from fryer.run.judge import StoredProfiles
 from fryer.run.key_filter import EVERY_KEY, KeyFilter
 from fryer.run.lock import LockError, write_lock
 from fryer.run.output import Built, Failed, Held, KeyState, RunOutput, Skipped
@@ -30,6 +33,7 @@ from fryer.store.ledger import Ledger
 from fryer.store.ledger_export import (
     CheckRow,
     FetchRow,
+    InputRow,
     ProfileRow,
     RunOutcome,
     RunRow,
@@ -44,7 +48,7 @@ from fryer.store.ledger_export import (
     current_export,
     scan_export,
 )
-from fryer.store.lookup import ACCESS_CLASS
+from fryer.store.lookup import ACCESS_CLASS, scan_locations
 from fryer.store.manifests import MANIFESTS
 from fryer.validate.profile import ProfileError
 from fryer.validate.profile_rows import profile_of
@@ -92,6 +96,8 @@ CODE = Code(
     git_dirty=False,
     image_digest=None,
 )
+# A backfill of the older year alone, so the newer is missing after it
+ONLY_2013 = KeyFilter(assets=frozenset({SALES}), first="2013", last="2013")
 # Room for every key of the fixture, so only the test of a budget is cut
 ROOMY = Budget(keys=100, bytes=10**9, duration=timedelta(hours=1), spend_gbp=0.0)
 
@@ -693,9 +699,6 @@ def test_a_failed_key_that_gets_through_is_published_with_what_reads_it(
     assert list(_built(output=again)) == [(RAW, "2024"), (SALES, "2024")]
     assert again.run.outcome == RunOutcome.SUCCEEDED
     assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == GOLDEN
-    assert _states(tmp_path=tmp_path, graph=graph, clock=sleep.clock) == {
-        KeyState.CURRENT
-    }
 
 
 def test_a_key_failing_run_after_run_is_alerted_on_from_its_third_attempt(
@@ -721,7 +724,7 @@ def test_a_key_failing_run_after_run_is_alerted_on_from_its_third_attempt(
     )
 
 
-def test_a_failed_key_readers_already_see_is_left_for_promotion(
+def test_a_failed_key_readers_see_is_rebuilt_unpublished_after_its_backoff(
     tmp_path: Path,
 ) -> None:
     graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
@@ -743,29 +746,21 @@ def test_a_failed_key_readers_already_see_is_left_for_promotion(
         error="synthetic error",
     )
     _ledger(tmp_path=tmp_path).record(rows=[failed])
-    sleep.clock.advance(by=timedelta(days=1))
+    sleep.clock.advance(by=timedelta(minutes=30))
     upgraded = CODE.model_copy(update={"environment_hash": "f" * 64})
 
-    with HttpClient(
-        transport=mock_transport(routes=routes),
-        policy=POLITE,
-        clock=sleep.clock,
-        sleep=sleep,
-    ) as client:
-        second = run(
-            settings=_settings(tmp_path=tmp_path),
-            graph=graph,
-            clock=sleep.clock,
-            client=client,
-            code=upgraded,
-            budget=ROOMY,
-            waivers=(),
-            asked=EVERY_KEY,
-        )
+    waited = _run_coded(tmp_path=tmp_path, graph=graph, sleep=sleep, code=upgraded)
 
-    assert second.results == ()
-    # Still failed, which the run says, until promotion takes it up
-    assert second.run.outcome == RunOutcome.FAILED
+    # Within its backoff it is left alone, and the stale key beside it is not
+    assert list(_built(output=waited)) == [(SALES, "2024")]
+    assert waited.run.outcome == RunOutcome.FAILED
+    sleep.clock.advance(by=timedelta(days=1))
+
+    again = _run_coded(tmp_path=tmp_path, graph=graph, sleep=sleep, code=upgraded)
+
+    assert list(_built(output=again)) == [(SALES, "2013")]
+    assert again.run.outcome == RunOutcome.SUCCEEDED
+    # Readers keep what they saw, as promotion has yet to decide
     assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
 
 
@@ -793,33 +788,358 @@ def test_a_download_that_does_not_build_fails_its_key_alone(tmp_path: Path) -> N
     assert [step.error is not None for step in steps].count(True) == 1
 
 
-def test_a_stale_key_is_left_for_promotion(tmp_path: Path) -> None:
-    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
-    routes = _fixture_routes()
-    sleep = sleeper()
-    first = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
-    sleep.clock.advance(by=timedelta(days=1))
-    upgraded = CODE.model_copy(update={"environment_hash": "f" * 64})
-
+def _run_coded(
+    *, tmp_path: Path, graph: Graph, sleep: Sleeper, code: Code
+) -> RunOutput:
     with HttpClient(
-        transport=mock_transport(routes=routes),
+        transport=mock_transport(routes=_fixture_routes()),
         policy=POLITE,
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        second = run(
+        return run(
             settings=_settings(tmp_path=tmp_path),
             graph=graph,
             clock=sleep.clock,
             client=client,
-            code=upgraded,
+            code=code,
             budget=ROOMY,
             waivers=(),
             asked=EVERY_KEY,
         )
 
-    assert second.results == ()
+
+def _relabelled(*, tmp_path: Path, bounds: str) -> Graph:
+    # The same declaration with one map's labels changed, a change of config
+    # that changes every key's rows, and the price's bounds, which change none
+    folder = tmp_path / "relabelled"
+    folder.mkdir()
+    text = (tmp_path / "datasets" / f"{SALES}.toml").read_text(encoding="utf-8")
+    changed = text.replace('Y = "new"', 'Y = "new_build"').replace(
+        "bounds = { median = [20_000, 2_000_000] }", bounds
+    )
+    assert changed.count("new_build") == 1
+    (folder / f"{SALES}.toml").write_text(changed, encoding="utf-8")
+    return load_graph(directory=folder)
+
+
+def _compared(
+    *, tmp_path: Path, graph: Graph, code: Code, clock: Clock
+) -> tuple[Comparison, ...]:
+    # As promotion will ask, of the graph and code the last run used
+    ledger = _ledger(tmp_path=tmp_path)
+    profiles = StoredProfiles()
+    profiles.add(rows=ledger.read(row_type=ProfileRow))
+    snapshot = _store(tmp_path=tmp_path).snapshot(at=None)
+    expected = expected_keys(graph=graph, clock=clock, discovered={})
+    return comparisons(
+        versions=ledger.read(row_type=VersionRow),
+        inputs=ledger.read(row_type=InputRow),
+        snapshot=snapshot,
+        current=current_data_ids(
+            expected=expected,
+            hashes=code_hashes(graph=graph, code=code, assets=expected).tables,
+            snapshot=snapshot,
+        ),
+        profiles=profiles,
+    )
+
+
+KEPT_BOUNDS = "bounds = { median = [20_000, 2_000_000] }"
+
+
+def test_a_stale_key_is_rebuilt_unpublished_and_readers_see_no_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    first = _run(tmp_path=tmp_path, graph=graph, routes=_fixture_routes(), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    location = tmp_path / "space"
+    seen: list[dict[str, list[object]]] = []
+    build_key = build_module.build_key
+
+    def watched(**kwargs: object) -> object:
+        # What readers see while a key is rebuilt, before and after the build
+        seen.append(_read(location=location))
+        built = build_key(**kwargs)  # ty: ignore[invalid-argument-type]
+        seen.append(_read(location=location))
+        return built
+
+    monkeypatch.setattr(runner_module, "build_key", watched)
+    before = _read(location=location)
+
+    relabelled = _relabelled(tmp_path=tmp_path, bounds=KEPT_BOUNDS)
+    second = _run(
+        tmp_path=tmp_path, graph=relabelled, routes=_fixture_routes(), sleep=sleep
+    )
+
+    assert second.run.outcome == RunOutcome.SUCCEEDED
+    rebuilt = _built(output=second)
+    assert list(rebuilt) == [(SALES, "2024"), (SALES, "2013")]
+    assert all(rebuilt[SALES, key] != GOLDEN[key] for key in FIXTURES)
+    assert seen == [before] * 4
+    assert _read(location=location) == before
     assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == GOLDEN
+    # Recorded as soon as it is judged, and published by nothing in the run
+    assert _steps(tmp_path=tmp_path, run=second.run.run) == [
+        StepAction.PROBE,
+        StepAction.PLAN,
+        *JUDGED_BUILD,
+        *JUDGED_BUILD,
+    ]
+    assert _statuses(tmp_path=tmp_path) == [
+        *[VersionStatus.PUBLISHED] * len(FIXTURES),
+        *[VersionStatus.PENDING] * len(FIXTURES),
+    ]
+    compared = _compared(
+        tmp_path=tmp_path, graph=relabelled, code=CODE, clock=sleep.clock
+    )
+    assert [(each.key, each.published, each.rebuilt) for each in compared] == [
+        (key, GOLDEN[key], rebuilt[SALES, key]) for key in ("2024", "2013")
+    ]
+    assert {described(comparison=each) for each in compared} == {
+        "as many rows; old_new: changed"
+    }
+    assert all(each.same_inputs for each in compared)
+    sleep.clock.advance(by=timedelta(days=1))
+
+    third = _run(
+        tmp_path=tmp_path,
+        graph=load_graph(directory=tmp_path / "relabelled"),
+        routes=_fixture_routes(),
+        sleep=sleep,
+    )
+
+    # Rebuilt once: each now waits for promotion, as readers keep what they see
+    assert third.results == ()
+    assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
+
+
+def _read(*, location: Path) -> dict[str, list[object]]:
+    # As fryer.read reads it, every published row of the asset
+    frame = scan_locations(locations=[location], asset=SALES, at=None)
+    return frame.sort("id_transaction").collect().to_dict(as_series=False)
+
+
+def test_a_rebuild_to_the_same_content_is_compared_as_identical(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    first = _run(tmp_path=tmp_path, graph=graph, routes=_fixture_routes(), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    upgraded = CODE.model_copy(update={"environment_hash": "f" * 64})
+
+    second = _run_coded(tmp_path=tmp_path, graph=graph, sleep=sleep, code=upgraded)
+
+    assert _built(output=second) == {(SALES, key): GOLDEN[key] for key in GOLDEN}
+    assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
+    compared = _compared(
+        tmp_path=tmp_path, graph=graph, code=upgraded, clock=sleep.clock
+    )
+    assert [each.identical() for each in compared] == [True] * len(FIXTURES)
+    assert {described(comparison=each) for each in compared} == {"the same content"}
+
+
+def test_a_rebuild_a_waiver_releases_still_waits_for_promotion(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    first = _run(tmp_path=tmp_path, graph=graph, routes=_fixture_routes(), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    # Bounds no median meets, so every rebuilt key is held
+    relabelled = _relabelled(tmp_path=tmp_path, bounds="bounds = { median = [1, 2] }")
+
+    second = _run(
+        tmp_path=tmp_path, graph=relabelled, routes=_fixture_routes(), sleep=sleep
+    )
+
+    held = _held(output=second)
+    assert [each.key for each in held] == ["2024", "2013"]
+    sleep.clock.advance(by=timedelta(minutes=30))
+
+    third = _run_waived(
+        tmp_path=tmp_path,
+        graph=relabelled,
+        routes=_fixture_routes(),
+        sleep=sleep,
+        waivers=[_waiver(held=each) for each in held],
+    )
+
+    # Released with no rebuild, but a waiver excuses checks, not a change
+    assert _built(output=third) == {
+        (SALES, each.key): each.content_hash for each in held
+    }
+    assert _manifests(tmp_path=tmp_path) == [f"{first.run.run}.json"]
+    compared = _compared(
+        tmp_path=tmp_path, graph=relabelled, code=CODE, clock=sleep.clock
+    )
+    assert {each.rebuilt for each in compared} == {each.content_hash for each in held}
+
+
+def test_a_rebuild_superseded_by_a_later_change_is_no_longer_compared(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    _run(tmp_path=tmp_path, graph=graph, routes=_fixture_routes(), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    relabelled = _relabelled(tmp_path=tmp_path, bounds=KEPT_BOUNDS)
+    second = _run(
+        tmp_path=tmp_path, graph=relabelled, routes=_fixture_routes(), sleep=sleep
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    upgraded = CODE.model_copy(update={"environment_hash": "f" * 64})
+
+    third = _run_coded(tmp_path=tmp_path, graph=relabelled, sleep=sleep, code=upgraded)
+
+    # The second run's rebuilds stay pending, but under data ids the keys no
+    # longer have, so only the third's wait for promotion
+    assert _statuses(tmp_path=tmp_path) == [
+        *[VersionStatus.PUBLISHED] * len(FIXTURES),
+        *[VersionStatus.PENDING] * len(FIXTURES) * 2,
+    ]
+    compared = _compared(
+        tmp_path=tmp_path, graph=relabelled, code=upgraded, clock=sleep.clock
+    )
+    assert [(each.key, each.run) for each in compared] == [
+        (key, third.run.run) for key in ("2024", "2013")
+    ]
+    assert second.run.run != third.run.run
+
+
+def test_a_new_key_of_an_asset_whose_logic_changed_waits_for_the_rest(
+    tmp_path: Path,
+) -> None:
+    sleep = sleeper()
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    first = _run_asked(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_fixture_routes(),
+        sleep=sleep,
+        waivers=(),
+        asked=ONLY_2013,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    location = tmp_path / "space"
+    before = _read(location=location)
+
+    second = _run(
+        tmp_path=tmp_path,
+        graph=_relabelled(tmp_path=tmp_path, bounds=KEPT_BOUNDS),
+        routes=_fixture_routes(),
+        sleep=sleep,
+    )
+
+    # Built with the new logic beside 2013 rebuilt, and like it unpublished, so
+    # readers never see the asset part old logic and part new
+    assert list(_built(output=second)) == [
+        (RAW, "2024"),
+        (SALES, "2013"),
+        (SALES, "2024"),
+    ]
+    assert _read(location=location) == before
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == {
+        "2013": GOLDEN["2013"]
+    }
+    # Raw is no logic of the asset's, so readers see the new key's
+    assert _manifests(tmp_path=tmp_path) == [
+        f"{first.run.run}.json",
+        f"{second.run.run}.json",
+    ]
+    assert _statuses(tmp_path=tmp_path)[-2:] == [VersionStatus.PENDING] * 2
+    sleep.clock.advance(by=timedelta(days=1))
+
+    third = _run(
+        tmp_path=tmp_path,
+        graph=load_graph(directory=tmp_path / "relabelled"),
+        routes=_fixture_routes(),
+        sleep=sleep,
+    )
+
+    # Built once: both wait for promotion to move the asset
+    assert third.results == ()
+    assert _read(location=location) == before
+
+
+def test_a_new_key_withheld_is_published_once_its_asset_rebuilt_the_same(
+    tmp_path: Path,
+) -> None:
+    sleep = sleeper()
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    _run_asked(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_fixture_routes(),
+        sleep=sleep,
+        waivers=(),
+        asked=ONLY_2013,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    upgraded = CODE.model_copy(update={"environment_hash": "f" * 64})
+    second = _run_coded(tmp_path=tmp_path, graph=graph, sleep=sleep, code=upgraded)
+    # A new environment and a new key the same night: 2013 comes out of its
+    # rebuild as readers see it, and 2024, built beside it, is withheld
+    assert _built(output=second)[SALES, "2013"] == GOLDEN["2013"]
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == {
+        "2013": GOLDEN["2013"]
+    }
+    sleep.clock.advance(by=timedelta(days=1))
+
+    third = _run_coded(tmp_path=tmp_path, graph=graph, sleep=sleep, code=upgraded)
+
+    # Nothing of the asset differs, so nothing is left to move with 2024: it
+    # is published as it was built, with no build again
+    assert _built(output=third) == {(SALES, "2024"): GOLDEN["2024"]}
+    assert StepAction.BUILD not in _steps(tmp_path=tmp_path, run=third.run.run)
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == GOLDEN
+
+
+def test_new_data_for_a_key_of_an_asset_whose_logic_changed_is_rebuilt_unpublished(
+    tmp_path: Path,
+) -> None:
+    sleep = sleeper()
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    # Without the label the relabelling changes, so 2013's rows stay the same
+    unlabelled = FIXTURES["2013"].read_bytes().replace(b'"Y"', b'"N"')
+    first = _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_with_2013(data=unlabelled, etag='"v1"'),
+        sleep=sleep,
+    )
+    sleep.clock.advance(by=timedelta(days=1))
+    relabelled = _relabelled(tmp_path=tmp_path, bounds=KEPT_BOUNDS)
+    second = _run(
+        tmp_path=tmp_path,
+        graph=relabelled,
+        routes=_with_2013(data=unlabelled, etag='"v1"'),
+        sleep=sleep,
+    )
+    seen = dict(_store(tmp_path=tmp_path).resolve(asset=SALES))
+    assert _built(output=second)[SALES, "2013"] == seen["2013"]
+    assert _built(output=second)[SALES, "2024"] != seen["2024"]
+    sleep.clock.advance(by=timedelta(days=1))
+    moved = unlabelled.replace(b'"185000"', b'"185001"', 1)
+
+    third = _run(
+        tmp_path=tmp_path,
+        graph=relabelled,
+        routes=_with_2013(data=moved, etag='"v2"'),
+        sleep=sleep,
+    )
+
+    # 2013 rebuilt to the same content was built by today's config, but 2024
+    # waits for promotion, so new data for 2013 is no refresh: built by the
+    # new config it would be new logic beside the old
+    assert (SALES, "2013") in _built(output=third)
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=SALES)) == seen
+    assert _manifests(tmp_path=tmp_path)[-1] == f"{third.run.run}.json"
+    assert first.run.run != third.run.run
 
 
 def test_a_new_key_is_published_beside_those_already_published(
@@ -827,20 +1147,18 @@ def test_a_new_key_is_published_beside_those_already_published(
 ) -> None:
     sleep = sleeper()
     routes = _fixture_routes()
-    first = _run(
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    first = _run_asked(
         tmp_path=tmp_path,
-        graph=_graph(tmp_path=tmp_path, keys=("2013",)),
+        graph=graph,
         routes=routes,
         sleep=sleep,
+        waivers=(),
+        asked=ONLY_2013,
     )
     sleep.clock.advance(by=timedelta(days=1))
 
-    second = _run(
-        tmp_path=tmp_path,
-        graph=_graph(tmp_path=tmp_path, keys=tuple(FIXTURES)),
-        routes=routes,
-        sleep=sleep,
-    )
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
 
     assert list(_built(output=first)) == [(RAW, "2013"), (SALES, "2013")]
     assert list(_built(output=second)) == [(RAW, "2024"), (SALES, "2024")]
@@ -965,6 +1283,15 @@ def _skipped(*, output: RunOutput) -> list[tuple[str, str]]:
         for result in output.results
         if isinstance(result, Skipped)
     ]
+
+
+def _with_2013(*, data: bytes, etag: str) -> Routes:
+    return _routes(
+        files={
+            "2013": _tagged(data=data, etag=etag),
+            "2024": _tagged(data=FIXTURES["2024"].read_bytes(), etag='"v1"'),
+        }
+    )
 
 
 def _with_2024(*, data: bytes) -> Routes:
@@ -1353,11 +1680,14 @@ def test_a_key_judged_against_an_unreadable_profile_fails_alone(
     tmp_path: Path,
 ) -> None:
     sleep = sleeper()
-    _run(
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    _run_asked(
         tmp_path=tmp_path,
-        graph=_graph(tmp_path=tmp_path, keys=("2013",)),
+        graph=graph,
         routes=_fixture_routes(),
         sleep=sleep,
+        waivers=(),
+        asked=ONLY_2013,
     )
     # As a newer fryer might have stored it, with a statistic this one lacks
     later = ProfileRow(
@@ -1369,12 +1699,7 @@ def test_a_key_judged_against_an_unreadable_profile_fails_alone(
     )
     _ledger(tmp_path=tmp_path).record(rows=[later])
 
-    output = _run(
-        tmp_path=tmp_path,
-        graph=_graph(tmp_path=tmp_path, keys=tuple(FIXTURES)),
-        routes=_fixture_routes(),
-        sleep=sleep,
-    )
+    output = _run(tmp_path=tmp_path, graph=graph, routes=_fixture_routes(), sleep=sleep)
 
     assert output.run.outcome == RunOutcome.FAILED
     failed = [result for result in output.results if isinstance(result, Failed)]
@@ -1800,8 +2125,10 @@ def test_a_held_key_that_would_be_built_otherwise_now_is_not_released(
         waivers=(_waiver(held=held),),
     )
 
-    # Built again once its backoff has passed, as its data id changed
-    assert again.results == ()
+    # Built again once its backoff has passed, as its data id changed; only the
+    # key readers see is rebuilt now, to be compared with what they see
+    assert list(_built(output=again)) == [(SALES, "2013")]
+    assert _held(output=again) == []
     assert _ledger(tmp_path=tmp_path).read(row_type=WaiverRow) == ()
 
 

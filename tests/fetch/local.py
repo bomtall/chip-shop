@@ -9,6 +9,7 @@ import httpx
 
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import Source
+from fryer.fetch.located import Located, locate
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping, Sequence
@@ -143,3 +144,8 @@ def source(*, url: str, hosts: tuple[str, ...], obey_robots: bool) -> Source:
         obey_robots=obey_robots,
         params={"media_type": CSV},
     )
+
+
+def at(*, source: Source, key: str) -> Located:
+    # A key of a source with a url, at that url with the key in it
+    return locate(source=source, keys=None, key=key, listed=None, fetched=None)
