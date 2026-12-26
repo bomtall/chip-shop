@@ -22,18 +22,11 @@ class PrimaryKeyUnique(Validator):
 
     @override
     def check(self, *, subject: Subject) -> Check:
-        # A struct of the key, so a key column named rows cannot clash with the count
-        key = pl.struct(self.columns).alias("key")
-        rows = pl.col("rows")
         return _counted_check(
             validator=self.name,
             subject=subject,
             columns=self.columns,
-            count=lambda data: (
-                data.group_by(key)
-                .agg(pl.len().alias("rows"))
-                .select(rows.filter(rows > 1).sum())
-            ),
+            count=lambda data: repeated_key_rows(data=data, columns=self.columns),
             expected="no two rows with the same primary key",
         )
 
@@ -55,6 +48,18 @@ class PrimaryKeyNotNull(Validator):
             ),
             expected="no row with a null in its primary key",
         )
+
+
+def repeated_key_rows(*, data: pl.LazyFrame, columns: ColumnNames) -> pl.LazyFrame:
+    # The rows whose key another row has, as one value; a struct of the key,
+    # so a key column named rows cannot clash with the count
+    key = pl.struct(columns).alias("key")
+    rows = pl.col("rows")
+    return (
+        data.group_by(key)
+        .agg(pl.len().alias("rows"))
+        .select(rows.filter(rows > 1).sum())
+    )
 
 
 def _counted_check(

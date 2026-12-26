@@ -18,6 +18,7 @@ from fryer.validate.registry import (
     load_validator,
 )
 from fryer.validate.validator import (
+    NO_INPUTS,
     Check,
     Subject,
     SubjectError,
@@ -34,6 +35,7 @@ def _subject(*, rows: int) -> Subject:
         asset="example.sales",
         key="2024",
         data=pl.LazyFrame({"sold": [True] * rows}),
+        inputs=NO_INPUTS,
         profile=Profile(
             row_count=rows,
             columns={"sold": FlagProfile(count=rows, null_count=0, true_count=rows)},

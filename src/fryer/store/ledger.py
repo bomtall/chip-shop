@@ -130,6 +130,25 @@ class Ledger:
         # before it publishes loses none of its work, and is marked published
         # with the rest of what a publish records, in one transaction, so the
         # ledger never holds a snapshot without its versions' change
+        self._record_marked(
+            rows=rows, versions=versions, status=VersionStatus.PUBLISHED
+        )
+
+    def record_aliased(
+        self, *, rows: Sequence[Row], versions: Sequence[VersionRow]
+    ) -> None:
+        # Promotion's decision for an asset, with the versions it found rebuilt
+        # to what readers see, marked aliased in the same transaction, so a
+        # later publish of that content does not mark them published
+        self._record_marked(rows=rows, versions=versions, status=VersionStatus.ALIASED)
+
+    def _record_marked(
+        self,
+        *,
+        rows: Sequence[Row],
+        versions: Sequence[VersionRow],
+        status: VersionStatus,
+    ) -> None:
         stored = _stored(rows=rows)
         with self._connected() as connection:
             for table, values in stored.items():
@@ -140,7 +159,7 @@ class Ledger:
                     ' WHERE "run" = ? AND "asset" = ? AND "key" = ?'
                     ' AND "data_id" = ? AND "content_hash" = ? AND "status" = ?',
                     (
-                        VersionStatus.PUBLISHED,
+                        status,
                         version.run,
                         version.asset,
                         version.key,
@@ -152,7 +171,7 @@ class Ledger:
                 if changed.rowcount != 1:
                     msg = (
                         f"{version.asset} {version.key} built in run {version.run}"
-                        " is not recorded as pending, so cannot be published"
+                        f" is not recorded as pending, so cannot be {status}"
                     )
                     # Not committed, so nothing of this call is kept
                     raise LedgerError(msg)

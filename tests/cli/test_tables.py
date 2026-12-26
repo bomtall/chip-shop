@@ -3,6 +3,7 @@ from fryer.run.output import RunOutput
 from tests.run.sample_output import (
     SALES_2025_REBUILT,
     THIRD_RUN,
+    held_postcodes,
     sample_plan,
     sample_run,
     sample_status,
@@ -80,6 +81,10 @@ def test_status_lists_the_last_run_the_holds_and_freshness() -> None:
         "held",
         "asset key content run failed checks",
         f"land_registry.price_paid 2025 {REBUILT} sample-run-3 row_count_bounds",
+        "",
+        "held assets",
+        "asset run reason",
+        f"ons.postcode_directory sample-run-3 {held_postcodes().reason}",
         "",
         "freshness",
         "asset newest key changed at",

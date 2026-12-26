@@ -8,7 +8,7 @@ import pytest
 
 from fryer.core.ids import ContentHash, RunId
 from fryer.store import files as files_module
-from fryer.store.files import READ_ONLY
+from fryer.store.files import READ_ONLY, point
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.manifests import Manifests
 
@@ -202,6 +202,42 @@ def test_a_publish_that_fails_after_the_swap_stays_published(
     # current already named it, so it stays, rather than point at nothing
     assert manifests.resolve(asset=SALES.asset, at=None) == {"2024": NEW}
     assert manifests.resolve(asset=SALES.asset, at=SECOND) == {"2024": NEW}
+
+
+def _killed_before_the_swap(*, tmp_path: Path) -> Manifests:
+    # SECOND linked to its name, current still naming FIRST, as a publish
+    # killed outright between the two leaves them
+    manifests = _manifests(tmp_path=tmp_path)
+    manifests.publish(run=FIRST, pointers={SALES: OLD})
+    manifests.publish(run=SECOND, pointers={SALES: NEW})
+    root = tmp_path / "open"
+    point(
+        current=root / "current",
+        target=Path("manifests") / f"{FIRST}.json",
+        tmp=root / "tmp",
+    )
+    return manifests
+
+
+def test_a_manifest_current_never_named_is_discarded(tmp_path: Path) -> None:
+    manifests = _killed_before_the_swap(tmp_path=tmp_path)
+    assert not manifests.is_current(run=SECOND)
+
+    manifests.discard(run=SECOND)
+
+    assert not manifests.published(run=SECOND)
+    assert manifests.resolve(asset=SALES.asset, at=None) == {"2024": OLD}
+    assert manifests.is_current(run=FIRST)
+
+
+def test_the_manifest_readers_see_is_never_discarded(tmp_path: Path) -> None:
+    manifests = _killed_before_the_swap(tmp_path=tmp_path)
+
+    with pytest.raises(StoreError) as raised:
+        manifests.discard(run=FIRST)
+
+    assert "is the snapshot readers see" in str(raised.value)
+    assert manifests.resolve(asset=SALES.asset, at=FIRST) == {"2024": OLD}
 
 
 def test_a_failed_manifest_write_leaves_no_trace(

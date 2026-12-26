@@ -5,7 +5,14 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from fryer.cli.checkout import DATASETS, SOURCE, WAIVERS, checkout_code
+from fryer.cli.checkout import (
+    CHECKOUT,
+    DATASETS,
+    SOURCE,
+    WAIVERS,
+    CheckoutGoldens,
+    checkout_code,
+)
 from fryer.core.clock import SystemClock
 from fryer.core.settings import current_user
 from fryer.fetch.wait import system_sleep
@@ -17,6 +24,7 @@ if TYPE_CHECKING:
     from fryer.core.clock import Clock
     from fryer.fetch.wait import Sleep
     from fryer.run.code import Code
+    from fryer.run.declared import Goldens
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -33,6 +41,8 @@ class Machine:
     waivers: Path
     # Worked out only by a command that plans, as it runs uv and git
     code: Callable[[], Code]
+    # Read only by a run, the one command that promotes
+    goldens: Goldens
 
 
 def production_machine() -> Machine:
@@ -45,4 +55,5 @@ def production_machine() -> Machine:
         datasets=DATASETS,
         waivers=WAIVERS,
         code=partial(checkout_code, source=SOURCE),
+        goldens=CheckoutGoldens(checkout=CHECKOUT),
     )

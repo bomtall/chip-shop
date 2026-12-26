@@ -890,3 +890,92 @@ def test_a_table_its_own_build_makes_may_hold_a_shape_of_any_pattern(
 
     assert declaration.table is not None
     assert declaration.table.shapes() == ["outline"]
+
+
+# A column a release added in 2022, beside MINIMAL's id
+ADDED_IN_2022 = '\n[table.columns.code]\ndtype = "str"\nfirst_key = "2022"\n'
+
+
+def test_a_column_says_the_keys_whose_files_have_it(tmp_path: Path) -> None:
+    text = (
+        MINIMAL
+        + ADDED_IN_2022
+        + '\n[table.columns.old]\ndtype = "i64"\nlast_key = "2021"\n'
+    )
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.ranged() == ["code", "old"]
+    assert declaration.table.source_names_in(key="2021") == {"id": "id", "old": "old"}
+    assert declaration.table.source_names_in(key="2022") == {
+        "id": "id",
+        "code": "code",
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            'first_key = "2022"',
+            'first_key = "2022"\nlast_key = "2021"',
+            "last_key 2021 is before first_key 2022",
+            id="ends out of order",
+        ),
+        pytest.param(
+            'first_key = "2022"',
+            'first_key = "2022-05"',
+            "table.columns.code.first_key '2022-05' is not a year key",
+            id="an end of another step",
+        ),
+        pytest.param(
+            'first_key = "2022"',
+            'last_key = "22"',
+            "table.columns.code.last_key '22' is not a year key",
+            id="an end not a key",
+        ),
+        pytest.param(
+            'primary_key = ["id"]',
+            'primary_key = ["id", "code"]',
+            "a primary key or a shape is never null, so code cannot have a first_key",
+            id="a key column",
+        ),
+        pytest.param(
+            'dtype = "str"\nfirst_key',
+            'dtype = "geometry"\nfirst_key',
+            "a primary key or a shape is never null, so code cannot have a first_key",
+            id="a shape",
+        ),
+        pytest.param(
+            'dtype = "str"\nfirst_key',
+            'dtype = "date"\nkind = "event_date"\nfirst_key',
+            "table.columns.code.kind: a column of kind event_date is never null,"
+            " so it cannot be absent from some keys",
+            id="a kind never null",
+        ),
+        pytest.param(
+            'kind = "range"\nstep = "year"\nstart = "2020"',
+            'kind = "static"\nvalues = ["2020", "2022"]',
+            "the keys need a step: range or discovered",
+            id="keys with no step",
+        ),
+        pytest.param(
+            'attribution = "Synthetic"',
+            'attribution = "Synthetic"\nbuild = "fryer.derive.sales:by_code"',
+            "a table with a build of its own gives neither: code",
+            id="a build of its own",
+        ),
+    ],
+)
+def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    text = MINIMAL + ADDED_IN_2022
+    assert old in text
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
+    )
+
+    assert expected in _problems(path=path)

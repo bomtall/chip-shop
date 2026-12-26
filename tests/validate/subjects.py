@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 import polars as pl
 
 from fryer.validate.profiler import profile_data
-from fryer.validate.validator import Baseline, Subject
+from fryer.validate.validator import NO_INPUTS, Baseline, Subject
 
 # A clean built key of synthetic sales, holding every declared dtype
 SALES = pl.DataFrame(
@@ -30,6 +30,7 @@ def subject_of(*, data: pl.DataFrame) -> Subject:
         asset="example.sales",
         key="2024",
         data=data.lazy(),
+        inputs=NO_INPUTS,
         profile=profile_data(data=data.lazy(), identifiers=identifiers),
         baseline=NO_BASELINE,
         judged_at=JUDGED_AT,

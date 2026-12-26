@@ -1,7 +1,8 @@
 from typing import TYPE_CHECKING
 
 from fryer.run.attempts import last_attempts
-from fryer.run.output import AssetFreshness, HeldKey, StatusOutput
+from fryer.run.output import AssetFreshness, HeldAsset, HeldKey, StatusOutput
+from fryer.run.promotion import held_assets
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import StepAction, StepOutcome
 from fryer.validate.validator import Check
@@ -27,6 +28,7 @@ def status(*, checked_at: datetime, exported: Exported) -> StatusOutput:
         checked_at=checked_at,
         last_run=exported.runs[-1] if exported.runs else None,
         held=tuple(_held(exported=exported, seen=seen)),
+        held_assets=tuple(_held_assets(exported=exported)),
         freshness=tuple(_freshness(exported=exported, snapshots=snapshots)),
     )
 
@@ -83,6 +85,16 @@ def _held(
                 run=holding.run,
             )
         )
+    return held
+
+
+def _held_assets(*, exported: Exported) -> list[HeldAsset]:
+    held: list[HeldAsset] = []
+    for asset, step in sorted(held_assets(steps=exported.steps).items()):
+        if step.error is None:
+            msg = f"{asset} was held in run {step.run}, but the ledger records no why"
+            raise StatusError(msg)
+        held.append(HeldAsset(asset=asset, reason=step.error, run=step.run))
     return held
 
 

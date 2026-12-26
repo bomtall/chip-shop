@@ -31,6 +31,9 @@ from fryer.store.ledger_export import (
     RunOutcome,
     RunRow,
     SnapshotEntryRow,
+    StepAction,
+    StepOutcome,
+    StepRow,
     Table,
     VersionRow,
     VersionStatus,
@@ -670,3 +673,37 @@ def test_only_a_pending_version_is_published_and_a_refusal_records_nothing(
     assert "is not recorded as pending" in str(raised.value)
     assert ledger.read(row_type=VersionRow) == (first, published)
     assert ledger.read(row_type=SnapshotEntryRow) == ()
+
+
+def _promote_step(*, run: RunId) -> StepRow:
+    return StepRow(
+        run=run,
+        action=StepAction.PROMOTE,
+        asset="example.sales",
+        key=None,
+        started_at=START,
+        ended_at=START,
+        bytes_written=0,
+        spend_gbp=0.0,
+        outcome=StepOutcome.SUCCEEDED,
+        error=None,
+    )
+
+
+def test_an_alias_marks_pending_versions_with_promotion_s_step(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    first, second = _pending()
+    ledger.record(rows=[first, second])
+    step = _promote_step(run=first.run)
+
+    ledger.record_aliased(rows=[step], versions=[first])
+
+    aliased = first.model_copy(update={"status": VersionStatus.ALIASED})
+    assert ledger.read(row_type=VersionRow) == (aliased, second)
+    assert ledger.read(row_type=StepRow) == (step,)
+    # Decided, so a later publish of what it holds cannot mark it published
+    with pytest.raises(LedgerError) as raised:
+        ledger.record_published(rows=[], versions=[first])
+    assert "is not recorded as pending, so cannot be published" in str(raised.value)

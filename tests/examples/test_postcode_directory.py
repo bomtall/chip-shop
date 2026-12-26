@@ -4,9 +4,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import polars as pl
+import pytest
 
+from fryer.clean.error import CleanError
 from fryer.core.clock import FrozenClock
-from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
+from fryer.core.data_id import config_hash
+from fryer.core.declaration import RAW_PREFIX, Column, DiscoveredKeys, DType
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.fetch.listing import offered as listing_offers
@@ -27,7 +30,7 @@ from tests.examples.test_examples import LISTED_AT
 from tests.examples.zipped import overlaid, served
 
 if TYPE_CHECKING:
-    from fryer.core.declaration import Source, Table
+    from fryer.core.declaration import Key, Source, Table
 
 ASSET = "ons.postcode_directory"
 RAW = f"{RAW_PREFIX}{ASSET}"
@@ -109,13 +112,13 @@ def test_an_index_that_does_not_cover_a_postcode_is_null() -> None:
     assert english["imd_2025_rank"].null_count() == 0
 
 
-def _collected(*, table: Table, raw: Path) -> pl.DataFrame:
+def _collected(*, table: Table, raw: Path, key: Key) -> pl.DataFrame:
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         with configured(
             source=_source(),
             table=table,
-            key=KEY,
+            key=key,
             raw=served(raw=raw, into=work),
             work=work,
         ) as frame:
@@ -142,13 +145,103 @@ def test_one_declaration_reads_a_release_before_a_rename_and_one_after(
     fixture = fixtures(asset=ASSET)[KEY]
     variant = EXAMPLES / ASSET / "corrupted" / "a_column_renamed_in_a_new_release"
 
-    before = _collected(table=renamed, raw=fixture)
+    before = _collected(table=renamed, raw=fixture, key=KEY)
     after = _collected(
-        table=renamed, raw=overlaid(variant=variant, fixture=fixture, into=tmp_path)
+        table=renamed,
+        raw=overlaid(variant=variant, fixture=fixture, into=tmp_path),
+        key=KEY,
     )
 
     assert before.equals(after)
-    assert before.equals(_collected(table=table, raw=fixture))
+    assert before.equals(_collected(table=table, raw=fixture, key=KEY))
+
+
+# An invented later release, as a real one changes its header: it drops the
+# travel to work areas of 2015 and adds those of 2025, every other column as
+# November's
+LATER = "2027-02"
+RELEASE = EXAMPLES / ASSET / "releases" / LATER
+DROPPED = "travel_to_work_area_code"
+ADDED = "travel_to_work_area_2025_code"
+
+
+def _declared_across_releases() -> Table:
+    # The change a new release that adds and drops columns asks for: each
+    # column declared absent from the keys whose files do not have it
+    table = declared_table(asset=ASSET)
+    return table.model_copy(
+        update={
+            "columns": {
+                **table.columns,
+                DROPPED: table.columns[DROPPED].model_copy(update={"last_key": KEY}),
+                ADDED: Column(dtype=DType.STR, source_name="ttwa25cd", first_key=LATER),
+            }
+        }
+    )
+
+
+def test_one_declaration_reads_releases_that_add_and_drop_columns() -> None:
+    table = _declared_across_releases()
+
+    before = _collected(table=table, raw=fixtures(asset=ASSET)[KEY], key=KEY)
+    after = _collected(table=table, raw=RELEASE, key=LATER)
+
+    # One schema for every release, each column null where its file lacks it
+    assert before.schema == after.schema
+    assert before[ADDED].null_count() == len(before)
+    assert after[DROPPED].null_count() == len(after)
+    assert before.drop(ADDED).equals(
+        _collected(
+            table=declared_table(asset=ASSET), raw=fixtures(asset=ASSET)[KEY], key=KEY
+        )
+    )
+    assert after.drop(DROPPED, ADDED).equals(before.drop(DROPPED, ADDED))
+    assert after[ADDED].null_count() == 0
+
+
+def test_a_release_whose_columns_its_declaration_does_not_give_fails() -> None:
+    # Until a release's added and dropped columns are declared, it fails
+    # naming them; and a key declared without a column that has it fails too
+    with pytest.raises(CleanError) as unknown:
+        _collected(table=declared_table(asset=ASSET), raw=RELEASE, key=LATER)
+    with pytest.raises(CleanError) as unexpected:
+        _collected(table=_declared_across_releases(), raw=RELEASE, key=KEY)
+
+    assert "ttwa15cd not in the table" in str(unknown.value)
+    assert f"the source has ttwa25cd, declared absent from key {KEY}" in str(
+        unexpected.value
+    )
+
+
+def _ended(*, last_key: str) -> Table:
+    # The column the later release drops, declared absent after last_key
+    table = declared_table(asset=ASSET)
+    ended = table.columns[DROPPED].model_copy(update={"last_key": last_key})
+    return table.model_copy(update={"columns": {**table.columns, DROPPED: ended}})
+
+
+def test_a_column_added_or_dropped_rebuilds_the_releases_already_read() -> None:
+    # Where a column's files end decides what a key holds, so every key is
+    # rebuilt once, coming out as before while the range is declared right
+    declared = declaration(asset=ASSET)
+
+    for table in (_declared_across_releases(), _ended(last_key=KEY)):
+        assert config_hash(
+            declaration=declared.model_copy(update={"table": table})
+        ) != config_hash(declaration=declared)
+
+
+def test_a_range_narrowed_past_a_release_already_read_fails_its_rebuild() -> None:
+    # Declared to end before a key whose file has the column, the key is
+    # rebuilt and refused, rather than keep values its declaration denies
+    with pytest.raises(CleanError) as refused:
+        _collected(
+            table=_ended(last_key="2026-08"), raw=fixtures(asset=ASSET)[KEY], key=KEY
+        )
+
+    assert f"the source has ttwa15cd, declared absent from key {KEY}" in str(
+        refused.value
+    )
 
 
 def test_a_change_to_one_field_of_the_fixture_changes_its_hash(

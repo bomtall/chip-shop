@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.clean.raw_key import RawKey
-    from fryer.core.declaration import Table
+    from fryer.core.declaration import Key, Table
     from fryer.core.zip_members import Members
 
 
@@ -36,10 +36,12 @@ def build_zipped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     copies = _copied(
         members=members_of(source=raw.source, key=raw.key), raw=raw.path, into=raw.into
     )
-    added = [name for name in ADDED if name in table.source_names().values()]
+    added = [
+        name for name in ADDED if name in table.source_names_in(key=raw.key).values()
+    ]
     return pl.concat(
         [
-            _member(table=table, name=name, path=path, added=added)
+            _member(table=table, key=raw.key, name=name, path=path, added=added)
             for name, path in copies.items()
         ],
         how="vertical",
@@ -65,25 +67,29 @@ def _copied(*, members: Members, raw: Path, into: Path) -> dict[str, Path]:
     return copies
 
 
-def _member(*, table: Table, name: str, path: Path, added: list[str]) -> pl.LazyFrame:
-    read = _scanned(table=table, name=name, path=path)
+def _member(
+    *, table: Table, key: Key, name: str, path: Path, added: list[str]
+) -> pl.LazyFrame:
+    read = _scanned(table=table, key=key, name=name, path=path)
     fields = read.collect_schema().names()
     read = read.with_row_index(name=ROW, offset=1)
     read = read.with_columns(
         pl.lit(name).alias(MEMBER), pl.col(ROW).cast(pl.String)
     ).select(*fields, *added)
     try:
-        return clean_table(table=table, raw=read)
+        return clean_table(table=table, raw=read, key=key)
     except CleanError as error:
         msg = f"{name}: {error}"
         raise CleanError(msg) from error
 
 
-def _scanned(*, table: Table, name: str, path: Path) -> pl.LazyFrame:
+def _scanned(*, table: Table, key: Key, name: str, path: Path) -> pl.LazyFrame:
     if not table.header_row:
         # Some sources give a zip's columns once, in a member of their own,
         # and none in the members of data, so they are declared instead
-        return scan_headerless_csv(path=path, names=positional_names(table=table))
+        return scan_headerless_csv(
+            path=path, names=positional_names(table=table, key=key)
+        )
     headed = scan_headed_csv(path=path, quotes_empty_fields=table.quotes_empty_fields)
     clashing = [each for each in ADDED if each in headed.collect_schema().names()]
     if clashing:
