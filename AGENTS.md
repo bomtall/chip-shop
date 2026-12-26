@@ -34,10 +34,26 @@ Tests marked `integration` call real data sources. Run them only when asked.
 1. **Never commit to `main`, push to `main`, force-push, or merge a pull request.** A person merges, after the other owner has approved.
 2. **Commit and push only a step branch, and only once the gate passes; never open a pull request unless asked.** Say what changed, give the link to open the pull request, and stop for review there.
 3. **This repo is public.** Never add real usernames, hostnames, IP or e-mail addresses, keys, tokens, passwords, paths containing a person's name, or rows of real data. Use placeholders and synthetic data.
-4. **The checkout may be on the production server.** Never use `sudo`. Never run anything in `machine-setup/`. Never write outside the repo, `/tmp/`, and these under `~/`: `~/.cache/uv`, `~/.cache/pre-commit` and `~/.local/share/uv` (uv's and pre-commit's downloads), and `~/.claude` (an agent's own memory and sessions). Never touch the data directories or start a long-running service. A container can act as root on the host, so mount nothing into one except this repo, read-only.
+4. **The checkout may be on the production server.** Never use `sudo`. Never run anything in `machine-setup/`. Never write outside the repo, `/tmp/`, and these under `~/`: `~/.cache/uv`, `~/.cache/pre-commit` and `~/.local/share/uv` (uv's and pre-commit's downloads), and `~/.claude` (an agent's own memory and sessions). Never touch the data directories or start a long-running service, except pages served on the tailnet when a person asks, as [below](#serving-pages-on-the-tailnet). A container can act as root on the host, so mount nothing into one except this repo, read-only.
 5. **Never get a check to pass by weakening it.** No `--no-verify`. No skipping, deleting or loosening a test, a lint rule, a type check or a validator threshold. No editing `uv.lock` by hand. If a check fails, fix the cause, or stop and say what failed.
 6. **Never add a dependency without asking.**
 7. **Never read or print secrets.** They live outside the repo; `.env` is ignored by git and stays that way.
+
+## Serving pages on the tailnet
+
+Only when a person asks, since the pages stay up after the session ends. Serve them over HTTPS through Tailscale, which holds the certificate, and to the tailnet alone. Check `tailscale serve status` and `ss -ltn` first, so nothing is served twice.
+
+```sh
+setsid nohup python3 -I -m http.server <local-port> --bind 127.0.0.1 --directory <folder> > /tmp/<name>.log 2>&1 &
+tailscale serve --bg --https=<port> http://127.0.0.1:<local-port>
+tailscale serve status                    # every route served now
+tailscale serve --https=<port> off        # remove this route alone
+ss -ltnp | grep <local-port>              # the server's pid, to stop it with kill
+```
+
+The link is `https://<machine>.<tailnet>.ts.net:<port>/`, without `:<port>` for 443. The server listens on `127.0.0.1` only, never on the tailnet address, so nothing reaches it over plain http. It sits behind a local server because Tailscale serves a folder itself only for root. `--bg` keeps the route across a reboot but the server does not survive one, so the route fails until the server is started again.
+
+Never use `tailscale funnel`, which puts the pages on the internet, or `tailscale serve reset`, which also removes routes set by others, such as the `aoe` dashboard's. All this needs MagicDNS and HTTPS certificates on for the tailnet, and the account set as Tailscale's operator, as in [machine-setup/aoe.md](machine-setup/aoe.md).
 
 ## Writing code here
 
