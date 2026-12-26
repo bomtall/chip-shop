@@ -3,7 +3,7 @@ import math
 import pytest
 
 from fryer.core.declaration import Column, DType, Table
-from fryer.core.vocabulary import ColumnKind
+from fryer.core.vocabulary import NEVER_NULL_KINDS, ColumnKind
 from fryer.validate.dates import NotInTheFuture
 from fryer.validate.formats import Format, TextFormat
 from fryer.validate.kinds import identifier_columns, kind_validators
@@ -34,6 +34,15 @@ def test_every_kind_has_a_suite() -> None:
 @pytest.mark.parametrize("kind", list(ColumnKind))
 def test_each_kind_attaches_exactly_its_suite(kind: ColumnKind) -> None:
     assert kind_validators(column="value", kind=kind) == SUITES[kind]
+
+
+@pytest.mark.parametrize("kind", list(ColumnKind))
+def test_the_kinds_never_null_are_those_that_attach_not_null(kind: ColumnKind) -> None:
+    # So a column absent from some keys, and null there, is of no kind that
+    # would fail every such key
+    attached = kind_validators(column="value", kind=kind)
+
+    assert (NotNull(column="value") in attached) == (kind in NEVER_NULL_KINDS)
 
 
 def test_identifiers_come_from_the_kind() -> None:

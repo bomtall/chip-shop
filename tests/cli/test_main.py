@@ -623,7 +623,8 @@ def test_status_in_a_space_never_run_in(tmp_path: Path) -> None:
 
     assert done.status == ExitStatus.SUCCEEDED
     assert done.out == (
-        "checked at 2026-11-01T02:00:00Z\nno run yet\n\nheld\nnone\n\nfreshness\nnone\n"
+        "checked at 2026-11-01T02:00:00Z\nno run yet\n\nheld\nnone\n\nheld assets\n"
+        "none\n\nfreshness\nnone\n"
     )
 
 

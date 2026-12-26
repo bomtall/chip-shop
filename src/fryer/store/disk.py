@@ -69,6 +69,15 @@ class DiskStore:
     def published(self, *, run: RunId) -> bool:
         return self._manifests.published(run=run)
 
+    def is_current(self, *, run: RunId) -> bool:
+        # Whether current names the run's manifest, so readers see its snapshot
+        return self._manifests.is_current(run=run)
+
+    def discard(self, *, run: RunId) -> None:
+        # Only the run that holds the single-writer lock may: a publish may be
+        # between its link and its swap
+        self._manifests.discard(run=run)
+
     def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame:
         keys = self.resolve(asset=asset, at=at)
         if not keys:

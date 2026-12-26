@@ -206,4 +206,20 @@ def test_positional_names_leave_out_what_the_reader_adds() -> None:
         },
     )
 
-    assert positional_names(table=table) == ["id", "place"]
+    assert positional_names(table=table, key="2024") == ["id", "place"]
+
+
+def test_positional_names_leave_out_what_a_key_does_not_have() -> None:
+    table = Table(
+        primary_key=("id",),
+        header_row=False,
+        columns={
+            "id": Column(dtype=DType.STR),
+            "old": Column(dtype=DType.STR, last_key="2023"),
+            "place": Column(dtype=DType.STR),
+            "new": Column(dtype=DType.STR, source_name="added", first_key="2024"),
+        },
+    )
+
+    assert positional_names(table=table, key="2023") == ["id", "old", "place"]
+    assert positional_names(table=table, key="2024") == ["id", "place", "added"]

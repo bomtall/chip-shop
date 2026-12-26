@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum, auto
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Annotated, ClassVar
 
 from pydantic import AfterValidator, Field
@@ -11,6 +12,8 @@ from fryer.core.frozen import FrozenModel
 from fryer.validate.profile import Profile
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     import polars as pl
 
     from fryer.core.clock import UtcDatetime
@@ -55,6 +58,11 @@ class ValidatorName(StrEnum):
     RAW_FIELD_COUNT = auto()
     RAW_ZIP_MEMBERS = auto()
     RAW_ZIP_FIELD_COUNT = auto()
+    ROWS_NOT_MULTIPLIED = auto()
+    ROWS_NOT_LOST = auto()
+    LOOKUP_KEY_UNIQUE = auto()
+    TOTAL_CONSERVED = auto()
+    ROWS_CONSERVED = auto()
 
 
 class Check(FrozenModel):
@@ -91,6 +99,10 @@ class Subject:
     key: Key
     # Scanned only by validators that need the rows; most read the profile alone
     data: pl.LazyFrame
+    # What the key was built from, by asset, as its build read them, so a
+    # derived key can be reconciled with its inputs; empty for a key built
+    # from raw, which no reconciliation judges
+    inputs: Mapping[AssetName, pl.LazyFrame]
     profile: Profile
     baseline: Baseline
     # When the key is judged, from the runner's Clock and stored with the run,
@@ -105,6 +117,11 @@ class Subject:
         if zone is None or zone.utcoffset(None) != timedelta(0):
             msg = f"a key is judged at a time in UTC, but {self.judged_at} is not"
             raise SubjectError(msg)
+
+
+# The inputs of a key built from raw by the config-driven build, which reads
+# no table to reconcile with
+NO_INPUTS: Mapping[AssetName, pl.LazyFrame] = MappingProxyType({})
 
 
 def measured_text(*, value: float) -> str:

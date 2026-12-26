@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 SRC = Path(__file__).parents[2] / "src"
+KEY = "2024-05"
 # A synthetic dataset using each part of the config-driven build
 TABLE = Table.model_validate(
     {
@@ -57,7 +58,7 @@ def _raw(*, columns: Mapping[str, Sequence[str | None]]) -> pl.LazyFrame:
 
 def _refusal(*, raw: pl.LazyFrame) -> str:
     with pytest.raises(CleanError) as raised:
-        clean_table(table=TABLE, raw=raw)
+        clean_table(table=TABLE, raw=raw, key=KEY)
     return str(raised.value)
 
 
@@ -67,7 +68,7 @@ def test_the_source_is_renamed_cast_and_mapped_into_declared_order(
 ) -> None:
     raw = _raw(columns={name: RAW[name] for name in order})
 
-    assert_frame_equal(clean_table(table=TABLE, raw=raw).collect(), CLEAN)
+    assert_frame_equal(clean_table(table=TABLE, raw=raw, key=KEY).collect(), CLEAN)
 
 
 RENAMED = TABLE.model_copy(
@@ -91,14 +92,14 @@ def test_a_column_is_read_by_whichever_of_its_names_the_source_has(
         columns={header if name == "price" else name: v for name, v in RAW.items()}
     )
 
-    assert_frame_equal(clean_table(table=RENAMED, raw=raw).collect(), CLEAN)
+    assert_frame_equal(clean_table(table=RENAMED, raw=raw, key=KEY).collect(), CLEAN)
 
 
 def test_a_source_with_two_of_a_columns_names_is_refused() -> None:
     raw = _raw(columns={**RAW, "Amount": RAW["price"]})
 
     with pytest.raises(CleanError) as raised:
-        clean_table(table=RENAMED, raw=raw)
+        clean_table(table=RENAMED, raw=raw, key=KEY)
 
     assert "the source has price more than once, as price, Amount" in str(raised.value)
 
@@ -107,7 +108,7 @@ def test_a_column_with_none_of_its_names_is_missing_by_its_source_name() -> None
     columns = {name: values for name, values in RAW.items() if name != "price"}
 
     with pytest.raises(CleanError) as raised:
-        clean_table(table=RENAMED, raw=_raw(columns=columns))
+        clean_table(table=RENAMED, raw=_raw(columns=columns), key=KEY)
 
     assert "the source has no column price" in str(raised.value)
 
@@ -143,7 +144,7 @@ def test_a_column_that_is_not_text_is_refused() -> None:
 def test_a_bad_value_fails_when_the_rows_are_read() -> None:
     raw = _raw(columns={**RAW, "tenure": ["F", "X", None]})
 
-    cleaned = clean_table(table=TABLE, raw=raw)
+    cleaned = clean_table(table=TABLE, raw=raw, key=KEY)
 
     with pytest.raises(pl.exceptions.InvalidOperationError):
         cleaned.collect()
@@ -170,7 +171,7 @@ def test_the_text_a_source_writes_for_no_value_is_null_before_cleaning() -> None
         }
     )
 
-    cleaned = clean_table(table=table, raw=raw).collect()
+    cleaned = clean_table(table=table, raw=raw, key=KEY).collect()
 
     assert cleaned.rows() == [
         ("c1", 30, "motorway", "-1"),
@@ -227,7 +228,7 @@ def test_a_shape_is_kept_as_the_wkb_it_was_read_as() -> None:
         schema={"id": pl.String, "outline": pl.Binary},
     )
 
-    cleaned = clean_table(table=SHAPED, raw=raw).collect()
+    cleaned = clean_table(table=SHAPED, raw=raw, key=KEY).collect()
 
     assert cleaned["outline"].to_list() == [POINT, None]
 
@@ -237,6 +238,123 @@ def test_a_shape_read_as_text_is_refused() -> None:
     raw = _raw(columns={"id": ["a"], "outline": ["POINT (0 0)"]})
 
     with pytest.raises(CleanError) as raised:
-        clean_table(table=SHAPED, raw=raw)
+        clean_table(table=SHAPED, raw=raw, key=KEY)
 
     assert "a shape as WKB, and these columns are not: outline" in str(raised.value)
+
+
+# A table of releases that added a column in May 2024 and dropped another
+# after it, as a source that changes its header between releases does
+RANGED = Table.model_validate(
+    {
+        "primary_key": ["id"],
+        "columns": {
+            "id": {"dtype": "str"},
+            "added": {"dtype": "i64", "first_key": "2024-05", "source_name": "New"},
+            "dropped": {
+                "dtype": "date",
+                "last_key": "2024-05",
+                "also_named": ["Old"],
+            },
+            "coded": {
+                "dtype": "str",
+                "map": {"1": "one"},
+                "first_key": "2024-02",
+                "last_key": "2024-02",
+            },
+            "flag": {"dtype": "bool", "last_key": "2024-02", "nulls": ["-"]},
+        },
+    }
+)
+RANGED_SCHEMA = {
+    "id": pl.String,
+    "added": pl.Int64,
+    "dropped": pl.Date,
+    "coded": pl.String,
+    "flag": pl.Boolean,
+}
+
+
+@pytest.mark.parametrize(
+    ("key", "columns", "row"),
+    [
+        (
+            "2024-02",
+            {"id": "a", "Old": "2024-01-31", "coded": "1", "flag": "true"},
+            ("a", None, date(2024, 1, 31), "one", True),
+        ),
+        (
+            "2024-05",
+            {"id": "a", "New": "7", "dropped": "2024-01-31"},
+            ("a", 7, date(2024, 1, 31), None, None),
+        ),
+        ("2024-08", {"id": "a", "New": "7"}, ("a", 7, None, None, None)),
+    ],
+)
+def test_a_column_absent_from_a_key_is_null_of_its_dtype_there(
+    key: str, columns: dict[str, str], row: tuple[object, ...]
+) -> None:
+    # So every release builds to one schema, whichever columns its file has
+    raw = _raw(columns={name: [value] for name, value in columns.items()})
+
+    cleaned = clean_table(table=RANGED, raw=raw, key=key).collect()
+
+    assert cleaned.schema == pl.Schema(RANGED_SCHEMA)
+    assert cleaned.rows() == [row]
+
+
+@pytest.mark.parametrize(
+    ("key", "header"),
+    [
+        # Before it was added, and after it was dropped, by any of its names
+        ("2024-02", "New"),
+        ("2024-08", "dropped"),
+        ("2024-08", "Old"),
+        # Under its own name, which would otherwise be replaced by its nulls
+        ("2024-08", "coded"),
+    ],
+)
+def test_a_column_a_key_has_though_declared_absent_from_it_is_refused(
+    key: str, header: str
+) -> None:
+    columns = {"id": ["a"], "New": ["7"], header: ["x"]}
+
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=RANGED, raw=_raw(columns=columns), key=key)
+
+    assert f"the source has {header}, declared absent from key {key}" in str(
+        raised.value
+    )
+
+
+def test_a_header_reused_by_another_column_is_read_as_that_column() -> None:
+    # A release may give a dropped column's own name to a new column, which
+    # renames it away, so it is not the dropped one's nulls being replaced
+    reused = Table.model_validate(
+        {
+            "primary_key": ["id"],
+            "columns": {
+                "id": {"dtype": "str"},
+                "code": {"dtype": "str", "source_name": "old_code", "last_key": "2021"},
+                "new_code": {
+                    "dtype": "str",
+                    "source_name": "code",
+                    "first_key": "2022",
+                },
+            },
+        }
+    )
+    raw = _raw(columns={"id": ["a"], "code": ["x"]})
+
+    cleaned = clean_table(table=reused, raw=raw, key="2022").collect()
+
+    assert cleaned.rows() == [("a", None, "x")]
+
+
+def test_a_column_a_key_should_have_but_does_not_is_refused() -> None:
+    columns = {"id": ["a"], "dropped": ["2024-01-31"]}
+
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=RANGED, raw=_raw(columns=columns), key="2024-05")
+
+    assert "New not in the table, so cannot be renamed" in str(raised.value)
