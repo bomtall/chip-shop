@@ -158,6 +158,13 @@ def test_pages_of_world_bank_records_are_judged_as_no_error_page() -> None:
     ) == (*EVERY, RawNotHtml())
 
 
+def test_an_answer_of_gho_records_is_judged_as_no_error_page() -> None:
+    # As pages of World Bank records are, since the fetch checked it as it kept it
+    assert raw_validators(
+        declaration=declaration(asset="who.life_expectancy"), key="WHOSIS_000001"
+    ) == (*EVERY, RawNotHtml())
+
+
 def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone() -> (
     None
 ):

@@ -6,6 +6,7 @@ import pytest
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_gho import build_gho
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
 from fryer.core.code_hash import reached_code
@@ -241,6 +242,25 @@ def test_a_build_of_world_bank_records_follows_its_reader_and_its_cleaning() -> 
     } <= set(reached.modules)
     # It shares how JSON is read as text with the reader of features, no more
     assert "fryer.clean.feature_pages" not in reached.modules
+    assert not [
+        module
+        for module in reached.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_a_build_of_gho_records_follows_its_reader_and_its_cleaning() -> None:
+    reached = reached_code(root=SRC, entries=(build_gho.__module__,))
+
+    assert {
+        "fryer.clean.configured_gho",
+        "fryer.clean.gho_answers",
+        "fryer.clean.json_records",
+        "fryer.clean.json_text",
+        "fryer.clean.table",
+    } <= set(reached.modules)
+    # It shares how JSON records are read with the World Bank's reader, no more
+    assert "fryer.clean.world_bank_pages" not in reached.modules
     assert not [
         module
         for module in reached.modules

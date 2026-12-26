@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"WHOSIS_000001" = "39d20be2abfc97f7d88a5bcb43f017b1a8ae5164410d1e0ee2b565c7d793175c"
