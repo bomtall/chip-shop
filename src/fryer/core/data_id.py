@@ -24,7 +24,9 @@ if TYPE_CHECKING:
 # send every key back through promotion
 LEFT_OUT = frozenset({"description", "licence", "attribution", "display", "verify"})
 LEFT_OUT_OF_TABLE = frozenset({"suites", "validators"})
-LEFT_OUT_OF_COLUMNS = frozenset({"bounds"})
+# Another name a column may have only lets a file headed so build, as a
+# release that renames it is, so naming one rebuilds no release already read
+LEFT_OUT_OF_COLUMNS = frozenset({"bounds", "also_named"})
 LEFT_OUT_OF_SOURCE = frozenset({"max_shrink"})
 
 

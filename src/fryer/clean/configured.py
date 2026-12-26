@@ -19,6 +19,8 @@ def build_configured(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     read = (
         scan_headed_csv(path=raw.path, quotes_empty_fields=table.quotes_empty_fields)
         if table.header_row
-        else scan_headerless_csv(path=raw.path, table=table)
+        else scan_headerless_csv(
+            path=raw.path, names=list(table.source_names().values())
+        )
     )
     return clean_table(table=table, raw=read)

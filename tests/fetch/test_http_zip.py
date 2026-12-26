@@ -9,7 +9,7 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
 from tests.core.declarations import DATASETS
 from tests.core.zips import ROWS, STREET, deflated
-from tests.fetch.local import Reply, Routes, mock_transport, sleeper
+from tests.fetch.local import Reply, Routes, at, mock_transport, sleeper
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +37,12 @@ def _fetch(*, routes: Routes, source: Source, into: Path) -> Download:
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        return http_zip.fetch(client=client, source=source, key="2024-05", into=into)
+        return http_zip.fetch(
+            client=client,
+            source=source,
+            located=at(source=source, key="2024-05"),
+            into=into,
+        )
 
 
 def _moved(*, reply: Reply) -> Routes:
@@ -84,7 +89,6 @@ def test_an_error_page_is_never_stored(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("update", "problem"),
     [
-        pytest.param({"url": None}, "http_zip needs the source's url", id="no url"),
         pytest.param(
             {"params": {"member_suffix": "-street.csv"}},
             "http_zip needs params.member_prefix and params.member_suffix",

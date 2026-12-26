@@ -8,6 +8,7 @@ from fryer.core.declaration import (
     AssetFormat,
     CollectedKeys,
     DiscoveredKeys,
+    ItemListing,
     SourceFormat,
 )
 from fryer.core.load import DeclarationError, load_declaration
@@ -209,6 +210,20 @@ def test_news_feed_loads(tmp_path: Path) -> None:
             'dtype = "str"\n\n[table.columns.code]\ndtype = "str"\nsource_name = "id"',
             "table: more than one column is read from id",
             id="two columns from one source column",
+        ),
+        pytest.param(
+            "example.sales",
+            'dtype = "str"',
+            'dtype = "str"\n\n[table.columns.code]\ndtype = "str"\nalso_named = ["id"]',
+            "table: more than one column is read from id",
+            id="a column also named as another is",
+        ),
+        pytest.param(
+            "example.sales",
+            'dtype = "str"',
+            'dtype = "str"\nalso_named = ["id"]',
+            "table: more than one column is read from id",
+            id="a column also named as itself",
         ),
         pytest.param(
             "example.sales",
@@ -653,6 +668,111 @@ def test_a_listing_with_no_source_url_is_refused(tmp_path: Path) -> None:
     assert "needs {key} in it once" in _problems(path=path)
 
 
+ITEMS = """\
+kind = "discovered"
+step = "month"
+
+[keys.listing]
+kind = "arcgis_items"
+url = "https://data.example.org/search?q=sales"
+media_type = "application/json"
+names = ["SALES_%b_%Y.zip"]
+file_url = "https://data.example.org/items/{item}/data"
+start = "2025-11"
+"""
+
+
+def _items(*, replace: tuple[str, str] = ("", "")) -> str:
+    # MINIMAL, its keys listed as items, its url left out as an item gives each
+    text = MINIMAL.replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"', ITEMS.replace(*replace), 1
+    )
+    return text.replace('url = "https://data.example.org/sales-{key}.csv"\n', "", 1)
+
+
+def test_the_postcode_directory_loads_with_its_search() -> None:
+    declaration = load_declaration(path=DATASETS / "ons.postcode_directory.toml")
+
+    assert declaration.source is not None
+    assert declaration.source.url is None
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert declaration.keys.step is Step.MONTH
+    assert isinstance(declaration.keys.listing, ItemListing)
+    assert declaration.keys.listing.start == "2026-11"
+
+
+def test_a_listing_of_items_needs_no_source_url(tmp_path: Path) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=_items())
+
+    declaration = load_declaration(path=path)
+
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert isinstance(declaration.keys.listing, ItemListing)
+    assert declaration.keys.listing.names == ("SALES_%b_%Y.zip",)
+
+
+@pytest.mark.parametrize(
+    ("replace", "expected"),
+    [
+        pytest.param(
+            ('start = "2025-11"', 'start = "2025"'),
+            "listing.start '2025' is not a month key, such as 1995-01",
+            id="a start of another step",
+        ),
+        pytest.param(
+            ("https://data.example.org/items/", "https://www.example.org/items/"),
+            "keys.listing.file_url is on www.example.org, which is not in source.hosts",
+            id="files on an undeclared host",
+        ),
+        pytest.param(
+            ("https://data.example.org/items/", "ftp://data.example.org/items/"),
+            "keys.listing.file_url must be http or https, not ftp",
+            id="files not on the web",
+        ),
+        pytest.param(
+            ("items/{item}/data", "items/data"),
+            "keys.listing.file_url needs {item} in it once, for an item's id",
+            id="files without an item",
+        ),
+        pytest.param(
+            ("items/{item}/data", "items/{item}/{item}"),
+            "keys.listing.file_url needs {item} in it once",
+            id="files with two items",
+        ),
+        pytest.param(
+            ("https://data.example.org/search", "https://www.example.org/search"),
+            "keys.listing.url is on www.example.org, which is not in source.hosts",
+            id="a search on an undeclared host",
+        ),
+        pytest.param(
+            ('names = ["SALES_%b_%Y.zip"]', "names = []"),
+            "listing.arcgis_items.names: Tuple should have at least 1 item",
+            id="no names",
+        ),
+    ],
+)
+def test_a_listing_of_items_must_be_able_to_find_each_keys_file(
+    tmp_path: Path, replace: tuple[str, str], expected: str
+) -> None:
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=_items(replace=replace)
+    )
+
+    assert expected in _problems(path=path)
+
+
+def test_a_listing_of_items_with_a_source_url_is_refused(tmp_path: Path) -> None:
+    # It would name a second place for each key's file
+    text = _items().replace(
+        'fetch = "http_file"\n',
+        'fetch = "http_file"\nurl = "https://data.example.org/sales-{key}.csv"\n',
+        1,
+    )
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert "a listing of items gives each key its item's url" in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     ("column", "expected"),
     [
@@ -706,11 +826,15 @@ def test_a_table_with_a_shape_loads(tmp_path: Path) -> None:
             "a geometry column is read from each feature's shape",
         ),
         (
+            f'{SHAPE}also_named = ["Shape"]\n',
+            "so it has no source_name or also_named",
+        ),
+        (
             SHAPE + '\n[table.columns.centre]\ndtype = "geometry"\n',
             "a table holds one geometry column at most, not outline, centre",
         ),
     ],
-    ids=["a shape with a source name", "two shapes"],
+    ids=["a shape with a source name", "a shape also named", "two shapes"],
 )
 def test_a_shape_is_read_one_way_into_one_column(
     tmp_path: Path, columns: str, expected: str

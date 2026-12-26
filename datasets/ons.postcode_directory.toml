@@ -1,0 +1,307 @@
+name = "ons.postcode_directory"
+description = "Every postcode of the UK, the Channel Islands and the Isle of Man, live and terminated, with where it is and the areas it is in, from the ONS Postcode Directory, one key per quarterly release."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right. Contains LPS Intellectual Property © Crown copyright and database right."
+
+[source]
+fetch = "http_zip"
+# No url: each release is its own item on ArcGIS Online, its file at the
+# item's id, which only the listing gives
+hosts = ["www.arcgis.com"]
+terms = "https://www.ons.gov.uk/methodology/geography/licences"
+# The whole directory in one member. The same rows, cut by postcode area, are
+# in Data/multi_csv/ beside it, and its code lists and guide in other folders,
+# all kept in the raw file, unread
+params = { member_prefix = "Data/ONSPD_", member_suffix = "_UK.csv" }
+
+[keys]
+kind = "discovered"
+step = "month"
+# A release each February, May, August and November, keyed by its month. The
+# search is of the ONS's own items, newest first, every release and its user
+# guide; a guide's file is named otherwise, so is passed over. Some releases'
+# files end _UK.zip, and others .zip
+listing = { kind = "arcgis_items", url = "https://www.arcgis.com/sharing/rest/search?q=title%3A%22ONS+Postcode+Directory%22+AND+type%3A%22CSV+Collection%22+AND+owner%3AONSGeography_data&f=json&sortField=modified&sortOrder=desc&num=100", media_type = "application/json", names = ["ONSPD_%b_%Y.zip", "ONSPD_%b_%Y_UK.zip"], file_url = "https://www.arcgis.com/sharing/rest/content/items/{item}/data", start = "2026-11" }
+
+# Each release names a column of current areas by the year of the areas it
+# holds, as lad26cd, and adds and drops columns, so a release is read by the
+# names in its header: each column below names its own, as November 2026's
+# header has them. A release whose header differs fails the build, naming the
+# column. A renamed column then declares its new name in also_named, beside
+# the old, so every release already read still builds; a column added or
+# dropped cannot be declared so yet. The start above is the oldest release
+# read so
+
+[table]
+header_row = true
+primary_key = ["postcode"]
+
+# The postcode as seven characters, as eight with the inward code aligned
+# right, and as written, with one space
+
+[table.columns.postcode_7]
+dtype = "str"
+source_name = "pcd7"
+
+[table.columns.postcode_8]
+dtype = "str"
+source_name = "pcd8"
+
+[table.columns.postcode]
+dtype = "str"
+kind = "postcode"
+source_name = "pcds"
+
+# The month it was introduced, and the month it was terminated, null while it
+# is live
+
+[table.columns.introduced]
+dtype = "date"
+kind = "event_date"
+source_name = "dointr"
+time_format = "%Y%m"
+
+[table.columns.terminated]
+dtype = "date"
+source_name = "doterm"
+time_format = "%Y%m"
+
+# The areas it is in now. Each is a pseudo code, such as S99999999, where the
+# country has no area of the kind, and null where it has no grid reference
+
+[table.columns.county_code]
+dtype = "str"
+source_name = "cty26cd"
+
+[table.columns.county_electoral_division_code]
+dtype = "str"
+source_name = "ced26cd"
+
+[table.columns.local_authority_district_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "lad26cd"
+
+[table.columns.ward_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "wd26cd"
+
+[table.columns.parish_code]
+dtype = "str"
+source_name = "parncp26cd"
+
+# Whether one address receives 25 or more items a day
+
+[table.columns.user_type]
+dtype = "str"
+source_name = "usrtypind"
+map = { 0 = "small", 1 = "large" }
+
+# On the Irish grid in Northern Ireland. Null in the Channel Islands and the
+# Isle of Man, and wherever there is no grid reference
+
+[table.columns.easting]
+dtype = "i64"
+source_name = "east1m"
+
+[table.columns.northing]
+dtype = "i64"
+source_name = "north1m"
+
+# How the grid reference was placed, as the user guide codes it
+
+[table.columns.grid_reference]
+dtype = "str"
+source_name = "gridind"
+map = { 1 = "building_nearest_the_mean", 2 = "building_nearest_the_mean_not_by_inspection", 3 = "within_50_metres", 4 = "postcode_mean", 5 = "imputed", 6 = "sector_mean", 8 = "terminated_before_gridlink", 9 = "none" }
+
+[table.columns.health_authority_code]
+dtype = "str"
+source_name = "hlth19cd"
+
+[table.columns.nhs_england_region_code]
+dtype = "str"
+source_name = "nhser24cd"
+
+[table.columns.country_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "ctry26cd"
+
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "rgn26cd"
+
+[table.columns.standard_statistical_region_code]
+dtype = "str"
+source_name = "ssr95cd"
+
+[table.columns.constituency_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "pcon24cd"
+
+[table.columns.european_electoral_region_code]
+dtype = "str"
+source_name = "eer20cd"
+
+[table.columns.education_area_code]
+dtype = "str"
+source_name = "educ23cd"
+
+[table.columns.travel_to_work_area_code]
+dtype = "str"
+source_name = "ttwa15cd"
+
+[table.columns.primary_care_organisation_code]
+dtype = "str"
+source_name = "pco19cd"
+
+[table.columns.itl_code]
+dtype = "str"
+source_name = "itl25cd"
+
+[table.columns.statistical_ward_2005_code]
+dtype = "str"
+source_name = "wdstl05cd"
+
+# The census areas of 2001, 2011 and 2021, and their classifications. Northern
+# Ireland's areas of 2001 and 2011 are not coded as GSS codes are
+
+[table.columns.output_area_2001_code]
+dtype = "str"
+source_name = "oa01cd"
+
+[table.columns.cas_ward_2003_code]
+dtype = "str"
+source_name = "wdcas03cd"
+
+[table.columns.national_park_code]
+dtype = "str"
+source_name = "npark16cd"
+
+[table.columns.lsoa_2001_code]
+dtype = "str"
+source_name = "lsoa01cd"
+
+[table.columns.msoa_2001_code]
+dtype = "str"
+source_name = "msoa01cd"
+
+[table.columns.rural_urban_2001]
+dtype = "str"
+source_name = "ruc01ind"
+
+[table.columns.output_area_classification_2001]
+dtype = "str"
+source_name = "oac01ind"
+
+[table.columns.output_area_2011_code]
+dtype = "str"
+source_name = "oa11cd"
+
+[table.columns.lsoa_2011_code]
+dtype = "str"
+source_name = "lsoa11cd"
+
+[table.columns.msoa_2011_code]
+dtype = "str"
+source_name = "msoa11cd"
+
+[table.columns.workplace_zone_2011_code]
+dtype = "str"
+source_name = "wz11cd"
+
+[table.columns.sub_icb_location_code]
+dtype = "str"
+source_name = "sicbl26cd"
+
+[table.columns.built_up_area_code]
+dtype = "str"
+source_name = "bua26cd"
+
+[table.columns.rural_urban_2011]
+dtype = "str"
+source_name = "ruc11ind"
+
+[table.columns.output_area_classification_2011]
+dtype = "str"
+source_name = "oac11ind"
+
+# 99.999999 and 0.000000 where there is no grid reference, as in the Channel
+# Islands and the Isle of Man, read as null. Six decimal places, so eight
+# significant digits hold any in the UK
+
+[table.columns.latitude]
+dtype = "f64"
+kind = "latitude"
+source_name = "lat"
+nulls = ["99.999999"]
+digits = 8
+
+[table.columns.longitude]
+dtype = "f64"
+kind = "longitude"
+source_name = "long"
+nulls = ["0.000000"]
+digits = 8
+
+[table.columns.local_enterprise_partnership_code]
+dtype = "str"
+source_name = "lep21cd1"
+
+# Where a postcode is in two partnerships, the second
+
+[table.columns.local_enterprise_partnership_code_2]
+dtype = "str"
+source_name = "lep21cd2"
+
+[table.columns.police_force_area_code]
+dtype = "str"
+source_name = "pfa23cd"
+
+# A rank within the country, 1 the most deprived; 0 where the index does not
+# cover the postcode, read as null
+
+[table.columns.imd_2020_rank]
+dtype = "i64"
+source_name = "imd20ind"
+nulls = ["0"]
+
+[table.columns.cancer_alliance_code]
+dtype = "str"
+source_name = "cal26cd"
+
+[table.columns.integrated_care_board_code]
+dtype = "str"
+source_name = "icb26cd"
+
+[table.columns.output_area_2021_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "oa21cd"
+
+[table.columns.lsoa_2021_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "lsoa21cd"
+
+[table.columns.msoa_2021_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "msoa21cd"
+
+[table.columns.rural_urban_2021]
+dtype = "str"
+source_name = "ruc21ind"
+
+[table.columns.output_area_classification_2021]
+dtype = "str"
+source_name = "oac21ind"
+
+[table.columns.imd_2025_rank]
+dtype = "i64"
+source_name = "imd25ind"
+nulls = ["0"]

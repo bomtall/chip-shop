@@ -11,13 +11,13 @@ from fryer.run.order import WORKED
 from fryer.run.output import KeyState, PlanOutput
 from fryer.run.retries import RETRIES, waiting
 from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import VersionStatus
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fryer.core.declaration import AssetName
     from fryer.core.keys import ExpectedKey
+    from fryer.run.awaiting import Awaiting
     from fryer.run.estimates import Cost
     from fryer.run.key_filter import KeyFilter
     from fryer.run.output import PlannedKey
@@ -54,6 +54,10 @@ class Plan(FrozenModel):
     output: PlanOutput
     # The keys this run works on, in the order it works them
     taken: tuple[KeyRef, ...]
+    # Those of them built as unpublished objects, given no pointer: rebuilt to
+    # be compared with what readers see, or new keys of an asset whose logic
+    # changed; readers see them only once promotion moves the asset (step 7.3)
+    unpublished: frozenset[KeyRef]
 
 
 # The states whose key, last attempted and failed, waits out its backoff
@@ -75,15 +79,19 @@ def budgeted(  # noqa: PLR0913 - as next_plan passes them on
     holdings: Holdings,
     budget: Budget,
     refreshed: frozenset[KeyRef],
+    waits: Awaiting,
     asked: KeyFilter,
 ) -> Plan:
     # plan is what fryer.run.planner made of the same expected keys and
-    # holdings, and refreshed what fryer.run.refresh found changed upstream
-    alone = _left_alone(plan=plan, holdings=holdings, refreshed=refreshed)
+    # holdings, refreshed what fryer.run.refresh found changed upstream, and
+    # waits what fryer.run.awaiting found waiting for promotion
+    alone = _left_alone(plan=plan, holdings=holdings, waits=waits)
     return cut(
         plan=plan,
         alone=alone,
         refreshed=refreshed,
+        rebuilt=waits.rebuilt,
+        withheld=waits.withheld,
         reads={
             KeyRef(asset=asset, key=each.key): tuple(
                 KeyRef(asset=read, key=key)
@@ -93,11 +101,7 @@ def budgeted(  # noqa: PLR0913 - as next_plan passes them on
             for asset, keys in expected.items()
             for each in keys
         },
-        pending=frozenset(
-            KeyRef(asset=version.asset, key=version.key)
-            for version in holdings.versions
-            if version.status == VersionStatus.PENDING
-        ),
+        pending=waits.pending,
         costs=estimate(
             refs=[
                 KeyRef(asset=each.asset, key=each.key)
@@ -113,24 +117,22 @@ def budgeted(  # noqa: PLR0913 - as next_plan passes them on
 
 
 def _left_alone(
-    *, plan: PlanOutput, holdings: Holdings, refreshed: frozenset[KeyRef]
+    *, plan: PlanOutput, holdings: Holdings, waits: Awaiting
 ) -> dict[KeyRef, LeftAlone]:
-    # As step 6.3 settles: stale keys wait for promotion (phase 7), and so does a
-    # failed key readers see something under, since building it again changes
-    # what they see, unless only the data upstream changed (step 6.4); any other
-    # failed key, and a refreshed one whose last attempt failed, waits out its
-    # backoff
+    # A key reading one that waits for promotion waits with it, as readers see
+    # it (step 7.1); a stale or failed key whose last attempt failed waits out
+    # its backoff, whether it is rebuilt to be compared or refreshed by new data
+    # upstream (step 6.4)
     due = waiting(steps=holdings.steps, retries=RETRIES, now=plan.planned_at)
     alone: dict[KeyRef, LeftAlone] = {}
     for each in plan.keys:
         ref = _ref(key=each)
         seen = ref in holdings.snapshot
-        promoted = each.state == KeyState.STALE or (
-            each.state == KeyState.FAILED and seen
-        )
-        if promoted and ref not in refreshed:
+        if ref in waits.behind:
             alone[ref] = LeftAlone(
-                why="left as readers see it until promotion", seen=seen
+                why=f"left as readers see it, as it reads"
+                f" {_named(ref=waits.behind[ref])}, which waits for promotion",
+                seen=seen,
             )
         elif each.state in _RETRIED and ref in due:
             alone[ref] = LeftAlone(
@@ -146,6 +148,8 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
     plan: PlanOutput,
     alone: Mapping[KeyRef, LeftAlone],
     refreshed: frozenset[KeyRef],
+    rebuilt: frozenset[KeyRef],
+    withheld: frozenset[KeyRef],
     reads: Mapping[KeyRef, tuple[KeyRef, ...]],
     pending: frozenset[KeyRef],
     costs: Mapping[KeyRef, Cost],
@@ -167,12 +171,12 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
         if ref not in alone
     ]
     needs = _needs(
-        plan=plan,
         worked=worked,
         reads=reads,
         pending=pending,
         alone=alone,
         refreshed=refreshed,
+        rebuilt=rebuilt,
     )
     totals = _Totals(keys=0, bytes=0, duration=timedelta(0), spend_gbp=0.0)
     taken: set[KeyRef] = set()
@@ -211,30 +215,44 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
                 if ref in held
                 else "left out, as not asked for"
             )
+    # Taken, but published by nothing in the run, so the plan says so
+    told = {
+        **left,
+        **dict.fromkeys(
+            taken & rebuilt,
+            "rebuilt unpublished, to be compared with what readers see",
+        ),
+        **dict.fromkeys(
+            taken & withheld,
+            "built unpublished, as its asset's logic changed, to be published"
+            " with the rest of it",
+        ),
+    }
     return Plan(
         output=PlanOutput(
             planned_at=plan.planned_at,
             keys=tuple(
                 each.model_copy(
-                    update={"reason": f"{each.reason}; {left[_ref(key=each)]}"}
+                    update={"reason": f"{each.reason}; {told[_ref(key=each)]}"}
                 )
-                if _ref(key=each) in left
+                if _ref(key=each) in told
                 else each
                 for each in plan.keys
             ),
         ),
         taken=tuple(ref for ref in worked if ref in taken),
+        unpublished=frozenset(taken & (rebuilt | withheld)),
     )
 
 
 def _needs(  # noqa: PLR0913 - what cut worked out, passed on whole
     *,
-    plan: PlanOutput,
     worked: list[KeyRef],
     reads: Mapping[KeyRef, tuple[KeyRef, ...]],
     pending: frozenset[KeyRef],
     alone: Mapping[KeyRef, LeftAlone],
     refreshed: frozenset[KeyRef],
+    rebuilt: frozenset[KeyRef],
 ) -> dict[KeyRef, tuple[KeyRef, ...]]:
     # The keys each worked key waits for: worked ones, and those left alone that
     # readers see nothing under, which wait for nothing. An asset being rebuilt
@@ -242,13 +260,9 @@ def _needs(  # noqa: PLR0913 - what cut worked out, passed on whole
     # a key refreshed by new data upstream moves alone, as no logic changed, and
     # waits for that data: one it reads that changed upstream but is left alone,
     # as raw waiting out its backoff, would build it as readers already see it
-    moving = {
-        each.asset
-        for each in plan.keys
-        if each.state == KeyState.STALE
-        and _ref(key=each) not in alone
-        and _ref(key=each) not in refreshed
-    } | {ref.asset for ref in pending}
+    moving = {ref.asset for ref in rebuilt if ref not in alone} | {
+        ref.asset for ref in pending
+    }
     of_asset: dict[AssetName, list[KeyRef]] = {}
     for ref in worked:
         of_asset.setdefault(ref.asset, []).append(ref)

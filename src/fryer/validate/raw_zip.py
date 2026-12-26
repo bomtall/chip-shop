@@ -3,6 +3,8 @@ import io
 import zipfile
 from typing import TYPE_CHECKING, override
 
+from pydantic import Field
+
 from fryer.core.zip_members import (
     UNREADABLE,
     Members,
@@ -64,11 +66,15 @@ class RawZipMembers(RawValidator):
 
 
 class RawZipFieldCount(RawValidator):
-    # The build reads each member by its header row; a row with fewer fields
-    # than that would be read with the rest left null
+    # The build reads each member by its header row, or by position as the
+    # declared columns where it has none; a row with fewer fields than that
+    # would be read with the rest left null
     name = ValidatorName.RAW_ZIP_FIELD_COUNT
 
     members: Members
+    # The fields every row has where the members have no header row, the
+    # declared columns; None where each member's first row says
+    fields: int | None = Field(ge=1)
 
     @override
     def check(self, *, subject: RawSubject) -> Check:
@@ -85,23 +91,29 @@ class RawZipFieldCount(RawValidator):
             column_name=None,
             passed=passed,
             measured=measured,
-            expected="every row of every member has as many fields as its header",
+            expected=(
+                "every row of every member has as many fields as its header"
+                if self.fields is None
+                else f"every row of every member has {self.fields} fields"
+            ),
         )
 
     def _other_rows(self, *, stream: BinaryIO) -> int:
         with zipfile.ZipFile(stream) as archive:
             return sum(
-                _other_rows(archive=archive, info=info)
+                _other_rows(archive=archive, info=info, fields=self.fields)
                 for info in named_members(archive=archive, members=self.members)
             )
 
 
-def _other_rows(*, archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> int:
+def _other_rows(
+    *, archive: zipfile.ZipFile, info: zipfile.ZipInfo, fields: int | None
+) -> int:
     # A row at a time, so a member larger than memory is judged; strict, so a
     # quote left open is an error, not a field that runs to the end
     with archive.open(info) as member:
         text = io.TextIOWrapper(member, encoding="utf-8-sig", newline="")
         # A byte order mark is dropped, as the build drops it
         rows = csv.reader(text, strict=True)
-        header = next(rows, [])
-        return sum(len(row) != len(header) for row in rows)
+        width = len(next(rows, [])) if fields is None else fields
+        return sum(len(row) != width for row in rows)

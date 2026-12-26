@@ -25,6 +25,7 @@ from tests.fetch.local import (
     ROBOTS,
     Reply,
     Routes,
+    at,
     local_server,
     mock_transport,
     sleeper,
@@ -50,12 +51,11 @@ def _fetch(*, base: str, key: str, into: Path) -> Download:
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
+        declared = source(url=f"{base}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=True)
         return http_file.fetch(
             client=client,
-            source=source(
-                url=f"{base}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=True
-            ),
-            key=key,
+            source=declared,
+            located=at(source=declared, key=key),
             into=into,
         )
 
@@ -131,12 +131,13 @@ def test_a_body_that_breaks_off_is_fetched_again_from_the_start(tmp_path: Path) 
             sleep=sleep,
         ) as client,
     ):
+        declared = source(
+            url=f"{base}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=False
+        )
         download = http_file.fetch(
             client=client,
-            source=source(
-                url=f"{base}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=False
-            ),
-            key="2024",
+            source=declared,
+            located=at(source=declared, key="2024"),
             into=tmp_path,
         )
 
@@ -167,17 +168,13 @@ def _bare(*, params: dict[str, str | int | float | bool], url: str | None) -> So
 @pytest.mark.parametrize(
     ("declared", "problem"),
     [
-        (
-            _bare(params={"media_type": CSV}, url=None),
-            "http_file needs the source's url",
-        ),
         (_bare(params={}, url=f"http://{HOST}/a.csv"), "needs params.media_type"),
         (
             _bare(params={"media_type": 1}, url=f"http://{HOST}/a.csv"),
             "needs params.media_type",
         ),
     ],
-    ids=["no url", "no media type", "a media type that is not text"],
+    ids=["no media type", "a media type that is not text"],
 )
 def test_a_source_without_what_http_file_reads_is_refused(
     declared: Source, problem: str, tmp_path: Path
@@ -194,7 +191,12 @@ def test_a_source_without_what_http_file_reads_is_refused(
         ) as client,
         pytest.raises(FetchError) as raised,
     ):
-        http_file.fetch(client=client, source=declared, key="2024", into=tmp_path)
+        http_file.fetch(
+            client=client,
+            source=declared,
+            located=at(source=declared, key="2024"),
+            into=tmp_path,
+        )
 
     assert problem in str(raised.value)
     assert routes.seen == []
@@ -221,7 +223,10 @@ def test_land_registry_moving_its_file_to_prod1_is_followed(tmp_path: Path) -> N
         sleep=sleep,
     ) as client:
         download = http_file.fetch(
-            client=client, source=declared, key="2024", into=tmp_path
+            client=client,
+            source=declared,
+            located=at(source=declared, key="2024"),
+            into=tmp_path,
         )
 
     assert (download.url, download.final_url) == (asked, moved_to)
@@ -243,31 +248,13 @@ def test_a_probe_asks_after_the_key_file_quoted_as_a_fetch_is() -> None:
     routes = Routes(replies={asked: [FILE]})
 
     with _probe_client(routes=routes) as client:
+        declared = source(
+            url=f"http://{HOST}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=False
+        )
         probed = http_file.probe(
-            client=client,
-            source=source(
-                url=f"http://{HOST}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=False
-            ),
-            key="../x?y=1",
+            client=client, source=declared, located=at(source=declared, key="../x?y=1")
         )
 
     assert probed.final_url == asked
     assert probed.size == len(DATA)
     assert [(seen.method, seen.at) for seen in routes.seen] == [("HEAD", asked)]
-
-
-def test_a_probe_of_a_source_without_a_url_is_refused() -> None:
-    routes = Routes(replies={})
-
-    with (
-        _probe_client(routes=routes) as client,
-        pytest.raises(FetchError) as raised,
-    ):
-        http_file.probe(
-            client=client,
-            source=_bare(params={"media_type": CSV}, url=None),
-            key="2024",
-        )
-
-    assert "http_file needs the source's url" in str(raised.value)
-    assert routes.seen == []

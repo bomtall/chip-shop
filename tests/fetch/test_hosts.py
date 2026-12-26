@@ -1,7 +1,7 @@
 import pytest
 
 from fryer.fetch.errors import FetchError
-from fryer.fetch.hosts import declared_host, origin_of, redirected
+from fryer.fetch.hosts import declared_host, origin_of, recorded, redirected
 
 HOSTS = ("files.example.test", "mirror.example.test")
 
@@ -81,3 +81,39 @@ def test_a_redirect_to_a_malformed_url_is_refused() -> None:
         redirected(url="https://files.example.test/a", location="https://[bad/")
 
     assert "redirects to https://[bad/, which is not a url" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        (
+            "https://files.example.test/a.csv?area=GB",
+            "https://files.example.test/a.csv?area=GB",
+        ),
+        (
+            "https://mirror.example.test/b.csv?area=GB",
+            "https://mirror.example.test/b.csv?area=GB",
+        ),
+        (
+            "https://mirror.example.test/b.csv?area=GB&sig=secret",
+            "https://mirror.example.test/b.csv",
+        ),
+        ("https://mirror.example.test/b.csv#part", "https://mirror.example.test/b.csv"),
+        ("https://mirror.example.test/b.csv?", "https://mirror.example.test/b.csv"),
+    ],
+    ids=[
+        "as asked",
+        "moved with the query asked",
+        "moved with a query added",
+        "moved to a fragment",
+        "moved to an empty query",
+    ],
+)
+def test_a_url_is_recorded_with_only_the_query_asked_for(url: str, kept: str) -> None:
+    assert recorded(url=url, asked="https://files.example.test/a.csv?area=GB") == kept
+
+
+def test_a_url_asked_for_without_a_query_is_recorded_as_asked() -> None:
+    url = "https://files.example.test/a.csv"
+
+    assert recorded(url=url, asked=url) == url

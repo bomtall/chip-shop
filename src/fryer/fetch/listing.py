@@ -1,8 +1,10 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import KEY_FIELD
+from fryer.core.declaration import KEY_FIELD, ItemListing
 from fryer.core.period import KeyFormatError, first_day
+from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
+from fryer.fetch.located import key_url
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -14,17 +16,15 @@ if TYPE_CHECKING:
 
 def discover(
     *, client: HttpClient, source: Source, keys: DiscoveredKeys, into: Path
-) -> frozenset[Key]:
-    """List the keys a source offers now, from the page that links to them.
+) -> dict[Key, str]:
+    """List the keys a source offers now, each with its file's url.
 
-    Read through the run's client, so the page is fetched as politely as any
-    file, and refused if it is not of the type declared or names no key: a
-    page that has changed its layout fails loudly instead of offering nothing.
+    Read through the run's client, so the listing is fetched as politely as
+    any file, and refused if it is not of the type declared or offers no key:
+    a listing that has changed its layout fails loudly instead of offering
+    nothing.
     """
     listing = keys.listing
-    if source.url is None:
-        msg = "a listing of links finds each key in the source's url, which is missing"
-        raise FetchError(msg)
     download = client.download(
         url=listing.url,
         source=source,
@@ -38,11 +38,26 @@ def discover(
         raise FetchError(msg) from error
     finally:
         download.path.unlink()
-    found = keys_linked(text=text, url=source.url, step=keys.step)
-    if not found:
+    return offered(text=text, source=source, keys=keys)
+
+
+def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str]:
+    # What a listing's text offers, each key with its file's url
+    listing = keys.listing
+    if isinstance(listing, ItemListing):
+        found = items_offered(text=text, listing=listing, step=keys.step)
+        if not found:
+            msg = f"{listing.url} lists no item named as a {keys.step} release"
+            raise FetchError(msg)
+        return found
+    if source.url is None:
+        msg = "a listing of links finds each key in the source's url, which is missing"
+        raise FetchError(msg)
+    linked = keys_linked(text=text, url=source.url, step=keys.step)
+    if not linked:
         msg = f"{listing.url} links to no {keys.step} key at {source.url}"
         raise FetchError(msg)
-    return found
+    return {key: key_url(url=source.url, key=key) for key in sorted(linked)}
 
 
 def keys_linked(*, text: str, url: str, step: Step) -> frozenset[Key]:

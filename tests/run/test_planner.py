@@ -18,6 +18,7 @@ from fryer.store.ledger_export import (
     VersionStatus,
 )
 from tests.run.test_attempts import ERROR, FIRST, SECOND, step_row
+from tests.run.test_budget import NO_WAITS
 from tests.store.sample_export import synthetic_hash
 
 if TYPE_CHECKING:
@@ -466,6 +467,39 @@ def test_a_pending_version_is_current_until_its_asset_moves() -> None:
     )
 
 
+def test_a_new_key_pending_is_taken_up_once_its_asset_no_longer_moves() -> None:
+    # Withheld while its asset's logic changed; readers now see every other
+    # key of the asset as built by the code of now, so it waits for nothing
+    holdings = _built(years=YEARS)
+    ref = KeyRef(asset=SALES, key="2025")
+    withheld = tuple(
+        version.model_copy(update={"status": VersionStatus.PENDING})
+        if KeyRef(asset=version.asset, key=version.key) == ref
+        else version
+        for version in holdings.versions
+    )
+
+    states = _states(
+        output=_plan(
+            years=YEARS,
+            hashes=HASHES,
+            holdings=_without(
+                holdings=holdings.model_copy(update={"versions": withheld}),
+                refs={ref},
+            ),
+            unoffered=frozenset(),
+        )
+    )
+
+    assert states[SALES, "2025"] == (
+        KeyState.MISSING,
+        (
+            "data id matches a version not published yet, whose asset no longer"
+            " waits for promotion"
+        ),
+    )
+
+
 def test_a_version_pending_under_an_old_data_id_is_stale() -> None:
     holdings = _built(years=YEARS)
     ref = KeyRef(asset=SALES, key="2025")
@@ -699,6 +733,7 @@ def test_a_plan_is_cut_to_its_budget_newest_first() -> None:
             keys=100, bytes=1_600, duration=timedelta(hours=1), spend_gbp=0.0
         ),
         refreshed=frozenset(),
+        waits=NO_WAITS,
         asked=EVERY_KEY,
     )
 
@@ -733,12 +768,12 @@ def test_a_plan_is_cut_to_its_budget_newest_first() -> None:
             " as it reads raw.example.sales 2026, which is left too"
         ),
     )
-    # A stale key waits for promotion, so costs nothing and is not taken
+    # A stale key is taken only with every key it reads that is built first
     assert states[SUMMARY, ALL_KEY] == (
         KeyState.STALE,
         (
-            "reads example.sales 2026, which is not built yet;"
-            " left as readers see it until promotion"
+            "reads example.sales 2026, which is not built yet; left for a later"
+            " run, past the run's byte budget with what it waits for"
         ),
     )
 

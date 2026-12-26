@@ -16,10 +16,11 @@ from fryer.run.attempts import failed_attempts
 from fryer.run.build import build_key
 from fryer.run.cleared import cleared
 from fryer.run.code import code_hashes, pattern_of, source_of, table_of
-from fryer.run.discovery import discovered_keys, list_keys
+from fryer.run.discovery import discovered_keys, list_keys, listed_urls, located
 from fryer.run.judge import StoredProfiles, baseline_of, judge_key, profile_key
 from fryer.run.judgement import Judgement
 from fryer.run.lock import write_lock
+from fryer.run.logic import logic_changed
 from fryer.run.next_plan import next_plan
 from fryer.run.outcome import run_outcome
 from fryer.run.output import (
@@ -140,8 +141,10 @@ def run(  # noqa: PLR0913 - each is worked out once, by the caller
     # Plan, fetch, build, judge and publish, under the single-writer lock, as
     # much as the budget allows of the keys asked for. Keys never built are
     # worked on, and failed ones once their backoff has passed, and raw whose
-    # source changed, with what reads it; other stale keys wait for promotion,
-    # and unavailable ones for sources to be asked what they offer. Held keys
+    # source changed, with what reads it; other stale keys are rebuilt as
+    # unpublished objects, for promotion to compare with what readers see, who
+    # see no change, and unavailable keys wait for sources to be asked what
+    # they offer. Held keys
     # asked for are judged again first, with today's validators and waivers, so
     # one released is published with no rebuild
     location = _location(settings=settings, code=code)
@@ -194,6 +197,10 @@ class _Run:
     _results: list[KeyResult] = field(default_factory=list, init=False)
     _outcomes: dict[KeyRef, StepOutcome] = field(default_factory=dict, init=False)
     _pointers: dict[KeyRef, ContentHash] = field(default_factory=dict, init=False)
+    # Keys rebuilt to be compared with what readers see, which they keep, and
+    # new keys of an asset whose logic changed: no pointer is published for
+    # these until promotion moves their asset
+    _unpublished: set[KeyRef] = field(default_factory=set, init=False)
     # What earlier runs saved, read once the run has begun, so a key one saved
     # but never published is taken up, not fetched or built again
     _versions: tuple[VersionRow, ...] = field(default=(), init=False)
@@ -206,6 +213,8 @@ class _Run:
     _probes: Probes = field(
         default_factory=lambda: Probes(heads={}, stale={}), init=False
     )
+    # Where each key a listing offered this run is
+    _listed: dict[KeyRef, str] = field(default_factory=dict, init=False)
 
     def go(self, *, started: datetime, location: Path, code: Code) -> RunOutput:
         # Each source that lists its keys is asked what it offers first, so the
@@ -234,6 +243,7 @@ class _Run:
         self.ledger.record(rows=[begun])
         listings = [self._listing(listed=each) for each in listed]
         self.ledger.record(rows=listings)
+        self._listed = listed_urls(listed=listed)
         self._finish_publishes()
         self._versions = self.ledger.read(row_type=VersionRow)
         self._fetches = self.ledger.read(row_type=FetchRow)
@@ -308,6 +318,7 @@ class _Run:
                 for asset, keys in expected.items()
             },
             snapshot=self._snapshot,
+            listed=self._listed,
             fetches=self._fetches,
             checks=self._checks,
         )
@@ -334,7 +345,10 @@ class _Run:
             expected=expected,
             hashes=hashes,
             holdings=Holdings(
-                snapshot=dict(self._snapshot),
+                # With what the run released before it plans, which it publishes,
+                # so a key released is planned as readers will see it, not
+                # taken up again as a version not published yet
+                snapshot=self._seen(),
                 versions=self._versions,
                 steps=self.ledger.read(row_type=StepRow),
             ),
@@ -349,6 +363,7 @@ class _Run:
             ended=_succeeded(bytes_written=0),
         )
         self.ledger.record(rows=[step])
+        self._unpublished.update(planned.unpublished)
         return list(planned.taken)
 
     def _work_on(
@@ -491,6 +506,16 @@ class _Run:
         )
         if ruling.verdict == Verdict.HELD:
             return
+        # Content of a change of logic, released, still waits for promotion,
+        # as does a new key of an asset whose logic changed: a waiver excuses
+        # its checks, not the change
+        if logic_changed(
+            refs=[KeyRef(asset=ref.asset, key=key) for key in self._order[ref.asset]],
+            hashes=hashes.tables[ref.asset],
+            snapshot=self._snapshot,
+            versions=self._versions,
+        ):
+            self._unpublished.add(ref)
         judged_at = self.clock.now()
         judgement = (
             Judgement(
@@ -566,7 +591,16 @@ class _Run:
         started = self.clock.now()
         try:
             download = pattern_of(asset=ref.asset, source=source).fetch(
-                client=self.client, source=source, key=ref.key, into=self.work
+                client=self.client,
+                source=source,
+                located=located(
+                    source=source,
+                    keys=declaration.keys,
+                    ref=ref,
+                    listed=self._listed,
+                    fetches=self._fetches,
+                ),
+                into=self.work,
             )
         except FetchError as error:
             self._fail(
@@ -788,8 +822,12 @@ class _Run:
     def _done(self, *, ref: KeyRef, content: ContentHash) -> None:
         self._outcomes[ref] = StepOutcome.SUCCEEDED
         # Raw fetched again as it was is no news to readers, so publishes nothing;
-        # a table key is, as its version waits to be published
-        if not ref.asset.startswith(RAW_PREFIX) or self._snapshot.get(ref) != content:
+        # a table key is, as its version waits to be published, unless the plan
+        # left it unpublished: readers keep what they see, and its version
+        # stays pending until promotion decides (step 7.3)
+        if ref not in self._unpublished and (
+            not ref.asset.startswith(RAW_PREFIX) or self._snapshot.get(ref) != content
+        ):
             self._pointers[ref] = content
         self._results.append(
             Built(
