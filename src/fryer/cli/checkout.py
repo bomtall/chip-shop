@@ -1,15 +1,20 @@
 import os
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fryer.core.data_id import environment_hash, interpreter, locked_export
 from fryer.core.frozen import FrozenModel
+from fryer.core.golden import GoldenError, golden_path, parse_golden
 from fryer.run.code import Code
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from fryer.core.declaration import AssetName
+    from fryer.core.golden import Golden
 
 # The folder holding the fryer package, read as source for the code hashes.
 # fryer runs from a checkout, installed in place, so its datasets, its lock and
@@ -44,6 +49,44 @@ def checkout_code(*, source: Path) -> Code:
         # Recorded once fryer runs in the image, from step 11.1
         image_digest=None,
     )
+
+
+@dataclass(frozen=True, kw_only=True)
+class CheckoutGoldens:
+    # The goldens of the code that runs, from its files, and as each commit a
+    # run recorded held them, from git, so promotion reads the diff that
+    # declared a change (fryer.run.declared)
+    checkout: Path
+
+    def now(self, *, asset: AssetName) -> Golden | None:
+        path = golden_path(asset=asset)
+        file = self.checkout / path
+        if not file.is_file():
+            return None
+        return parse_golden(text=file.read_text(encoding="utf-8"), where=str(path))
+
+    def at(self, *, commit: str, asset: AssetName) -> Golden | None:
+        path = golden_path(asset=asset)
+        try:
+            # Refused before a commit can be read as an option or a range
+            _git(
+                checkout=self.checkout,
+                arguments=("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"),
+            )
+        except CheckoutError as error:
+            msg = (
+                f"commit {commit} is not in {self.checkout}, so its {path}"
+                " cannot be read"
+            )
+            raise GoldenError(msg) from error
+        listed = _git(
+            checkout=self.checkout,
+            arguments=("ls-tree", "--name-only", commit, "--", str(path)),
+        )
+        if not listed.strip():
+            return None
+        text = _git(checkout=self.checkout, arguments=("show", f"{commit}:{path}"))
+        return parse_golden(text=text, where=f"{path} at commit {commit}")
 
 
 def git_state(*, checkout: Path) -> GitState:

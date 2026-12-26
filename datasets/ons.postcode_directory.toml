@@ -28,9 +28,11 @@ listing = { kind = "arcgis_items", url = "https://www.arcgis.com/sharing/rest/se
 # names in its header: each column below names its own, as November 2026's
 # header has them. A release whose header differs fails the build, naming the
 # column. A renamed column then declares its new name in also_named, beside
-# the old, so every release already read still builds; a column added or
-# dropped cannot be declared so yet. The start above is the oldest release
-# read so
+# the old, so every release already read still builds. A column a release
+# adds declares that release as its first_key, and one it drops the release
+# before as its last_key: the column is null in the keys outside them, so
+# every release has one schema. The start above is the oldest release read
+# so
 
 [table]
 header_row = true

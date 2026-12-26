@@ -69,6 +69,20 @@ class Manifests:
     def published(self, *, run: RunId) -> bool:
         return linked(path=self._manifests / _file_name(run=run))
 
+    def is_current(self, *, run: RunId) -> bool:
+        return is_current(
+            current=self._current, target=Path(MANIFESTS) / _file_name(run=run)
+        )
+
+    def discard(self, *, run: RunId) -> None:
+        # A manifest current never named, which a publish killed between its
+        # link and its swap leaves: readers of current never saw it, and one
+        # reading as of its run must not see a snapshot that was never published
+        if self.is_current(run=run):
+            msg = f"run {run} is the snapshot readers see, so cannot be discarded"
+            raise StoreError(msg)
+        (self._manifests / _file_name(run=run)).unlink(missing_ok=True)
+
     def resolve(
         self, *, asset: AssetName, at: RunId | None
     ) -> Mapping[Key, ContentHash]:

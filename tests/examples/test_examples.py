@@ -4,13 +4,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.clock import FrozenClock
+from fryer.core.golden import GOLDEN
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from tests.examples.golden import (
     ASSETS,
     DATASETS,
     EXAMPLES,
-    GOLDEN,
     STALE,
     build,
     declaration,

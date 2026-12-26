@@ -67,6 +67,7 @@ from tests.fetch.local import (
     mock_transport,
     sleeper,
 )
+from tests.run.goldens import UNDECLARED
 from tests.run.test_quarantine import ERROR_PAGE
 
 if TYPE_CHECKING:
@@ -188,6 +189,7 @@ def _run_asked(  # noqa: PLR0913 - what run takes, but the settings
             budget=ROOMY,
             waivers=waivers,
             asked=asked,
+            goldens=UNDECLARED,
         )
 
 
@@ -326,6 +328,7 @@ def test_a_run_works_only_what_its_budget_takes(tmp_path: Path) -> None:
             budget=two,
             waivers=(),
             asked=EVERY_KEY,
+            goldens=UNDECLARED,
         )
 
     assert list(_built(output=cut)) == [(RAW, "2024"), (SALES, "2024")]
@@ -806,6 +809,7 @@ def _run_coded(
             budget=ROOMY,
             waivers=(),
             asked=EVERY_KEY,
+            goldens=UNDECLARED,
         )
 
 
@@ -1227,6 +1231,7 @@ def test_a_run_needs_a_write_location(tmp_path: Path) -> None:
             budget=ROOMY,
             waivers=(),
             asked=EVERY_KEY,
+            goldens=UNDECLARED,
         )
 
     assert "a run writes, so it needs FRYER_PATH_WRITE" in str(raised.value)
@@ -1249,6 +1254,7 @@ def _run_as(*, tmp_path: Path, env: Env, code: Code) -> RunOutput:
             budget=ROOMY,
             waivers=(),
             asked=EVERY_KEY,
+            goldens=UNDECLARED,
         )
 
 
