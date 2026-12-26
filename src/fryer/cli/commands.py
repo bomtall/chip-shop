@@ -1,14 +1,17 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.graph import load_graph
+from fryer.cli.console import Console
+from fryer.core.graph import GraphError, load_graph
 from fryer.core.keys import expected_keys
 from fryer.core.settings import load_settings
 from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
+from fryer.run.against import against, declared_at
 from fryer.run.code import code_hashes
 from fryer.run.discovery import discovered_keys
 from fryer.run.next_plan import next_plan
 from fryer.run.planner import Holdings
+from fryer.run.proof import proofs
 from fryer.run.runner import run
 from fryer.run.status import status
 from fryer.store.exported import exported
@@ -24,7 +27,11 @@ if TYPE_CHECKING:
     from fryer.core.settings import Settings
     from fryer.run.budget import Budget
     from fryer.run.key_filter import KeyFilter
-    from fryer.run.output import PlanOutput, RunOutput, StatusOutput
+    from fryer.run.output import AgainstOutput, PlanOutput, RunOutput, StatusOutput
+
+
+# The data graph, the console's one page so far
+GRAPH_PAGE = "graph.py"
 
 
 class CommandError(Exception):
@@ -47,10 +54,11 @@ def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanO
         discovered=discovered_keys(graph=graph, listed=(), snapshot=snapshot),
     )
     known = exported(root=root)
+    hashes = code_hashes(graph=graph, code=machine.code(), assets=expected)
     return next_plan(
         planned_at=machine.clock.now(),
         expected=expected,
-        hashes=code_hashes(graph=graph, code=machine.code(), assets=expected),
+        hashes=hashes,
         holdings=Holdings(
             snapshot=dict(snapshot),
             versions=known.versions,
@@ -61,7 +69,41 @@ def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanO
         changed={},
         budget=budget,
         asked=asked,
+        # As the run will find them, so the plan rebuilds what the run would
+        proofs=proofs(
+            declarations=graph.declarations,
+            expected=expected,
+            hashes=hashes.tables,
+            snapshot=snapshot,
+            versions=known.versions,
+            runs=known.runs,
+            goldens=machine.goldens,
+        ),
     ).output
+
+
+def against_command(*, machine: Machine, ref: str) -> AgainstOutput:
+    # From code alone, reading no space, so CI, which has none, can say what a
+    # pull request would rebuild in production
+    now = declared_at(
+        graph=load_graph(directory=machine.datasets),
+        code=machine.code(),
+        goldens=machine.goldens,
+        commit=None,
+    )
+    with machine.commits.checked_out(ref=ref) as tree:
+        try:
+            graph = load_graph(directory=tree.datasets)
+        except GraphError as error:
+            msg = f"the declarations at {ref} do not load as declared now: {error}"
+            raise CommandError(msg) from error
+        then = declared_at(
+            graph=graph,
+            code=tree.code,
+            goldens=machine.goldens,
+            commit=tree.code.git_sha,
+        )
+    return against(ref=ref, now=now, then=then)
 
 
 def run_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> RunOutput:
@@ -95,6 +137,20 @@ def run_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> RunOut
 def status_command(*, machine: Machine) -> StatusOutput:
     root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
     return status(checked_at=machine.clock.now(), exported=exported(root=root))
+
+
+def ui_command(*, machine: Machine, port: int) -> int:
+    # The space status reads, and through the same ledger export, so the
+    # console shows what status says
+    root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
+    return machine.serve(
+        console=Console(
+            page=machine.console / GRAPH_PAGE,
+            root=root,
+            port=port,
+            environ=dict(machine.environ),
+        )
+    )
 
 
 def _refuse_unknown(*, asked: KeyFilter, graph: Graph) -> None:

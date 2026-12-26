@@ -19,7 +19,7 @@ from fryer.store.ledger_export import (
     write_export,
 )
 from fryer.validate.validator import ValidatorName
-from tests.store.sample_export import FIRST, IMAGE, sample_tables
+from tests.store.sample_export import FIRST, IMAGE, sample_tables, written_before
 
 START = datetime(2026, 11, 1, 2, 0, tzinfo=UTC)
 
@@ -261,3 +261,40 @@ def test_reading_refuses_a_changed_column(tmp_path: Path) -> None:
     runs.write_parquet(tmp_path / "export" / "runs.parquet")
 
     assert "runs has no column git_sha" in _read_refusal(path=tmp_path / "export")
+
+
+def test_an_export_written_before_a_list_grew_reads_as_today(tmp_path: Path) -> None:
+    sample = sample_tables()
+    write_export(path=tmp_path / "export", tables=sample)
+    written_before(path=tmp_path / "export")
+    checks = pl.read_parquet(tmp_path / "export" / "checks.parquet")
+    assert checks.schema["validator"] == pl.Enum([ValidatorName.ROW_COUNT_BOUNDS.value])
+
+    frames = scan_export(path=tmp_path / "export")
+
+    for table, frame in frames.items():
+        assert_frame_equal(frame.collect(), sample[table])
+
+
+def test_reading_refuses_a_list_value_this_code_does_not_know(tmp_path: Path) -> None:
+    sample = sample_tables()
+    write_export(path=tmp_path / "export", tables=sample)
+    written_before(path=tmp_path / "export")
+    # Named by the list, though no row holds it, as a removed validator would be
+    known = [ValidatorName.ROW_COUNT_BOUNDS.value, "retired_validator"]
+    sample[Table.CHECKS].cast({"validator": pl.Enum(known)}).write_parquet(
+        tmp_path / "export" / "checks.parquet"
+    )
+
+    assert "checks.validator is Enum(categories=['row_count_bounds'," in (
+        _read_refusal(path=tmp_path / "export")
+    )
+
+
+def test_reading_refuses_free_text_in_a_fixed_list(tmp_path: Path) -> None:
+    sample = sample_tables()
+    write_export(path=tmp_path / "export", tables=sample)
+    runs = sample[Table.RUNS].cast({"outcome": pl.String})
+    runs.write_parquet(tmp_path / "export" / "runs.parquet")
+
+    assert "runs.outcome is String, not Enum" in _read_refusal(path=tmp_path / "export")

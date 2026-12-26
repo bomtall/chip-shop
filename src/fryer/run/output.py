@@ -155,6 +155,77 @@ class StatusOutput(FrozenModel):
         return self
 
 
+class LogicPart(StrEnum):
+    # The data id parts every key of a table asset shares; inputs are data
+    CODE = auto()
+    CONFIG = auto()
+    ENVIRONMENT = auto()
+
+
+class Expected(StrEnum):
+    # What production does with an asset once a change merges, as step 7.3
+    # decides it, read from code alone
+    UNCHANGED = auto()
+    # Not declared at the commit compared with: built as new keys are
+    ADDED = auto()
+    REMOVED = auto()
+    # Its logic changed and its golden did not: it aliases if every key
+    # rebuilds as readers see it, and holds whole if one differs
+    ALIAS_OR_HOLD = auto()
+    # Its logic and its golden changed, which declares it
+    PROMOTE = auto()
+
+
+class Rebuilds(StrEnum):
+    # How much of an asset a run rebuilds for its own change of logic, by its
+    # proof level (fryer.run.proof). A key whose inputs moved is rebuilt as
+    # new data whatever this says
+    NOTHING = auto()
+    EVERY_KEY = auto()
+    # keys:N, for a change its golden does not declare: N keys drawn by the
+    # new logic, the rest aliased unrebuilt once those rebuild as readers see
+    DRAWN_KEYS = auto()
+    # examples, for a change its golden does not declare: its unchanged
+    # golden is the proof, so its keys are aliased unrebuilt
+    NO_KEY = auto()
+
+
+class AssetChange(FrozenModel):
+    asset: AssetName
+    expected: Expected
+    # Empty when nothing changed, or the asset is on one side only
+    changed: tuple[LogicPart, ...]
+    # Each key of its example's golden file added, dropped or given another hash
+    golden_keys: tuple[Key, ...]
+    # The table assets it reads, directly or not, whose logic changes
+    upstream: tuple[AssetName, ...]
+    # Its declared proof level, as the declaration writes it, and what that
+    # rebuilds for this change
+    proof: str = Field(min_length=1)
+    rebuilds: Rebuilds
+    reason: str = Field(min_length=1)
+
+
+class AgainstOutput(FrozenModel):
+    # What `fryer plan --against` prints: what production would rebuild once
+    # this checkout replaces the commit compared with, from code alone
+    against: str = Field(min_length=1)
+    commit: str = Field(min_length=1)
+    head: str = Field(min_length=1)
+    # The checkout holds uncommitted changes, which are compared too
+    dirty: bool
+    # Both commits are hashed by the code now, so where the code that works out
+    # data ids changed, this may miss a change to every asset's
+    hashing_changed: bool
+    # By name, every table asset on either side, unchanged ones too
+    assets: tuple[AssetChange, ...]
+
+    @model_validator(mode="after")
+    def _each_asset_once(self) -> Self:
+        _refuse_repeats(name="assets", refs=(item.asset for item in self.assets))
+        return self
+
+
 def _ref(item: PlannedKey | Built | Held | Failed | Skipped | HeldKey) -> str:
     # As a person reads it in the message: land_registry.price_paid 2024
     return f"{item.asset} {item.key}"
@@ -167,7 +238,7 @@ def _refuse_repeats(*, name: str, refs: Iterable[str]) -> None:
         raise ValueError(msg)
 
 
-Output = PlanOutput | RunOutput | StatusOutput
+Output = PlanOutput | RunOutput | StatusOutput | AgainstOutput
 
 
 class Command(StrEnum):
@@ -176,6 +247,8 @@ class Command(StrEnum):
     RUN = auto()
     STATUS = auto()
     BACKFILL = auto()
+    # fryer plan --against, which prints its own output, not a plan
+    PLAN_AGAINST = auto()
 
 
 OUTPUTS: Mapping[Command, type[Output]] = {
@@ -184,6 +257,7 @@ OUTPUTS: Mapping[Command, type[Output]] = {
     Command.STATUS: StatusOutput,
     # A run of the keys asked for, so it says what it did as a run does
     Command.BACKFILL: RunOutput,
+    Command.PLAN_AGAINST: AgainstOutput,
 }
 
 

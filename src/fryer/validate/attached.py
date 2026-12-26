@@ -12,6 +12,7 @@ from fryer.validate.distribution import (
 )
 from fryer.validate.kinds import kind_validators
 from fryer.validate.primary_key import PrimaryKeyNotNull, PrimaryKeyUnique
+from fryer.validate.registry import declared_validator
 from fryer.validate.structure import ColumnsMatch, ColumnType
 from fryer.validate.suites import suite_validators
 from fryer.validate.values import AllowedValues
@@ -52,6 +53,7 @@ def table_validators(*, table: Table, keys: Keys | None) -> tuple[Validator, ...
                 suite=Suite(suite), table=table, keys=keys
             )
         ),
+        *(declared_validator(declared=each) for each in table.validators),
     )
 
 

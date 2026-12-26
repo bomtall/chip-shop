@@ -1,0 +1,53 @@
+{
+  "against": "main",
+  "commit": "1111111111111111111111111111111111111111",
+  "head": "0000000000000000000000000000000000000000",
+  "dirty": false,
+  "hashing_changed": false,
+  "assets": [
+    {
+      "asset": "land_registry.price_paid",
+      "expected": "promote",
+      "changed": [
+        "config"
+      ],
+      "golden_keys": [
+        "2024"
+      ],
+      "upstream": [],
+      "proof": "full",
+      "rebuilds": "every_key",
+      "reason": "config changed; examples/land_registry.price_paid/golden.toml changed for 2024, which declares it, so each key rebuilt to other content is promoted, with the rest of the asset"
+    },
+    {
+      "asset": "ons.regions_december_2023",
+      "expected": "unchanged",
+      "changed": [],
+      "golden_keys": [],
+      "upstream": [],
+      "proof": "full",
+      "rebuilds": "nothing",
+      "reason": "same code, config and environment: nothing rebuilds"
+    },
+    {
+      "asset": "os.code_point_open",
+      "expected": "added",
+      "changed": [],
+      "golden_keys": [],
+      "upstream": [],
+      "proof": "full",
+      "rebuilds": "every_key",
+      "reason": "not declared at main: its keys are built new, with nothing to promote"
+    },
+    {
+      "asset": "police.street_crime",
+      "expected": "removed",
+      "changed": [],
+      "golden_keys": [],
+      "upstream": [],
+      "proof": "full",
+      "rebuilds": "nothing",
+      "reason": "declared at main, and not now: nothing builds it"
+    }
+  ]
+}

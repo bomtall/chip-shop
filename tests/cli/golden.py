@@ -1,10 +1,24 @@
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
+from fryer.cli.checkout import Tree
+from fryer.core.golden import Golden
 from fryer.run.output import Command
-from tests.cli.fixture import SALES, fixture_machine, in_space, said, served_fixture
+from tests.cli.commits import FixedCommits
+from tests.cli.fixture import (
+    CODE,
+    SALES,
+    fixture_machine,
+    in_space,
+    said,
+    served_fixture,
+)
+from tests.examples.golden import DATASETS
 from tests.fetch.local import sleeper
+from tests.run.goldens import FixedGoldens
+from tests.store.sample_export import synthetic_hash
 
 if TYPE_CHECKING:
     from fryer.cli.machine import Machine
@@ -15,6 +29,16 @@ GOLDEN = Path(__file__).parent / "golden"
 # its own, a backfill of one table key, which fetches its raw and nothing else
 ORDER = (Command.PLAN, Command.RUN, Command.STATUS)
 BACKFILL = (Command.BACKFILL, "--asset", SALES, "--from", "2013", "--to", "2013")
+# Against main, where sales listed every year and its 2024 built to another
+# hash, the regions were as now, the street crime was declared and the
+# postcode points not yet: so sales promotes, a change its golden declares
+AGAINST = (Command.PLAN, "--against", "main")
+MAIN = CODE.model_copy(update={"git_sha": "1" * 40})
+REGIONS = "ons.regions_december_2023"
+CRIME = "police.street_crime"
+POINTS = "os.code_point_open"
+SALES_NOW = Golden(content={"2013": synthetic_hash(label="2013"), "2024": "b" * 64})
+SALES_MAIN = Golden(content={**SALES_NOW.content, "2024": "a" * 64})
 
 
 def golden_path(*, command: Command) -> Path:
@@ -34,7 +58,33 @@ def golden_texts(*, folder: Path) -> dict[Command, str]:
         texts[Command.BACKFILL] = _printed(
             argv=list(BACKFILL), machine=_machine(folder=apart)
         )
+    texts[Command.PLAN_AGAINST] = _printed(
+        argv=list(AGAINST), machine=against_machine(folder=folder / "against")
+    )
     return texts
+
+
+def against_machine(*, folder: Path) -> Machine:
+    folder.mkdir()
+    machine = _machine(folder=folder)
+    _copy(datasets=machine.datasets, names=(REGIONS, POINTS))
+    main = folder / "main"
+    main.mkdir()
+    _copy(datasets=main, names=(SALES, REGIONS, CRIME))
+    return replace(
+        machine,
+        goldens=FixedGoldens(
+            now_held={SALES: SALES_NOW},
+            commits={MAIN.git_sha: {SALES: SALES_MAIN}},
+        ),
+        commits=FixedCommits(trees={"main": Tree(code=MAIN, datasets=main)}),
+    )
+
+
+def _copy(*, datasets: Path, names: tuple[str, ...]) -> None:
+    for name in names:
+        file = f"{name}.toml"
+        (datasets / file).write_text((DATASETS / file).read_text(encoding="utf-8"))
 
 
 def _machine(*, folder: Path) -> Machine:
