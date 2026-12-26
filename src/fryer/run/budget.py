@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import Field
 
+from fryer.core.declaration import ProofKind
 from fryer.core.frozen import FrozenModel
 from fryer.run.estimates import estimate
 from fryer.run.order import WORKED
@@ -15,7 +16,7 @@ from fryer.store.interface import KeyRef
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from fryer.core.declaration import AssetName
+    from fryer.core.declaration import AssetName, ProofLevel
     from fryer.core.keys import ExpectedKey
     from fryer.run.awaiting import Awaiting
     from fryer.run.estimates import Cost
@@ -134,6 +135,8 @@ def _left_alone(
                 f" {_named(ref=waits.behind[ref])}, which waits for promotion",
                 seen=seen,
             )
+        elif ref in waits.trusted:
+            alone[ref] = LeftAlone(why=_trusting(level=waits.trusted[ref]), seen=seen)
         elif each.state in _RETRIED and ref in due:
             alone[ref] = LeftAlone(
                 why="left for a later run, waiting out its backoff until "
@@ -141,6 +144,20 @@ def _left_alone(
                 seen=seen,
             )
     return alone
+
+
+def _trusting(*, level: ProofLevel) -> str:
+    # Why a key its asset's proof level leaves unrebuilt is left as it is
+    if level.kind == ProofKind.EXAMPLES:
+        return (
+            "left as readers see it, as its asset's proof level, examples,"
+            " trusts its examples, so it is aliased with no rebuild"
+        )
+    return (
+        f"left as readers see it, as its asset's proof level, {level.named()},"
+        " rebuilds other keys, and it is aliased if they come out as readers"
+        " see them"
+    )
 
 
 def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart

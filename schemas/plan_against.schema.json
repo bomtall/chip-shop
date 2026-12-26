@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "AssetChange": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "changed": {
+          "items": {
+            "$ref": "#/$defs/LogicPart"
+          },
+          "title": "Changed",
+          "type": "array"
+        },
+        "expected": {
+          "$ref": "#/$defs/Expected"
+        },
+        "golden_keys": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Golden Keys",
+          "type": "array"
+        },
+        "proof": {
+          "minLength": 1,
+          "title": "Proof",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "rebuilds": {
+          "$ref": "#/$defs/Rebuilds"
+        },
+        "upstream": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Upstream",
+          "type": "array"
+        }
+      },
+      "required": [
+        "asset",
+        "expected",
+        "changed",
+        "golden_keys",
+        "upstream",
+        "proof",
+        "rebuilds",
+        "reason"
+      ],
+      "title": "AssetChange",
+      "type": "object"
+    },
+    "Expected": {
+      "enum": [
+        "unchanged",
+        "added",
+        "removed",
+        "alias_or_hold",
+        "promote"
+      ],
+      "title": "Expected",
+      "type": "string"
+    },
+    "LogicPart": {
+      "enum": [
+        "code",
+        "config",
+        "environment"
+      ],
+      "title": "LogicPart",
+      "type": "string"
+    },
+    "Rebuilds": {
+      "enum": [
+        "nothing",
+        "every_key",
+        "drawn_keys",
+        "no_key"
+      ],
+      "title": "Rebuilds",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "against": {
+      "minLength": 1,
+      "title": "Against",
+      "type": "string"
+    },
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/AssetChange"
+      },
+      "title": "Assets",
+      "type": "array"
+    },
+    "commit": {
+      "minLength": 1,
+      "title": "Commit",
+      "type": "string"
+    },
+    "dirty": {
+      "title": "Dirty",
+      "type": "boolean"
+    },
+    "hashing_changed": {
+      "title": "Hashing Changed",
+      "type": "boolean"
+    },
+    "head": {
+      "minLength": 1,
+      "title": "Head",
+      "type": "string"
+    }
+  },
+  "required": [
+    "against",
+    "commit",
+    "head",
+    "dirty",
+    "hashing_changed",
+    "assets"
+  ],
+  "title": "AgainstOutput",
+  "type": "object"
+}

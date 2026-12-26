@@ -74,7 +74,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from fryer.core.clock import Clock
-    from fryer.core.declaration import AssetName
+    from fryer.core.declaration import AssetName, ProofLevel
     from fryer.core.ids import RunId
     from fryer.core.keys import ExpectedKey
     from fryer.store.ledger_export import Row
@@ -660,6 +660,7 @@ def test_a_key_whose_input_readers_will_not_see_is_never_built(
         changed: Mapping[KeyRef, str],
         budget: Budget,
         asked: KeyFilter,
+        proofs: Mapping[AssetName, ProofLevel],
     ) -> Plan:
         made = planned(
             planned_at=planned_at,
@@ -669,6 +670,7 @@ def test_a_key_whose_input_readers_will_not_see_is_never_built(
             changed=changed,
             budget=budget,
             asked=asked,
+            proofs=proofs,
         )
         return made.model_copy(
             update={"taken": (*made.taken, KeyRef(asset=SALES, key="2024"))}
@@ -2537,6 +2539,7 @@ def _watch_plans(*, monkeypatch: pytest.MonkeyPatch) -> list[Plan]:
         changed: Mapping[KeyRef, str],
         budget: Budget,
         asked: KeyFilter,
+        proofs: Mapping[AssetName, ProofLevel],
     ) -> Plan:
         made = planned(
             planned_at=planned_at,
@@ -2546,6 +2549,7 @@ def _watch_plans(*, monkeypatch: pytest.MonkeyPatch) -> list[Plan]:
             changed=changed,
             budget=budget,
             asked=asked,
+            proofs=proofs,
         )
         plans.append(made)
         return made

@@ -22,7 +22,7 @@ class StatusError(Exception):
 
 def status(*, checked_at: datetime, exported: Exported) -> StatusOutput:
     # Judged from the ledger export alone, as every reader judges
-    snapshots = _snapshots(entries=exported.snapshot_entries)
+    snapshots = published_snapshots(entries=exported.snapshot_entries)
     seen = list(snapshots.values())[-1] if snapshots else {}
     return StatusOutput(
         checked_at=checked_at,
@@ -33,7 +33,7 @@ def status(*, checked_at: datetime, exported: Exported) -> StatusOutput:
     )
 
 
-def _snapshots(
+def published_snapshots(
     *, entries: tuple[SnapshotEntryRow, ...]
 ) -> dict[RunId, dict[AssetName, dict[Key, ContentHash]]]:
     # Each published snapshot, oldest first, as the ledger recorded them

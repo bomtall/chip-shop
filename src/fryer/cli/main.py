@@ -8,11 +8,19 @@ from typing import TYPE_CHECKING, TextIO
 from pydantic import TypeAdapter, ValidationError
 
 from fryer.cli.checkout import CheckoutError
-from fryer.cli.commands import CommandError, plan_command, run_command, status_command
+from fryer.cli.commands import (
+    CommandError,
+    against_command,
+    plan_command,
+    run_command,
+    status_command,
+    ui_command,
+)
 from fryer.cli.machine import production_machine
 from fryer.cli.tables import human
 from fryer.core.data_id import DataIdError
 from fryer.core.declaration import AssetName
+from fryer.core.golden import GoldenError
 from fryer.core.graph import GraphError
 from fryer.core.period import KeyFormatError
 from fryer.core.settings import SettingsError
@@ -55,12 +63,18 @@ BACKFILL = Budget(
     duration=timedelta(hours=8),
     spend_gbp=0.0,
 )
+# The console's command, which serves until stopped, so prints no output
+UI = "ui"
+# marimo's own, so a console started either way is at the same address
+PORT = 2718
+MAX_PORT = 65535
 # What stops a command before it does what was asked, said in one line, not a
 # traceback; anything else is a fault in fryer, and shows where
 REFUSALS = (
     CheckoutError,
     CommandError,
     DataIdError,
+    GoldenError,
     GraphError,
     LedgerError,
     LockError,
@@ -96,11 +110,12 @@ RUN_EXITS: Mapping[RunOutcome, ExitStatus] = {
 
 def main(*, argv: Sequence[str], machine: Machine, out: TextIO, err: TextIO) -> int:
     asked = _parser().parse_args(argv)
-    command = Command(asked.command)
     try:
-        output = _done(command=command, asked=asked, machine=machine)
+        if asked.command == UI:
+            return ui_command(machine=machine, port=asked.port)
+        output = _done(command=Command(asked.command), asked=asked, machine=machine)
     except REFUSALS as error:
-        err.write(f"fryer {command}: {error}\n")
+        err.write(f"fryer {asked.command}: {error}\n")
         return ExitStatus.REFUSED
     out.write(output_json(output=output) if asked.json else human(output=output))
     # An honest exit, so a scheduler sees what a person would
@@ -135,11 +150,18 @@ def _parser() -> argparse.ArgumentParser:
     daily = _budget_options(default=DAILY)
     asked = _filter_options()
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser(
+    planned = commands.add_parser(
         Command.PLAN,
         parents=[form, daily, asked],
         help="show what a run would do and why, or a backfill given its budget;"
         " changes nothing",
+    )
+    planned.add_argument(
+        "--against",
+        metavar="REF",
+        help="a commit, such as main: say instead which assets production would"
+        " rebuild, alias, promote or hold once this checkout replaces it, from"
+        " code alone, reading no space; takes no --asset, --from or --to",
     )
     commands.add_parser(
         Command.RUN, parents=[form, daily], help="do the plan within the budget"
@@ -151,6 +173,15 @@ def _parser() -> argparse.ArgumentParser:
         Command.BACKFILL,
         parents=[form, _budget_options(default=BACKFILL), asked],
         help="do the plan for the keys asked for, and what they wait for, now",
+    )
+    ui = commands.add_parser(
+        UI, help="serve the console on this machine alone, until stopped"
+    )
+    ui.add_argument(
+        "--port",
+        type=_port,
+        default=PORT,
+        help="the port to serve on (default %(default)s)",
     )
     return parser
 
@@ -213,6 +244,8 @@ def _filter_options() -> argparse.ArgumentParser:
 
 
 def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> Output:
+    if command == Command.PLAN and asked.against is not None:
+        return _against(asked=asked, machine=machine)
     if command == Command.PLAN:
         return plan_command(
             machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
@@ -226,6 +259,15 @@ def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> O
             machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
         )
     return status_command(machine=machine)
+
+
+def _against(*, asked: argparse.Namespace, machine: Machine) -> Output:
+    # Every asset, as a merge changes them all at once; a budget cuts keys,
+    # which this does not list, so it is left as given
+    if _filter(asked=asked) != EVERY_KEY:
+        msg = "--against reports every asset, so it takes no --asset, --from or --to"
+        raise CommandError(msg)
+    return against_command(machine=machine, ref=asked.against)
 
 
 def _budget(*, asked: argparse.Namespace) -> Budget:
@@ -269,6 +311,14 @@ def _whole(text: str) -> int:
         raise argparse.ArgumentTypeError(msg) from error
     if value < 0:
         msg = f"{text} is below zero"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
+def _port(text: str) -> int:
+    value = _whole(text)
+    if not 0 < value <= MAX_PORT:
+        msg = f"{text} is not a port, from 1 to {MAX_PORT}"
         raise argparse.ArgumentTypeError(msg)
     return value
 

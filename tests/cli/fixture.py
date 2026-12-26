@@ -1,11 +1,13 @@
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fryer.cli.checkout import CONSOLE
 from fryer.cli.machine import Machine
 from fryer.cli.main import main
 from fryer.run.code import Code
+from tests.cli.commits import NO_COMMITS
 from tests.examples.golden import DATASETS, fixtures
 from tests.fetch.local import CSV, Reply, Routes, mock_transport
 from tests.run.goldens import UNDECLARED
@@ -13,6 +15,7 @@ from tests.run.goldens import UNDECLARED
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from fryer.cli.console import Console
     from tests.fetch.local import Sleeper
 
 SALES = "land_registry.price_paid"
@@ -40,6 +43,16 @@ class Said:
     status: int
     out: str
     err: str
+
+
+@dataclass(kw_only=True)
+class Served:
+    # What fryer ui would serve, without starting a server
+    consoles: list[Console] = field(default_factory=list)
+
+    def __call__(self, *, console: Console) -> int:
+        self.consoles.append(console)
+        return 0
 
 
 def fixture_datasets(*, folder: Path) -> Path:
@@ -90,6 +103,9 @@ def fixture_machine(
         waivers=WAIVERS,
         code=lambda: CODE,
         goldens=UNDECLARED,
+        commits=NO_COMMITS,
+        console=CONSOLE,
+        serve=Served(),
     )
 
 
