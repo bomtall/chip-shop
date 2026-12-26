@@ -220,3 +220,42 @@ def test_a_row_has_a_field() -> None:
         RawFieldCount(fields=0)
 
     assert "fields" in str(raised.value)
+
+
+def test_rows_as_wide_as_the_first_pass_where_no_width_is_declared() -> None:
+    # A column per series, as many as a release has
+    data = b'"Title","a","b","c"\n"CDID","0A","0B","0C"\n'
+
+    assert RawFieldCount(fields=None).check(
+        subject=raw_subject_of(data=data, previous_size=None)
+    ) == Check(
+        validator=ValidatorName.RAW_FIELD_COUNT,
+        column_name=None,
+        passed=True,
+        measured="0",
+        expected="every row has as many fields as the first",
+    )
+
+
+@pytest.mark.parametrize(
+    "row",
+    [b'"c","3"\n', b'"c","3","z","extra"\n', b"\n"],
+    ids=["short", "long", "blank"],
+)
+def test_a_row_not_as_wide_as_the_first_fails(row: bytes) -> None:
+    check = RawFieldCount(fields=None).check(
+        subject=raw_subject_of(data=ROWS + row, previous_size=None)
+    )
+
+    assert not check.passed
+    assert check.measured == "1"
+
+
+def test_a_file_judged_by_its_first_row_must_still_be_csv() -> None:
+    check = RawFieldCount(fields=None).check(
+        subject=raw_subject_of(data=b'"a","1"\n"b","2\n', previous_size=None)
+    )
+
+    assert not check.passed
+    assert check.measured is not None
+    assert "unexpected end of data" in check.measured
