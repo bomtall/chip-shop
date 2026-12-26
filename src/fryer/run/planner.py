@@ -7,6 +7,7 @@ from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, DataId, Digest
 from fryer.run.attempts import failed_attempts
 from fryer.run.estimates import estimate
+from fryer.run.logic import logic_changed
 from fryer.run.order import WORKED, ordered
 from fryer.run.output import KeyState, PlannedKey, PlanOutput
 from fryer.store.interface import KeyRef
@@ -46,6 +47,9 @@ class _Known:
     failed: Mapping[KeyRef, StepRow]
     unoffered: frozenset[KeyRef]
     changed: Mapping[KeyRef, str]
+    # The table assets readers see any key of as built by other code, config
+    # or environment than now (fryer.run.logic)
+    moving: frozenset[AssetName]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -81,6 +85,17 @@ def plan(  # noqa: PLR0913 - a pure function of everything it judges by
         failed=failed_attempts(steps=holdings.steps),
         unoffered=unoffered,
         changed=changed,
+        moving=frozenset(
+            asset
+            for asset, keys in expected.items()
+            if not asset.startswith(RAW_PREFIX)
+            and logic_changed(
+                refs=[KeyRef(asset=asset, key=each.key) for each in keys],
+                hashes=hashes[asset],
+                snapshot=holdings.snapshot,
+                versions=holdings.versions,
+            )
+        ),
     )
     judged: dict[KeyRef, _Judged] = {}
     for asset, keys in expected.items():
@@ -196,13 +211,21 @@ def _parts(
     hashes: AssetHashes,
     known: _Known,
 ) -> DataIdParts:
+    return data_id_parts(reads=reads, hashes=hashes, snapshot=known.snapshot)
+
+
+def data_id_parts(
+    *,
+    reads: Mapping[AssetName, tuple[Key, ...]],
+    hashes: AssetHashes,
+    snapshot: Mapping[KeyRef, ContentHash],
+) -> DataIdParts:
+    # A table key's data id, built from what readers see of every key it reads
     return DataIdParts(
         **hashes.model_dump(),
         inputs_hash=inputs_hash(
             inputs={
-                asset: {
-                    key: known.snapshot[KeyRef(asset=asset, key=key)] for key in keys
-                }
+                asset: {key: snapshot[KeyRef(asset=asset, key=key)] for key in keys}
                 for asset, keys in reads.items()
             }
         ),
@@ -217,6 +240,21 @@ def _built(*, ref: KeyRef, now: DataId, known: _Known) -> _Judged | None:
     # What readers see, whatever became of that version since
     if any(version.content_hash == known.snapshot.get(ref) for version in versions):
         return _settled(ref=ref, reason="data id matches")
+    # A new key built while its asset's logic changed, whose asset readers now
+    # see all of as built now, as when every key came out of its rebuild as
+    # readers see it: nothing is left to move with it, so it is taken up and
+    # published, not built again
+    if (
+        VersionStatus.PENDING in statuses
+        and ref not in known.snapshot
+        and ref.asset not in known.moving
+    ):
+        return _unsettled(
+            ref=ref,
+            state=KeyState.MISSING,
+            reason="data id matches a version not published yet, whose asset"
+            " no longer waits for promotion",
+        )
     # Waiting for the rest of its asset, so not rebuilt meanwhile; what reads it
     # waits until it is published
     if VersionStatus.PENDING in statuses:

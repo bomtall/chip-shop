@@ -20,6 +20,8 @@ kind = "static"
 values = ["all"]
 
 [table]
+# The file names its columns in its first row
+header_row = true
 # The dimensions, which SDMX-CSV writes before the period, and the period
 primary_key = ["freq", "ref_area", "time_period"]
 

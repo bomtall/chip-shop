@@ -1,4 +1,4 @@
-from urllib.parse import SplitResult, urljoin, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 from fryer.fetch.errors import FetchError
 
@@ -31,6 +31,17 @@ def redirected(*, url: str, location: str) -> str:
         msg = f"{url} redirects to {target}, which gives up https"
         raise FetchError(msg)
     return target
+
+
+def recorded(*, url: str, asked: str) -> str:
+    # A url as it may be stored and shown. A redirect to a link signed for a
+    # while, as a storage account's, carries its credential in a query the
+    # source never asked for, and the ledger is exported for anyone to read,
+    # so a query is kept only where it is the one asked for
+    parts = _split(url=url)
+    if parts.query == _split(url=asked).query:
+        return url
+    return urlunsplit(parts._replace(query="", fragment=""))
 
 
 def origin_of(*, url: str) -> str:

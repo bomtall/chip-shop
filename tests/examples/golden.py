@@ -18,7 +18,7 @@ from fryer.core.declaration import (
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, Digest
 from fryer.core.load import load_declaration
-from fryer.fetch.listing import keys_linked
+from fryer.fetch.listing import offered as listing_offers
 from fryer.run.build import configured, digits_of
 from fryer.store.disk import DiskStore
 from tests.examples.zipped import served
@@ -37,9 +37,13 @@ GOLDEN = "golden.toml"
 # listing as the source serves it, trimmed, and with no real data in it
 LISTING = "listing.json"
 ASSETS = sorted(folder.name for folder in EXAMPLES.iterdir())
-HEADING = """\
+# The one command that writes every golden; a golden that differs from what
+# it writes fails the tests, so its diff is how a change of output is declared
+REGENERATE = "python -m tests.examples.regenerate"
+STALE = f"is out of date: run uv run {REGENERATE} and review the diff"
+HEADING = f"""\
 # The content hash each key's fixture builds to. A change here declares a change
-# to the data; it is made only by python -m tests.examples.regenerate
+# to the data; it is made only by {REGENERATE}
 """
 
 
@@ -63,11 +67,12 @@ def offered() -> dict[AssetName, frozenset[Key]]:
     for asset in ASSETS:
         declared = declaration(asset=asset)
         keys = declared.keys
-        url = None if declared.source is None else declared.source.url
-        if not isinstance(keys, DiscoveredKeys) or url is None:
+        if not isinstance(keys, DiscoveredKeys) or declared.source is None:
             continue
         text = (EXAMPLES / asset / LISTING).read_text(encoding="utf-8")
-        found[f"{RAW_PREFIX}{asset}"] = keys_linked(text=text, url=url, step=keys.step)
+        found[f"{RAW_PREFIX}{asset}"] = frozenset(
+            listing_offers(text=text, source=declared.source, keys=keys)
+        )
     return found
 
 
