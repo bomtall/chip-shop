@@ -15,6 +15,7 @@ from fryer.store.ledger_export import RunOutcome
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.examples.test_world_bank import KEYS
 from tests.fetch.local import Reply, Routes, Sleeper, mock_transport, sleeper
+from tests.run.goldens import UNDECLARED
 from tests.run.test_runner import CODE, ROOMY
 
 if TYPE_CHECKING:
@@ -81,6 +82,7 @@ def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> Run
             code=CODE,
             budget=ROOMY,
             waivers=(),
+            goldens=UNDECLARED,
             asked=EVERY_KEY,
         )
 

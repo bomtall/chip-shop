@@ -144,6 +144,13 @@ class Column(FrozenModel):
     # The text the source writes for a value it does not have, such as -1, read
     # as null before the column is cast or mapped
     nulls: tuple[Annotated[str, Field(min_length=1)], ...] = ()
+    # The first and the last key whose file has the column, as a release that
+    # adds or drops one has: a key outside them must not have it, and the
+    # column is null there, so every key's table has one schema. A key of a
+    # step starts with its year, so keys compare as text. Either end open when
+    # not given
+    first_key: Key | None = None
+    last_key: Key | None = None
     # The significant digits a float is hashed to: a sum computed in parallel can
     # differ in its last bits, which is not a change of data. A double holds 17
     digits: int | None = Field(default=None, ge=1, le=17)
@@ -160,6 +167,27 @@ class Column(FrozenModel):
                 msg = f"bounds of {statistic}: {error}"
                 raise ValueError(msg) from error
         return self
+
+    @model_validator(mode="after")
+    def _keys_ordered(self) -> Self:
+        if (
+            self.first_key is not None
+            and self.last_key is not None
+            and self.last_key < self.first_key
+        ):
+            msg = f"last_key {self.last_key} is before first_key {self.first_key}"
+            raise ValueError(msg)
+        return self
+
+    def ranged(self) -> bool:
+        # Whether some keys' files may not have the column
+        return self.first_key is not None or self.last_key is not None
+
+    def held_in(self, *, key: Key) -> bool:
+        # Whether the key's file has the column
+        return (self.first_key is None or self.first_key <= key) and (
+            self.last_key is None or key <= self.last_key
+        )
 
     @model_validator(mode="after")
     def _nulls_apart(self) -> Self:
@@ -370,6 +398,35 @@ class Table(FrozenModel):
             name: column.source_name or name for name, column in self.columns.items()
         }
 
+    def source_names_in(self, *, key: Key) -> dict[str, str]:
+        # The columns the key's file has, as source_names gives them
+        return {
+            name: source
+            for name, source in self.source_names().items()
+            if self.columns[name].held_in(key=key)
+        }
+
+    def ranged(self) -> list[str]:
+        # The columns some keys' files may not have, by name, in column order
+        return [name for name, column in self.columns.items() if column.ranged()]
+
+    @model_validator(mode="after")
+    def _ranged_may_be_null(self) -> Self:
+        # A key is never null, and a feature always has a shape
+        never = [
+            name
+            for name in self.ranged()
+            if name in self.primary_key or self.columns[name].dtype == DType.GEOMETRY
+        ]
+        if never:
+            msg = (
+                "a column absent from some keys is null there, and a primary key"
+                f" or a shape is never null, so {', '.join(never)} cannot have a"
+                " first_key or last_key"
+            )
+            raise ValueError(msg)
+        return self
+
     def shapes(self) -> list[str]:
         # The geometry columns, by name, in column order
         return [
@@ -488,6 +545,33 @@ class Declaration(FrozenModel):
         return self
 
     @model_validator(mode="after")
+    def _ranges_fit_keys(self) -> Self:
+        ranged = (
+            {}
+            if self.table is None
+            else {name: self.table.columns[name] for name in self.table.ranged()}
+        )
+        if not ranged:
+            return self
+        if self.build is not None:
+            msg = (
+                "first_key and last_key are read by the config-driven build, so a"
+                f" table with a build of its own gives neither: {', '.join(ranged)}"
+            )
+            raise ValueError(msg)
+        match self.keys:
+            case RangeKeys() | DiscoveredKeys():
+                for name, column in ranged.items():
+                    _ends_fit_step(name=name, column=column, step=self.keys.step)
+            case _:
+                msg = (
+                    "first_key and last_key are compared with each key, so the keys"
+                    " need a step: range or discovered"
+                )
+                raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
     def _listed_where_fetched(self) -> Self:
         if self.source is None or not isinstance(self.keys, DiscoveredKeys):
             return self
@@ -506,6 +590,17 @@ class Declaration(FrozenModel):
             )
             raise ValueError(msg)
         return self
+
+
+def _ends_fit_step(*, name: str, column: Column, step: Step) -> None:
+    for field, key in (("first_key", column.first_key), ("last_key", column.last_key)):
+        if key is None:
+            continue
+        try:
+            first_day(step=step, key=key)
+        except ValueError as error:
+            msg = f"table.columns.{name}.{field} {error}"
+            raise ValueError(msg) from error
 
 
 def _refuse_off_hosts(*, field: str, url: str, hosts: tuple[str, ...]) -> None:

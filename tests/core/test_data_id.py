@@ -138,6 +138,14 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
             '[table.columns.id]\ndtype = "str"\n',
             '[table.columns.id]\ndtype = "date"\ntime_format = "%d/%m/%Y"\n',
         ),
+        (
+            '[table.columns.price]\ndtype = "i64"\n',
+            '[table.columns.price]\ndtype = "i64"\nfirst_key = "2021"\n',
+        ),
+        (
+            '[table.columns.price]\ndtype = "i64"\n',
+            '[table.columns.price]\ndtype = "i64"\nlast_key = "2023"\n',
+        ),
     ],
     ids=[
         "the url",
@@ -149,6 +157,8 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
         "the order of columns",
         "the name a column has in the source",
         "how a date is written",
+        "the first key whose file has a column",
+        "the last key whose file has a column",
     ],
 )
 def test_what_can_change_a_key_changes_the_config_hash(

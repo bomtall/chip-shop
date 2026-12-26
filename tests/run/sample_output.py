@@ -11,6 +11,7 @@ from fryer.run.output import (
     Command,
     Failed,
     Held,
+    HeldAsset,
     HeldKey,
     KeyState,
     Output,
@@ -54,9 +55,26 @@ THIRD_RUN = RunRow(
 )
 
 
+# Promotion holds the whole of this one in run 3: a change not declared
+POSTCODES = "ons.postcode_directory"
+
+
 class FileKind(StrEnum):
     SCHEMA = auto()
     EXAMPLE = auto()
+
+
+def held_postcodes() -> HeldAsset:
+    # As run 3's promotion step held it
+    return HeldAsset(
+        asset=POSTCODES,
+        reason=(
+            "1 of 1 keys rebuilt differ from what readers see, and the change is"
+            f" not declared: examples/{POSTCODES}/golden.toml is unchanged since"
+            f" commit {GIT_SHA}, which built what readers see; 2024-11: 12 fewer rows"
+        ),
+        run=THIRD,
+    )
 
 
 def held_check() -> Check:
@@ -177,6 +195,7 @@ def sample_status() -> StatusOutput:
                 run=THIRD,
             ),
         ),
+        held_assets=(held_postcodes(),),
         freshness=(
             AssetFreshness(
                 asset=SALES,

@@ -6,6 +6,7 @@ from fryer.run.output import PlanOutput
 from tests.cli.fixture import CODE, USER, WAIVERS, in_space, said
 from tests.examples.golden import DATASETS
 from tests.fetch.local import Routes, mock_transport, sleeper
+from tests.run.goldens import UNDECLARED
 from tests.run.test_discovery import (
     COLLISIONS,
     DATA,
@@ -36,6 +37,7 @@ def _machine(*, tmp_path: Path, routes: Routes) -> Machine:
         datasets=datasets,
         waivers=WAIVERS,
         code=lambda: CODE,
+        goldens=UNDECLARED,
     )
 
 

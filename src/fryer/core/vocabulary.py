@@ -30,6 +30,10 @@ class ColumnKind(StrEnum):
     NORTHING = auto()
 
 
+# The kinds whose column is never null, as fryer.validate.kinds attaches
+# not_null to them, so none can be absent from some keys, as null there
+NEVER_NULL_KINDS = frozenset({ColumnKind.MONEY_GBP, ColumnKind.EVENT_DATE})
+
 # The dtypes each kind can hold. An identifier is an integer, as the profiler
 # keeps its extremes exact only for one
 KIND_DTYPES: Mapping[ColumnKind, frozenset[DType]] = {
@@ -86,7 +90,9 @@ def _column_problems(*, column: Column) -> list[str]:
     problems = (
         []
         if column.kind is None
-        else _kind_problems(kind=column.kind, dtype=column.dtype)
+        else _kind_problems(
+            kind=column.kind, dtype=column.dtype, ranged=column.ranged()
+        )
     )
     problems += [
         f"bounds: {statistic} is not a statistic: {_listed(words=BoundStatistic)}"
@@ -102,10 +108,16 @@ def _column_problems(*, column: Column) -> list[str]:
     return problems
 
 
-def _kind_problems(*, kind: str, dtype: DType) -> list[str]:
+def _kind_problems(*, kind: str, dtype: DType, ranged: bool) -> list[str]:
     if kind not in ColumnKind:
         return [f"kind: {kind} is not a kind: {_listed(words=ColumnKind)}"]
     held = KIND_DTYPES[ColumnKind(kind)]
+    if ranged and kind in NEVER_NULL_KINDS:
+        problem = (
+            f"kind: a column of kind {kind} is never null, so it cannot be absent"
+            " from some keys, as first_key or last_key says it is"
+        )
+        return [problem]
     if dtype in held:
         return []
     return [f"kind: a {kind} column holds {' or '.join(sorted(held))}, not {dtype}"]

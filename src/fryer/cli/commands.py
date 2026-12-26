@@ -88,6 +88,7 @@ def run_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> RunOut
             budget=budget,
             waivers=waivers,
             asked=asked,
+            goldens=machine.goldens,
         )
 
 

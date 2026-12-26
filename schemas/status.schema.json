@@ -74,6 +74,31 @@
       "title": "Check",
       "type": "object"
     },
+    "HeldAsset": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "reason",
+        "run"
+      ],
+      "title": "HeldAsset",
+      "type": "object"
+    },
     "HeldKey": {
       "additionalProperties": false,
       "properties": {
@@ -217,7 +242,12 @@
         "raw_size_change",
         "raw_field_count",
         "raw_zip_members",
-        "raw_zip_field_count"
+        "raw_zip_field_count",
+        "rows_not_multiplied",
+        "rows_not_lost",
+        "lookup_key_unique",
+        "total_conserved",
+        "rows_conserved"
       ],
       "title": "ValidatorName",
       "type": "string"
@@ -246,6 +276,13 @@
       "title": "Held",
       "type": "array"
     },
+    "held_assets": {
+      "items": {
+        "$ref": "#/$defs/HeldAsset"
+      },
+      "title": "Held Assets",
+      "type": "array"
+    },
     "last_run": {
       "anyOf": [
         {
@@ -261,6 +298,7 @@
     "checked_at",
     "last_run",
     "held",
+    "held_assets",
     "freshness"
   ],
   "title": "StatusOutput",

@@ -41,7 +41,7 @@ from fryer.validate.rejudge import (
     waive,
 )
 from fryer.validate.structure import NotNull
-from fryer.validate.validator import Baseline, Check, Subject, ValidatorName
+from fryer.validate.validator import NO_INPUTS, Baseline, Check, Subject, ValidatorName
 from fryer.validate.values import ValueRange
 from fryer.validate.waiver import Waiver
 
@@ -114,6 +114,7 @@ def _subject(*, data: pl.DataFrame) -> Subject:
         asset=REF.asset,
         key=REF.key,
         data=data.lazy(),
+        inputs=NO_INPUTS,
         profile=profile_data(data=data.lazy(), identifiers=frozenset({"sale_id"})),
         baseline=BASELINE,
         judged_at=JUDGED_AT,
