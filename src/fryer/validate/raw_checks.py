@@ -81,10 +81,14 @@ class RawSizeChange(RawValidator):
 
 class RawFieldCount(RawValidator):
     # A file the build reads by position must have every declared field in
-    # every row, or the build would fail on it, or read a field as another
+    # every row, or the build would fail on it, or read a field as another.
+    # One whose columns are not declared, as a time series of a column per
+    # series is not, must have every row as wide as its first
     name = ValidatorName.RAW_FIELD_COUNT
 
-    fields: int = Field(ge=1)
+    # The fields every row has, the declared columns; None where the first
+    # row says
+    fields: int | None = Field(ge=1)
 
     @override
     def check(self, *, subject: RawSubject) -> Check:
@@ -100,7 +104,11 @@ class RawFieldCount(RawValidator):
             column_name=None,
             passed=passed,
             measured=measured,
-            expected=f"every row has {self.fields} fields",
+            expected=(
+                "every row has as many fields as the first"
+                if self.fields is None
+                else f"every row has {self.fields} fields"
+            ),
         )
 
     def _other_rows(self, *, subject: RawSubject) -> int:
@@ -110,4 +118,5 @@ class RawFieldCount(RawValidator):
         with subject.read() as stream:
             text = io.TextIOWrapper(stream, encoding="utf-8-sig", newline="")
             rows = csv.reader(text, strict=True)
-            return sum(len(row) != self.fields for row in rows)
+            width = len(next(rows, [])) if self.fields is None else self.fields
+            return sum(len(row) != width for row in rows)

@@ -1,0 +1,110 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. Every ONS time series
+# dataset is read alike, so the defects they share are shown here, once
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "mm23"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "mm23"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "mm23"
+# The last period stops after its first series
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "mm23"
+# Wider than the first row, which has a field for each series
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_download_cut_off_after_its_metadata"
+key = "mm23"
+# Every row of metadata whole, and no period, so only the reader gives it away
+build_error = "the file has no row of a period"
+
+[[variants]]
+name = "a_metadata_row_added"
+key = "mm23"
+# A field of every series' metadata the ONS starts to give, which is a column
+# to declare, not one to drop
+build_error = "the source has columns that are not declared: Source"
+
+[[variants]]
+name = "a_period_written_another_way"
+key = "mm23"
+build_error = "a row among the periods is labelled '2026-06'"
+
+[[variants]]
+name = "a_value_written_as_a_marker"
+key = "mm23"
+build_error = "conversion from `str` to `f64` failed in column 'value'"
+
+[[variants]]
+name = "a_value_left_empty_unquoted"
+key = "mm23"
+# The ONS quotes every field it leaves empty, so one not quoted went missing
+build_error = "or an empty one not quoted"
+
+[[variants]]
+name = "a_release_date_written_another_way"
+key = "mm23"
+build_error = "conversion from `str` to `date` failed in column 'release_date'"
+
+# The built key
+
+[[variants]]
+name = "a_series_id_used_twice"
+key = "mm23"
+# The second series given the first's CDID, so their periods meet
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_series_without_its_id"
+key = "mm23"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_period_given_twice"
+key = "mm23"
+# The month before the last labelled as the last
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_release_date_left_empty"
+key = "mm23"
+caught_by = [{ validator = "not_null", column_name = "release_date" }]
+
+[[variants]]
+name = "a_release_date_in_the_future"
+key = "mm23"
+# A year on, which no release can have been
+caught_by = [{ validator = "not_in_the_future", column_name = "release_date" }]
+
+[[variants]]
+name = "every_value_a_thousand_times_over"
+key = "mm23"
+# A file in another scale; a rate in tenths of a point falls below -100 too
+caught_by = [
+    { validator = "minimum", column_name = "value" },
+    { validator = "maximum", column_name = "value" },
+]
