@@ -60,10 +60,9 @@ def _built(*, tmp_path: Path, asset: str, key: str, pages: Sequence[object]) -> 
     return build(asset=asset, key=key, raw=path, location=tmp_path / "store")
 
 
-def test_the_three_flu_series_are_read_alike() -> None:
+def test_the_two_flu_series_are_read_alike() -> None:
     assert SERIES == [
         "ukhsa.flu_hospital_admission_rate_weekly",
-        "ukhsa.flu_icu_hdu_admission_rate_weekly",
         "ukhsa.flu_test_positivity_weekly",
     ]
 
