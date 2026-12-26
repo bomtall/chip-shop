@@ -71,12 +71,6 @@ bis,Money and markets,International debt securities,WS_DEBT_SEC2_PUB,https://dat
 bis,Money and markets,Exchange-traded derivatives,WS_XTD_DERIV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,OTC derivatives outstanding,WS_OTC_DERIV2,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Triennial survey: FX and derivatives turnover,WS_DER_OTC_TOV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-estat,Europe,"GDP and main components, quarterly",namq_10_gdp,https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table,official European statistics,Eurostat
-estat,Europe,"Harmonised inflation (HICP), monthly",prc_hicp_minr,https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table,official European statistics,Eurostat
-estat,Europe,"Unemployment, monthly",une_rt_m,https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table,official European statistics,Eurostat
-estat,Europe,Population change,demo_gind,https://ec.europa.eu/eurostat/databrowser/view/demo_gind/default/table,official European statistics,Eurostat
-estat,Europe,"Net electricity generation by fuel, monthly",nrg_cb_pem,https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem/default/table,official European statistics,Eurostat
-estat,Europe,Artificial intelligence use by businesses,isoc_eb_ai,https://ec.europa.eu/eurostat/databrowser/view/isoc_eb_ai/default/table,official European statistics,Eurostat
 who,Health,Life expectancy at birth,WHOSIS_000001,https://ghoapi.azureedge.net/api/WHOSIS_000001,WHO estimates and country reports,World Health Organization
 who,Health,Healthy life expectancy,WHOSIS_000002,https://ghoapi.azureedge.net/api/WHOSIS_000002,WHO estimates and country reports,World Health Organization
 who,Health,Under-five mortality,MDG_0000000007,https://ghoapi.azureedge.net/api/MDG_0000000007,WHO estimates and country reports,World Health Organization

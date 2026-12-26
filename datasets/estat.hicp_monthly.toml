@@ -1,0 +1,92 @@
+name = "estat.hicp_monthly"
+description = "Harmonised consumer prices in each European country, the EU and the euro area, for all items, the 13 divisions of ECOICOP 2 and the main aggregates, by month since 1996, from Eurostat's prc_hicp_minr; one key per unit: the annual rate of change, the inflation reported, and the index of 2025 = 100, from which any other rate follows, each holding the whole series."
+licence = "CC-BY-4.0, but data on countries outside the EU, EFTA and the candidate countries is for non-commercial use only"
+attribution = "Source: Eurostat, Harmonised index of consumer prices (HICP) - ECOICOP ver.2 - indices and rates of change, monthly data (prc_hicp_minr), https://doi.org/10.2908/PRC_HICP_MINR"
+
+[source]
+fetch = "http_file"
+# The dataset whole is served gzipped, which the build cannot read, and a
+# filter is answered at once only below 500,000 cells, the codes it matches in
+# each dimension multiplied together, and later instead. So a key is one unit,
+# of all items, TOTAL; the divisions, CP01 to CP13; energy, NRG; food, alcohol
+# and tobacco, FOOD; non-energy industrial goods, IGD_NNRG; services, SERV; and
+# all items but energy, food, alcohol and tobacco, TOT_X_NRG_FOOD: about
+# 325,000 cells, with room for some 15 years more
+url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/prc_hicp_minr/M.{key}.TOTAL+CP01+CP02+CP03+CP04+CP05+CP06+CP07+CP08+CP09+CP10+CP11+CP12+CP13+NRG+FOOD+IGD_NNRG+SERV+TOT_X_NRG_FOOD.?format=SDMX-CSV"
+hosts = ["ec.europa.eu"]
+terms = "https://ec.europa.eu/eurostat/web/main/help/copyright-notice"
+params = { media_type = "application/vnd.sdmx.data+csv" }
+
+# Eurostat serves the latest revision of a filter whole and gives no ETag,
+# Last-Modified or size, so each key is fetched again each run and kept again
+# only when its bytes differ. The index is set to a new base year now and
+# then, which is declared as a key of its own when it comes
+[keys]
+kind = "static"
+values = ["RCH_A", "I25"]
+
+[table]
+header_row = true
+primary_key = ["freq", "unit", "coicop18", "geo", "time_period"]
+
+# The dataflow and its version, so a file of another, or of a new structure,
+# fails the build
+[table.columns.dataflow]
+dtype = "str"
+source_name = "DATAFLOW"
+map = { "ESTAT:PRC_HICP_MINR(1.0)" = "prc_hicp_minr" }
+
+# When Eurostat last updated the dataset, as 17/12/26 11:00:00, in Luxembourg's
+# time, CET or CEST, though it does not say which; kept as text, since a time
+# written without an offset is read as UTC
+[table.columns.last_update]
+dtype = "str"
+source_name = "LAST UPDATE"
+
+[table.columns.freq]
+dtype = "str"
+map = { M = "monthly" }
+
+# Eurostat's codes, kept as written: their labels are its code lists, and it
+# adds codes as it goes, such as EA21 in 2026
+
+# The key: RCH_A or I25
+[table.columns.unit]
+dtype = "str"
+
+# What is bought, in the 2018 classification of individual consumption
+[table.columns.coicop18]
+dtype = "str"
+
+[table.columns.geo]
+dtype = "str"
+
+# The month, as 2024-03, as a key of a month is written
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD"
+
+# Per cent for the annual rate, or the index. A rate is never below -100 and
+# an index never below 0, and an index of before 2025 falls below 100. The
+# largest is Bulgaria's inflation of 1997, near 1,000; a rate written as a
+# share of 1 would leave none above 10, and an index a hundred times over one
+# above 10,000
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE"
+# Every digit a double holds for certain, so each value is kept as written
+digits = 15
+bounds = { minimum = [-100, 100], maximum = [10, 10_000] }
+
+# Flags as written, one letter each, run together: b a break in the series,
+# d a definition that differs, e estimated, f forecast, i imputed, m missing as
+# it cannot exist, n not significant, p provisional, u of low reliability
+[table.columns.obs_flag]
+dtype = "str"
+source_name = "OBS_FLAG"
+
+# C confidential, N not for publication, P held back under a non-statistical
+# secrecy arrangement
+[table.columns.conf_status]
+dtype = "str"
+source_name = "CONF_STATUS"

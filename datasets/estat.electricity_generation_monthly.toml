@@ -1,0 +1,83 @@
+name = "estat.electricity_generation_monthly"
+description = "Net electricity generation in each European country and the EU, by fuel, in gigawatt hours and as a share of the total, by month since 2008, from Eurostat's nrg_cb_pem; one key holding the whole series."
+licence = "CC-BY-4.0, but data on countries outside the EU, EFTA and the candidate countries is for non-commercial use only"
+attribution = "Source: Eurostat, Net electricity generation by type of fuel - monthly data (nrg_cb_pem), https://doi.org/10.2908/NRG_CB_PEM"
+
+[source]
+fetch = "http_file"
+# The whole dataset, which Eurostat serves from a file it makes at each update
+url = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/nrg_cb_pem?format=SDMX-CSV"
+hosts = ["ec.europa.eu"]
+terms = "https://ec.europa.eu/eurostat/web/main/help/copyright-notice"
+params = { media_type = "application/vnd.sdmx.data+csv" }
+
+# Eurostat serves the latest revision of a dataset whole and gives no ETag,
+# Last-Modified or size, so the one key is fetched again each run and kept
+# again only when its bytes differ
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["freq", "siec", "unit", "geo", "time_period"]
+
+# The dataflow and its version, so a file of another, or of a new structure,
+# fails the build
+[table.columns.dataflow]
+dtype = "str"
+source_name = "DATAFLOW"
+map = { "ESTAT:NRG_CB_PEM(1.0)" = "nrg_cb_pem" }
+
+# When Eurostat last updated the dataset, as 22/12/26 23:00:00, in Luxembourg's
+# time, CET or CEST, though it does not say which; kept as text, since a time
+# written without an offset is read as UTC
+[table.columns.last_update]
+dtype = "str"
+source_name = "LAST UPDATE"
+
+[table.columns.freq]
+dtype = "str"
+map = { M = "monthly" }
+
+# Eurostat's codes, kept as written: their labels are its code lists, and it
+# adds codes as it goes, such as a fuel it starts to count apart
+
+# The fuel, in the standard international energy classification
+[table.columns.siec]
+dtype = "str"
+
+[table.columns.unit]
+dtype = "str"
+
+[table.columns.geo]
+dtype = "str"
+
+# The month, as 2024-03, as a key of a month is written
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD"
+
+# Gigawatt hours, or per cent of the total for a unit of PC. Empty where it is
+# held back. Net of what a plant uses itself, so a little below zero now and
+# then. The largest is the EU's total in a winter month, about 270,000; a file
+# in megawatt hours would have one above a million
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE"
+# Every digit a double holds for certain, so each value is kept as written
+digits = 15
+bounds = { minimum = [-100_000, 0], maximum = [10_000, 1_000_000] }
+
+# Flags as written, one letter each, run together: b a break in the series,
+# d a definition that differs, e estimated, f forecast, i imputed, m missing as
+# it cannot exist, n not significant, p provisional, u of low reliability
+[table.columns.obs_flag]
+dtype = "str"
+source_name = "OBS_FLAG"
+
+# C confidential, N not for publication, P held back under a non-statistical
+# secrecy arrangement
+[table.columns.conf_status]
+dtype = "str"
+source_name = "CONF_STATUS"
