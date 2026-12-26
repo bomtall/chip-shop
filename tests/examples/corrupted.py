@@ -15,7 +15,7 @@ from fryer.store.interface import KeyRef
 from fryer.validate.attached import table_validators
 from fryer.validate.kinds import identifier_columns
 from fryer.validate.profiler import profile_data
-from fryer.validate.validator import Baseline, Subject, ValidatorName
+from fryer.validate.validator import NO_INPUTS, Baseline, Subject, ValidatorName
 from tests.examples.golden import (
     EXAMPLES,
     collected,
@@ -139,6 +139,7 @@ def _table_checks(*, asset: str, key: Key, built: pl.DataFrame) -> tuple[Check, 
         asset=asset,
         key=key,
         data=data,
+        inputs=NO_INPUTS,
         profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
         baseline=Baseline(previous=None, neighbours=()),
         judged_at=JUDGED_AT,

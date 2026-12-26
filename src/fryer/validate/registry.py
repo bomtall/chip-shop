@@ -28,6 +28,13 @@ from fryer.validate.raw_checks import (
     RawSizeChange,
 )
 from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
+from fryer.validate.reconciliation import (
+    LookupKeyUnique,
+    RowsConserved,
+    RowsNotLost,
+    RowsNotMultiplied,
+    TotalConserved,
+)
 from fryer.validate.structure import ColumnsMatch, ColumnType, NotNull
 from fryer.validate.values import AllowedValues, ValueRange
 
@@ -72,6 +79,11 @@ VALIDATORS: Mapping[ValidatorName, type[Validator]] = {
         RowCountChange,
         NullRateChange,
         TextFormat,
+        RowsNotMultiplied,
+        RowsNotLost,
+        LookupKeyUnique,
+        TotalConserved,
+        RowsConserved,
     )
 }
 

@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.8**, whose 2009 waits for a waiver, and **4.6, 7.1, 7.2, 8.2 and 8.3**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.5, 5.1 to 5.9, 5.8b, 6.1 to 6.5, 8.1 and 8.4 to 8.6 are merged.
+Current steps: **4.8**, whose 2009 waits for a waiver, and **6.6, 7.3, 8.2b and 9.2**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.6, 5.1 to 5.9, 5.8b, 6.1 to 6.5, 7.1, 7.2, 8.1 to 8.6 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -88,7 +88,7 @@ The first point where something runs end to end.
 | ☑ | 4.3 | Land Registry: its TOML, a synthetic fixture, its golden hash | The column kinds and mappings; that the fixture has no real rows | The fixture builds to the golden hash |
 | ☑ | 4.4 | A minimal runner: plan (missing and current only), fetch, build, publish, under the lock | The order of steps; what is saved when | A run on the fixture publishes a snapshot; a second run does nothing |
 | ☑ | 4.5 | `fryer plan`, `run` and `status`, with JSON output | Output against the 2.7 schemas | The golden examples match |
-| ◐ | 4.6 | The console component spike on the full price paid data: large table, cross-filter, map, graph | The written result: what works in marimo and what does not | A go or no-go for marimo, with evidence |
+| ☑ | 4.6 | The console component spike on the full price paid data: large table, cross-filter, map, graph | The written result: what works in marimo and what does not | A go or no-go for marimo, with evidence |
 | ☐ | 4.7 | `fryer ui` and the data graph page: every asset by name and hash | That it reads only the ledger export | The page shows the fixture's graph, headless in CI |
 | ◐ | 4.8 | The real Land Registry data built in a personal space | Row counts against the source; time and disk used | All years built; numbers recorded in the pull request |
 
@@ -119,16 +119,16 @@ The first point where something runs end to end.
 | ☑ | 6.3 | Retries, failure containment, exit status | A failed key skips its descendants only |
 | ☑ | 6.4 | Detecting upstream change in `probe()` and propagating it | A changed raw file rebuilds exactly its descendants |
 | ☑ | 6.5 | `fryer backfill` | A filtered backfill does only what was asked |
-| ☐ | 6.6 | Resuming after an interruption | A killed run loses at most one key |
+| ◐ | 6.6 | Resuming after an interruption | A killed run loses at most one key |
 | ☐ | 6.7 | The Plan and Runs console pages | The pages show the next plan and the last runs |
 
 ## Phase 7: Promotion
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ◐ | 7.1 | Rebuilding stale keys as unpublished objects and comparing them | Readers see no change during a rebuild |
-| ◐ | 7.2 | Golden hashes checked in CI; a changed golden is the declaration | CI fails when a golden changes without being updated |
-| ☐ | 7.3 | Alias, promote or hold; an asset moves as a whole | A no-op refactor aliases; a declared change promotes; an undeclared one holds |
+| ☑ | 7.1 | Rebuilding stale keys as unpublished objects and comparing them | Readers see no change during a rebuild |
+| ☑ | 7.2 | Golden hashes checked in CI; a changed golden is the declaration | CI fails when a golden changes without being updated |
+| ◐ | 7.3 | Alias, promote or hold; an asset moves as a whole | A no-op refactor aliases; a declared change promotes; an undeclared one holds |
 | ☐ | 7.4 | The proof levels: `full`, `keys:N`, `examples` | Each rebuilds what it should |
 | ☐ | 7.5 | `fryer plan --against main` and the plan report in CI | The report appears on a pull request |
 | ☐ | 7.6 | `fryer verify` | A past run is rebuilt and matches |
@@ -142,9 +142,10 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☑ | 8.1 | The `http_zip` pattern and police crime | Fixture builds to its golden hash; validators attached |
-| ◐ | 8.2 | ONS postcode directory, with release discovery | A new release is found without a code change |
-| ☐ | 8.2b | A column absent before or after a given key, null there, so one asset reads every ONSPD release | Releases with different columns build under one declaration |
-| ◐ | 8.3 | OS Code-Point Open | As 8.1 |
+| ☑ | 8.2 | ONS postcode directory, with release discovery | A new release is found without a code change |
+| ◐ | 8.2b | A column absent before or after a given key, null there, so one asset reads every ONSPD release | Releases with different columns build under one declaration |
+| ☐ | 8.2c | The real column ranges of the ONSPD releases before November 2026, read from their headers with small probes, and the listing's start moved back | Each release wanted builds under the one declaration |
+| ☑ | 8.3 | OS Code-Point Open | As 8.1 |
 | ☑ | 8.4 | DfT road accidents, with data guide discovery | As 8.2 |
 | ☑ | 8.5 | The `arcgis_paged` pattern and ONS geography; settle how geometry is built | Geometry round-trips through the store |
 | ☑ | 8.6 | School performance through the DfE statistics API | As 8.1 |
@@ -155,7 +156,7 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☐ | 9.1 | The first derived asset: price paid by area | It rebuilds when either input changes |
-| ☐ | 9.2 | Reconciliation validators | A join that multiplies rows is held |
+| ◐ | 9.2 | Reconciliation validators | A join that multiplies rows is held |
 | ☐ | 9.3 | The first analysis notebooks in marimo, written again from the old Jupyter ones in git history where they are worth keeping | Each notebook runs headless |
 | ☐ | 9.4 | Notebooks reading a pinned snapshot; a report as an asset | A report records the run it read |
 

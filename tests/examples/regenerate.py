@@ -2,7 +2,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tests.examples.golden import EXAMPLES, GOLDEN, Golden, build, fixtures, golden_text
+from fryer.core.golden import GOLDEN, Golden
+from tests.examples.golden import EXAMPLES, build, fixtures, golden_text
 
 
 def main() -> None:

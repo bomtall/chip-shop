@@ -119,6 +119,15 @@ class HeldKey(FrozenModel):
     run: RunId
 
 
+class HeldAsset(FrozenModel):
+    # An asset promotion holds whole: rebuilt to other content than readers see,
+    # by a change not declared, so readers keep all of what they see of it
+    asset: AssetName
+    reason: str = Field(min_length=1)
+    # The run that last held it
+    run: RunId
+
+
 class AssetFreshness(FrozenModel):
     # Only assets with something published; the rest show in the plan as missing
     asset: AssetName
@@ -133,11 +142,15 @@ class StatusOutput(FrozenModel):
     # None in a space that has never run
     last_run: RunRow | None
     held: tuple[HeldKey, ...]
+    held_assets: tuple[HeldAsset, ...]
     freshness: tuple[AssetFreshness, ...]
 
     @model_validator(mode="after")
     def _each_once(self) -> Self:
         _refuse_repeats(name="held", refs=map(_ref, self.held))
+        _refuse_repeats(
+            name="held_assets", refs=(item.asset for item in self.held_assets)
+        )
         _refuse_repeats(name="freshness", refs=(item.asset for item in self.freshness))
         return self
 
