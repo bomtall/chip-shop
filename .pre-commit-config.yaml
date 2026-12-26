@@ -39,8 +39,9 @@ repos:
      - id: pytest
        name: pytest
        language: system
-       entry: uv run pytest -m "not integration" --cov-fail-under=100
-       # The offline tests run on every commit, so one command checks everything; a change to any file can break them
+       entry: uv run pytest -m "not integration and not browser" --cov-fail-under=100
+       # The offline tests run on every commit, so one command checks everything; a change to any file can break them.
+       # The browser tests need a browser downloaded, so CI runs them in a step of their own; they cover no code these do not
        pass_filenames: false
        always_run: true
   - repo: https://github.com/shellcheck-py/shellcheck-py

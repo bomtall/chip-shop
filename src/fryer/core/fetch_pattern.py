@@ -17,6 +17,9 @@ class FetchPattern(StrEnum):
     ARCGIS_PAGED = auto()
     # The World Bank's Indicators API, every record of one indicator a key
     WORLD_BANK_PAGED = auto()
+    # One file of an ONS time series dataset, a column per series, which the
+    # build reads as a row per value
+    ONS_TIME_SERIES = auto()
     # The UKHSA data dashboard's API, every record of one metric a key
     UKHSA_PAGED = auto()
 

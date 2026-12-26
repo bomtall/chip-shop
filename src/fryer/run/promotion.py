@@ -45,6 +45,9 @@ class Ready(FrozenModel):
     # Keys readers see nothing under, built with the rest and passed, which
     # move with it on a promote
     new: tuple[VersionRow, ...]
+    # Keys readers see that its proof level left unrebuilt (fryer.run.proof),
+    # aliased with no rebuild when every key rebuilt comes out as readers see it
+    trusted: tuple[Key, ...]
 
 
 class Promotion(FrozenModel):
@@ -58,22 +61,29 @@ class Promotion(FrozenModel):
     pointers: dict[Key, ContentHash]
     # The versions rebuilt to what readers see, so nothing of theirs is written
     aliased: tuple[VersionRow, ...]
+    # On an alias, the keys a proof level left unrebuilt, whose data ids now
+    # are recorded against the objects readers see as if rebuilt to them
+    trusted: tuple[Key, ...]
     # Why it holds, as status shows it; None for any other move
     held_because: str | None
 
 
-def ready(
+def ready(  # noqa: PLR0913 - what the ledger holds, and what proof trusts
     *,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
     compared: Sequence[Comparison],
     versions: Sequence[VersionRow],
     snapshot: Mapping[KeyRef, ContentHash],
     current: Mapping[KeyRef, DataId],
+    trusted: frozenset[KeyRef],
 ) -> tuple[Ready, ...]:
     """Give each asset with a rebuild waiting whose every key readers see is rebuilt.
 
     compared is what fryer.run.comparison gives of the same versions, snapshot
-    and current data ids. A key readers see is rebuilt when a version waiting
+    and current data ids, and trusted the keys fryer.run.proof says a proof
+    level leaves unrebuilt, which are not waited for: an asset all of whose
+    changed keys are trusted is ready with no rebuild. A key readers see is
+    rebuilt when a version waiting
     for promotion compares it, or when a version under the data id it has now
     already holds what readers see. A new key built and passed moves with the
     asset when it promotes; one not built yet, or held, holds nothing back, as
@@ -84,11 +94,13 @@ def ready(
     for asset, keys in expected.items():
         # The newest comparison of each key, should it have been rebuilt twice
         mine = {each.key: each for each in compared if each.asset == asset}
-        if asset.startswith(RAW_PREFIX) or not mine:
-            continue
         refs = [KeyRef(asset=asset, key=each.key) for each in keys]
+        left = tuple(ref.key for ref in refs if ref in trusted)
+        if asset.startswith(RAW_PREFIX) or not (mine or left):
+            continue
         if not all(
             ref.key in mine
+            or ref in trusted
             or _holds(ref=ref, versions=versions, snapshot=snapshot, current=current)
             for ref in refs
             if ref in snapshot
@@ -112,6 +124,7 @@ def ready(
                         ref=ref, versions=versions, now=current.get(ref)
                     )
                 ),
+                trusted=left,
             )
         )
     return tuple(found)
@@ -124,16 +137,24 @@ def decided(*, ready: Ready, undeclared: str | None) -> Promotion:
     fryer.run.declared gives it of the keys that differ.
     """
     differ = [each for each in ready.rebuilt if not each.comparison.identical()]
-    if differ and undeclared is not None:
+    # A key its proof level left unrebuilt is of the old logic still, so the
+    # asset cannot promote without it; a declared change is rebuilt in full
+    why = (
+        f"the change is not declared: {undeclared}"
+        if undeclared is not None
+        else f"its proof level left {len(ready.trusted)} of its keys unrebuilt"
+    )
+    if differ and (undeclared is not None or ready.trusted):
         first = differ[0].comparison
         return Promotion(
             asset=ready.asset,
             move=Move.HOLD,
             pointers={},
             aliased=(),
+            trusted=(),
             held_because=(
                 f"{len(differ)} of {len(ready.rebuilt)} keys rebuilt differ from"
-                f" what readers see, and the change is not declared: {undeclared};"
+                f" what readers see, and {why};"
                 f" {first.key}: {described(comparison=first)}"
             ),
         )
@@ -147,6 +168,7 @@ def decided(*, ready: Ready, undeclared: str | None) -> Promotion:
         aliased=tuple(
             each.version for each in ready.rebuilt if each.comparison.identical()
         ),
+        trusted=ready.trusted,
         held_because=None,
     )
 

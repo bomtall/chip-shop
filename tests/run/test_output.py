@@ -11,6 +11,7 @@ from fryer.run.output import (
     HeldKey,
     KeyResult,
     KeyState,
+    Output,
     PlannedKey,
     PlanOutput,
     RunOutput,
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
 HASH = "0" * 64
 
 
-def _dumped(*, output: PlanOutput | RunOutput | StatusOutput) -> dict[str, Any]:
+def _dumped(*, output: Output) -> dict[str, Any]:
     return output.model_dump(mode="json")
 
 

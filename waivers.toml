@@ -2,3 +2,12 @@
 # any other change. It names the content hash and what was measured, so it
 # cannot excuse a later anomaly; the alert for a held key gives the entry that
 # would release it. Outside every declaration, so outside the config hash.
+
+[[waivers]]
+asset = "land_registry.price_paid"
+key = "2009"
+content_hash = "952ee935bf333bcf3c10912de601b86861fa2b46bba34c8f270b8df71311de56"
+validator = "text_format"
+column_name = "postcode"
+measured = "1"
+reason = "One 2009 sale has a postcode of seven letters, not in the postcode format, as the source publishes it; every other 2009 postcode passes once padding is trimmed (step 4.8)"

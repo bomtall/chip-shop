@@ -11,7 +11,13 @@ from fryer.cli.main import BACKFILL, DAILY, ExitStatus, entry
 from fryer.run.lock import write_lock
 from fryer.run.output import Held, PlanOutput, RunOutput, StatusOutput
 from fryer.store.ledger import Ledger
-from fryer.store.ledger_export import RunOutcome, StepAction, StepOutcome, StepRow
+from fryer.store.ledger_export import (
+    RunOutcome,
+    StepAction,
+    StepOutcome,
+    StepRow,
+    current_export,
+)
 from fryer.store.lookup import ACCESS_CLASS
 from tests.cli.fixture import (
     CSV,
@@ -25,10 +31,11 @@ from tests.cli.fixture import (
     said,
     served_fixture,
 )
+from tests.cli.golden import against_machine
 from tests.cli.repo import committed
 from tests.fetch.local import NOT_FOUND, Reply, Routes, sleeper
 from tests.run.sample_output import THIRD, THIRD_RUN
-from tests.store.sample_export import sample_rows, sample_time
+from tests.store.sample_export import SECOND, sample_rows, sample_time, written_before
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -465,8 +472,8 @@ def test_a_budget_that_is_not_one_is_refused(
     assert not (tmp_path / "space").exists()
 
 
-@pytest.mark.parametrize("command", ["plan", "status"])
-def test_plan_and_status_need_the_space_a_run_writes_to(
+@pytest.mark.parametrize("command", ["plan", "status", "ui"])
+def test_plan_status_and_the_console_need_the_space_a_run_writes_to(
     tmp_path: Path, command: str
 ) -> None:
     machine = fixture_machine(
@@ -611,6 +618,24 @@ def test_a_hold_the_export_gives_no_reason_for_is_refused(tmp_path: Path) -> Non
     )
 
 
+@pytest.mark.parametrize("command", ["plan", "status"])
+def test_an_export_written_before_a_list_grew_is_read_as_today(
+    tmp_path: Path, command: str
+) -> None:
+    root = tmp_path / "space" / ACCESS_CLASS
+    ledger = Ledger(folder=tmp_path / "ledger")
+    ledger.record(rows=[row for table in sample_rows().values() for row in table])
+    ledger.export(root=root, run=SECOND)
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+    today = said(argv=[command], machine=machine)
+
+    written_before(path=current_export(root=root))
+    older = said(argv=[command], machine=machine)
+
+    assert today.status == older.status == ExitStatus.SUCCEEDED
+    assert older == today
+
+
 def test_each_exit_status_is_its_own() -> None:
     # A scheduler reads these; 1 is Python's for a fault, 2 argparse's
     assert [int(each) for each in ExitStatus] == [0, 3, 4, 5]
@@ -654,3 +679,54 @@ def test_the_console_script_runs_on_this_machine(
     # Every year since the declaration's start, as no fixture stands in here
     assert any(each["asset"] == RAW and each["key"] == "1995" for each in keys)
     assert not (tmp_path / "space").exists()
+
+
+def test_a_plan_against_a_commit_reads_no_space(tmp_path: Path) -> None:
+    machine = against_machine(folder=tmp_path / "against")
+    # No FRYER_PATH_WRITE: CI has no space to read
+    done = said(
+        argv=["plan", "--against", "main"], machine=replace(machine, environ={})
+    )
+
+    assert done.status == ExitStatus.SUCCEEDED, done.err
+    lines = [" ".join(line.split()) for line in done.out.splitlines()]
+    assert lines[0] == f"{'0' * 12} against main ({'1' * 12})"
+    assert lines[2].startswith(
+        "land_registry.price_paid promote full every_key config changed;"
+    )
+    assert lines[-1] == "1 of 4 assets unchanged"
+
+
+def test_a_plan_against_takes_no_filter(tmp_path: Path) -> None:
+    machine = against_machine(folder=tmp_path / "against")
+
+    done = said(argv=["plan", "--against", "main", "--asset", SALES], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.err == (
+        "fryer plan: --against reports every asset, so it takes no --asset, --from"
+        " or --to\n"
+    )
+
+
+def test_a_plan_against_a_ref_that_is_no_commit_is_refused(tmp_path: Path) -> None:
+    machine = against_machine(folder=tmp_path / "against")
+
+    done = said(argv=["plan", "--against", "nowhere"], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.err == "fryer plan: nowhere is not a commit\n"
+
+
+def test_a_plan_against_declarations_that_no_longer_load_is_refused(
+    tmp_path: Path,
+) -> None:
+    machine = against_machine(folder=tmp_path / "against")
+    (tmp_path / "against" / "main" / "broken.toml").write_text(
+        "name = 1\n", encoding="utf-8"
+    )
+
+    done = said(argv=["plan", "--against", "main"], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert "the declarations at main do not load as declared now:" in done.err

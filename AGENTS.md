@@ -18,7 +18,7 @@ Instructions for coding agents, and for people. The design is in [PLAN.md](PLAN.
 uv sync --locked                          # install the locked dependencies
 uv run pre-commit install                 # git hooks, once per clone
 uv run pre-commit run --all-files         # every check: lint, format, types, shell, lock and the offline tests
-uv run pytest -m "not integration"        # the offline tests alone
+uv run pytest -m "not integration and not browser"  # the offline tests alone
 ```
 
 `uv run pre-commit run --all-files` is the gate. CI runs exactly that on Python 3.14. It runs it again on 3.15 on each push to `main` and weekly, not on pull requests, since 3.15 still builds several dependencies from source; it does not block a merge yet. The git hook runs the same checks on each commit. On `main` the `no-commit-to-branch` check fails by design; work on a step branch.
@@ -28,6 +28,8 @@ Some checks fix what they find: ruff, the whitespace and end-of-file hooks, and 
 uv must be 0.13.0, the version `pyproject.toml` requires; any other version refuses to run here. Install it as [uv's docs](https://docs.astral.sh/uv/getting-started/installation/) describe; the server's copy comes from `machine-setup/setup.sh`, checked against its checksum. uv installs Python 3.14 from `.python-version` if it is missing.
 
 Tests marked `integration` call real data sources. Run them only when asked.
+
+Tests marked `browser` draw the console's pages in headless Chromium. CI installs it, cached by Playwright version, and runs them in a step after the gate, on 3.14 alone. To run them here, download the browser outside `~/` first, as rule 4 asks: `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-browsers uv run playwright install --only-shell chromium`, then `PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-browsers uv run pytest -m browser --no-cov`.
 
 ## Rules that are never broken
 

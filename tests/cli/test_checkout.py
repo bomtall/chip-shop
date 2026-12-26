@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from fryer.cli.checkout import (
     DATASETS,
     SOURCE,
     WAIVERS,
+    CheckoutCommits,
     CheckoutError,
     CheckoutGoldens,
     checkout_code,
@@ -169,3 +171,83 @@ def test_a_golden_that_does_not_read_is_refused(tmp_path: Path) -> None:
         CheckoutGoldens(checkout=folder).at(commit=sha, asset=SALES)
 
     assert f"golden.toml at commit {sha} is not a golden file" in str(raised.value)
+
+
+def _copy_tree(*, folder: Path) -> str:
+    # A commit holding the checkout's own source, declarations and lock
+    committed(folder=folder)
+    ignored = shutil.ignore_patterns("__pycache__")
+    for name in ("src", "datasets"):
+        shutil.copytree(REPO / name, folder / name, ignore=ignored)
+    for name in ("pyproject.toml", "uv.lock"):
+        shutil.copy(REPO / name, folder / name)
+    git(folder=folder, arguments=("add", "."))
+    git(folder=folder, arguments=("commit", "--quiet", "-m", "tree"))
+    return git(folder=folder, arguments=("rev-parse", "HEAD")).strip()
+
+
+def test_a_commit_is_written_out_while_it_is_read(tmp_path: Path) -> None:
+    folder = tmp_path / "repo"
+    sha = _copy_tree(folder=folder)
+    # Changed since, and not committed, which the commit does not see
+    (folder / "datasets" / "extra.toml").write_text("not read\n", encoding="utf-8")
+
+    with CheckoutCommits(checkout=folder).checked_out(ref="HEAD") as tree:
+        written = tree.datasets.parent
+        assert tree.code.git_sha == sha
+        assert not tree.code.git_dirty
+        assert sorted(path.name for path in tree.datasets.iterdir()) == sorted(
+            path.name for path in DATASETS.iterdir()
+        )
+        assert (tree.code.source / "fryer" / "cli" / "checkout.py").is_file()
+        # The same lock and interpreter, so the same environment
+        assert tree.code.environment_hash == environment_hash(
+            export=locked_export(project=REPO), python=interpreter()
+        )
+
+    assert not written.exists()
+
+
+def test_a_commit_requiring_another_uv_has_another_environment(
+    tmp_path: Path,
+) -> None:
+    # As main, once a pull request moves uv on, which the uv that runs refuses
+    folder = tmp_path / "repo"
+    _copy_tree(folder=folder)
+    pyproject = folder / "pyproject.toml"
+    required = pyproject.read_text(encoding="utf-8")
+    assert 'required-version = "==' in required
+    pyproject.write_text(
+        required.replace('required-version = "==', 'required-version = "==0.0.1+'),
+        encoding="utf-8",
+    )
+    git(folder=folder, arguments=("commit", "--quiet", "-am", "another uv"))
+    pyproject.write_text(required, encoding="utf-8")
+
+    with CheckoutCommits(checkout=folder).checked_out(ref="HEAD") as tree:
+        assert tree.code.environment_hash != environment_hash(
+            export=locked_export(project=REPO), python=interpreter()
+        )
+
+
+def test_a_ref_that_is_not_a_commit_is_refused(tmp_path: Path) -> None:
+    committed(folder=tmp_path / "repo")
+    commits = CheckoutCommits(checkout=tmp_path / "repo")
+
+    with (
+        pytest.raises(CheckoutError) as raised,
+        commits.checked_out(ref="no-such-branch"),
+    ):
+        pass
+
+    assert "no-such-branch is not a commit in" in str(raised.value)
+
+
+def test_a_commit_without_the_tree_is_refused(tmp_path: Path) -> None:
+    committed(folder=tmp_path / "repo")
+    commits = CheckoutCommits(checkout=tmp_path / "repo")
+
+    with pytest.raises(CheckoutError) as raised, commits.checked_out(ref="HEAD"):
+        pass
+
+    assert "git archive --format=tar" in str(raised.value)
