@@ -158,6 +158,20 @@ def test_pages_of_world_bank_records_are_judged_as_no_error_page() -> None:
     ) == (*EVERY, RawNotHtml())
 
 
+def test_an_ons_time_series_is_judged_by_the_width_of_its_first_row() -> None:
+    # A column per series, as many as the release has, so none is declared
+    assert raw_validators(
+        declaration=declaration(asset="ons.consumer_price_inflation"), key="mm23"
+    ) == (*EVERY, RawNotHtml(), RawFieldCount(fields=None))
+
+
+def test_an_ons_time_series_no_table_is_read_from_is_judged_by_size_alone() -> None:
+    source = {**FETCH, "fetch": "ons_time_series"}
+    declared = Declaration.model_validate({**SOURCE, "source": source})
+
+    assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
 def test_an_answer_of_gho_records_is_judged_as_no_error_page() -> None:
     # As pages of World Bank records are, since the fetch checked it as it kept it
     assert raw_validators(

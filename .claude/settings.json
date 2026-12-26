@@ -1,5 +1,13 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(uv run pre-commit run --all-files)",
+      "Bash(uv run ty check *)",
+      "Bash(shellcheck *)",
+      "Bash(uv lock --check)",
+      "Bash(uv run fryer status *)",
+      "Bash(uv run fryer plan *)"
+    ],
     "deny": [
       "Bash(sudo)",
       "Bash(sudo *)",

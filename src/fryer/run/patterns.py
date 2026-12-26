@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
+from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
@@ -78,6 +79,11 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
         fetch=world_bank_paged.fetch,
         probe=world_bank_paged.probe,
         build=build_world_bank,
+    ),
+    # One file, fetched and asked after as for http_file, whose columns are
+    # series, read as a row per value
+    FetchPattern.ONS_TIME_SERIES: Pattern(
+        fetch=http_file.fetch, probe=http_file.probe, build=build_time_series
     ),
     # One answer of JSON records, each of a place, a year and the breakdown it
     # is by, asked after by the newest time a record is dated

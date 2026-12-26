@@ -1,0 +1,72 @@
+name = "ons.national_balance_sheet"
+description = "The UK national balance sheet, from the ONS's time series dataset NBS: the value of the non-financial assets and the financial assets and liabilities of the UK and of each of its sectors, a row per year of each series. The one key is the dataset's id; each yearly release replaces it whole."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_time_series"
+# The dataset's current edition, which each release replaces at the same url
+url = "https://www.ons.gov.uk/file?uri=/economy/nationalaccounts/uksectoraccounts/datasets/nationalbalancesheet/current/{key}.csv"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/help/terms-conditions"
+params = { media_type = "text/csv" }
+
+# The dataset's id, which names its file. A release is a new file at the same
+# url, with a new ETag, so the probe finds it and the key is fetched again
+[keys]
+kind = "static"
+values = ["nbs"]
+
+# The columns every ONS time series dataset has, the same in each declaration
+
+[table]
+# The ONS quotes every field, an empty one included
+quotes_empty_fields = true
+primary_key = ["series_id", "period"]
+
+[table.columns.title]
+dtype = "str"
+source_name = "Title"
+
+# The four letters and digits the ONS identifies a series by, its CDID
+[table.columns.series_id]
+dtype = "str"
+source_name = "CDID"
+
+# Written before a value, such as £
+[table.columns.pre_unit]
+dtype = "str"
+source_name = "PreUnit"
+
+# As the ONS writes it, such as %, Index, base year = 100, or 000s
+[table.columns.unit]
+dtype = "str"
+source_name = "Unit"
+
+[table.columns.release_date]
+dtype = "date"
+kind = "event_date"
+source_name = "Release Date"
+time_format = "%d-%m-%Y"
+
+# When the next release is due, such as 20 January 2027, or To be announced
+[table.columns.next_release]
+dtype = "str"
+source_name = "Next release"
+
+[table.columns.important_notes]
+dtype = "str"
+source_name = "Important Notes"
+
+# A year, quarter or month, as 2024, 2024-Q1 or 2024-01, which the reader
+# gives from the ONS's 2024, 2024 Q1 and 2024 JAN
+[table.columns.period]
+dtype = "str"
+
+# Every digit the ONS writes, which is at most eight. The series mix units,
+# so the bounds are wide, set around the extremes the real file showed, to
+# catch a file in another scale
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-1_000_000_000, 0], maximum = [1_000_000, 10_000_000_000] }

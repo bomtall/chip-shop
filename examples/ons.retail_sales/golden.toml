@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"drsi" = "d71fa8537e612d10f4ac6bab18b06d34b56e0553b518e2ce448571603a5f0fbb"

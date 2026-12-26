@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"unem" = "12b7cbbd10c8bdf9fb773584f91ae6a60f509e4ebae7932f9b9347333a041d90"

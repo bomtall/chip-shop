@@ -1,0 +1,376 @@
+name = "owid.co2_and_greenhouse_gas_emissions"
+description = "CO2 and other greenhouse gas emissions of each country, and of regions and the world, by year since 1750: by fuel and source, per person, per unit of GDP and of energy, cumulative and adjusted for trade, with each one's share of the world's and its contribution to global warming, from Our World in Data's CO2 and greenhouse gas emissions dataset, owid_co2; one key holding the whole series as last revised."
+licence = "The original sources' own terms, which Our World in Data says still apply, each stated on its producer's site; Our World in Data's processing is under CC BY 4.0"
+attribution = "Global Carbon Budget and other sources, with major processing by Our World in Data: the Global Carbon Project's Global Carbon Budget; Jones et al., National contributions to climate change; Bolt and van Zanden, Maddison Project Database 2023; Energy Institute, Statistical Review of World Energy; Smil, Energy Transitions: Global and National Perspectives; U.S. Energy Information Administration, International Energy Data; and population based on various sources. Each release's readme names the editions it used."
+
+[source]
+fetch = "http_file"
+# The latest release, in place at one url. The readme beside it also gives a
+# url for each release, which keeps pointing at that release
+url = "https://catalog.ourworldindata.org/emissions/owid_co2/owid_co2.csv"
+hosts = ["catalog.ourworldindata.org"]
+# Beside the file: its sources, their citations, and that their licences apply
+terms = "https://catalog.ourworldindata.org/emissions/owid_co2/readme.md"
+params = { media_type = "text/csv" }
+
+# One key, all, as the file holds the whole series and a release replaces it:
+# the probe finds the change by its ETag, Last-Modified or size, and the key is
+# fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row and leaves a value it does not
+# have empty, quoting nothing
+header_row = true
+primary_key = ["country", "year"]
+
+# In the order of the source's columns: the entity, the year and its code, the
+# population and GDP the rest are divided by, then the measures in alphabetical
+# order, as each release writes them. Every column is declared, since a column
+# OWID adds gives each row one field more, which raw_field_count refuses, and
+# one it renames fails the build, so a new column is read before it is taken up
+
+# A country, or an aggregate: a region, income group or the world as Our World
+# in Data defines it, or a region as the Global Carbon Project does, marked (GCP)
+[table.columns.country]
+dtype = "str"
+
+[table.columns.year]
+dtype = "i64"
+
+# ISO 3166-1 alpha-3, empty for an aggregate
+[table.columns.iso_code]
+dtype = "str"
+
+# People, written as a whole number. The world's is about 8.2 billion and the
+# fewest about 20, so a file in thousands has no value above a billion
+[table.columns.population]
+dtype = "i64"
+bounds = { minimum = [0, 100_000], maximum = [1_000_000_000, 20_000_000_000] }
+
+# International-$ at 2011 prices, written as a whole number
+[table.columns.gdp]
+dtype = "i64"
+
+# The measures, each in the unit the codebook gives: an emission in million
+# tonnes a year, of CO2, or of CO2-equivalents over 100 years for methane,
+# nitrous oxide and greenhouse gases; cumulative_ since the first year with
+# data; _per_capita in tonnes a person; _per_gdp in kilograms per
+# international-$; _per_unit_energy in grams per kilowatt-hour; share_ and
+# _prct in per cent; temperature_change_ in degrees Celsius; and the
+# exceptions said where they come. Each is hashed to 15 significant digits,
+# every digit a double holds for certain, so it is kept as written: the file
+# writes at most nine
+
+[table.columns.cement_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cement_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+# Fossil CO2, which OWID once had to fix for values below zero (its
+# changelog of 2021-09-16), and the world's is about 39,000 Mt, so a file
+# in tonnes, or in billions of tonnes, falls outside its maximum
+[table.columns.co2]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [10_000, 200_000] }
+
+[table.columns.co2_growth_abs]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_growth_prct]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_including_luc]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_including_luc_growth_abs]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_including_luc_growth_prct]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_including_luc_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_including_luc_per_gdp]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_including_luc_per_unit_energy]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.co2_per_gdp]
+dtype = "f64"
+digits = 15
+
+# Grams per kilowatt-hour since 2026-06-01, and kilograms before, whose
+# median, about 0.23 where in grams it is about 225, falls outside
+[table.columns.co2_per_unit_energy]
+dtype = "f64"
+digits = 15
+bounds = { median = [50, 1_000] }
+
+[table.columns.coal_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.coal_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.consumption_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.consumption_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.consumption_co2_per_gdp]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_cement_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_co2_including_luc]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_coal_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_flaring_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_gas_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_luc_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_oil_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.cumulative_other_co2]
+dtype = "f64"
+digits = 15
+
+# Kilowatt-hours a person
+[table.columns.energy_per_capita]
+dtype = "f64"
+digits = 15
+
+# Kilowatt-hours per international-$
+[table.columns.energy_per_gdp]
+dtype = "f64"
+digits = 15
+
+[table.columns.flaring_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.flaring_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.gas_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.gas_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.ghg_excluding_lucf_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.ghg_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.land_use_change_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.land_use_change_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.methane]
+dtype = "f64"
+digits = 15
+
+[table.columns.methane_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.nitrous_oxide]
+dtype = "f64"
+digits = 15
+
+[table.columns.nitrous_oxide_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.oil_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.oil_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.other_co2_per_capita]
+dtype = "f64"
+digits = 15
+
+[table.columns.other_industry_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cement_co2]
+dtype = "f64"
+digits = 15
+
+# The world's own share is 100, so shares written as fractions of one,
+# or a file without the world, fall outside
+[table.columns.share_global_co2]
+dtype = "f64"
+digits = 15
+bounds = { maximum = [99, 101] }
+
+[table.columns.share_global_co2_including_luc]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_coal_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_cement_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_co2_including_luc]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_coal_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_flaring_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_gas_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_luc_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_oil_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_cumulative_other_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_flaring_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_gas_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_luc_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_oil_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_global_other_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.share_of_temperature_change_from_ghg]
+dtype = "f64"
+digits = 15
+
+[table.columns.temperature_change_from_ch4]
+dtype = "f64"
+digits = 15
+
+[table.columns.temperature_change_from_co2]
+dtype = "f64"
+digits = 15
+
+[table.columns.temperature_change_from_ghg]
+dtype = "f64"
+digits = 15
+
+[table.columns.temperature_change_from_n2o]
+dtype = "f64"
+digits = 15
+
+# Terawatt-hours. primary_energy_consumption before 2026-11-10, measured
+# by the substitution method
+[table.columns.total_energy_supply]
+dtype = "f64"
+digits = 15
+
+[table.columns.total_ghg]
+dtype = "f64"
+digits = 15
+
+[table.columns.total_ghg_excluding_lucf]
+dtype = "f64"
+digits = 15
+
+[table.columns.trade_co2]
+dtype = "f64"
+digits = 15
+
+# Per cent of the territorial emissions
+[table.columns.trade_co2_share]
+dtype = "f64"
+digits = 15
