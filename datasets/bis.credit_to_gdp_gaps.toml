@@ -1,0 +1,143 @@
+name = "bis.credit_to_gdp_gaps"
+description = "Credit to the private non-financial sector as a share of GDP, its long-run trend, and the gap between the two, quarterly, from the BIS's credit-to-GDP gaps data set, WS_CREDIT_GAP, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, credit-to-GDP gaps."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_CREDIT_GAP_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_CREDIT_GAP_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = [
+    "freq",
+    "borrowers_cty",
+    "tc_borrowers",
+    "tc_lenders",
+    "cg_dtype",
+    "time_period",
+]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_CREDIT_GAP(1.0): Credit-to-GDP gaps" = "bis_ws_credit_gap_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+[table.columns.borrowers_cty]
+dtype = "str"
+source_name = "BORROWERS_CTY:Borrowers' country"
+
+[table.columns.tc_borrowers]
+dtype = "str"
+source_name = "TC_BORROWERS:Borrowing sector"
+map = { "P: Private non-financial sector" = "private_non_financial_sector" }
+
+[table.columns.tc_lenders]
+dtype = "str"
+source_name = "TC_LENDERS:Lending sector"
+map = { "A: All sectors" = "all_sectors" }
+
+# A dimension: the ratio, its trend by an HP filter, or the gap between them
+[table.columns.cg_dtype]
+dtype = "str"
+source_name = "CG_DTYPE:Credit gap data type"
+map = { "A: Credit-to-GDP ratios (actual data)" = "credit_to_gdp_ratios_actual_data", "B: Credit-to-GDP trend (HP filter)" = "credit_to_gdp_trend_hp_filter", "C: Credit-to-GDP gaps (actual-trend)" = "credit_to_gdp_gaps_actual_minus_trend" }
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Per cent of GDP: a ratio or its trend, or the gap, which can be below
+# nought. The source writes at most 14 significant digits, which 15 hold
+# exactly. The bounds hold every value since 1947 and catch the values written
+# a hundredfold either way
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-500, 0], maximum = [100, 2000], median = [20, 300] }
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period" }
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "770: Percentage of GDP" = "percentage_of_gdp" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "0: Units" = "units" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+[table.columns.title_ts]
+dtype = "str"
+source_name = "TITLE_TS:Title (tseries level)"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

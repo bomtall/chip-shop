@@ -1,0 +1,128 @@
+name = "bis.central_bank_policy_rates"
+description = "The policy rates central banks set, daily and monthly, from the BIS's central bank policy rates data set, WS_CBPOL, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, central bank policy rates."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_CBPOL_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_CBPOL_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "ref_area", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_CBPOL(1.0): Central bank policy rates" = "bis_ws_cbpol_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "D: Daily" = "daily", "M: Monthly" = "monthly" }
+
+[table.columns.ref_area]
+dtype = "str"
+source_name = "REF_AREA:Reference area"
+
+# As the source writes it, as 2024-05-31 for a day and 2024-05 for a month,
+# since one column holds every frequency
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Per cent a year. NaN where the status says no value can exist. The source
+# writes at most 14 significant digits, which 15 hold exactly. The bounds hold
+# every rate since 1945, negative ones and those of high inflation, and catch
+# the rates written a hundredfold either way
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-10, 0], maximum = [100, 10_000_000], median = [0.5, 50] }
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "368: Per cent per year" = "per_cent_per_year" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "0: Units" = "units" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+[table.columns.compilation]
+dtype = "str"
+source_name = "COMPILATION:Compilation"
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.source_ref]
+dtype = "str"
+source_name = "SOURCE_REF:Publication Source"
+
+[table.columns.supp_info_breaks]
+dtype = "str"
+source_name = "SUPP_INFO_BREAKS:Supplemental information and breaks"
+
+[table.columns.title]
+dtype = "str"
+source_name = "TITLE:Title"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

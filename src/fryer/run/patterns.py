@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING, Protocol
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_time_series import build_time_series
+from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.fetch import arcgis_paged, http_file, http_zip
+from fryer.fetch import arcgis_paged, http_file, http_zip, world_bank_paged
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -64,6 +65,13 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # by the count that starts a fetch
     FetchPattern.ARCGIS_PAGED: Pattern(
         fetch=arcgis_paged.fetch, probe=arcgis_paged.probe, build=build_features
+    ),
+    # Pages of JSON records, each of an economy and a year, asked after by the
+    # day their source was last updated, which the first page says
+    FetchPattern.WORLD_BANK_PAGED: Pattern(
+        fetch=world_bank_paged.fetch,
+        probe=world_bank_paged.probe,
+        build=build_world_bank,
     ),
     # One file, fetched and asked after as for http_file, whose columns are
     # series, read as a row per value

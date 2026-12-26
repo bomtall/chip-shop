@@ -151,6 +151,13 @@ def test_pages_of_features_are_judged_as_no_error_page() -> None:
     ) == (*EVERY, RawNotHtml())
 
 
+def test_pages_of_world_bank_records_are_judged_as_no_error_page() -> None:
+    # As pages of features are, since the fetch checked each as it kept it
+    assert raw_validators(
+        declaration=declaration(asset="world_bank.population"), key="SP.POP.TOTL"
+    ) == (*EVERY, RawNotHtml())
+
+
 def test_an_ons_time_series_is_judged_by_the_width_of_its_first_row() -> None:
     # A column per series, as many as the release has, so none is declared
     assert raw_validators(

@@ -1,0 +1,121 @@
+name = "bis.selected_residential_property_prices"
+description = "Residential property prices, nominal and real, as an index and as the change on a year before, quarterly, from the BIS's selected residential property prices data set, WS_SPP, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, selected residential property prices."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_SPP_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_SPP_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "ref_area", "value", "unit_measure", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_SPP(1.0): Selected residential property prices" = "bis_ws_spp_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+[table.columns.ref_area]
+dtype = "str"
+source_name = "REF_AREA:Reference area"
+
+# A dimension: prices as paid, or deflated by consumer prices
+[table.columns.value]
+dtype = "str"
+source_name = "VALUE:Value"
+map = { "N: Nominal" = "nominal", "R: Real" = "real" }
+
+# A dimension: each series has an index and its change on a year before
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "628: Index, 2010 = 100" = "index_2010_100", "771: Year-on-year changes, in per cent" = "year_on_year_changes_in_per_cent" }
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# An index or a change in per cent, as unit_measure says. The source writes at
+# most 8 significant digits, and 15 hold any it might exactly. The bounds hold
+# every value since 1927 and catch the values written a hundredfold either
+# way, or prices falling by more than all they were
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-100, 0], maximum = [100, 100_000], median = [2, 200] }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "0: Units" = "units" }
+
+[table.columns.breaks]
+dtype = "str"
+source_name = "BREAKS:Breaks"
+
+[table.columns.coverage]
+dtype = "str"
+source_name = "COVERAGE:Coverage"
+
+[table.columns.title_ts]
+dtype = "str"
+source_name = "TITLE_TS:Title (tseries level)"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

@@ -1,0 +1,12 @@
+STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,REF_AREA:Reference area,UNIT_MEASURE:Unit of measure,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value,UNIT_MULT:Unit Multiplier,TIME_FORMAT:Time Format,BREAKS:Breaks,COVERAGE:Coverage,DECIMALS:Decimals,TITLE_TS:Title (tseries level),OBS_CONF:Observation confidentiality,OBS_PRE_BREAK:Pre-Break Observation,OBS_STATUS:Observation Status
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZA: Fixtureland,"628: Index, 2010 = 100",2024-05,13140,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZA: Fixtureland,"628: Index, 2010 = 100",2024-06,13190,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZA: Fixtureland,"771: Year-on-year changes, in per cent",2024-05,230,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZA: Fixtureland,"771: Year-on-year changes, in per cent",2024-06,0,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,A: Annual,ZZB: Fixture République,"628: Index, 2010 = 100",1661,1250,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,A: Annual,ZZB: Fixture République,"628: Index, 2010 = 100",2025,11825,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,A: Annual,ZZB: Fixture République,"771: Year-on-year changes, in per cent",1662,-1250,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZC: Fixture Islands,"628: Index, 2010 = 100",1950-01,2.607169413E-8,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZC: Fixture Islands,"628: Index, 2010 = 100",2026-11,4521075,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZC: Fixture Islands,"771: Year-on-year changes, in per cent",1950-01,NaN,0: Units,,,,,,F: Free,,M: Missing value; data cannot exist
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,ZZC: Fixture Islands,"771: Year-on-year changes, in per cent",2026-11,95050,0: Units,,,,,,F: Free,,A: Normal value

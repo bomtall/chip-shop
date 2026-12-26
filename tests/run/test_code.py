@@ -7,6 +7,7 @@ import pytest
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_time_series import build_time_series
+from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
 from fryer.core.code_hash import reached_code
 from fryer.core.data_id import DataIdParts, data_id
@@ -222,6 +223,25 @@ def test_a_build_of_features_follows_its_reader_and_its_cleaning() -> None:
         "fryer.clean.cast",
     } <= set(reached.modules)
     assert "fryer.clean.headerless" not in reached.modules
+    assert not [
+        module
+        for module in reached.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_a_build_of_world_bank_records_follows_its_reader_and_its_cleaning() -> None:
+    reached = reached_code(root=SRC, entries=(build_world_bank.__module__,))
+
+    assert {
+        "fryer.clean.configured_world_bank",
+        "fryer.clean.world_bank_pages",
+        "fryer.clean.json_records",
+        "fryer.clean.json_text",
+        "fryer.clean.table",
+    } <= set(reached.modules)
+    # It shares how JSON is read as text with the reader of features, no more
+    assert "fryer.clean.feature_pages" not in reached.modules
     assert not [
         module
         for module in reached.modules

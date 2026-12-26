@@ -105,5 +105,6 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.HTTP_FILE: _file,
     FetchPattern.HTTP_ZIP: _zip,
     FetchPattern.ARCGIS_PAGED: _pages,
+    FetchPattern.WORLD_BANK_PAGED: _pages,
     FetchPattern.ONS_TIME_SERIES: _series,
 }

@@ -1,0 +1,37 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every World
+# Bank indicator shares are shown in world_bank.population
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "SP.DYN.LE00.IN"
+# A server's error page, sent under the type asked for
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+# The build
+
+[[variants]]
+name = "a_nested_field_not_declared"
+key = "SP.DYN.LE00.IN"
+# Every record's economy gains a member, read as a field of its own
+build_error = "the source has columns that are not declared: country.region"
+
+# The checks
+
+[[variants]]
+name = "a_negative_life_expectancy"
+key = "SP.DYN.LE00.IN"
+caught_by = [{ validator = "minimum", column_name = "value" }]
+
+[[variants]]
+name = "every_life_expectancy_in_months"
+key = "SP.DYN.LE00.IN"
+caught_by = [
+    { validator = "minimum", column_name = "value" },
+    { validator = "maximum", column_name = "value" },
+]

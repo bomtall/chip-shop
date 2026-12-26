@@ -1,0 +1,81 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The reader and the
+# columns other than the value are every World Bank indicator's, so their
+# defects are shown here, once
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "SP.POP.TOTL"
+# A server's error page, sent under the type asked for
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_empty_download"
+key = "SP.POP.TOTL"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_error_in_place_of_the_page"
+key = "SP.POP.TOTL"
+# What the API answers, with a 200, to a question it cannot answer
+caught_by = [{ validator = "raw_size_change" }]
+
+# The build
+
+[[variants]]
+name = "a_page_cut_off_mid_record"
+key = "SP.POP.TOTL"
+# Too little of the file is missing for its size to show
+build_error = "page 1 is not JSON"
+
+[[variants]]
+name = "a_record_missing_a_field"
+key = "SP.POP.TOTL"
+build_error = "a record's fields are not those of the first record"
+
+[[variants]]
+name = "a_field_not_declared"
+key = "SP.POP.TOTL"
+# Every record gains a field
+build_error = "the source has columns that are not declared: footnote"
+
+[[variants]]
+name = "a_population_with_a_fraction"
+key = "SP.POP.TOTL"
+build_error = "conversion from `str` to `i64` failed in column 'value'"
+
+[[variants]]
+name = "a_year_written_as_a_quarter"
+key = "SP.POP.TOTL"
+build_error = "conversion from `str` to `i64` failed in column 'year'"
+
+# The checks
+
+[[variants]]
+name = "an_economy_and_year_twice"
+key = "SP.POP.TOTL"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "an_economy_without_a_code"
+key = "SP.POP.TOTL"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_negative_population"
+key = "SP.POP.TOTL"
+caught_by = [{ validator = "minimum", column_name = "value" }]
+
+[[variants]]
+name = "every_population_in_thousands"
+key = "SP.POP.TOTL"
+# As a source that counts in thousands writes it
+caught_by = [
+    { validator = "minimum", column_name = "value" },
+    { validator = "maximum", column_name = "value" },
+]

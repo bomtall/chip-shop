@@ -1,5 +1,4 @@
 source,theme,title,id,url,evidence,original_source
-wb,Economy,GDP growth,NY.GDP.MKTP.KD.ZG,https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG,compiled from country reports,World Bank WDI
 wb,Economy,"GDP per capita, PPP",NY.GDP.PCAP.PP.CD,https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD,compiled from country reports,World Bank WDI
 wb,Economy,"Inflation, consumer prices",FP.CPI.TOTL.ZG,https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG,compiled from country reports,World Bank WDI
 wb,Economy,"Manufacturing, medium and high-tech share",NV.MNF.TECH.ZS.UN,https://data.worldbank.org/indicator/NV.MNF.TECH.ZS.UN,compiled from country reports,World Bank WDI
@@ -10,10 +9,8 @@ wb,Trade and finance,"External debt, % of GNI",DT.DOD.DECT.GN.ZS,https://data.wo
 wb,Trade and finance,Personal remittances received,BX.TRF.PWKR.CD.DT,https://data.worldbank.org/indicator/BX.TRF.PWKR.CD.DT,compiled from country reports,World Bank WDI
 wb,Trade and finance,Container port traffic,IS.SHP.GOOD.TU,https://data.worldbank.org/indicator/IS.SHP.GOOD.TU,compiled from country reports,World Bank WDI
 wb,Trade and finance,"High-technology exports, % of manufactured",TX.VAL.TECH.MF.ZS,https://data.worldbank.org/indicator/TX.VAL.TECH.MF.ZS,compiled from country reports,World Bank WDI
-wb,Population,Population,SP.POP.TOTL,https://data.worldbank.org/indicator/SP.POP.TOTL,modelled or estimated,World Bank WDI
 wb,Population,Population growth,SP.POP.GROW,https://data.worldbank.org/indicator/SP.POP.GROW,modelled or estimated,World Bank WDI
 wb,Population,Fertility rate,SP.DYN.TFRT.IN,https://data.worldbank.org/indicator/SP.DYN.TFRT.IN,modelled or estimated,World Bank WDI
-wb,Population,Life expectancy,SP.DYN.LE00.IN,https://data.worldbank.org/indicator/SP.DYN.LE00.IN,modelled or estimated,World Bank WDI
 wb,Population,"Population aged 65 and over, %",SP.POP.65UP.TO.ZS,https://data.worldbank.org/indicator/SP.POP.65UP.TO.ZS,modelled or estimated,World Bank WDI
 wb,Population,Age dependency ratio,SP.POP.DPND,https://data.worldbank.org/indicator/SP.POP.DPND,modelled or estimated,World Bank WDI
 wb,Population,"Urban population, %",SP.URB.TOTL.IN.ZS,https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS,modelled or estimated,World Bank WDI
@@ -55,16 +52,10 @@ imf,Debt,"Private debt, all instruments",Privatedebt_all,https://www.imf.org/ext
 imf,Debt,"Household debt, all instruments",HH_ALL,https://www.imf.org/external/datamapper/HH_ALL,compiled by the IMF,IMF
 imf,Debt,"Nonfinancial corporate debt, all instruments",NFC_ALL,https://www.imf.org/external/datamapper/NFC_ALL,compiled by the IMF,IMF
 imf,Debt,Government net debt,GGXWDN_G01_GDP_PT,https://www.imf.org/external/datamapper/GGXWDN_G01_GDP_PT,"IMF estimates, with forecasts",IMF
-bis,Money and markets,Central bank policy rates,WS_CBPOL,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Central bank total assets,WS_CBTA,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Effective exchange rates,WS_EER,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Bilateral exchange rates,WS_XRU,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,"Consumer prices, long series",WS_LONG_CPI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Credit to the non-financial sector,WS_TC,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Credit-to-GDP gaps,WS_CREDIT_GAP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Debt service ratios,WS_DSR,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Global liquidity,WS_GLI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,"Residential property prices, selected",WS_SPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,"Residential property prices, detailed",WS_DPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Commercial property prices,WS_CPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Locational banking statistics,WS_LBS_D_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
@@ -74,12 +65,6 @@ bis,Money and markets,International debt securities,WS_DEBT_SEC2_PUB,https://dat
 bis,Money and markets,Exchange-traded derivatives,WS_XTD_DERIV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,OTC derivatives outstanding,WS_OTC_DERIV2,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Triennial survey: FX and derivatives turnover,WS_DER_OTC_TOV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-estat,Europe,"GDP and main components, quarterly",namq_10_gdp,https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table,official European statistics,Eurostat
-estat,Europe,"Harmonised inflation (HICP), monthly",prc_hicp_minr,https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table,official European statistics,Eurostat
-estat,Europe,"Unemployment, monthly",une_rt_m,https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table,official European statistics,Eurostat
-estat,Europe,Population change,demo_gind,https://ec.europa.eu/eurostat/databrowser/view/demo_gind/default/table,official European statistics,Eurostat
-estat,Europe,"Net electricity generation by fuel, monthly",nrg_cb_pem,https://ec.europa.eu/eurostat/databrowser/view/nrg_cb_pem/default/table,official European statistics,Eurostat
-estat,Europe,Artificial intelligence use by businesses,isoc_eb_ai,https://ec.europa.eu/eurostat/databrowser/view/isoc_eb_ai/default/table,official European statistics,Eurostat
 who,Health,Life expectancy at birth,WHOSIS_000001,https://ghoapi.azureedge.net/api/WHOSIS_000001,WHO estimates and country reports,World Health Organization
 who,Health,Healthy life expectancy,WHOSIS_000002,https://ghoapi.azureedge.net/api/WHOSIS_000002,WHO estimates and country reports,World Health Organization
 who,Health,Under-five mortality,MDG_0000000007,https://ghoapi.azureedge.net/api/MDG_0000000007,WHO estimates and country reports,World Health Organization

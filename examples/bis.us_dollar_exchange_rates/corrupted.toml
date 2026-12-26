@@ -1,0 +1,78 @@
+# Each variant is the fixture key with one defect, judged as a run judges a
+# new download of the key: by the raw validators against the fixture readers
+# see now, then built, then by the validators the declaration attaches. A
+# folder holds the member it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under a type a zip may be served as
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_member_cut_off_mid_row"
+key = "all"
+# The last row stops after its eighth field, in a zip that is otherwise whole
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_new_version_of_the_data_set"
+key = "all"
+# Every row of version 1.1, which may code its fields another way
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_column_relabelled"
+key = "all"
+# A column's label written another way, as another BIS data set writes it
+build_error = "WS_XRU_csv_flat.csv: UNIT_MULT:Unit Multiplier not in the table"
+
+[[variants]]
+name = "a_value_written_na"
+key = "all"
+# NA, where the source writes NaN for a value that cannot exist, is no number,
+# so the build refuses it rather than read it as a null
+build_error = "conversion from `str` to `f64` failed in column 'obs_value'"
+
+# The table
+
+[[variants]]
+name = "an_observation_repeated"
+key = "all"
+# The last observation twice, as a revision appended, not put in its place,
+# would leave it
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_period_left_empty"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "every_value_a_hundredfold"
+key = "all"
+# Every rate per hundred dollars, not per dollar
+caught_by = [
+    { validator = "median", column_name = "obs_value" },
+]

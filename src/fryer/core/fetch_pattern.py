@@ -15,6 +15,8 @@ class FetchPattern(StrEnum):
     # One zip per key, from which the build reads the members it names
     HTTP_ZIP = auto()
     ARCGIS_PAGED = auto()
+    # The World Bank's Indicators API, every record of one indicator a key
+    WORLD_BANK_PAGED = auto()
     # One file of an ONS time series dataset, a column per series, which the
     # build reads as a row per value
     ONS_TIME_SERIES = auto()
