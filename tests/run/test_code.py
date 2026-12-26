@@ -6,6 +6,7 @@ import pytest
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
@@ -264,6 +265,47 @@ def test_each_fetch_pattern_hashes_its_own_fetch_and_build() -> None:
     )
 
 
+def test_an_ons_time_series_is_hashed_by_the_file_fetch_and_its_own_reader() -> None:
+    graph = load_graph(directory=DATASETS)
+    prices = "ons.consumer_price_inflation"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{prices}", prices]
+    )
+
+    # Fetched and asked after as any one file is
+    assert hashes.fetches[f"raw.{prices}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    )
+    reader = reached_code(root=SRC, entries=(build_time_series.__module__,))
+    assert hashes.tables[prices].code_hash == reader.code_hash
+    assert {
+        "fryer.clean.ons_time_series",
+        "fryer.clean.ons_periods",
+        "fryer.clean.table",
+        "fryer.clean.cast",
+    } <= set(reader.modules)
+    assert not {"fryer.clean.headed", "fryer.clean.headerless"} & set(reader.modules)
+    assert not [
+        module
+        for module in reader.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
+    # So adding it gave no other dataset a new data id
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_sdmx_grouped,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert "fryer.clean.ons_time_series" not in reached.modules
+
+
 def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
     graph = load_graph(directory=DATASETS)
     rates = "bis.effective_exchange_rates"
@@ -291,6 +333,12 @@ def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
 
 def test_the_carrying_of_groups_is_reached_by_no_other_build() -> None:
     # So adding it gave no other dataset a new data id
-    for build in (build_configured, build_zipped, build_features, build_world_bank):
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+    ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.sdmx_grouped" not in reached.modules
