@@ -52,16 +52,10 @@ imf,Debt,"Private debt, all instruments",Privatedebt_all,https://www.imf.org/ext
 imf,Debt,"Household debt, all instruments",HH_ALL,https://www.imf.org/external/datamapper/HH_ALL,compiled by the IMF,IMF
 imf,Debt,"Nonfinancial corporate debt, all instruments",NFC_ALL,https://www.imf.org/external/datamapper/NFC_ALL,compiled by the IMF,IMF
 imf,Debt,Government net debt,GGXWDN_G01_GDP_PT,https://www.imf.org/external/datamapper/GGXWDN_G01_GDP_PT,"IMF estimates, with forecasts",IMF
-bis,Money and markets,Central bank policy rates,WS_CBPOL,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Central bank total assets,WS_CBTA,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Effective exchange rates,WS_EER,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Bilateral exchange rates,WS_XRU,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,"Consumer prices, long series",WS_LONG_CPI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Credit to the non-financial sector,WS_TC,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Credit-to-GDP gaps,WS_CREDIT_GAP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Debt service ratios,WS_DSR,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Global liquidity,WS_GLI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,"Residential property prices, selected",WS_SPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,"Residential property prices, detailed",WS_DPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Commercial property prices,WS_CPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Locational banking statistics,WS_LBS_D_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
