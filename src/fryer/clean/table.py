@@ -10,24 +10,27 @@ from fryer.clean.rename import rename_columns
 from fryer.core.declaration import DType
 
 if TYPE_CHECKING:
-    from fryer.core.declaration import Column, Table
+    from fryer.core.declaration import Column, Key, Table
 
 
-def clean_table(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
-    # The build of a dataset that names none: the source's text, renamed, cast
-    # and mapped as its columns declare. Expressible in config, so it needs no code
+def clean_table(*, table: Table, raw: pl.LazyFrame, key: Key) -> pl.LazyFrame:
+    # The build of one key of a dataset that names none: the source's text,
+    # renamed, cast and mapped as its columns declare. Expressible in config,
+    # so it needs no code
+    sources = _sources(table=table, present=raw.collect_schema().names(), key=key)
     named = rename_columns(
         frame=raw,
-        names={
-            source: name
-            for name, source in _sources(
-                table=table, present=raw.collect_schema().names()
-            ).items()
-            if source != name
-        },
+        names={source: name for name, source in sources.items() if source != name},
     )
-    _check_columns(table=table, schema=named.collect_schema())
-    nulled = named.with_columns(
+    # A column the key's file does not have is null text there, cast as any
+    # other is, so every key's table has one schema
+    filled = named.with_columns(
+        pl.lit(None, dtype=pl.String).alias(name)
+        for name in table.columns
+        if name not in sources
+    )
+    _check_columns(table=table, schema=filled.collect_schema())
+    nulled = filled.with_columns(
         null_text(column=name, nulls=column.nulls)
         for name, column in table.columns.items()
         if column.nulls
@@ -39,16 +42,33 @@ def clean_table(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
-def _sources(*, table: Table, present: list[str]) -> dict[str, str]:
-    # The header each column is read from: whichever of its names the file
-    # has, else its source name, for the rename to say is missing
+def _sources(*, table: Table, present: list[str], key: Key) -> dict[str, str]:
+    # The header each column the key's file has is read from: whichever of its
+    # names the file has, else its source name, for the rename to say is
+    # missing. A column declared absent from the key is refused if the file
+    # has it by any of its names, as a range declared wrong would otherwise
+    # null what the file holds; or by its own, which its nulls would replace,
+    # unless a column the key holds reads that header and renames it away
+    read = table.read_names()
+    held = [name for name in read if table.columns[name].held_in(key=key)]
+    claimed = {each for name in held for each in read[name]}
+    unexpected = [
+        each
+        for name, names in read.items()
+        if name not in held
+        for each in dict.fromkeys((*names, name))
+        if each in present and (each in names or each not in claimed)
+    ]
+    if unexpected:
+        msg = f"the source has {', '.join(unexpected)}, declared absent from key {key}"
+        raise CleanError(msg)
     sources: dict[str, str] = {}
-    for name, names in table.read_names().items():
-        found = [each for each in names if each in present]
+    for name in held:
+        found = [each for each in read[name] if each in present]
         if len(found) > 1:
             msg = f"the source has {name} more than once, as {', '.join(found)}"
             raise CleanError(msg)
-        sources[name] = found[0] if found else names[0]
+        sources[name] = found[0] if found else read[name][0]
     return sources
 
 

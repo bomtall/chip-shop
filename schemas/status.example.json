@@ -26,6 +26,13 @@
       "run": "sample-run-3"
     }
   ],
+  "held_assets": [
+    {
+      "asset": "ons.postcode_directory",
+      "reason": "1 of 1 keys rebuilt differ from what readers see, and the change is not declared: examples/ons.postcode_directory/golden.toml is unchanged since commit 9505cacb7c710ed17125fcc6cb3669e8ddca6c8c, which built what readers see; 2024-11: 12 fewer rows",
+      "run": "sample-run-3"
+    }
+  ],
   "freshness": [
     {
       "asset": "land_registry.price_paid",

@@ -8,6 +8,7 @@ from fryer.cli.main import main
 from fryer.run.code import Code
 from tests.examples.golden import DATASETS, fixtures
 from tests.fetch.local import CSV, Reply, Routes, mock_transport
+from tests.run.goldens import UNDECLARED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -88,6 +89,7 @@ def fixture_machine(
         datasets=fixture_datasets(folder=folder),
         waivers=WAIVERS,
         code=lambda: CODE,
+        goldens=UNDECLARED,
     )
 
 

@@ -10,7 +10,13 @@ from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash
 from fryer.store.interface import KeyRef
 from fryer.validate.profile import Profile
-from fryer.validate.validator import Baseline, Check, Subject, ValidatorName
+from fryer.validate.validator import (
+    NO_INPUTS,
+    Baseline,
+    Check,
+    Subject,
+    ValidatorName,
+)
 from fryer.validate.waiver import Waiver
 
 if TYPE_CHECKING:
@@ -57,6 +63,11 @@ READS: Mapping[ValidatorName, Reads] = {
     ValidatorName.ROW_COUNT_CHANGE: Reads.PROFILE,
     ValidatorName.NULL_RATE_CHANGE: Reads.PROFILE,
     ValidatorName.TEXT_FORMAT: Reads.DATA,
+    ValidatorName.ROWS_NOT_MULTIPLIED: Reads.DATA,
+    ValidatorName.ROWS_NOT_LOST: Reads.DATA,
+    ValidatorName.LOOKUP_KEY_UNIQUE: Reads.DATA,
+    ValidatorName.TOTAL_CONSERVED: Reads.DATA,
+    ValidatorName.ROWS_CONSERVED: Reads.DATA,
 }
 
 
@@ -136,6 +147,9 @@ def rejudge(
         asset=stored.ref.asset,
         key=stored.ref.key,
         data=_UNREADABLE,
+        # Not stored with a judgement, so a reconciliation, which reads them,
+        # finds none and measures nothing, as it is never run here
+        inputs=NO_INPUTS,
         profile=stored.profile,
         baseline=stored.baseline,
         judged_at=stored.judged_at,

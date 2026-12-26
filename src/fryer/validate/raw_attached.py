@@ -56,12 +56,16 @@ class RawChecks(Protocol):
 
 
 def _file(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:
-    del source, key
+    del source
     if table is None:
         return ()
     # The config-driven build reads the file as CSV, a field for each declared
-    # column, so an error page or a row of another width would not build
-    return (RawNotHtml(), RawFieldCount(fields=len(table.columns)))
+    # column the key's file has, so an error page or a row of another width
+    # would not build
+    return (
+        RawNotHtml(),
+        RawFieldCount(fields=len(table.source_names_in(key=key))),
+    )
 
 
 def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:
@@ -72,7 +76,7 @@ def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator
         return whole
     # The config-driven build reads each member by its header row, or by
     # position as the declared columns where it has none
-    fields = None if table.header_row else len(positional_names(table=table))
+    fields = None if table.header_row else len(positional_names(table=table, key=key))
     return (*whole, RawZipFieldCount(members=members, fields=fields))
 
 

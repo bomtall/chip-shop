@@ -66,6 +66,45 @@ ZIPPED = {
     "params": {"member_prefix": "{key}/", "member_suffix": ".csv"},
 }
 SALES_2024 = Members(prefix="2024/", suffix=".csv")
+# A column its file has from 2022, and one it had until 2021
+RANGED = {
+    "id": {"dtype": "str"},
+    "price": {"dtype": "i64"},
+    "code": {"dtype": "str", "first_key": "2022"},
+    "old": {"dtype": "str", "last_key": "2021"},
+}
+
+
+@pytest.mark.parametrize("key", ["2021", "2022"])
+def test_a_key_is_judged_by_the_width_of_the_columns_its_file_has(key: str) -> None:
+    declared = Declaration.model_validate(
+        {**SOURCE, "table": {"primary_key": ["id"], "columns": RANGED}}
+    )
+
+    assert raw_validators(declaration=declared, key=key) == (
+        *EVERY,
+        RawNotHtml(),
+        RawFieldCount(fields=3),
+    )
+
+
+@pytest.mark.parametrize(("key", "fields"), [("2021", 3), ("2022", 4)])
+def test_a_zip_with_no_header_row_is_judged_by_what_its_key_has(
+    key: str, fields: int
+) -> None:
+    columns = {**RANGED, "new": {"dtype": "str", "first_key": "2022"}}
+    declared = Declaration.model_validate(
+        {
+            **SOURCE,
+            "source": ZIPPED,
+            "table": {"primary_key": ["id"], "columns": columns},
+        }
+    )
+    members = Members(prefix=f"{key}/", suffix=".csv")
+
+    assert raw_validators(declaration=declared, key=key)[-1] == RawZipFieldCount(
+        members=members, fields=fields
+    )
 
 
 def test_police_crime_is_judged_by_the_members_its_month_reads() -> None:

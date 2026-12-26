@@ -71,6 +71,10 @@ def _status(*, output: StatusOutput) -> str:
             for each in output.held
         ],
     )
+    text += "\nheld assets\n" + _table(
+        header=("asset", "run", "reason"),
+        rows=[(each.asset, each.run, each.reason) for each in output.held_assets],
+    )
     return (
         text
         + "\nfreshness\n"

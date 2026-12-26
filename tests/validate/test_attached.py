@@ -22,7 +22,13 @@ from fryer.validate.kinds import identifier_columns
 from fryer.validate.primary_key import PrimaryKeyNotNull, PrimaryKeyUnique
 from fryer.validate.profiler import profile_data
 from fryer.validate.structure import ColumnsMatch, ColumnType, NotNull
-from fryer.validate.validator import Baseline, Subject, Validator, ValidatorName
+from fryer.validate.validator import (
+    NO_INPUTS,
+    Baseline,
+    Subject,
+    Validator,
+    ValidatorName,
+)
 from fryer.validate.values import AllowedValues, ValueRange
 from tests.examples.golden import collected, declaration, fixtures
 
@@ -115,6 +121,7 @@ def _failed(*, data: pl.LazyFrame, key: str) -> list[tuple[ValidatorName, str | 
         asset=ASSET,
         key=key,
         data=data,
+        inputs=NO_INPUTS,
         profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
         baseline=NO_BASELINE,
         judged_at=JUDGED_AT,

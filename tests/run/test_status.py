@@ -20,6 +20,7 @@ from tests.run.sample_output import (
     THIRD,
     THIRD_RUN,
     held_check,
+    held_postcodes,
     sample_status,
 )
 from tests.store.sample_export import (
@@ -72,9 +73,28 @@ def _step(*, action: StepAction, outcome: StepOutcome) -> StepRow:
     )
 
 
+def _promoted(*, run: RunId, outcome: StepOutcome, error: str | None) -> StepRow:
+    # A promotion step of the postcodes, a step of the whole asset
+    at = sample_time(day=3, minute=1)
+    return StepRow(
+        run=run,
+        action=StepAction.PROMOTE,
+        asset=held_postcodes().asset,
+        key=None,
+        started_at=at,
+        ended_at=at,
+        bytes_written=0,
+        spend_gbp=0.0,
+        outcome=outcome,
+        error=error,
+    )
+
+
 def _third_run_holds_2025(*, checks: tuple[CheckRow, ...]) -> tuple[Row, ...]:
+    # And holds the postcodes whole, as their change is not declared
     return (
         THIRD_RUN,
+        _promoted(run=THIRD, outcome=StepOutcome.HELD, error=held_postcodes().reason),
         _step(action=StepAction.BUILD, outcome=StepOutcome.SUCCEEDED),
         _step(action=StepAction.VALIDATE, outcome=StepOutcome.HELD),
         *checks,
@@ -148,6 +168,31 @@ def test_a_hold_whose_content_readers_now_see_stands_no_more() -> None:
     reported = status(checked_at=CHECKED, exported=_sample(more=more))
 
     assert reported.held == ()
+
+
+@pytest.mark.parametrize("outcome", [StepOutcome.SUCCEEDED, StepOutcome.SKIPPED])
+def test_an_asset_hold_stands_until_a_later_promotion_step_ends_it(
+    outcome: StepOutcome,
+) -> None:
+    # Promoted once declared, or no longer waiting for promotion
+    fourth = RunId("sample-run-4")
+    more = (
+        *_third_run_holds_2025(checks=(_held_row(),)),
+        _promoted(run=fourth, outcome=outcome, error=None),
+    )
+
+    reported = status(checked_at=CHECKED, exported=_sample(more=more))
+
+    assert reported.held_assets == ()
+
+
+def test_an_asset_hold_with_no_reason_is_refused() -> None:
+    more = (_promoted(run=THIRD, outcome=StepOutcome.HELD, error=None),)
+
+    with pytest.raises(StatusError) as raised:
+        status(checked_at=CHECKED, exported=_sample(more=more))
+
+    assert "ons.postcode_directory was held in run sample-run-3" in str(raised.value)
 
 
 def _waiver_of(*, check: CheckRow) -> WaiverRow:
