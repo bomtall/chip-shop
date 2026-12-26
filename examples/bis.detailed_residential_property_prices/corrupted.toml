@@ -1,0 +1,65 @@
+# Each variant is the fixture key with one defect, judged as a run judges a
+# new download of the key: by the raw validators against the fixture readers
+# see now, then built, then by the validators the declaration attaches. A
+# folder holds the member it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every BIS
+# file can have, an error page, an empty or cut download, a new version, a
+# column relabelled, NA for NaN, an observation repeated and a period left
+# empty, are shown on the six data sets of step 16.5c; these are this
+# declaration's own
+
+# The build
+
+[[variants]]
+name = "a_code_bis_starts_to_write"
+key = "all"
+# A multiplier the declaration does not list, on a group row
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_group_row_missing"
+key = "all"
+# A group's row left out, so its observations would have none of its
+# attributes, which a null could not be told from
+build_error = "an observation has no group row to give it its series' attributes"
+
+[[variants]]
+name = "a_group_written_twice_otherwise"
+key = "all"
+# A group's row written again with another unit, so its observations could
+# take either; a row written again alike is one group
+build_error = "join keys did not fulfill m:1 validation"
+
+[[variants]]
+name = "an_observation_without_its_frequency_or_period"
+key = "all"
+# An observation with neither reads as a row of its group, and one that
+# differs from the group's own, so it is refused, not dropped
+build_error = "join keys did not fulfill m:1 validation"
+
+[[variants]]
+name = "an_observation_and_its_group_giving_two_values"
+key = "all"
+# An observation that writes a unit other than its group's, so one of the two
+# would be dropped unseen
+build_error = "an observation and its group row give unit_measure two values"
+
+[[variants]]
+name = "a_documentation_date_written_another_way"
+key = "all"
+# A group's documentation date written year first, which its time format does
+# not read
+build_error = "conversion from `str` to `date` failed in column 'meta_update'"
+
+# The table
+
+[[variants]]
+name = "every_value_a_hundredfold"
+key = "all"
+# Every index and price a hundred times what it is
+caught_by = [
+    { validator = "minimum", column_name = "obs_value" },
+    { validator = "maximum", column_name = "obs_value" },
+    { validator = "median", column_name = "obs_value" },
+]

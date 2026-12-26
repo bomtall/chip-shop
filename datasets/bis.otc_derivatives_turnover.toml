@@ -1,0 +1,197 @@
+name = "bis.otc_derivatives_turnover"
+description = "The daily average turnover of foreign exchange and over-the-counter interest rate derivatives, by reporting economy, instrument, counterparty, currency, maturity and how trades are settled and made, from the BIS's triennial survey, its OTC derivatives turnover data set, WS_DER_OTC_TOV, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, OTC derivatives turnover."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_DER_OTC_TOV_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_DER_OTC_TOV_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "der_type", "der_instr", "der_risk", "der_rep_cty", "der_sector_cpy", "der_cpc", "der_sector_udl", "der_curr_leg1", "der_curr_leg2", "der_issue_mat", "der_rating", "der_ex_method", "der_basis", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_DER_OTC_TOV(1.0): OTC derivatives turnover" = "bis_ws_der_otc_tov_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "A: Annual" = "annual" }
+
+# A dimension: what is measured, turnover alone here
+[table.columns.der_type]
+dtype = "str"
+source_name = "DER_TYPE:Measure"
+map = { "U: Turnover - notional amounts (daily average)" = "turnover_notional_amounts_daily_average" }
+
+# A dimension: the kind of contract
+[table.columns.der_instr]
+dtype = "str"
+source_name = "DER_INSTR:Instrument"
+map = { "8: Other interest rate swaps" = "other_interest_rate_swaps", "A: Total (all instruments)" = "total_all_instruments", "B: Spot" = "spot", "E: Outright forwards" = "outright_forwards", "G: Non-deliverable forwards" = "non_deliverable_forwards", "H: FX swaps" = "fx_swaps", "I: Currency swaps" = "currency_swaps", "K: Overnight indexed swaps" = "overnight_indexed_swaps", "M: Forward rate agreements" = "forward_rate_agreements", "N: Interest rate swaps" = "interest_rate_swaps", "R: Options" = "options", "S: Options sold" = "options_sold", "T: Options bought" = "options_bought", "Z: Other instruments" = "other_instruments" }
+
+# A dimension: foreign exchange, or interest rates
+[table.columns.der_risk]
+dtype = "str"
+source_name = "DER_RISK:Risk category"
+map = { "B: Foreign exchange" = "foreign_exchange", "D: Interest rate" = "interest_rate" }
+
+# The economy that reports, or all of them, an open list, kept as written
+[table.columns.der_rep_cty]
+dtype = "str"
+source_name = "DER_REP_CTY:Reporting country"
+
+# A dimension: the counterparty's sector
+[table.columns.der_sector_cpy]
+dtype = "str"
+source_name = "DER_SECTOR_CPY:Counterparty sector"
+map = { "A: Total (all counterparties)" = "total_all_counterparties", "B: Reporting dealers" = "reporting_dealers", "C: Other financial institutions" = "other_financial_institutions", "D: Non-reporting banks" = "non_reporting_banks", "E: Institutional investors" = "institutional_investors", "F: Hedge funds and proprietary trading firms" = "hedge_funds_and_proprietary_trading_firms", "G: Official sector financial institutions" = "official_sector_financial_institutions", "H: Undistributed" = "undistributed", "I: Back-to-back trades" = "back_to_back_trades", "J: Compression trades" = "compression_trades", "P: Other residual financial institutions" = "other_residual_financial_institutions", "U: Non-financial customers" = "non_financial_customers", "V: Prime brokered" = "prime_brokered", "W: Retail-driven" = "retail_driven", "X: Related Party Trades" = "related_party_trades" }
+
+# The counterparty's economy, an open list, kept as written
+[table.columns.der_cpc]
+dtype = "str"
+source_name = "DER_CPC:Counterparty country"
+
+# A dimension: the sector of the risk a contract is on, every sector here
+[table.columns.der_sector_udl]
+dtype = "str"
+source_name = "DER_SECTOR_UDL:Underlying risk sector"
+map = { "A: Total (all sectors)" = "total_all_sectors" }
+
+# The currency of each leg of a contract, an open list, kept as written
+[table.columns.der_curr_leg1]
+dtype = "str"
+source_name = "DER_CURR_LEG1:Currency leg 1"
+
+[table.columns.der_curr_leg2]
+dtype = "str"
+source_name = "DER_CURR_LEG2:Currency leg 2"
+
+# A dimension: how long the contracts run
+[table.columns.der_issue_mat]
+dtype = "str"
+source_name = "DER_ISSUE_MAT:Maturity"
+map = { "2: Over 6 months" = "over_6_months", "3: One day" = "one_day", "4: Over 1 day and less than 7 days" = "over_1_day_and_less_than_7_days", "A: Total (all maturities)" = "total_all_maturities", "G: 7 days or less" = "7_days_or_less", "H: Over 7 days and up to 1 month" = "over_7_days_and_up_to_1_month", "J: Over 1 month and up to 3 months" = "over_1_month_and_up_to_3_months", "P: Over 7 days and up to 1 year" = "over_7_days_and_up_to_1_year", "V: Over 3 months and up to 6 months" = "over_3_months_and_up_to_6_months", "W: Over 1 year" = "over_1_year" }
+
+# A dimension: here, how the contracts are settled
+[table.columns.der_rating]
+dtype = "str"
+source_name = "DER_RATING:Rating (outstanding) or settlement (FX turnover)"
+map = { "2: Total gross financial obligations settled" = "total_gross_financial_obligations_settled", "3: Settlement via applicable PvP systems (gross)" = "settlement_via_applicable_pvp_systems_gross", "4: Settlement subject to netting (gross)" = "settlement_subject_to_netting_gross", "5: o/w net amount (value after netting)" = "of_which_net_amount_value_after_netting", "6: Gross amounts settled intragroup and settled with an internal risk mitigation mechanism" = "gross_amounts_settled_intragroup_and_settled_with_an_internal_risk_mitigation_mechanism", "7: o/w Inter-branch settlement (gross)" = "of_which_inter_branch_settlement_gross", "8: o/w Inter-affiliate settlement (gross)" = "of_which_inter_affiliate_settlement_gross", "9: o/w amounts settled over bank accounts where the reporting dealer controls the timing of settlement (gross)" = "of_which_amounts_settled_over_bank_accounts_where_the_reporting_dealer_controls_the_timing_of_settlement_gross", "A: Total (all ratings)" = "total_all_ratings", "C: Trades settled on a gross bilateral basis" = "trades_settled_on_a_gross_bilateral_basis", "G: o/w trades eligible for applicable PvP systems but settled on a gross bilateral basis" = "of_which_trades_eligible_for_applicable_pvp_systems_but_settled_on_a_gross_bilateral_basis", "J: Turnover to be settled with a single payment (ie non-deliverable)" = "turnover_to_be_settled_with_a_single_payment_ie_non_deliverable", "K: Turnover to be settled with two payments (ie spot and forwards)" = "turnover_to_be_settled_with_two_payments_ie_spot_and_forwards", "L: Turnover to be settled with four payments (ie swaps)" = "turnover_to_be_settled_with_four_payments_ie_swaps", "O: Payment versus payment (PvP = c1 + c2 + c3)" = "payment_versus_payment_pvp_c1_plus_c2_plus_c3", "P: Via CLS" = "via_cls", "Q: Via other PvP or equivalent settlement methods" = "via_other_pvp_or_equivalent_settlement_methods", "R: Via \"same clearer\" or \"on-us\" accounts without exposure to settlement risk" = "via_same_clearer_or_on_us_accounts_without_exposure_to_settlement_risk", "S: Non-PvP" = "non_pvp", "T: Via \"same clearer\" or \"on-us\" accounts with exposure to settlement risk" = "via_same_clearer_or_on_us_accounts_with_exposure_to_settlement_risk", "U: o/w trades not eligible for applicable PvP systems and settled on a gross bilateral basis" = "of_which_trades_not_eligible_for_applicable_pvp_systems_and_settled_on_a_gross_bilateral_basis", "V: o/w currency pair is not eligible for applicable PvP systems (gross)" = "of_which_currency_pair_is_not_eligible_for_applicable_pvp_systems_gross", "W: o/w trade type is not eligible for applicable PvP systems (gross)" = "of_which_trade_type_is_not_eligible_for_applicable_pvp_systems_gross", "X: o/w counterparty is not a member (direct or indirect) of applicable PvP systems (gross)" = "of_which_counterparty_is_not_a_member_direct_or_indirect_of_applicable_pvp_systems_gross", "Y: Trades that had an original settlement date in the reporting period but failed to settle during the reporting period (gross)" = "trades_that_had_an_original_settlement_date_in_the_reporting_period_but_failed_to_settle_during_the_reporting_period_gross" }
+
+# A dimension: how the contracts were made
+[table.columns.der_ex_method]
+dtype = "str"
+source_name = "DER_EX_METHOD:Execution method"
+map = { "1: Single bank proprietary platforms" = "single_bank_proprietary_platforms", "2: Voice broker" = "voice_broker", "3: Total (all methods)" = "total_all_methods", "4: Voice - direct" = "voice_direct", "5: Voice - indirect" = "voice_indirect", "6: Electronic - direct - single bank system" = "electronic_direct_single_bank_system", "7: Electronic - direct - other" = "electronic_direct_other", "8: Electronic - indirect - Reuters EBS" = "electronic_indirect_reuters_ebs", "9: Electronic - indirect - other ECN" = "electronic_indirect_other_ecn", "K: Interdealer direct" = "interdealer_direct", "L: Customer direct" = "customer_direct", "M: Electronic Broking System" = "electronic_broking_system", "N: Multi-bank dealing systems" = "multi_bank_dealing_systems", "R: Technical residual (Electronic - indirect - Disclosed venues)" = "technical_residual_electronic_indirect_disclosed_venues", "W: Electronic - indirect - Disclosed venues" = "electronic_indirect_disclosed_venues", "X: Electronic - indirect - Dark pools" = "electronic_indirect_dark_pools", "Y: Electronic - indirect - other" = "electronic_indirect_other", "Z: Undistributed" = "undistributed" }
+
+# A dimension: gross, or net of contracts between reporting dealers, at home
+# or everywhere
+[table.columns.der_basis]
+dtype = "str"
+source_name = "DER_BASIS:Basis"
+map = { "A: Gross - gross" = "gross_gross", "B: Net - gross" = "net_gross", "C: Net - net" = "net_net" }
+
+# As the source writes it, as 2025, a year
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of US dollars a day, as unit_measure and unit_mult say. NaN where
+# the status says no value can exist, as in every year between two surveys.
+# The source writes at most 14 significant digits, which 15 hold exactly. The
+# bounds hold every value since 1986, a residue below nought included, and
+# catch the values written a hundredfold either way
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-1, 0], maximum = [1e6, 1e9], median = [20, 2000] }
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "USD: US dollar" = "us_dollar" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "6: Millions" = "millions" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+# Who may see the series
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "K: Free, last value not to be published prior to embargo date" = "free_last_value_not_to_be_published_prior_to_embargo_date" }
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "S: Summed through period" = "summed_through_period" }
+
+[table.columns.title_ts]
+dtype = "str"
+source_name = "TITLE_TS:Title (tseries level)"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

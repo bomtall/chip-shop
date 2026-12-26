@@ -52,19 +52,10 @@ imf,Debt,"Private debt, all instruments",Privatedebt_all,https://www.imf.org/ext
 imf,Debt,"Household debt, all instruments",HH_ALL,https://www.imf.org/external/datamapper/HH_ALL,compiled by the IMF,IMF
 imf,Debt,"Nonfinancial corporate debt, all instruments",NFC_ALL,https://www.imf.org/external/datamapper/NFC_ALL,compiled by the IMF,IMF
 imf,Debt,Government net debt,GGXWDN_G01_GDP_PT,https://www.imf.org/external/datamapper/GGXWDN_G01_GDP_PT,"IMF estimates, with forecasts",IMF
-bis,Money and markets,Central bank total assets,WS_CBTA,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Effective exchange rates,WS_EER,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Credit to the non-financial sector,WS_TC,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Global liquidity,WS_GLI,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,"Residential property prices, detailed",WS_DPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Commercial property prices,WS_CPP,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Locational banking statistics,WS_LBS_D_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Consolidated banking statistics,WS_CBS_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Debt securities statistics,WS_NA_SEC_DSS,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,International debt securities,WS_DEBT_SEC2_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Exchange-traded derivatives,WS_XTD_DERIV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,OTC derivatives outstanding,WS_OTC_DERIV2,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Triennial survey: FX and derivatives turnover,WS_DER_OTC_TOV,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 who,Health,Life expectancy at birth,WHOSIS_000001,https://ghoapi.azureedge.net/api/WHOSIS_000001,WHO estimates and country reports,World Health Organization
 who,Health,Healthy life expectancy,WHOSIS_000002,https://ghoapi.azureedge.net/api/WHOSIS_000002,WHO estimates and country reports,World Health Organization
 who,Health,Under-five mortality,MDG_0000000007,https://ghoapi.azureedge.net/api/MDG_0000000007,WHO estimates and country reports,World Health Organization

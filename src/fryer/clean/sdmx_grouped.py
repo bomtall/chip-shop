@@ -1,0 +1,69 @@
+from typing import TYPE_CHECKING
+
+import polars as pl
+
+from fryer.clean.refuse import refuse_rows
+from fryer.clean.zipped import build_zipped
+
+if TYPE_CHECKING:
+    from fryer.clean.raw_key import RawKey
+    from fryer.core.declaration import Table
+
+# The frequency and the period, by their SDMX ids in lower case, as a BIS
+# column is named. A group row gives neither, as a group holds every series
+# that shares its other dimensions, of whatever frequency, for every period
+SPANNED = ("freq", "time_period")
+# Names no declared column can have, since a column's name holds no colon: a
+# mark on each group, and the end of each column a group gives
+FOUND = "group:found"
+GIVEN = ":group"
+NO_GROUP = "an observation has no group row to give it its series' attributes"
+
+
+def build_sdmx_grouped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
+    # The build of a zip of SDMX-CSV that writes a row for each group of
+    # series as well as one for each observation, the group's holding the
+    # attributes, such as the unit, that its observations leave empty. The
+    # members are read and cleaned as any zip's are, then each group's
+    # attributes are carried onto its observations and the group rows
+    # dropped, so the table has a row per observation. One module, so the
+    # code hash follows the carrying as well as the reader and the cleaning
+    return carried(frame=build_zipped(table=table, raw=raw), table=table)
+
+
+def carried(*, frame: pl.LazyFrame, table: Table) -> pl.LazyFrame:
+    by = [name for name in table.primary_key if name not in SPANNED]
+    # A row that gives a frequency or a period is an observation, so one
+    # missing its period is not taken for a group, and fails the primary key
+    grouped = pl.all_horizontal(pl.col(name).is_null() for name in SPANNED)
+    # Some data sets write a group's row once for each series in it, so a row
+    # repeated whole is one group; two rows of one group that differ are
+    # refused by the join, as an observation could take either's attributes
+    groups = (
+        frame.filter(grouped).unique().with_columns(pl.lit(value=True).alias(FOUND))
+    )
+    joined = frame.filter(grouped.not_()).join(
+        groups, on=by, how="left", suffix=GIVEN, validate="m:1"
+    )
+    return joined.select(
+        _keyed(name=name) if name in by else _given(name=name) for name in table.columns
+    )
+
+
+def _keyed(*, name: str) -> pl.Expr:
+    # A series with no group row would have none of its attributes, which a
+    # null could not be told from, so it fails the build
+    return refuse_rows(
+        where=pl.col(FOUND).is_null(), reason=pl.lit(NO_GROUP), value=pl.col(name)
+    ).alias(name)
+
+
+def _given(*, name: str) -> pl.Expr:
+    # The observation's own value, else its group's; where both give one, they
+    # must agree, or one would be dropped unseen
+    own, group = pl.col(name), pl.col(f"{name}{GIVEN}")
+    return refuse_rows(
+        where=own != group,
+        reason=pl.lit(f"an observation and its group row give {name} two values"),
+        value=pl.coalesce(own, group),
+    ).alias(name)

@@ -1,0 +1,151 @@
+name = "bis.exchange_traded_derivatives"
+description = "Exchange-traded futures and options: the notional amounts outstanding and the daily average turnover, by risk, instrument, currency and exchange, monthly, quarterly and annual, from the BIS's exchange-traded derivatives data set, WS_XTD_DERIV, one row per observation with its group's unit, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, exchange-traded derivatives."
+
+[source]
+fetch = "sdmx_grouped_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: a row per observation, and a row per group of series, with no
+# frequency, period or value, holding the attributes, such as the unit, that
+# the group's observations leave empty. Each coded field is written as its
+# code and its label
+url = "https://data.bis.org/static/bulk/WS_XTD_DERIV_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_XTD_DERIV_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "od_type", "od_risk_cat", "od_instr", "issue_cur", "xd_exchange", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written. The build carries each group row's attributes onto the
+# group's observations and drops the group rows, so a row is an observation
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_XTD_DERIV(1.0): Exchange-traded derivatives" = "bis_ws_xtd_deriv_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "A: Annual" = "annual", "M: Monthly" = "monthly", "Q: Quarterly" = "quarterly" }
+
+# A dimension: the notional amounts outstanding, or the daily average turnover
+[table.columns.od_type]
+dtype = "str"
+source_name = "OD_TYPE:Measure"
+map = { "A: Outstanding - notional amounts" = "outstanding_notional_amounts", "U: Turnover - notional amounts (daily average)" = "turnover_notional_amounts_daily_average" }
+
+# A dimension: the risk the contracts are on
+[table.columns.od_risk_cat]
+dtype = "str"
+source_name = "OD_RISK_CAT:Risk category"
+map = { "B: Foreign exchange" = "foreign_exchange", "C: Interest rate" = "interest_rate", "I: Interest rate, short-term" = "interest_rate_short_term", "J: Interest rate, long-term" = "interest_rate_long_term" }
+
+# A dimension: futures, options, or both
+[table.columns.od_instr]
+dtype = "str"
+source_name = "OD_INSTR:Instrument"
+map = { "A: All instruments" = "all_instruments", "H: Options, total" = "options_total", "T: Total futures" = "total_futures" }
+
+# The currency the contracts are in, or every currency, an open list, as the
+# economies are
+[table.columns.issue_cur]
+dtype = "str"
+source_name = "ISSUE_CUR:Issue currency"
+
+# Where the contracts trade, an open list, as the economies are
+[table.columns.xd_exchange]
+dtype = "str"
+source_name = "XD_EXCHANGE:Location of trade (Exchange or country)"
+
+# As the source writes it, as 2024-05 for a month, 2024-Q2 for a quarter and
+# 2024 for a year, since one column holds every frequency
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of US dollars, as bis_unit and unit_mult say. The source labels it
+# Observation Status, as it does the status. It writes at most 9 significant
+# digits, and 15 hold any it might exactly. The bounds hold every value since
+# 1975 and catch the values written a hundredfold either way, or one below
+# nought
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Status"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [0, 1], maximum = [1e7, 1e10], median = [20, 2000] }
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period" }
+
+# Who may see the series. Given by the group row
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "K: Free, last value not to be published prior to embargo date" = "free_last_value_not_to_be_published_prior_to_embargo_date" }
+
+# The decimals a value is shown to, which says nothing of what it means. Given
+# by the group row
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+# Given by the group row
+[table.columns.bis_unit]
+dtype = "str"
+source_name = "BIS_UNIT:Unit"
+map = { "USD: US dollar" = "us_dollar" }
+
+# Given by the group row
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "6: Millions" = "millions" }
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

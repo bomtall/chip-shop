@@ -95,4 +95,6 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.HTTP_ZIP: _zip,
     FetchPattern.ARCGIS_PAGED: _pages,
     FetchPattern.WORLD_BANK_PAGED: _pages,
+    # A zip read as http_zip's are, before its group rows are carried
+    FetchPattern.SDMX_GROUPED_ZIP: _zip,
 }

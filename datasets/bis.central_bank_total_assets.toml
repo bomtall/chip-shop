@@ -1,0 +1,188 @@
+name = "bis.central_bank_total_assets"
+description = "The total assets of central banks, in their own currency, in US dollars and as a share of GDP, annual, quarterly and monthly, from the BIS's central bank total assets data set, WS_CBTA, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, central bank total assets."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_CBTA_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_CBTA_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "ref_area", "comp_method", "unit_measure", "currency", "transformation", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_CBTA(1.0): Central bank total assets" = "bis_ws_cbta_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "A: Annual" = "annual", "M: Monthly" = "monthly", "Q: Quarterly" = "quarterly" }
+
+[table.columns.ref_area]
+dtype = "str"
+source_name = "REF_AREA:Reference area"
+
+# A dimension: how a series is compiled, spliced by BIS from more than one
+# source
+[table.columns.comp_method]
+dtype = "str"
+source_name = "COMP_METHOD:Compilation methodology"
+map = { "B: BIS-spliced" = "bis_spliced" }
+
+# A dimension: the central bank's own currency, US dollars, or a ratio to GDP
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "USD: US dollar" = "us_dollar", "XDC: Domestic currency (incl. conversion to current currency made using a fixed parity)" = "domestic_currency", "XDF_R_B1GQ: Domestic currency  (incl. conversion to current currency made using a fixed parity or market exchange rate); ratio to GDP" = "domestic_currency_ratio_to_gdp" }
+
+# A dimension: the currency of an amount in the bank's own currency, an open
+# list, as the economies are, not applicable to the others
+[table.columns.currency]
+dtype = "str"
+source_name = "CURRENCY:Currency"
+
+# A dimension: as compiled, or adjusted for breaks
+[table.columns.transformation]
+dtype = "str"
+source_name = "TRANSFORMATION:Transformation"
+map = { "B: Adjusted for breaks" = "adjusted_for_breaks", "N: Non transformed data" = "non_transformed_data" }
+
+# As the source writes it, as 2024-05 for a month, 2024-Q2 for a quarter and
+# 2024 for a year, since one column holds every frequency
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Billions of a currency, or per cent of GDP, as unit_measure and unit_mult
+# say. NaN where the status says no value can exist. The source writes at most
+# 14 significant digits, which 15 hold exactly. The bounds hold every value
+# since 1668, from the tiny ones of a currency before it was redenominated, in
+# the units it has now, to those of a currency of small units, and catch the
+# values written a hundredfold either way, or one below nought
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [0, 1], maximum = [1e6, 1e8], median = [5, 300] }
+
+[table.columns.comment_dset]
+dtype = "str"
+source_name = "COMMENT_DSET:Dataset comment"
+
+[table.columns.data_comp]
+dtype = "str"
+source_name = "DATA_COMP:Data compilation"
+
+[table.columns.method_ref]
+dtype = "str"
+source_name = "METHOD_REF:Methodology reference"
+
+[table.columns.collection_detail]
+dtype = "str"
+source_name = "COLLECTION_DETAIL:Collection explanation detail"
+
+[table.columns.comment_ts]
+dtype = "str"
+source_name = "COMMENT_TS:Series comment"
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit multiplier"
+map = { "0: Units" = "units", "9: Billions" = "billions" }
+
+[table.columns.breaks]
+dtype = "str"
+source_name = "BREAKS:Breaks"
+
+[table.columns.supp_info_breaks]
+dtype = "str"
+source_name = "SUPP_INFO_BREAKS:Supplemental information and breaks"
+
+[table.columns.compiling_org]
+dtype = "str"
+source_name = "COMPILING_ORG:Compiling agency"
+
+[table.columns.diss_org]
+dtype = "str"
+source_name = "DISS_ORG:Data dissemination agency"
+
+[table.columns.title]
+dtype = "str"
+source_name = "TITLE:Title"
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time format"
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period" }
+
+[table.columns.coverage]
+dtype = "str"
+source_name = "COVERAGE:Coverage"
+
+[table.columns.fiscal_year]
+dtype = "str"
+source_name = "FISCAL_YEAR:Fiscal year"
+
+# Who may publish the value
+[table.columns.conf_status]
+dtype = "str"
+source_name = "CONF_STATUS:Confidentiality - status"
+map = { "F: Free (free for publication)" = "free_for_publication" }
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation status"
+map = { "A: Normal value" = "normal_value", "B: Time series break" = "time_series_break", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Observation pre-break value"
+nulls = ["NaN"]
+digits = 15

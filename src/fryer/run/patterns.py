@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_world_bank import build_world_bank
+from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import arcgis_paged, http_file, http_zip, world_bank_paged
@@ -71,5 +72,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
         fetch=world_bank_paged.fetch,
         probe=world_bank_paged.probe,
         build=build_world_bank,
+    ),
+    # One zip, fetched and asked after as for http_zip, whose rows are a group
+    # of series's as well as each observation's
+    FetchPattern.SDMX_GROUPED_ZIP: Pattern(
+        fetch=http_zip.fetch, probe=http_file.probe, build=build_sdmx_grouped
     ),
 }

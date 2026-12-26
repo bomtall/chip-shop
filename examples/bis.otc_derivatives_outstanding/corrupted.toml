@@ -1,0 +1,31 @@
+# Each variant is the fixture key with one defect, judged as a run judges a
+# new download of the key: by the raw validators against the fixture readers
+# see now, then built, then by the validators the declaration attaches. A
+# folder holds the member it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every BIS
+# file can have, an error page, an empty or cut download, a new version, a
+# column relabelled, NA for NaN, an observation repeated and a period left
+# empty, are shown on the six data sets of step 16.5c; these are this
+# declaration's own
+
+# The build
+
+[[variants]]
+name = "a_code_bis_starts_to_write"
+key = "all"
+# A basis the declaration does not list, as the turnover data set writes, on
+# an observation
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The table
+
+[[variants]]
+name = "every_value_a_hundredfold"
+key = "all"
+# Every value a hundred times what it is
+caught_by = [
+    { validator = "minimum", column_name = "obs_value" },
+    { validator = "maximum", column_name = "obs_value" },
+    { validator = "median", column_name = "obs_value" },
+]

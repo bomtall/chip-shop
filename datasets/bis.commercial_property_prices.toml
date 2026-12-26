@@ -1,0 +1,224 @@
+name = "bis.commercial_property_prices"
+description = "Commercial property prices, as indices and as prices per square metre, by economy, area and kind of property, from the BIS's commercial property prices data set, WS_CPP, one row per observation with its group's unit and notes, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, commercial property prices."
+
+[source]
+fetch = "sdmx_grouped_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: a row per observation, and a row per group of series, with no
+# frequency, period or value, holding the attributes, such as the unit, that
+# the group's observations leave empty. Each coded field is written as its
+# code and its label
+url = "https://data.bis.org/static/bulk/WS_CPP_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_CPP_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "ref_area", "covered_area", "re_type", "re_vintage", "compiling_org", "priced_unit", "adjust_coded", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written. The build carries each group row's attributes onto the
+# group's observations and drops the group rows, so a row is an observation
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_CPP(1.0): Commercial property prices" = "bis_ws_cpp_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "A: Annual" = "annual", "H: Half-yearly" = "half_yearly", "M: Monthly" = "monthly", "Q: Quarterly" = "quarterly" }
+
+[table.columns.ref_area]
+dtype = "str"
+source_name = "REF_AREA:Reference area"
+
+# A dimension: the part of the economy a series covers
+[table.columns.covered_area]
+dtype = "str"
+source_name = "COVERED_AREA:Covered area"
+map = { "0: Whole country" = "whole_country", "2: Capital city/biggest city/financial center" = "capital_city_biggest_city_financial_center", "3: Capital/biggest city/financial center and suburbs" = "capital_biggest_city_financial_center_and_suburbs", "4: Big cities" = "big_cities", "5: A big city" = "a_big_city", "9: Urban areas" = "urban_areas" }
+
+# A dimension: the kind of property
+[table.columns.re_type]
+dtype = "str"
+source_name = "RE_TYPE:Real estate type"
+map = { "A: Commercial property" = "commercial_property", "B: Commercial property - office premises" = "commercial_property_office_premises", "C: Commercial property - retail premises" = "commercial_property_retail_premises", "D: Office & Retail" = "office_and_retail", "G: Industrial properties" = "industrial_properties", "I: Agricultural properties" = "agricultural_properties", "M: Land for commercial" = "land_for_commercial", "O: Rented dwellings" = "rented_dwellings" }
+
+# A dimension: every property, or existing ones alone
+[table.columns.re_vintage]
+dtype = "str"
+source_name = "RE_VINTAGE:Real estate vintage"
+map = { "0: All" = "all", "1: Existing" = "existing" }
+
+# A dimension: the kind of body that compiles the series
+[table.columns.compiling_org]
+dtype = "str"
+source_name = "COMPILING_ORG:Compiling agency"
+map = { "0: Central bank" = "central_bank", "1: National Statistical Office" = "national_statistical_office", "2: Private sector" = "private_sector", "3: General Government" = "general_government", "4: Public corporations" = "public_corporations" }
+
+# A dimension: what a price is of
+[table.columns.priced_unit]
+dtype = "str"
+source_name = "PRICED_UNIT:Priced unit"
+map = { "0: Per dwelling" = "per_dwelling", "1: Per square meter" = "per_square_meter", "5: Per property" = "per_property", "6: Pure price" = "pure_price", "8: Real price per square meter" = "real_price_per_square_meter" }
+
+# A dimension: seasonally adjusted, or not
+[table.columns.adjust_coded]
+dtype = "str"
+source_name = "ADJUST_CODED:Seasonal adjustment"
+map = { "0: Non seasonally adjusted" = "non_seasonally_adjusted" }
+
+# As the source writes it, as 2024-05 for a month, 2024-Q2 for a quarter,
+# 2024-S1 for a half year and 2024 for a year, since one column holds every
+# frequency
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# An index or a price, as unit_measure and unit_mult say. NaN where the status
+# says no value can exist. The source writes at most 9 significant digits, and
+# 15 hold any it might exactly. The bounds hold every value since 1945, the
+# prices per square metre in a currency of small units included, and catch the
+# values written a hundredfold either way, or one below nought
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [0, 50], maximum = [1e5, 5e7], median = [20, 500] }
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "A: Average of observations through period" = "average_of_observations_through_period", "E: End of period" = "end_of_period", "S: Summed through period" = "summed_through_period", "V: Other" = "other" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+# Who may see the series. Given by the group row
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "A: All users" = "all_users" }
+
+# Given by the group row
+[table.columns.breaks]
+dtype = "str"
+source_name = "BREAKS:Breaks"
+
+# Given by the group row
+[table.columns.collection_detail]
+dtype = "str"
+source_name = "COLLECTION_DETAIL:Collection explanation detail"
+
+# Given by the group row
+[table.columns.coverage]
+dtype = "str"
+source_name = "COVERAGE:Coverage"
+
+# Given by the group row
+[table.columns.data_comp]
+dtype = "str"
+source_name = "DATA_COMP:Data compilation"
+
+# The decimals a value is shown to, which says nothing of what it means. Given
+# by the group row
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+# Given by the group row
+[table.columns.doc_method]
+dtype = "str"
+source_name = "DOC_METHOD:Documentation on methodology"
+
+# Given by the group row
+[table.columns.measure_detail]
+dtype = "str"
+source_name = "MEASURE_DETAIL:Unit of measure detail"
+
+# When the series' documentation was last updated, written day first. Given by
+# the group row
+[table.columns.meta_update]
+dtype = "date"
+source_name = "META_UPDATE:Documentation date"
+time_format = "%d/%m/%Y"
+
+# Given by the group row
+[table.columns.publications]
+dtype = "str"
+source_name = "PUBLICATIONS:Dissemination format - publications"
+
+# Given by the group row
+[table.columns.title_grp]
+dtype = "str"
+source_name = "TITLE_GRP:Title"
+
+# Given by the group row
+[table.columns.title_grp_compl]
+dtype = "str"
+source_name = "TITLE_GRP_COMPL:Title complement"
+
+# Given by the group row
+[table.columns.title_grp_nat]
+dtype = "str"
+source_name = "TITLE_GRP_NAT:National language title"
+
+# The base of an index, or the currency of a price. Given by the group row
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "319: Index, 1995 = 100" = "index_1995_100", "336: Index, 1998 Q4 = 100" = "index_1998_q4_100", "338: Index, 1999 = 100" = "index_1999_100", "556: Index, 2006 = 100" = "index_2006_100", "628: Index, 2010 = 100" = "index_2010_100", "651: Index, 2010 Q1 = 100" = "index_2010_q1_100", "655: Index, 2011 = 100" = "index_2011_100", "667: Index, 2006 Q1 = 100" = "index_2006_q1_100", "764: Index, 2014 = 100" = "index_2014_100", "801: Index, 2015  = 100" = "index_2015_100", "817: Index, 2016 Jan = 100" = "index_2016_jan_100", "840: Index, 2017 = 100" = "index_2017_100", "853: Index, 2010 Mar = 100" = "index_2010_mar_100", "862: Index, 2005 Q1 = 100" = "index_2005_q1_100", "905: Index, 2012 Q4 = 100" = "index_2012_q4_100", "921: Index, 2022 = 100" = "index_2022_100", "923: Index, 2023 =100" = "index_2023_100", "965: Index, 2025 = 100" = "index_2025_100", "974: Index, 2026 Jun = 100" = "index_2026_jun_100", "AED: UAE dirham" = "uae_dirham", "PHP: Philippine peso" = "philippine_peso", "USD: US dollar" = "us_dollar" }
+
+# Given by the group row
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "0: Units" = "units" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist", "P: Provisional value" = "provisional_value" }

@@ -134,6 +134,21 @@ def test_code_point_open_is_judged_by_the_width_its_columns_declare() -> None:
     )
 
 
+def test_a_zip_of_groups_and_observations_is_judged_as_any_zip_by_its_header() -> None:
+    # Its group rows leave fields empty but write every one, so each row is as
+    # wide as the header
+    members = Members(prefix="WS_EER_csv_flat", suffix=".csv")
+
+    assert raw_validators(
+        declaration=declaration(asset="bis.effective_exchange_rates"), key="all"
+    ) == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=members),
+        RawZipFieldCount(members=members, fields=None),
+    )
+
+
 def test_a_zip_no_table_is_read_from_is_judged_whole_but_not_as_csv() -> None:
     declared = Declaration.model_validate({**SOURCE, "source": ZIPPED})
 
