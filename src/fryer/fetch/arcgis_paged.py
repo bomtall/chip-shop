@@ -1,15 +1,14 @@
-import json
-import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, BinaryIO
+from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from pydantic import Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
 from fryer.fetch.errors import FetchError
+from fryer.fetch.json_pages import json_page, page_file
 from fryer.fetch.probed import Probed
 from fryer.store.fetch_record import Download
 
@@ -18,17 +17,13 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Source
     from fryer.fetch.client import HttpClient
+    from fryer.fetch.json_pages import PageFile
     from fryer.fetch.located import Located
 
-# ArcGIS serves GeoJSON as JSON
-MEDIA_TYPES = frozenset({"application/json"})
 # Longitude and latitude on WGS 84, GeoJSON's own, so a shape needs no
 # coordinate system stored beside it. Asked for by name, not left to the
 # server's default; ArcGIS converts from the grid a layer is kept in
 WGS84 = 4326
-# Each page is kept as the source served it, one to a line, so what is stored
-# is the bytes the source sent, and a build reads one page at a time
-LINE = b"\n"
 
 
 class Paging(FrozenModel):
@@ -42,7 +37,8 @@ class Paging(FrozenModel):
 
 @dataclass(frozen=True, kw_only=True)
 class _Answer:
-    # One request's download, its bytes, and those bytes read as JSON
+    # One request's download, its bytes, and the GeoJSON FeatureCollection
+    # they hold
     download: Download
     body: bytes
     parsed: dict[str, object]
@@ -67,26 +63,20 @@ def fetch(
     # are counted first, so the pages are known to hold all of them, once
     paging = _paging(source=source)
     asked = _asked(located=located, paging=paging)
-    handle, name = tempfile.mkstemp(dir=into)
-    path = Path(name)
-    try:
-        with os.fdopen(handle, "wb") as file:
-            counted = _counted(client=client, source=source, asked=asked, into=into)
-            final_url = _pages(
-                client=client,
-                source=source,
-                asked=asked,
-                paging=paging,
-                counted=counted,
-                into=into,
-                file=file,
-            )
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
+    with page_file(into=into, asked=asked, largest=client.largest) as pages:
+        counted = _counted(client=client, source=source, asked=asked, into=into)
+        final_url = _pages(
+            client=client,
+            source=source,
+            asked=asked,
+            paging=paging,
+            counted=counted,
+            into=into,
+            pages=pages,
+        )
     # Known by the count, which comes first, as the pages' version must match it
     return Download(
-        path=path,
+        path=pages.path,
         url=asked,
         final_url=final_url,
         fetched_at=counted.download.fetched_at,
@@ -148,7 +138,7 @@ def _pages(  # noqa: PLR0913 - each is a part of one fetch
     paging: Paging,
     counted: _Answer,
     into: Path,
-    file: BinaryIO,
+    pages: PageFile,
 ) -> str:
     # Where the pages came from, after any redirect; asked where there was none
     count = _count(answer=counted, url=asked)
@@ -182,31 +172,13 @@ def _pages(  # noqa: PLR0913 - each is a part of one fetch
         if offset == count and _more(answer=page):
             msg = f"{url} says there are more features than the {count} counted"
             raise FetchError(msg)
-        if LINE in page.body:
-            msg = f"{url} answered with a page over more than one line"
-            raise FetchError(msg)
-        # The policy's limit is of the file kept, not of each page, so a count
-        # without end cannot fill the disk a page at a time
-        if file.tell() + len(page.body) + len(LINE) > client.largest:
-            msg = f"{asked} sent more than {client.largest} bytes over its pages"
-            raise FetchError(msg)
-        file.write(page.body + LINE)
+        pages.keep(body=page.body, url=url)
     return final_url
 
 
 def _answer(*, client: HttpClient, source: Source, url: str, into: Path) -> _Answer:
-    download = client.download(
-        url=url, source=source, media_types=MEDIA_TYPES, into=into
-    )
-    try:
-        body = download.path.read_bytes()
-    finally:
-        download.path.unlink()
-    try:
-        parsed = json.loads(body)
-    except ValueError:
-        # Not JSON, or not in an encoding JSON is written in
-        parsed = None
+    page = json_page(client=client, source=source, url=url, into=into)
+    parsed = page.parsed
     if not isinstance(parsed, dict):
         msg = f"{url} answered with what is not a JSON object"
         raise FetchError(msg)
@@ -217,7 +189,7 @@ def _answer(*, client: HttpClient, source: Source, url: str, into: Path) -> _Ans
     if parsed.get("type") != "FeatureCollection":
         msg = f"{url} answered with what is not a GeoJSON FeatureCollection"
         raise FetchError(msg)
-    return _Answer(download=download, body=body, parsed=parsed)
+    return _Answer(download=page.download, body=page.body, parsed=parsed)
 
 
 def _properties(*, answer: _Answer) -> dict[str, object]:

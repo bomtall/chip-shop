@@ -1,0 +1,11 @@
+STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,REF_AREA:Reference area,VALUE:Value,UNIT_MEASURE:Unit of measure,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value,UNIT_MULT:Unit Multiplier,BREAKS:Breaks,COVERAGE:Coverage,TITLE_TS:Title (tseries level),OBS_STATUS:Observation Status,OBS_CONF:Observation confidentiality,OBS_PRE_BREAK:Pre-Break Observation
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZA: Fixtureland,N: Nominal,"628: Index, 2010 = 100",1927-Q1,3.5,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZA: Fixtureland,N: Nominal,"628: Index, 2010 = 100",2024-Q2,142.75,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZA: Fixtureland,N: Nominal,"771: Year-on-year changes, in per cent",2024-Q2,-4.25,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZA: Fixtureland,R: Real,"628: Index, 2010 = 100",2024-Q2,98.5,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZA: Fixtureland,R: Real,"771: Year-on-year changes, in per cent",2024-Q2,-6.875,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZB: Fixture République,N: Nominal,"628: Index, 2010 = 100",1970-Q1,5.25,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZB: Fixture République,N: Nominal,"628: Index, 2010 = 100",2026-Q3,2500.5,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZB: Fixture République,N: Nominal,"771: Year-on-year changes, in per cent",2026-Q3,12.25,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZB: Fixture République,R: Real,"628: Index, 2010 = 100",2026-Q3,101.5,0: Units,,,,A: Normal value,F: Free,
+dataflow,BIS:WS_SPP(1.1): Selected residential property prices,I,Q: Quarterly,ZZB: Fixture République,R: Real,"771: Year-on-year changes, in per cent",2026-Q3,0.5,0: Units,,,,A: Normal value,F: Free,

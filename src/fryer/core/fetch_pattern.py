@@ -15,6 +15,8 @@ class FetchPattern(StrEnum):
     # One zip per key, from which the build reads the members it names
     HTTP_ZIP = auto()
     ARCGIS_PAGED = auto()
+    # The World Bank's Indicators API, every record of one indicator a key
+    WORLD_BANK_PAGED = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

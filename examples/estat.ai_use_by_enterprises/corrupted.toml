@@ -1,0 +1,84 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "all"
+# The header and two whole rows, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops after its fifth field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "all"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_new_version_of_the_dataflow"
+key = "all"
+# Another version of the dataflow on every row, as a new structure would
+# have, which the declaration does not map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_column_named_another_way"
+key = "all"
+# LAST UPDATE written LAST_UPDATE, as another writer of the file might
+build_error = "LAST UPDATE not in the table, so cannot be renamed"
+
+[[variants]]
+name = "a_value_written_as_a_colon"
+key = "all"
+# As Eurostat's tab-separated files write a value they lack
+build_error = "conversion from `str` to `f64` failed in column 'obs_value'"
+
+# The built key
+
+[[variants]]
+name = "a_period_given_twice"
+key = "all"
+# The first series' second row given the period of its first
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_geo_left_empty"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "every_share_out_of_one"
+key = "all"
+# Shares of 1, not per cent, so none reaches 50
+caught_by = [{ validator = "maximum", column_name = "obs_value" }]
+
+[[variants]]
+name = "a_share_below_zero"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "obs_value" }]
