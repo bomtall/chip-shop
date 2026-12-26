@@ -7,12 +7,14 @@ from fryer.fetch.policy import POLITE
 from fryer.run.discovery import Listed, discovered_keys, list_keys
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import (
+    FetchRow,
     RunOutcome,
     StepAction,
     StepOutcome,
     StepRow,
 )
 from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures, read_golden
+from tests.examples.zipped import zip_folder
 from tests.fetch.local import (
     CSV,
     NOT_FOUND,
@@ -36,11 +38,11 @@ LISTED = (EXAMPLES / COLLISIONS / LISTING).read_bytes()
 FIXTURES = fixtures(asset=COLLISIONS)
 
 
-def _graph(*, tmp_path: Path) -> Graph:
-    # The collisions alone, as the repo declares them
+def _graph(*, tmp_path: Path, asset: str) -> Graph:
+    # One dataset alone, as the repo declares it
     folder = tmp_path / "datasets"
     folder.mkdir()
-    name = f"{COLLISIONS}.toml"
+    name = f"{asset}.toml"
     (folder / name).write_text((DATASETS / name).read_text(encoding="utf-8"))
     return load_graph(directory=folder)
 
@@ -68,7 +70,7 @@ def _listed(*, tmp_path: Path, routes: Routes) -> tuple[Listed, ...]:
         sleep=sleep,
     ) as client:
         return list_keys(
-            graph=_graph(tmp_path=tmp_path),
+            graph=_graph(tmp_path=tmp_path, asset=COLLISIONS),
             client=client,
             clock=sleep.clock,
             into=tmp_path,
@@ -91,7 +93,7 @@ def test_a_listing_is_probed_for_what_it_offers(tmp_path: Path) -> None:
     listed = _listed(tmp_path=tmp_path, routes=routes)
 
     assert [(each.asset, each.offered, each.error) for each in listed] == [
-        (RAW, {"2024", "2025"}, None)
+        (RAW, {key: DATA.replace("{key}", key) for key in ("2024", "2025")}, None)
     ]
     assert START <= listed[0].started_at <= listed[0].ended_at
     assert routes.places()[-1] == PAGE
@@ -101,7 +103,7 @@ def test_a_listing_that_fails_is_a_failed_probe(tmp_path: Path) -> None:
     listed = _listed(tmp_path=tmp_path, routes=_routes(pages=[NOT_FOUND], files={}))
 
     assert [(each.offered, each.error) for each in listed] == [
-        (frozenset(), f"{PAGE} answered 404")
+        ({}, f"{PAGE} answered 404")
     ]
 
 
@@ -116,7 +118,7 @@ def test_a_listing_that_does_not_decode_is_a_failed_probe(tmp_path: Path) -> Non
     listed = _listed(tmp_path=tmp_path, routes=_routes(pages=[page], files={}))
 
     [(offered, error)] = [(each.offered, each.error) for each in listed]
-    assert offered == frozenset()
+    assert offered == {}
     assert error is not None
     assert "decompressing" in error
 
@@ -124,7 +126,7 @@ def test_a_listing_that_does_not_decode_is_a_failed_probe(tmp_path: Path) -> Non
 def test_the_keys_readers_see_stay_expected_whatever_is_offered(
     tmp_path: Path,
 ) -> None:
-    graph = _graph(tmp_path=tmp_path)
+    graph = _graph(tmp_path=tmp_path, asset=COLLISIONS)
     content = ContentHash(read_golden(asset=COLLISIONS).content["2024"])
     seen = {
         KeyRef(asset=RAW, key="2021"): content,
@@ -134,7 +136,7 @@ def test_the_keys_readers_see_stay_expected_whatever_is_offered(
         asset=RAW,
         started_at=START,
         ended_at=START,
-        offered=frozenset({"2025"}),
+        offered={"2025": DATA.replace("{key}", "2025")},
         error=None,
     )
 
@@ -148,7 +150,7 @@ def test_the_keys_readers_see_stay_expected_whatever_is_offered(
 def test_a_run_fetches_what_the_listing_offers_and_finds_a_new_year(
     tmp_path: Path,
 ) -> None:
-    graph = _graph(tmp_path=tmp_path)
+    graph = _graph(tmp_path=tmp_path, asset=COLLISIONS)
     files = {key: path.read_bytes() for key, path in FIXTURES.items()}
     link = DATA.replace("{key}", "2025")
     later = LISTED.decode().replace(link, f"{link} {DATA.replace('{key}', '2026')}")
@@ -178,7 +180,7 @@ def test_a_run_fetches_what_the_listing_offers_and_finds_a_new_year(
 
 
 def test_a_run_whose_listing_fails_keeps_its_keys_and_fails(tmp_path: Path) -> None:
-    graph = _graph(tmp_path=tmp_path)
+    graph = _graph(tmp_path=tmp_path, asset=COLLISIONS)
     files = {key: path.read_bytes() for key, path in FIXTURES.items()}
     routes = _routes(pages=[_page(body=LISTED), NOT_FOUND], files=files)
     sleep = sleeper()
@@ -193,3 +195,54 @@ def test_a_run_whose_listing_fails_keeps_its_keys_and_fails(tmp_path: Path) -> N
     last = _listing_steps(tmp_path=tmp_path)[-1]
     assert (last.run, last.asset, last.key) == (failed.run.run, RAW, None)
     assert (last.outcome, last.error) == (StepOutcome.FAILED, f"{PAGE} answered 404")
+
+
+POSTCODES = "ons.postcode_directory"
+RAW_POSTCODES = f"raw.{POSTCODES}"
+SEARCH = (
+    "https://www.arcgis.com/sharing/rest/search?q=title%3A%22ONS+Postcode+Directory"
+    "%22+AND+type%3A%22CSV+Collection%22+AND+owner%3AONSGeography_data&f=json"
+    "&sortField=modified&sortOrder=desc&num=100"
+)
+NOVEMBER = "https://www.arcgis.com/sharing/rest/content/items/00000000000000000000000000002611/data"
+
+
+def _postcode_routes(*, searches: list[Reply], tmp_path: Path) -> Routes:
+    archive = zip_folder(
+        folder=fixtures(asset=POSTCODES)["2026-11"], to=tmp_path / "served.zip"
+    ).read_bytes()
+    zipped = Reply(
+        status=200, headers={"content-type": "application/zip"}, body=archive
+    )
+    return Routes(replies={SEARCH: searches, NOVEMBER: [zipped]})
+
+
+def test_a_key_is_fetched_from_the_url_its_listing_gave_and_asked_after_there(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, asset=POSTCODES)
+    search = _page(body=(EXAMPLES / POSTCODES / LISTING).read_bytes())
+    # The second search fails, so the key readers see is asked after where it
+    # was fetched from, as no listing says where it is now
+    routes = _postcode_routes(searches=[search, NOT_FOUND], tmp_path=tmp_path)
+    sleep = sleeper()
+
+    first = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert first.run.outcome == RunOutcome.SUCCEEDED
+    assert set(_built(output=first)) == {
+        (RAW_POSTCODES, "2026-11"),
+        (POSTCODES, "2026-11"),
+    }
+    [fetched] = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
+    assert (fetched.key, fetched.url) == ("2026-11", NOVEMBER)
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=POSTCODES)) == dict(
+        read_golden(asset=POSTCODES).content
+    )
+    assert second.run.outcome == RunOutcome.FAILED
+    assert second.results == ()
+    assert [(seen.method, seen.at) for seen in routes.seen[-2:]] == [
+        ("GET", SEARCH),
+        ("HEAD", NOVEMBER),
+    ]

@@ -20,7 +20,9 @@ def clean_table(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
         frame=raw,
         names={
             source: name
-            for name, source in table.source_names().items()
+            for name, source in _sources(
+                table=table, present=raw.collect_schema().names()
+            ).items()
             if source != name
         },
     )
@@ -35,6 +37,19 @@ def clean_table(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
         _clean_column(name=name, column=column)
         for name, column in table.columns.items()
     )
+
+
+def _sources(*, table: Table, present: list[str]) -> dict[str, str]:
+    # The header each column is read from: whichever of its names the file
+    # has, else its source name, for the rename to say is missing
+    sources: dict[str, str] = {}
+    for name, names in table.read_names().items():
+        found = [each for each in names if each in present]
+        if len(found) > 1:
+            msg = f"the source has {name} more than once, as {', '.join(found)}"
+            raise CleanError(msg)
+        sources[name] = found[0] if found else names[0]
+    return sources
 
 
 def _check_columns(*, table: Table, schema: pl.Schema) -> None:

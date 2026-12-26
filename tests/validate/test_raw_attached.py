@@ -77,7 +77,21 @@ def test_police_crime_is_judged_by_the_members_its_month_reads() -> None:
         *EVERY,
         RawNotHtml(),
         RawZipMembers(members=members),
-        RawZipFieldCount(members=members),
+        RawZipFieldCount(members=members, fields=None),
+    )
+
+
+def test_code_point_open_is_judged_by_the_width_its_columns_declare() -> None:
+    # Its members of data have no header row, so no row says how wide they are
+    members = Members(prefix="Data/CSV/", suffix=".csv")
+
+    assert raw_validators(
+        declaration=declaration(asset="os.code_point_open"), key="GB"
+    ) == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=members),
+        RawZipFieldCount(members=members, fields=10),
     )
 
 

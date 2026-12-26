@@ -1,0 +1,86 @@
+{
+  "total": 6,
+  "start": 1,
+  "num": 100,
+  "nextStart": -1,
+  "results": [
+    {
+      "id": "0000000000000000000000000002611a",
+      "owner": "ONSGeography_data",
+      "title": "ONS Postcode Directory (November 2026) User Guide",
+      "name": "ONSPD_User_Guide_Nov_2026.zip",
+      "type": "CSV Collection",
+      "typeKeywords": [
+        "CSV Collection",
+        "zip"
+      ],
+      "modified": 1796654643000,
+      "size": -1
+    },
+    {
+      "id": "00000000000000000000000000002611",
+      "owner": "ONSGeography_data",
+      "title": "ONS Postcode Directory (November 2026)",
+      "name": "ONSPD_NOV_2026.zip",
+      "type": "CSV Collection",
+      "typeKeywords": [
+        "CSV Collection",
+        "zip"
+      ],
+      "modified": 1796040697000,
+      "size": -1
+    },
+    {
+      "id": "00000000000000000000000000002608",
+      "owner": "ONSGeography_data",
+      "title": "ONS Postcode Directory (August 2026)",
+      "name": "ONSPD_AUG_2026.zip",
+      "type": "CSV Collection",
+      "typeKeywords": [
+        "CSV Collection",
+        "zip"
+      ],
+      "modified": 1788775767000,
+      "size": -1
+    },
+    {
+      "id": "0000000000000000000000000002608a",
+      "owner": "ONSGeography_data",
+      "title": "ONS Postcode Directory (August 2026) User Guide",
+      "name": "ONSPD_User_Guide_August_2026.zip",
+      "type": "CSV Collection",
+      "typeKeywords": [
+        "CSV Collection",
+        "zip"
+      ],
+      "modified": 1788262725000,
+      "size": -1
+    },
+    {
+      "id": "00000000000000000000000000002402",
+      "owner": "ONSGeography_data",
+      "title": "ONS Postcode Directory (February 2024) for the UK",
+      "name": "ONSPD_FEB_2024_UK.zip",
+      "type": "CSV Collection",
+      "typeKeywords": [
+        "CSV Collection",
+        "zip"
+      ],
+      "modified": 1758191955000,
+      "size": -1
+    },
+    {
+      "id": "00000000000000000000000000001608",
+      "owner": "ONSGeography_data",
+      "title": "ONS Postcode Directory (August 2016) for the UK (V2)",
+      "name": "ONSPD_AUG_2016_UK_V2.zip",
+      "type": "CSV Collection",
+      "typeKeywords": [
+        "CSV Collection",
+        "zip"
+      ],
+      "modified": 1754898652000,
+      "size": -1
+    }
+  ]
+}

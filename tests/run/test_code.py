@@ -197,10 +197,15 @@ def test_a_zip_is_hashed_by_its_own_fetch_and_reader() -> None:
     )
     reader = reached_code(root=SRC, entries=(build_zipped.__module__,))
     assert hashes.tables[crime].code_hash == reader.code_hash
-    # It reads the members safely and cleans what it reads, and does not
-    # reach the reader of a file without a header row
-    assert {"fryer.core.zip_members", "fryer.clean.table"} <= set(reader.modules)
-    assert "fryer.clean.headerless" not in reader.modules
+    # It reads the members safely, by their header rows or by position, and
+    # cleans what it reads, and does not reach the build of a single file
+    assert {
+        "fryer.core.zip_members",
+        "fryer.clean.headed",
+        "fryer.clean.headerless",
+        "fryer.clean.table",
+    } <= set(reader.modules)
+    assert "fryer.clean.configured" not in reader.modules
 
 
 REGIONS = "ons.regions_december_2023"

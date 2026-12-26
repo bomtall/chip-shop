@@ -85,7 +85,13 @@ def _check(*, fetch: FetchRow, passed: bool) -> CheckRow:
 
 
 FETCHED = _fetch(run=FIRST, content=OLD)
-SAME = Probed(final_url=FETCHED.final_url, etag='"v1"', last_modified=WHEN, size=SIZE)
+SAME = Probed(
+    url=FETCHED.url,
+    final_url=FETCHED.final_url,
+    etag='"v1"',
+    last_modified=WHEN,
+    size=SIZE,
+)
 
 
 @pytest.mark.parametrize(
@@ -109,8 +115,23 @@ SAME = Probed(final_url=FETCHED.final_url, etag='"v1"', last_modified=WHEN, size
                 " is fetched again to be hashed"
             ),
         ),
+        (
+            # Republished under a new item, a file alike by every marker is
+            # still another file
+            SAME.model_copy(update={"url": f"https://{HOST}/sales-2024-again.csv"}),
+            (
+                f"its file moved since run {FIRST} fetched it, from"
+                f" https://{HOST}/sales-2024.csv to"
+                f" https://{HOST}/sales-2024-again.csv"
+            ),
+        ),
     ],
-    ids=["a new ETag", "a later date and a new size", "nothing to compare"],
+    ids=[
+        "a new ETag",
+        "a later date and a new size",
+        "nothing to compare",
+        "a file moved",
+    ],
 )
 def test_a_source_that_changed_or_cannot_tell_is_stale(
     probed: Probed, why: str
@@ -202,6 +223,7 @@ def _probe_held(
             graph=_graph(tmp_path=tmp_path),
             expected=EXPECTED,
             snapshot=snapshot,
+            listed={},
             fetches=(FETCHED,),
             checks=(),
         )
@@ -224,7 +246,7 @@ def test_only_raw_readers_see_is_asked_after(tmp_path: Path) -> None:
 
     assert [(seen.method, seen.at) for seen in routes.seen] == [("HEAD", url)]
     assert probes.heads == {
-        held: Probed(final_url=url, etag='"v2"', last_modified=None, size=SIZE)
+        held: Probed(url=url, final_url=url, etag='"v2"', last_modified=None, size=SIZE)
     }
     assert probes.stale == {
         held: f"the source changed since run {FIRST} fetched it: its ETag changed"

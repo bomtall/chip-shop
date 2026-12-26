@@ -5,16 +5,15 @@ import polars as pl
 from fryer.clean.written import written_fields
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
-    from fryer.core.declaration import Table
 
-
-def scan_headerless_csv(*, path: Path, table: Table) -> pl.LazyFrame:
-    # A file with no header row names nothing, so its fields are the declared
-    # columns by position. Every field is read as text, for clean_table to cast,
-    # and a row with more fields than are declared fails the build
-    names = list(table.source_names().values())
+def scan_headerless_csv(*, path: Path, names: Sequence[str]) -> pl.LazyFrame:
+    # A file with no header row names nothing, so its fields are the names
+    # given, the declared columns' in the source, by position. Every field is
+    # read as text, for clean_table to cast, and a row with more fields than
+    # are named fails the build
     raw = pl.scan_csv(
         path,
         has_header=False,

@@ -33,7 +33,10 @@ CRIME_MONTHS = 187
 STATIC = 'kind = "static"\nvalues = ["2021", "2011"]'
 # The repo's datasets that discover their keys, offering none, so the keys
 # listed are the ranges alone
-NONE_OFFERED = {"raw.dft.road_collisions": frozenset[str]()}
+NONE_OFFERED = {
+    "raw.dft.road_collisions": frozenset[str](),
+    "raw.ons.postcode_directory": frozenset[str](),
+}
 
 
 def _graph(*, directory: Path, texts: dict[str, str]) -> Graph:

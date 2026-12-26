@@ -10,16 +10,19 @@ from fryer.core.declaration import (
 from fryer.core.frozen import FrozenModel
 from fryer.fetch.errors import FetchError
 from fryer.fetch.listing import discover
+from fryer.fetch.located import Located, locate
+from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import UtcDatetime
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from fryer.core.clock import Clock
+    from fryer.core.declaration import Keys
     from fryer.core.graph import Graph
     from fryer.fetch.client import HttpClient
-    from fryer.store.interface import KeyRef
+    from fryer.store.ledger_export import FetchRow
 
 
 class Listed(FrozenModel):
@@ -27,7 +30,8 @@ class Listed(FrozenModel):
     asset: AssetName
     started_at: UtcDatetime
     ended_at: UtcDatetime
-    offered: frozenset[Key]
+    # Each key with its file's url
+    offered: dict[Key, str]
     error: str | None
 
 
@@ -61,7 +65,7 @@ def list_keys(
     listed: list[Listed] = []
     for lister in _listers(graph=graph):
         started = clock.now()
-        offered: frozenset[Key] = frozenset()
+        offered: dict[Key, str] = {}
         error = None
         try:
             offered = discover(
@@ -94,9 +98,42 @@ def discovered_keys(
     source whose listing failed keeps the keys it had. Without listings, as for
     a plan, which does not reach the network, that is all there is.
     """
-    offered = {each.asset: each.offered for each in listed}
+    offered = {each.asset: frozenset(each.offered) for each in listed}
     return {
         asset: frozenset(ref.key for ref in snapshot if ref.asset == asset)
         | offered.get(asset, frozenset())
         for asset in (lister.asset for lister in _listers(graph=graph))
     }
+
+
+def listed_urls(*, listed: tuple[Listed, ...]) -> dict[KeyRef, str]:
+    # Where each key a listing offered this run is, by its asset and key
+    return {
+        KeyRef(asset=each.asset, key=key): url
+        for each in listed
+        for key, url in each.offered.items()
+    }
+
+
+def located(
+    *,
+    source: Source,
+    keys: Keys | None,
+    ref: KeyRef,
+    listed: Mapping[KeyRef, str],
+    fetches: Sequence[FetchRow],
+) -> Located:
+    # Where a raw key's file is: as listed this run, else as its newest fetch
+    # recorded, for a source whose keys' urls only a listing gives
+    fetched = [
+        fetch.url
+        for fetch in fetches
+        if fetch.asset == ref.asset and fetch.key == ref.key
+    ]
+    return locate(
+        source=source,
+        keys=keys,
+        key=ref.key,
+        listed=listed.get(ref),
+        fetched=fetched[-1] if fetched else None,
+    )

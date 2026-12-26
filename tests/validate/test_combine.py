@@ -1,11 +1,12 @@
 import math
+import sys
 from datetime import UTC, datetime
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from fryer.validate.combine import combine_profiles
@@ -87,12 +88,22 @@ def _assert_moments(*, moments: Moments | None, values: Sequence[float]) -> None
     assert moments.mean == pytest.approx(float(mean), rel=1e-12, abs=1e-9 * scale)
     for power, measured in enumerate((moments.m2, moments.m3, moments.m4), start=2):
         true = float(sum(deviation**power for deviation in deviations))
-        tolerance = 1e-9 * len(values) * scale**power
+        # A moment below the smallest normal float has lost its digits, and the
+        # profiler takes it as zero
+        tolerance = max(
+            1e-9 * len(values) * scale**power, len(values) * sys.float_info.min
+        )
         assert measured == pytest.approx(true, rel=1e-9, abs=tolerance)
+
+
+def _priced(*, price: float | None) -> dict[str, object]:
+    return {name: price if name == "price" else None for name in SCHEMA}
 
 
 @settings(deadline=None)
 @given(keys=KEYS)
+# Found by hypothesis: a fourth moment of about 1e-311, too small for a normal float
+@example(keys=[[_priced(price=price) for price in (None, 0.0, 2.985e-78)]])
 def test_an_asset_combined_from_its_keys_equals_its_whole_profile(
     keys: list[list[dict[str, object]]],
 ) -> None:
