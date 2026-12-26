@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"SP.DYN.LE00.IN" = "31f4c2cad164bc9ef64278610e002961b9521c6022a061420f8767684fb62436"
