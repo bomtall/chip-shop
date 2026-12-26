@@ -1,0 +1,106 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "all"
+# The header and two whole rows, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops after its fortieth field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "all"
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_column_added_upstream"
+key = "all"
+# As a release that adds a measure writes it, ghg_per_gdp, in its alphabetical
+# place, so every row has one field more than is declared
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_column_under_its_old_name"
+key = "all"
+# total_energy_supply headed primary_energy_consumption, as releases before
+# 2026-11-10 wrote it, so each row still has its 79 fields
+build_error = "the source has no column total_energy_supply"
+
+[[variants]]
+name = "a_population_with_a_fraction"
+key = "all"
+build_error = "conversion from `str` to `i64` failed in column 'population'"
+
+[[variants]]
+name = "an_emission_written_na"
+key = "all"
+# As a writer in R puts a value it lacks, where the source leaves it empty
+build_error = "conversion from `str` to `f64` failed in column 'co2'"
+
+# The built key
+
+[[variants]]
+name = "a_country_year_given_twice"
+key = "all"
+# Fixture-on-Sea's 2025 given the year of its 2024
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_country_left_empty"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_negative_co2_emission"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "co2" }]
+
+[[variants]]
+name = "every_co2_value_in_tonnes"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "co2" }]
+
+[[variants]]
+name = "carbon_intensity_in_kilograms_per_kilowatt_hour"
+key = "all"
+# As releases before 2026-06-01 wrote it
+caught_by = [{ validator = "median", column_name = "co2_per_unit_energy" }]
+
+[[variants]]
+name = "every_population_in_thousands"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "population" }]
+
+[[variants]]
+name = "every_share_a_fraction_of_one"
+key = "all"
+# Every share_global_ column, of which share_global_co2 alone has bounds
+caught_by = [{ validator = "maximum", column_name = "share_global_co2" }]
