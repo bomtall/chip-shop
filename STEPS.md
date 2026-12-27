@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.7, 4.8, 7.4, 7.5, 8.2c and 9.1**, built in parallel and waiting for review; 4.8's 32 years are built and published in a personal space, 2009 by its waiver. **16.1a and 16.5d** are built in parallel too, and wait for review. Phases 1 to 3, steps 4.1 to 4.6, 5.1 to 5.9, 5.8b, 6.1 to 6.6, 7.1 to 7.3, 8.1 to 8.6, 8.2b, 9.2 and 16.5a to 16.5c are merged.
+Current steps: **4.7, 4.8, 7.4, 7.5, 8.2c and 9.1**, built in parallel and waiting for review; 4.8's 32 years are built and published in a personal space, 2009 by its waiver. **16.1a and 16.5d** are built in parallel too, and wait for review. **16.0, 16.2a and 16.3a** are built in parallel too, and wait for review. Phases 1 to 3, steps 4.1 to 4.6, 5.1 to 5.9, 5.8b, 6.1 to 6.6, 7.1 to 7.3, 8.1 to 8.6, 8.2b, 9.2 and 16.5a to 16.5c are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -243,10 +243,13 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 
 | | Id | Step | Done when |
 |---|---|---|---|
+| ◐ | 16.0 | Spreadsheets read: XLSX and ODS through fastexcel, a table found by its declared sheet and header cell, and the `http_spreadsheet` pattern | Tables read from XLSX and ODS fixtures are cleaned as their columns declare, and a renamed sheet, a moved table or an error cell fails loudly |
 | ◐ | 16.1a | The ONS time series datasets (`catalogue/uk.csv`, source `ons`), each one wide CSV, through the `ons_time_series` pattern | As 16.1b, a new release being found by its ETag |
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
-| ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1b |
-| ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1b; a changed page layout fails loudly, not silently |
+| ◐ | 16.2a | GOV.UK statistical data sets published as CSV (`govuk`), each found on its page through the Content API by the `govuk_attachment` pattern: DESNZ's stacked electricity and gas consumption by region and by strategic authority, Defra's straights feed prices and its wholesale fruit and vegetable prices | As 16.1b, a new release being found by its attachment's new url |
+| ☐ | 16.2b | The remaining GOV.UK statistical data sets, read as spreadsheets through 16.0 | As 16.1b |
+| ◐ | 16.3a | NHS England's statistical work areas whose CSV files its WordPress REST API lists, through the `wordpress_pages` listing: A&E attendances and emergency admissions, and cancelled elective operations. NHS Digital's eleven are left out, as `files.digital.nhs.uk`'s `robots.txt` disallows every agent | As 16.1b; a changed page layout fails loudly, not silently |
+| ☐ | 16.3b | The remaining NHS statistics: spreadsheets through 16.0, and files whose url changes with each upload once a listing of one key is built | As 16.3a |
 | ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
 | ☑ | 16.5a | The World Bank (`catalogue/world.csv`, source `wb`): the `world_bank_paged` pattern, one key per indicator holding its whole series, and its first three indicators, population, GDP growth and life expectancy | As 16.1b, a new release being an update of the source, which the probe finds; a slow or timed-out API is retried, not failed at once |
 | ☑ | 16.5b | Eurostat (`estat`), its six datasets through `http_file` | As 16.1b |
