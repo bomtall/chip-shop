@@ -1,0 +1,52 @@
+name = "derived.price_paid_by_lsoa"
+description = "Sales of residential property in England and Wales counted and totalled per 2021 lower layer super output area and month of sale, each placed by its postcode in the newest ONS Postcode Directory, one key per year of sale."
+licence = "OGL-3.0"
+attribution = "Contains HM Land Registry data © Crown copyright and database right. This data is licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.price_paid:by_lsoa"
+
+# Each year of sales by the newest directory, so a new release rebuilds every
+# year, placing each sale by the postcodes as they are now
+[reads]
+"land_registry.price_paid" = "same"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["lsoa_2021_code", "month"]
+
+[table.columns.lsoa_2021_code]
+dtype = "str"
+kind = "lsoa_code"
+
+# The first day of the month of sale
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+[table.columns.sales]
+dtype = "i64"
+
+[table.columns.total_price]
+dtype = "i64"
+kind = "money_gbp"
+
+# Half way between the two middle prices where the sales are even in number
+[table.columns.median_price]
+dtype = "f64"
+kind = "money_gbp"
+digits = 15
+
+# A postcode the directory holds twice places a sale twice, which a count per
+# area hides
+[[table.validators]]
+name = "lookup_key_unique"
+params = { lookup = "ons.postcode_directory", columns = ["postcode"] }
+
+# A sale lost to a postcode the directory lacks, or one held twice, moves
+# the count and the total away from the sales they count
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "sales", base = "land_registry.price_paid", max_change = 0.01, change = "share" }
+
+[[table.validators]]
+name = "total_conserved"
+params = { column = "total_price", base = "land_registry.price_paid", base_column = "price", max_change = 0.01, change = "share" }

@@ -16,9 +16,16 @@ from fryer.run.attempts import failed_attempts
 from fryer.run.awaiting import current_data_ids
 from fryer.run.build import build_key
 from fryer.run.cleared import cleared
-from fryer.run.code import code_hashes, pattern_of, source_of, table_of
+from fryer.run.code import (
+    code_hashes,
+    derived_build,
+    pattern_of,
+    source_of,
+    table_of,
+)
 from fryer.run.comparison import comparisons
 from fryer.run.declared import undeclared
+from fryer.run.derived import derive_key, input_frames
 from fryer.run.discovery import discovered_keys, list_keys, listed_urls, located
 from fryer.run.judge import StoredProfiles, baseline_of, judge_key, profile_key
 from fryer.run.judgement import Judgement
@@ -37,6 +44,7 @@ from fryer.run.output import (
 from fryer.run.planner import Holdings
 from fryer.run.probing import Probes, probe_held, unchanged
 from fryer.run.promotion import Move, decided, held_assets, ready
+from fryer.run.proof import aliased_unrebuilt, proofs, trusted
 from fryer.run.quarantine import judge_download
 from fryer.run.release import held_version, judged_again, stored_judgement
 from fryer.run.run_id import new_run_id
@@ -71,6 +79,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from fryer.core.clock import Clock
+    from fryer.core.declaration import Declaration, ProofLevel, Table
     from fryer.core.graph import Graph
     from fryer.core.ids import ContentHash, DataId, RunId
     from fryer.core.keys import ExpectedKey
@@ -81,6 +90,7 @@ if TYPE_CHECKING:
     from fryer.run.declared import Goldens
     from fryer.run.discovery import Listed
     from fryer.run.key_filter import KeyFilter
+    from fryer.run.planner import AssetHashes
     from fryer.run.promotion import Promotion
     from fryer.validate.validator import Baseline
     from fryer.validate.waiver import Waiver
@@ -229,6 +239,9 @@ class _Run:
     )
     # Where each key a listing offered this run is
     _listed: dict[KeyRef, str] = field(default_factory=dict, init=False)
+    # The assets promotion found may be proved by less than a full rebuild,
+    # which the plan rebuilds that much of
+    _proofs: dict[AssetName, ProofLevel] = field(default_factory=dict, init=False)
 
     def go(self, *, started: datetime, location: Path, code: Code) -> RunOutput:
         # Each source that lists its keys is asked what it offers first, so the
@@ -422,6 +435,7 @@ class _Run:
             changed=self._probes.stale,
             budget=self.budget,
             asked=self.asked,
+            proofs=self._proofs,
         )
         step = self._step(
             action=StepAction.PLAN,
@@ -449,6 +463,15 @@ class _Run:
             expected=expected, hashes=hashes.tables, snapshot=self._snapshot
         )
         runs = self.ledger.read(row_type=RunRow)
+        self._proofs = proofs(
+            declarations=self.graph.declarations,
+            expected=expected,
+            hashes=hashes.tables,
+            snapshot=self._snapshot,
+            versions=self._versions,
+            runs=runs,
+            goldens=self.goldens,
+        )
         whole = {
             asset
             for asset, keys in expected.items()
@@ -474,6 +497,16 @@ class _Run:
             versions=self._versions,
             snapshot=self._snapshot,
             current=current,
+            trusted=frozenset(
+                trusted(
+                    expected=expected,
+                    hashes=hashes.tables,
+                    snapshot=self._snapshot,
+                    versions=self._versions,
+                    current=current,
+                    proofs=self._proofs,
+                )
+            ),
         ):
             if each.asset not in whole:
                 continue
@@ -492,7 +525,11 @@ class _Run:
                     goldens=self.goldens,
                 ),
             )
-            self._decide(promotion=promotion)
+            self._decide(
+                promotion=promotion,
+                expected={each.key: each for each in expected[each.asset]},
+                hashes=hashes.tables[each.asset],
+            )
             moved.add(each.asset)
         # A hold whose asset no longer waits for promotion, as its change was
         # undone or changed again, stands no longer, and status says so
@@ -513,7 +550,13 @@ class _Run:
         # Read back, so the plan sees which rebuilds were aliased
         self._versions = self.ledger.read(row_type=VersionRow)
 
-    def _decide(self, *, promotion: Promotion) -> None:
+    def _decide(
+        self,
+        *,
+        promotion: Promotion,
+        expected: Mapping[Key, ExpectedKey],
+        hashes: AssetHashes,
+    ) -> None:
         started = self.clock.now()
         held = promotion.move == Move.HOLD
         # A step of the whole asset, as it moves as a whole
@@ -536,12 +579,26 @@ class _Run:
         # new keys are published as any new key is, taken up by the plan under
         # the budget, so fryer plan shows them as this run works them, by this
         # run or a later one. The versions aliased hold what readers see
-        # already
+        # already, and so do those of the keys a proof level left unrebuilt
         promotes = promotion.move == Move.PROMOTE
         if promotes:
             self._moves.append(step)
+        unrebuilt = [
+            row
+            for key in promotion.trusted
+            for row in aliased_unrebuilt(
+                run=self.run,
+                ref=KeyRef(asset=promotion.asset, key=key),
+                expected=expected[key],
+                hashes=hashes,
+                snapshot=self._snapshot,
+                size=self.store.size(
+                    content=self._snapshot[KeyRef(asset=promotion.asset, key=key)]
+                ),
+            )
+        ]
         self.ledger.record_aliased(
-            rows=[] if promotes else [step], versions=promotion.aliased
+            rows=[] if promotes else [step, *unrebuilt], versions=promotion.aliased
         )
         for key, content in promotion.pointers.items():
             ref = KeyRef(asset=promotion.asset, key=key)
@@ -608,12 +665,7 @@ class _Run:
         if saved is not None:
             self._done(ref=ref, content=saved)
             return
-        self._build(
-            ref=ref,
-            building=building,
-            # A config-driven table reads its own source's raw, key for key
-            raw=self._seen()[KeyRef(asset=f"{RAW_PREFIX}{ref.asset}", key=ref.key)],
-        )
+        self._build(ref=ref, building=building)
 
     def _building(
         self, *, ref: KeyRef, expected: ExpectedKey, hashes: CodeHashes
@@ -725,7 +777,9 @@ class _Run:
                     asset=ref.asset,
                     key=ref.key,
                     data=self.store.scan_object(content=content),
-                    inputs=NO_INPUTS,
+                    # As it was built from, since its data id is the one
+                    # it was built under
+                    inputs=self._inputs(declaration=declaration, building=building),
                     profile=profile,
                     baseline=baseline,
                     judged_at=judged_at,
@@ -835,18 +889,48 @@ class _Run:
         )
         self._decided(judgement=judgement)
 
-    def _build(self, *, ref: KeyRef, building: _Building, raw: ContentHash) -> None:
+    def _inputs(
+        self, *, declaration: Declaration, building: _Building
+    ) -> Mapping[AssetName, pl.LazyFrame]:
+        # What a key is built from and judged against: the tables a derived
+        # key reads, or none for a table built from its own source's raw
+        if declaration.source is not None:
+            return NO_INPUTS
+        return input_frames(store=self.store, reads=building.reads)
+
+    def _made(
+        self,
+        *,
+        ref: KeyRef,
+        declaration: Declaration,
+        table: Table,
+        inputs: Mapping[AssetName, pl.LazyFrame],
+    ) -> ContentHash:
+        if declaration.source is None:
+            return derive_key(
+                store=self.store,
+                build=derived_build(declaration=declaration),
+                table=table,
+                inputs=inputs,
+            )
+        return build_key(
+            store=self.store,
+            source=declaration.source,
+            table=table,
+            key=ref.key,
+            # A config-driven table reads its own source's raw, key for key
+            raw=self._seen()[KeyRef(asset=f"{RAW_PREFIX}{ref.asset}", key=ref.key)],
+            work=self.work,
+        )
+
+    def _build(self, *, ref: KeyRef, building: _Building) -> None:
         declaration = self.graph.declarations[ref.asset]
         table = table_of(declaration=declaration)
         started = self.clock.now()
         try:
-            content = build_key(
-                store=self.store,
-                source=source_of(declaration=declaration),
-                table=table,
-                key=ref.key,
-                raw=raw,
-                work=self.work,
+            inputs = self._inputs(declaration=declaration, building=building)
+            content = self._made(
+                ref=ref, declaration=declaration, table=table, inputs=inputs
             )
         except BUILD_ERRORS as error:
             self._fail(
@@ -914,7 +998,7 @@ class _Run:
                 asset=ref.asset,
                 key=ref.key,
                 data=self.store.scan_object(content=content),
-                inputs=NO_INPUTS,
+                inputs=inputs,
                 profile=profile,
                 baseline=baseline,
                 judged_at=judged_at,

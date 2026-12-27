@@ -40,8 +40,23 @@ def logic_changed(
     # config or environment than it is built by now: a key built now would be
     # of new logic beside the old. A key rebuilt to what readers see counts as
     # built now, as its version under today's hashes holds the same content
-    return any(
-        not same_code(ref=ref, hashes=hashes, held=snapshot[ref], versions=versions)
+    return bool(
+        changed_keys(refs=refs, hashes=hashes, snapshot=snapshot, versions=versions)
+    )
+
+
+def changed_keys(
+    *,
+    refs: Iterable[KeyRef],
+    hashes: AssetHashes,
+    snapshot: Mapping[KeyRef, ContentHash],
+    versions: Sequence[VersionRow],
+) -> list[KeyRef]:
+    # Those of refs readers see as built by other code, config or environment
+    # than now, in the order given
+    return [
+        ref
         for ref in refs
         if ref in snapshot
-    )
+        and not same_code(ref=ref, hashes=hashes, held=snapshot[ref], versions=versions)
+    ]

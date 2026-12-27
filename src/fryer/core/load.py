@@ -6,11 +6,14 @@ from pydantic import ValidationError
 from fryer.core.declaration import Declaration
 from fryer.core.fetch_pattern import pattern_problems
 from fryer.core.vocabulary import vocabulary_problems
+from fryer.validate.registry import RegistryError, declared_validator
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from pydantic_core import ErrorDetails
+
+    from fryer.core.declaration import Table
 
 
 class DeclarationError(Exception):
@@ -36,7 +39,10 @@ def load_declaration(*, path: Path) -> Declaration:
         problems = [describe_error(error=each) for each in error.errors()]
         _refuse(path=path, problems=problems)
     if declaration.table is not None:
-        problems = vocabulary_problems(table=declaration.table)
+        problems = [
+            *vocabulary_problems(table=declaration.table),
+            *_validator_problems(table=declaration.table),
+        ]
         if problems:
             _refuse(path=path, problems=problems)
     problems = pattern_problems(declaration=declaration)
@@ -51,6 +57,24 @@ def load_declaration(*, path: Path) -> Declaration:
     return declaration
 
 
+def _validator_problems(*, table: Table) -> list[str]:
+    # Each declared validator built as a run builds it, so a parameter it
+    # does not take, or one it needs and lacks, is found as the file loads
+    problems: list[str] = []
+    for place, declared in enumerate(table.validators):
+        where = ("table", "validators", str(place))
+        try:
+            declared_validator(declared=declared)
+        except RegistryError as error:
+            problems.append(f"{'.'.join(where)}.name: {error}")
+        except ValidationError as error:
+            problems += [
+                _described(within=(*where, "params"), error=each)
+                for each in error.errors()
+            ]
+    return problems
+
+
 def _refuse(*, path: Path, problems: list[str]) -> NoReturn:
     listed = "\n".join(f"  {problem}" for problem in problems)
     msg = f"{path}:\n{listed}"
@@ -58,5 +82,10 @@ def _refuse(*, path: Path, problems: list[str]) -> NoReturn:
 
 
 def describe_error(*, error: ErrorDetails) -> str:
-    where = ".".join(str(part) for part in error["loc"]) or "the file"
+    return _described(within=(), error=error)
+
+
+def _described(*, within: tuple[str, ...], error: ErrorDetails) -> str:
+    # within names where the model that refused it is, in the file
+    where = ".".join([*within, *(str(part) for part in error["loc"])]) or "the file"
     return f"{where}: {error['msg'].removeprefix('Value error, ')}"

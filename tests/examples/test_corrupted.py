@@ -12,21 +12,21 @@ from tests.examples.corrupted import (
     variant_files,
     variants,
 )
-from tests.examples.golden import ASSETS, fixtures
+from tests.examples.golden import SOURCED, fixtures
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-KEYS = [(asset, key) for asset in ASSETS for key in fixtures(asset=asset)]
+KEYS = [(asset, key) for asset in SOURCED for key in fixtures(asset=asset)]
 VARIANTS = [
     pytest.param(asset, variant, id=f"{asset}-{variant.name}")
-    for asset in ASSETS
+    for asset in SOURCED
     for variant in variants(asset=asset)
 ]
 NULL_PRICE = Caught(validator=ValidatorName.NOT_NULL, column_name="price")
 
 
-@pytest.mark.parametrize("asset", ASSETS)
+@pytest.mark.parametrize("asset", SOURCED)
 def test_each_variant_of_an_example_has_its_file_and_its_fixture_key(
     asset: str,
 ) -> None:

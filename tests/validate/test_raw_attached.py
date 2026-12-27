@@ -172,6 +172,13 @@ def test_an_ons_time_series_no_table_is_read_from_is_judged_by_size_alone() -> N
     assert raw_validators(declaration=declared, key="2024") == EVERY
 
 
+def test_an_answer_of_gho_records_is_judged_as_no_error_page() -> None:
+    # As pages of World Bank records are, since the fetch checked it as it kept it
+    assert raw_validators(
+        declaration=declaration(asset="who.life_expectancy"), key="WHOSIS_000001"
+    ) == (*EVERY, RawNotHtml())
+
+
 def test_a_file_a_govuk_page_attaches_is_judged_as_one_file_of_text() -> None:
     # The file the page attaches, not the page, as http_file's is judged
     assert raw_validators(

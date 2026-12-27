@@ -1,10 +1,12 @@
 import tempfile
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
     RAW_PREFIX,
     AssetName,
@@ -16,14 +18,18 @@ from fryer.core.declaration import (
 )
 from fryer.core.golden import EXAMPLES as EXAMPLES_FOLDER
 from fryer.core.golden import Golden, golden_path, parse_golden
+from fryer.core.graph import load_graph
+from fryer.core.keys import expected_keys
 from fryer.core.load import load_declaration
 from fryer.fetch.listing import offered as listing_offers
 from fryer.run.build import configured, digits_of
+from fryer.run.code import derived_build
+from fryer.run.derived import derive_key, input_frames
 from fryer.store.disk import DiskStore
 from tests.examples.zipped import served
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
 
     from fryer.core.ids import ContentHash
 
@@ -36,6 +42,12 @@ RAW = "raw"
 # Beside the raw fixture of a dataset that discovers its keys: its source's
 # listing as the source serves it, trimmed, and with no real data in it
 LISTING = "listing.json"
+# Beside a derived asset's golden: a fixture of each input whose own example
+# would not do, as one whose sales are at postcodes the directory's example
+# does not hold, laid out as that input's raw fixture is
+INPUTS = "inputs"
+# Any fixed time after every fixture key, so the keys listed do not change
+LISTED_AT = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 ASSETS = sorted(folder.name for folder in EXAMPLES.iterdir())
 # The one command that writes every golden; a golden that differs from what
 # it writes fails the tests, so its diff is how a change of output is declared
@@ -49,6 +61,12 @@ HEADING = f"""\
 
 def declaration(*, asset: str) -> Declaration:
     return load_declaration(path=DATASETS / f"{asset}.toml")
+
+
+# An example of a dataset that fetches is a raw fixture; one of an asset built
+# from others is the examples of what it reads
+SOURCED = [asset for asset in ASSETS if declaration(asset=asset).source is not None]
+DERIVED = [asset for asset in ASSETS if asset not in SOURCED]
 
 
 def named(*, path: Path) -> str:
@@ -73,9 +91,42 @@ def offered() -> dict[AssetName, frozenset[Key]]:
 
 
 def fixtures(*, asset: str) -> dict[Key, Path]:
+    return _by_key(folder=EXAMPLES / asset / RAW)
+
+
+def _by_key(*, folder: Path) -> dict[Key, Path]:
     # By key, in key order, which is the order of the periods
-    files = sorted((EXAMPLES / asset / RAW).iterdir())
-    return {named(path=path): path for path in files}
+    return {named(path=path): path for path in sorted(folder.iterdir())}
+
+
+def input_fixtures(*, asset: str, read: AssetName) -> dict[Key, Path]:
+    # A derived example's own fixture of an input, else the input's example
+    own = EXAMPLES / asset / INPUTS / read
+    return _by_key(folder=own if own.is_dir() else EXAMPLES / read / RAW)
+
+
+def derived_keys(*, asset: str) -> dict[Key, Mapping[AssetName, tuple[Key, ...]]]:
+    # Each key the graph expects of a derived asset whose every read has a
+    # fixture, with the keys it reads
+    listing = expected_keys(
+        graph=load_graph(directory=DATASETS),
+        clock=FrozenClock(at=LISTED_AT),
+        discovered=offered(),
+    )
+    return {
+        each.key: each.reads
+        for each in listing[asset]
+        if all(
+            set(keys) <= set(input_fixtures(asset=asset, read=read))
+            for read, keys in each.reads.items()
+        )
+    }
+
+
+def example_keys(*, asset: str) -> list[Key]:
+    if asset in SOURCED:
+        return list(fixtures(asset=asset))
+    return list(derived_keys(asset=asset))
 
 
 def read_golden(*, asset: str) -> Golden:
@@ -133,6 +184,45 @@ def build(*, asset: str, key: Key, raw: Path, location: Path) -> ContentHash:
             primary_key=table.primary_key,
             digits=digits_of(table=table),
         )
+
+
+def derived_inputs(
+    *, asset: str, key: Key, location: Path
+) -> dict[AssetName, pl.LazyFrame]:
+    # What a derived key reads, each input key built from its fixture and kept
+    # as a run keeps it, read as a run reads it
+    reads = {
+        read: {
+            each: build(
+                asset=read,
+                key=each,
+                raw=input_fixtures(asset=asset, read=read)[each],
+                location=location,
+            )
+            for each in keys
+        }
+        for read, keys in derived_keys(asset=asset)[key].items()
+    }
+    return input_frames(store=DiskStore(location=location), reads=reads)
+
+
+def derive(*, asset: str, key: Key, location: Path) -> ContentHash:
+    # One derived key built from its inputs' fixtures, as a run builds it
+    return derive_key(
+        store=DiskStore(location=location),
+        build=derived_build(declaration=declaration(asset=asset)),
+        table=declared_table(asset=asset),
+        inputs=derived_inputs(asset=asset, key=key, location=location),
+    )
+
+
+def built(*, asset: str, key: Key, location: Path) -> ContentHash:
+    # Any example's key, fetched or derived
+    if asset in SOURCED:
+        return build(
+            asset=asset, key=key, raw=fixtures(asset=asset)[key], location=location
+        )
+    return derive(asset=asset, key=key, location=location)
 
 
 def every_key(*, asset: str) -> pl.DataFrame:

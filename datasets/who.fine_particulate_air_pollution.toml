@@ -1,0 +1,158 @@
+name = "who.fine_particulate_air_pollution"
+description = "The mean annual concentration of fine particulate matter, PM2.5, in micrograms per cubic metre, in all areas and in cities, towns, urban and rural areas, for each country and for WHO's, the UN's, the Global Burden of Disease's and the World Bank's groupings of countries and the world, each year since 2010: the Global Health Observatory's indicator SDGPM25, Concentrations of fine particulate matter (PM2.5), as one key holding the whole series."
+licence = "WHO's terms of use for its datasets: for public health purposes, with attribution, and not sold, nor altered beyond style without WHO's written authorization"
+attribution = "WHO, Concentrations of fine particulate matter (PM2.5) (SDGPM25), Global Health Observatory, in the year and on the day of its fetch, with the data the countries concerned provided to WHO."
+
+[source]
+fetch = "gho_odata"
+# The Global Health Observatory's OData API, every record of an indicator in
+# one answer
+url = "https://ghoapi.azureedge.net/api/{key}"
+hosts = ["ghoapi.azureedge.net"]
+terms = "https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions"
+
+# The API serves only the latest revision of each record, and any year may be
+# revised, so the whole series is one key, the indicator's code, fetched again
+# whenever a record is dated later than any before
+[keys]
+kind = "static"
+values = ["SDGPM25"]
+
+[table]
+# A record is of a place, a year and a type of area
+primary_key = ["location_type", "location_code", "year", "dim1_code"]
+
+# Every GHO indicator's records hold these fields, read by WHO's names
+
+# WHO's id of the record
+[table.columns.id]
+dtype = "i64"
+source_name = "Id"
+
+[table.columns.indicator_code]
+dtype = "str"
+source_name = "IndicatorCode"
+
+# The place a value is for: a country, by its ISO 3166 code of three letters,
+# or a grouping of countries, such as a WHO region, a World Bank income group
+# or the world, by WHO's code, each kind of place named by its type. Kept as
+# written, as WHO adds groupings
+[table.columns.location_type]
+dtype = "str"
+source_name = "SpatialDimType"
+
+[table.columns.location_code]
+dtype = "str"
+source_name = "SpatialDim"
+
+# The WHO region a country is in, by its code and its name; empty for a
+# grouping
+[table.columns.parent_location_code]
+dtype = "str"
+source_name = "ParentLocationCode"
+
+[table.columns.parent_location]
+dtype = "str"
+source_name = "ParentLocation"
+
+# Every record seen is of a year, so a period of another kind, which the year
+# would not hold, fails the build
+[table.columns.period_type]
+dtype = "str"
+source_name = "TimeDimType"
+map = { YEAR = "year" }
+
+[table.columns.year]
+dtype = "i64"
+source_name = "TimeDim"
+
+# The period as WHO shows it, which may span years, as 2016-2024 does for a
+# grouping's latest figure, and its first and last days as WHO writes them, at
+# midnight in Central European winter time, which in UTC is the day before
+[table.columns.period]
+dtype = "str"
+source_name = "TimeDimensionValue"
+
+[table.columns.period_begin]
+dtype = "str"
+source_name = "TimeDimensionBegin"
+
+[table.columns.period_end]
+dtype = "str"
+source_name = "TimeDimensionEnd"
+
+# Up to three breakdowns of the value, each a type, such as SEX, AGEGROUP or
+# WEALTHQUINTILE, and a code of that type, such as SEX_FMLE, as WHO writes
+# them; empty where an indicator has fewer. One indicator may break down by
+# two types in the same place, as anaemia does by sex and by severity
+
+[table.columns.dim1_type]
+dtype = "str"
+source_name = "Dim1Type"
+
+[table.columns.dim1_code]
+dtype = "str"
+source_name = "Dim1"
+
+[table.columns.dim2_type]
+dtype = "str"
+source_name = "Dim2Type"
+
+[table.columns.dim2_code]
+dtype = "str"
+source_name = "Dim2"
+
+[table.columns.dim3_type]
+dtype = "str"
+source_name = "Dim3Type"
+
+[table.columns.dim3_code]
+dtype = "str"
+source_name = "Dim3"
+
+# The source of the data, as a breakdown; empty in every indicator seen
+[table.columns.data_source_type]
+dtype = "str"
+source_name = "DataSourceDimType"
+
+[table.columns.data_source_code]
+dtype = "str"
+source_name = "DataSourceDim"
+
+# The value as WHO shows it: rounded, with its interval where it has one, and
+# as the bound it is under where it is too small to estimate closely, as <500
+[table.columns.display_value]
+dtype = "str"
+source_name = "Value"
+
+# WHO writes every number with nine decimals, a count too, so each is a
+# float, hashed to 15 digits, every one a double holds for certain.
+# Micrograms per cubic metre. The lowest seen was over 3 and the highest
+# under 87, so a series in milligrams is caught at the top
+[table.columns.value]
+dtype = "f64"
+digits = 15
+source_name = "NumericValue"
+bounds = { minimum = [0, 10], maximum = [40, 500] }
+
+# The interval around the value, where WHO gives one
+[table.columns.low]
+dtype = "f64"
+digits = 15
+source_name = "Low"
+
+[table.columns.high]
+dtype = "f64"
+digits = 15
+source_name = "High"
+
+[table.columns.comments]
+dtype = "str"
+source_name = "Comments"
+
+# When WHO dates the record, as it writes it: in Central European time with
+# its offset, and with from none to three decimals of a second, which no one
+# time format writes back, so kept as text
+[table.columns.dated]
+dtype = "str"
+source_name = "Date"
