@@ -100,6 +100,52 @@ kind = "collected"
 window = "day"
 """
 
+# A table on one sheet of a workbook, found by the sheet's name and the first
+# cell of its header, as tests.clean.visits lays it out
+SPREADSHEET = """\
+name = "example.visits"
+description = "Synthetic visits to sites, a month a row, from a workbook."
+licence = "OGL-3.0"
+attribution = "Synthetic"
+
+[source]
+fetch = "http_spreadsheet"
+url = "https://data.example.org/visits-{key}.ods"
+hosts = ["data.example.org"]
+terms = "https://data.example.org/terms"
+
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+sheet = "Table_1"
+header = "A4"
+
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+primary_key = ["site", "month"]
+header_row = true
+
+[table.columns.site]
+dtype = "str"
+source_name = "Site"
+
+[table.columns.month]
+dtype = "date"
+source_name = "Month"
+
+[table.columns.visits]
+dtype = "i64"
+source_name = "Visits [note 1]"
+nulls = ["[x]"]
+
+[table.columns.share]
+dtype = "f64"
+source_name = "Share of total"
+nulls = [".."]
+digits = 15
+"""
 
 # Keys a page of links lists, at MINIMAL's url with each key in it
 DISCOVERED = """\

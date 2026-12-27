@@ -1,8 +1,10 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
+from fryer.core.sheet_layout import LayoutError, layout_of
+
 if TYPE_CHECKING:
-    from fryer.core.declaration import Declaration
+    from fryer.core.declaration import Declaration, Source, Table
 
 # Kept out of fryer.core.declaration, which every build reaches, so a new
 # pattern changes the code hash of no build, and checked as a declaration loads
@@ -20,6 +22,9 @@ class FetchPattern(StrEnum):
     # One file of an ONS time series dataset, a column per series, which the
     # build reads as a row per value
     ONS_TIME_SERIES = auto()
+    # One workbook, XLSX or ODS, from whose sheet the build reads the table
+    # its source says is there
+    HTTP_SPREADSHEET = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -46,6 +51,24 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
         msg = (
             f"table.columns: {source.fetch} fetches no shapes, so the table can"
             f" have no geometry column, as {', '.join(shapes)} is"
+        )
+        return [msg]
+    if source.fetch == FetchPattern.HTTP_SPREADSHEET:
+        return _spreadsheet_problems(source=source, table=table)
+    return []
+
+
+def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
+    # The config-driven build finds the table where the source's layout says,
+    # and reads it by the names in its header, as no setting for CSV says
+    try:
+        layout_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
+    if not table.header_row or table.quotes_empty_fields:
+        msg = (
+            "table: http_spreadsheet reads a table by the names in its header, so"
+            " header_row is true, and quotes_empty_fields, which is for CSV, false"
         )
         return [msg]
     return []

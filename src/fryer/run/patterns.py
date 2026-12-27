@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
@@ -77,5 +78,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # series, read as a row per value
     FetchPattern.ONS_TIME_SERIES: Pattern(
         fetch=http_file.fetch, probe=http_file.probe, build=build_time_series
+    ),
+    # One file, fetched and asked after as for http_file, a workbook whose
+    # table is read from the sheet and header cell its source names
+    FetchPattern.HTTP_SPREADSHEET: Pattern(
+        fetch=http_file.fetch, probe=http_file.probe, build=build_spreadsheet
     ),
 }

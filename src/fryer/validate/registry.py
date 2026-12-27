@@ -27,6 +27,7 @@ from fryer.validate.raw_checks import (
     RawNotHtml,
     RawSizeChange,
 )
+from fryer.validate.raw_workbook import RawWorkbook
 from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
 from fryer.validate.reconciliation import (
     LookupKeyUnique,
@@ -99,6 +100,7 @@ RAW_VALIDATORS: Mapping[ValidatorName, type[RawValidator]] = {
         RawFieldCount,
         RawZipMembers,
         RawZipFieldCount,
+        RawWorkbook,
     )
 }
 

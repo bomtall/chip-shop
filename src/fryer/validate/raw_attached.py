@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.sheet_layout import layout_of
 from fryer.core.zip_members import members_of, positional_names
 from fryer.validate.raw_checks import (
     RawFieldCount,
@@ -8,6 +9,7 @@ from fryer.validate.raw_checks import (
     RawNotHtml,
     RawSizeChange,
 )
+from fryer.validate.raw_workbook import RawWorkbook
 from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
 
 if TYPE_CHECKING:
@@ -91,6 +93,18 @@ def _series(
     return (RawNotHtml(), RawFieldCount(fields=None))
 
 
+def _workbook(
+    *, source: Source, key: Key, table: Table | None
+) -> tuple[RawValidator, ...]:
+    del key
+    if table is None:
+        return ()
+    # The config-driven build reads the table from one sheet of an XLSX or ODS
+    # workbook, so an error page, another kind of file or a workbook without
+    # the sheet would not build
+    return (RawNotHtml(), RawWorkbook(sheet=layout_of(source=source).sheet))
+
+
 def _pages(
     *, source: Source, key: Key, table: Table | None
 ) -> tuple[RawValidator, ...]:
@@ -107,4 +121,5 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.ARCGIS_PAGED: _pages,
     FetchPattern.WORLD_BANK_PAGED: _pages,
     FetchPattern.ONS_TIME_SERIES: _series,
+    FetchPattern.HTTP_SPREADSHEET: _workbook,
 }

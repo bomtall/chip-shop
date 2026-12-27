@@ -281,6 +281,7 @@
         "raw_field_count",
         "raw_zip_members",
         "raw_zip_field_count",
+        "raw_workbook",
         "rows_not_multiplied",
         "rows_not_lost",
         "lookup_key_unique",
