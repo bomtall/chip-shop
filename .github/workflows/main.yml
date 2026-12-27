@@ -57,3 +57,113 @@ jobs:
         env:
           SKIP: no-commit-to-branch
         run: uv run pre-commit run --all-files
+
+      # The browser steps run on 3.14 alone: the page drawn does not change with
+      # the Python behind it, and 3.15's job already runs each page as marimo does
+      - name: Find the Playwright version
+        id: playwright
+        if: ${{ !matrix.experimental }}
+        run: echo "version=$(uv run python -c 'import importlib.metadata as m; print(m.version("playwright"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the browser
+        # Each Playwright release drives one Chromium build, so its version from
+        # uv.lock names the cache, and a new release downloads the new build once
+        if: ${{ !matrix.experimental }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install the browser
+        # Chromium's headless shell alone, and nothing when the cache holds it.
+        # No --with-deps: the runner image ships Google Chrome, so the shell's
+        # system libraries are already there, and apt would be the slow part
+        if: ${{ !matrix.experimental }}
+        run: uv run playwright install --only-shell chromium
+
+      - name: Browser
+        # The console's pages as a person sees them, drawn headless; the gate
+        # above leaves them out and covers every line without them
+        if: ${{ !matrix.experimental }}
+        run: uv run pytest -m browser --no-cov
+
+  plan-report:
+    name: Plan report
+    # What a pull request would rebuild in production, for its reviewer; it
+    # informs, so it never blocks a merge
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      # Two commits deep: a pull request is checked out as its merge into main,
+      # whose first parent is the main it merges into
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          checksum: "1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154"
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          cache-suffix: python-3.14
+
+      - name: Install dependencies
+        # fryer alone: the report needs no test or lint tool
+        run: uv sync --locked --no-dev
+
+      - name: Plan against main
+        id: report
+        # From code alone: CI has no space, and needs none. The report is
+        # written outside the checkout, as a file in it would be an uncommitted
+        # change the report then says the merge commit has
+        run: |
+          git branch main HEAD^1
+          report="$RUNNER_TEMP/plan-report.md"
+          {
+            echo "### Plan against main"
+            echo
+            echo '```text'
+            uv run --no-dev fryer plan --against main
+            echo '```'
+          } > "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "report<<PLAN_REPORT_END"
+            cat "$report"
+            echo "PLAN_REPORT_END"
+          } >> "$GITHUB_OUTPUT"
+
+  plan-comment:
+    name: Plan comment
+    needs: plan-report
+    # A fork's pull request gets a token that cannot comment, so its report is
+    # in the job summary alone. This job runs none of the pull request's code,
+    # so it alone is given write access, to comments and nothing else
+    if: >-
+      github.event_name == 'pull_request'
+      && needs.plan-report.outputs.report != ''
+      && github.event.pull_request.head.repo.full_name == github.repository
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment the report
+        # Passed through the environment, never written into the script, so
+        # nothing in the report runs as shell
+        env:
+          REPORT: ${{ needs.plan-report.outputs.report }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        # One comment per pull request, edited as it is pushed to again
+        run: |
+          printf '%s\n' "$REPORT" > plan-report.md
+          gh pr comment "$PULL_REQUEST" --edit-last --body-file plan-report.md \
+            || gh pr comment "$PULL_REQUEST" --body-file plan-report.md

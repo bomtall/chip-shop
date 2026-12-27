@@ -20,6 +20,9 @@ class FetchPattern(StrEnum):
     # One file of an ONS time series dataset, a column per series, which the
     # build reads as a row per value
     ONS_TIME_SERIES = auto()
+    # WHO's Global Health Observatory OData API, every record of one indicator
+    # a key, in one answer
+    GHO_ODATA = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

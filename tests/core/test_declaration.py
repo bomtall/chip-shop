@@ -10,7 +10,10 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     ItemListing,
     PageListing,
+    ProofKind,
+    ProofLevel,
     SourceFormat,
+    proof_level,
 )
 from fryer.core.load import DeclarationError, load_declaration
 from fryer.core.period import Step
@@ -384,12 +387,17 @@ def test_proof_levels_load(tmp_path: Path, verify: str) -> None:
         1,
     )
 
-    assert (
-        load_declaration(
-            path=write_declaration(directory=tmp_path, name="example.sales", text=text)
-        ).verify
-        == verify
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
     )
+
+    assert declaration.verify == verify
+    # Read as its kind and count, and written back as it was given
+    assert declaration.proof().named() == verify
+
+
+def test_a_keys_proof_level_counts_its_keys() -> None:
+    assert proof_level(verify="keys:12") == ProofLevel(kind=ProofKind.KEYS, keys=12)
 
 
 @pytest.mark.parametrize(
@@ -699,7 +707,7 @@ def test_the_postcode_directory_loads_with_its_search() -> None:
     assert isinstance(declaration.keys, DiscoveredKeys)
     assert declaration.keys.step is Step.MONTH
     assert isinstance(declaration.keys.listing, ItemListing)
-    assert declaration.keys.listing.start == "2026-11"
+    assert declaration.keys.listing.start == "2025-08"
 
 
 def test_a_listing_of_items_needs_no_source_url(tmp_path: Path) -> None:

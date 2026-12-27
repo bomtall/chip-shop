@@ -23,7 +23,11 @@ PLANNED_AT = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 WIDE = Budget(keys=100, bytes=10_000, duration=timedelta(hours=1), spend_gbp=1.0)
 # Nothing waits for promotion
 NO_WAITS = Awaiting(
-    rebuilt=frozenset(), withheld=frozenset(), behind={}, pending=frozenset()
+    rebuilt=frozenset(),
+    withheld=frozenset(),
+    behind={},
+    trusted={},
+    pending=frozenset(),
 )
 
 
@@ -618,6 +622,7 @@ def test_a_refreshed_key_is_worked_unless_waiting_out_its_backoff() -> None:
             rebuilt=frozenset(refs[4:]),
             withheld=frozenset(),
             behind={},
+            trusted={},
             pending=frozenset(),
         ),
         asked=EVERY_KEY,

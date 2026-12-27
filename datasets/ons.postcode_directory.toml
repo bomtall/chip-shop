@@ -21,18 +21,21 @@ step = "month"
 # search is of the ONS's own items, newest first, every release and its user
 # guide; a guide's file is named otherwise, so is passed over. Some releases'
 # files end _UK.zip, and others .zip
-listing = { kind = "arcgis_items", url = "https://www.arcgis.com/sharing/rest/search?q=title%3A%22ONS+Postcode+Directory%22+AND+type%3A%22CSV+Collection%22+AND+owner%3AONSGeography_data&f=json&sortField=modified&sortOrder=desc&num=100", media_type = "application/json", names = ["ONSPD_%b_%Y.zip", "ONSPD_%b_%Y_UK.zip"], file_url = "https://www.arcgis.com/sharing/rest/content/items/{item}/data", start = "2026-11" }
+listing = { kind = "arcgis_items", url = "https://www.arcgis.com/sharing/rest/search?q=title%3A%22ONS+Postcode+Directory%22+AND+type%3A%22CSV+Collection%22+AND+owner%3AONSGeography_data&f=json&sortField=modified&sortOrder=desc&num=100", media_type = "application/json", names = ["ONSPD_%b_%Y.zip", "ONSPD_%b_%Y_UK.zip"], file_url = "https://www.arcgis.com/sharing/rest/content/items/{item}/data", start = "2025-08" }
 
 # Each release names a column of current areas by the year of the areas it
 # holds, as lad26cd, and adds and drops columns, so a release is read by the
 # names in its header: each column below names its own, as November 2026's
-# header has them. A release whose header differs fails the build, naming the
-# column. A renamed column then declares its new name in also_named, beside
-# the old, so every release already read still builds. A column a release
-# adds declares that release as its first_key, and one it drops the release
-# before as its last_key: the column is null in the keys outside them, so
-# every release has one schema. The start above is the oldest release read
-# so
+# header has them, and in also_named as the releases before have them. A
+# release whose header differs fails the build, naming the column. A renamed
+# column then declares its new name in also_named, beside the old, so every
+# release already read still builds. A column a release adds declares that
+# release as its first_key, and one it drops the release before as its
+# last_key: the column is null in the keys outside them, so every release has
+# one schema. The start above is the oldest release read so, August 2025, the
+# first to name its columns by the year of their areas: every release before
+# it names every column otherwise, as oslaua, pcon and imd, so its header does
+# not say which areas a column holds
 
 [table]
 header_row = true
@@ -74,24 +77,29 @@ time_format = "%Y%m"
 [table.columns.county_code]
 dtype = "str"
 source_name = "cty26cd"
+also_named = ["cty25cd"]
 
 [table.columns.county_electoral_division_code]
 dtype = "str"
 source_name = "ced26cd"
+also_named = ["ced25cd"]
 
 [table.columns.local_authority_district_code]
 dtype = "str"
 kind = "gss_code"
 source_name = "lad26cd"
+also_named = ["lad25cd"]
 
 [table.columns.ward_code]
 dtype = "str"
 kind = "gss_code"
 source_name = "wd26cd"
+also_named = ["wd25cd"]
 
 [table.columns.parish_code]
 dtype = "str"
 source_name = "parncp26cd"
+also_named = ["parncp25cd"]
 
 # Whether one address receives 25 or more items a day
 
@@ -130,11 +138,13 @@ source_name = "nhser24cd"
 dtype = "str"
 kind = "gss_code"
 source_name = "ctry26cd"
+also_named = ["ctry25cd"]
 
 [table.columns.region_code]
 dtype = "str"
 kind = "gss_code"
 source_name = "rgn26cd"
+also_named = ["rgn25cd"]
 
 [table.columns.standard_statistical_region_code]
 dtype = "str"
@@ -219,10 +229,12 @@ source_name = "wz11cd"
 [table.columns.sub_icb_location_code]
 dtype = "str"
 source_name = "sicbl26cd"
+also_named = ["sicbl24cd"]
 
 [table.columns.built_up_area_code]
 dtype = "str"
 source_name = "bua26cd"
+also_named = ["bua24cd"]
 
 [table.columns.rural_urban_2011]
 dtype = "str"
@@ -275,10 +287,12 @@ nulls = ["0"]
 [table.columns.cancer_alliance_code]
 dtype = "str"
 source_name = "cal26cd"
+also_named = ["cal24cd"]
 
 [table.columns.integrated_care_board_code]
 dtype = "str"
 source_name = "icb26cd"
+also_named = ["icb23cd"]
 
 [table.columns.output_area_2021_code]
 dtype = "str"
@@ -299,11 +313,15 @@ source_name = "msoa21cd"
 dtype = "str"
 source_name = "ruc21ind"
 
+# Added in August 2026, so null in the releases before
+
 [table.columns.output_area_classification_2021]
 dtype = "str"
 source_name = "oac21ind"
+first_key = "2026-08"
 
 [table.columns.imd_2025_rank]
 dtype = "i64"
 source_name = "imd25ind"
+first_key = "2026-08"
 nulls = ["0"]

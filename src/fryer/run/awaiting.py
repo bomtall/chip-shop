@@ -1,11 +1,12 @@
 from typing import TYPE_CHECKING
 
 from fryer.core.data_id import data_id
-from fryer.core.declaration import RAW_PREFIX
+from fryer.core.declaration import RAW_PREFIX, ProofLevel
 from fryer.core.frozen import FrozenModel
 from fryer.run.logic import logic_changed
 from fryer.run.order import WORKED
 from fryer.run.planner import data_id_parts
+from fryer.run.proof import trusted
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import VersionStatus
 
@@ -32,6 +33,10 @@ class Awaiting(FrozenModel):
     # Each key that reads one of these, with the first it reads: built now it
     # would read what promotion is about to replace, so it waits
     behind: dict[KeyRef, KeyRef]
+    # Keys readers see whose asset's proof level rebuilds other keys, or none,
+    # each with the level: left as readers see them, to be aliased once the
+    # keys rebuilt come out as readers see them (step 7.4)
+    trusted: dict[KeyRef, ProofLevel]
     # Keys with a version waiting for the rest of its asset. Not one a later
     # change of code, config or environment superseded: under a data id the key
     # no longer has, it is never published, so moves nothing. Nor a new key of
@@ -39,21 +44,42 @@ class Awaiting(FrozenModel):
     pending: frozenset[KeyRef]
 
 
-def awaiting(
+def awaiting(  # noqa: PLR0913 - as next_plan passes them on
     *,
     plan: PlanOutput,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
     hashes: Mapping[AssetName, AssetHashes],
     holdings: Holdings,
     refreshed: frozenset[KeyRef],
+    proofs: Mapping[AssetName, ProofLevel],
 ) -> Awaiting:
     # plan is what fryer.run.planner made of the same expected keys and
-    # holdings, and refreshed what fryer.run.refresh found changed upstream.
+    # holdings, refreshed what fryer.run.refresh found changed upstream, and
+    # proofs what fryer.run.proof found may be proved by less than a rebuild.
     # expected lists inputs before what reads them, so what waits carries down
     states = {KeyRef(asset=each.asset, key=each.key): each.state for each in plan.keys}
     current = current_data_ids(
         expected=expected, hashes=hashes, snapshot=holdings.snapshot
     )
+    reading = {
+        KeyRef(asset=asset, key=each.key): _reads(each=each)
+        for asset, keys in expected.items()
+        for each in keys
+    }
+    # Nor is a key trusted that reads raw this run refetches: readers would be
+    # told it was built from data it never read, so it is rebuilt from the new
+    left = {
+        ref: level
+        for ref, level in trusted(
+            expected=expected,
+            hashes=hashes,
+            snapshot=holdings.snapshot,
+            versions=holdings.versions,
+            current=current,
+            proofs=proofs,
+        ).items()
+        if not any(read in refreshed for read in reading[ref])
+    }
     rebuilt: set[KeyRef] = set()
     withheld: set[KeyRef] = set()
     behind: dict[KeyRef, KeyRef] = {}
@@ -82,12 +108,17 @@ def awaiting(
                 (
                     read
                     for read in _reads(each=each)
-                    if read in rebuilt or read in withheld or read in behind
+                    if read in rebuilt
+                    or read in withheld
+                    or read in behind
+                    or read in left
                 ),
                 None,
             )
             if first is not None:
                 behind[ref] = first
+            elif ref in left:
+                continue
             elif (states[ref] in WORKED and ref not in refreshed) or _pending(
                 ref=ref, now=current.get(ref), holdings=holdings
             ):
@@ -96,6 +127,7 @@ def awaiting(
         rebuilt=frozenset(rebuilt),
         withheld=frozenset(withheld),
         behind=behind,
+        trusted={ref: level for ref, level in left.items() if ref not in behind},
         pending=frozenset(
             ref
             for ref, version in (

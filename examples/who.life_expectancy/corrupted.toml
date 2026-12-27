@@ -1,0 +1,104 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The reader and the
+# columns other than the value are every GHO indicator's, so their defects
+# are shown here, once
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "WHOSIS_000001"
+# A server's error page, sent under the type asked for
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_empty_download"
+key = "WHOSIS_000001"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_answer_of_no_records"
+key = "WHOSIS_000001"
+# Which the fetch refuses, as it does an indicator the API does not have
+caught_by = [{ validator = "raw_size_change" }]
+
+# The build
+
+[[variants]]
+name = "an_answer_cut_off_mid_record"
+key = "WHOSIS_000001"
+# Too little of the file is missing for its size to show
+build_error = "page 1 is not JSON"
+
+[[variants]]
+name = "an_answer_short_of_its_count"
+key = "WHOSIS_000001"
+# Cut off at the end of a record, so still JSON
+build_error = "page 1 holds 17 records, where it counts 18"
+
+[[variants]]
+name = "an_answer_that_does_not_count_its_records"
+key = "WHOSIS_000001"
+# As the API answers when not asked to count
+build_error = "page 1 is not what the GHO's OData API answers"
+
+[[variants]]
+name = "a_field_not_declared"
+key = "WHOSIS_000001"
+# Every record gains a field
+build_error = "the source has columns that are not declared: Footnote"
+
+[[variants]]
+name = "a_record_missing_a_field"
+key = "WHOSIS_000001"
+build_error = "a record's fields are not those of the first record"
+
+[[variants]]
+name = "a_period_of_another_kind"
+key = "WHOSIS_000001"
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_value_written_as_shown"
+key = "WHOSIS_000001"
+# The number as WHO shows it, interval and all
+build_error = "conversion from `str` to `f64` failed in column 'value'"
+
+[[variants]]
+name = "a_year_with_a_fraction"
+key = "WHOSIS_000001"
+build_error = "conversion from `str` to `i64` failed in column 'year'"
+
+# The checks
+
+[[variants]]
+name = "a_record_twice"
+key = "WHOSIS_000001"
+# Under an id of its own, as a record loaded again would be
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_place_without_a_code"
+key = "WHOSIS_000001"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_breakdown_the_key_does_not_hold"
+key = "WHOSIS_000001"
+# One record cut by age group, a breakdown the key leaves out, so two
+# are of one place, year and sex
+caught_by = [{ validator = "primary_key_unique" }]
+
+# The bounds
+
+[[variants]]
+name = "every_value_in_months"
+key = "WHOSIS_000001"
+# Every number in months, twelve times over
+caught_by = [
+    { validator = "minimum", column_name = "value" },
+    { validator = "maximum", column_name = "value" },
+]

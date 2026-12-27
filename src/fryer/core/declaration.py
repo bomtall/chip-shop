@@ -70,12 +70,36 @@ def _build(value: str) -> str:
     return value
 
 
+class ProofKind(StrEnum):
+    # How much of an asset is rebuilt to prove a change of its logic changes
+    # nothing: every key, some keys, or none, trusting its examples
+    FULL = auto()
+    KEYS = auto()
+    EXAMPLES = auto()
+
+
+class ProofLevel(FrozenModel):
+    kind: ProofKind
+    # How many keys a keys:N level rebuilds; None for the others
+    keys: int | None
+
+    def named(self) -> str:
+        # As a declaration writes it
+        return self.kind if self.keys is None else f"{self.kind}:{self.keys}"
+
+
+def proof_level(*, verify: str) -> ProofLevel:
+    count = verify.removeprefix(f"{ProofKind.KEYS}:")
+    if verify != count and count.isascii() and count.isdigit() and int(count) > 0:
+        return ProofLevel(kind=ProofKind.KEYS, keys=int(count))
+    if verify in {ProofKind.FULL, ProofKind.EXAMPLES}:
+        return ProofLevel(kind=ProofKind(verify), keys=None)
+    msg = f"{verify!r} is not a proof level: full, examples, or keys:N"
+    raise ValueError(msg)
+
+
 def _verify(value: str) -> str:
-    count = value.removeprefix("keys:")
-    sampled = value != count and count.isascii() and count.isdigit() and int(count) > 0
-    if value not in {"full", "examples"} and not sampled:
-        msg = f"{value!r} is not a proof level: full, examples, or keys:N"
-        raise ValueError(msg)
+    proof_level(verify=value)
     return value
 
 
@@ -392,6 +416,14 @@ class Source(FrozenModel):
         return self
 
 
+class DeclaredValidator(FrozenModel):
+    # A validator attached by name with its parameters, as one that takes
+    # parameters, such as a reconciliation with the inputs, must be. Checked
+    # against the validator's own class as the declaration loads
+    name: Identifier
+    params: dict[Identifier, str | int | float | bool | tuple[str, ...]]
+
+
 class Table(FrozenModel):
     primary_key: tuple[str, ...] = Field(min_length=1)
     # Whether the source file's first row names its columns, which are then
@@ -405,7 +437,7 @@ class Table(FrozenModel):
     # In the order of the source's columns, for a source file without a header row
     columns: dict[Identifier, Column] = Field(min_length=1)
     suites: tuple[Identifier, ...] = ()
-    validators: tuple[Identifier, ...] = ()
+    validators: tuple[DeclaredValidator, ...] = ()
 
     @model_validator(mode="after")
     def _primary_key_in_columns(self) -> Self:
@@ -502,6 +534,9 @@ class Declaration(FrozenModel):
     build: Annotated[str, AfterValidator(_build)] | None = None
     format: AssetFormat = AssetFormat.TABLE
     table: Table | None = None
+
+    def proof(self) -> ProofLevel:
+        return proof_level(verify=self.verify)
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
