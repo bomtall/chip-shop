@@ -86,7 +86,16 @@ def _assert_moments(*, moments: Moments | None, values: Sequence[float]) -> None
     spread = float(max(abs(deviation) for deviation in deviations))
     scale = spread + 1e-6 * abs(float(mean))
     assert moments.mean == pytest.approx(float(mean), rel=1e-12, abs=1e-9 * scale)
-    for power, measured in enumerate((moments.m2, moments.m3, moments.m4), start=2):
+    variance = sum(deviation**2 for deviation in deviations) / len(exact)
+    # The profiler takes the third and fourth moments as lost where the
+    # variance squared is below the smallest normal float, twice it here since
+    # its own rounded variance may fall either side of the line. It marks them
+    # with a zero fourth moment, beside which skew and kurtosis read neither,
+    # so a combination's third moment from lost parts has no meaning to check
+    lost = variance * variance < 2 * Fraction(sys.float_info.min)
+    marked = lost and moments.m4 == 0.0
+    measures = (moments.m2,) if marked else (moments.m2, moments.m3, moments.m4)
+    for power, measured in enumerate(measures, start=2):
         true = float(sum(deviation**power for deviation in deviations))
         # A moment below the smallest normal float has lost its digits, and the
         # profiler takes it as zero
@@ -104,6 +113,15 @@ def _priced(*, price: float | None) -> dict[str, object]:
 @given(keys=KEYS)
 # Found by hypothesis: a fourth moment of about 1e-311, too small for a normal float
 @example(keys=[[_priced(price=price) for price in (None, 0.0, 2.985e-78)]])
+# And a third moment of about 1e-293, a normal float, from a variance whose
+# square is not, whole and combined from keys
+@example(keys=[[_priced(price=price) for price in (0.0, 0.0, 3.4699808688163654e-98)]])
+@example(
+    keys=[
+        [_priced(price=price) for price in (None, None, 0.0)],
+        [_priced(price=price) for price in (None, 0.0, 0.0, 3.4699808688163654e-98)],
+    ]
+)
 def test_an_asset_combined_from_its_keys_equals_its_whole_profile(
     keys: list[list[dict[str, object]]],
 ) -> None:

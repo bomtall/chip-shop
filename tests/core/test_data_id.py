@@ -60,7 +60,11 @@ def _sales(*, root: Path, text: str) -> str:
         ),
         (
             'primary_key = ["id"]\n',
-            'primary_key = ["id"]\nvalidators = ["row_count"]\n',
+            (
+                'primary_key = ["id"]\n'
+                '[[table.validators]]\nname = "row_count_bounds"\n'
+                "params = { low = 1, high = 9 }\n"
+            ),
         ),
         (
             'primary_key = ["id"]\n',

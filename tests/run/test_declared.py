@@ -1,8 +1,11 @@
+import pytest
+
 from fryer.core.golden import Golden
 from fryer.core.ids import DataId
 from fryer.run.comparison import Comparison
-from fryer.run.declared import undeclared
+from fryer.run.declared import unchanged, undeclared
 from fryer.run.planner import AssetHashes
+from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import RunOutcome, RunRow
 from tests.run.goldens import FixedGoldens
 from tests.run.test_attempts import FIRST, SECOND
@@ -13,6 +16,7 @@ PUBLISHED = synthetic_content(label="published")
 COMMIT = synthetic_hash(label="commit")[:40]
 # Built by the code readers see, at COMMIT
 SEEN = version_row(key="2024", content=PUBLISHED, size=100)
+SEEN_2024 = KeyRef(asset=SALES, key="2024")
 BUILT_BY = RunRow(
     run=FIRST,
     started_at=sample_time(day=1, minute=0),
@@ -101,3 +105,46 @@ def test_a_commit_the_checkout_cannot_read_is_not_declared() -> None:
     why = _undeclared(hashes=NEW_CODE, runs=(BUILT_BY,), goldens=goldens)
 
     assert why == f"commit {COMMIT} is not in the checkout"
+
+
+def _unchanged(*, runs: tuple[RunRow, ...], goldens: FixedGoldens) -> bool:
+    return unchanged(
+        asset=SALES,
+        changed=[SEEN_2024],
+        snapshot={SEEN_2024: PUBLISHED},
+        versions=[SEEN],
+        runs=runs,
+        goldens=goldens,
+    )
+
+
+def test_a_golden_unchanged_since_the_code_readers_see_says_nothing_changed() -> None:
+    goldens = FixedGoldens(now_held={SALES: OLD}, commits={COMMIT: {SALES: OLD}})
+
+    assert _unchanged(runs=(BUILT_BY,), goldens=goldens)
+
+
+@pytest.mark.parametrize(
+    ("runs", "goldens"),
+    [
+        pytest.param(
+            (BUILT_BY,),
+            FixedGoldens(now_held={SALES: NEW}, commits={COMMIT: {SALES: OLD}}),
+            id="changed since",
+        ),
+        pytest.param(
+            (),
+            FixedGoldens(now_held={SALES: OLD}, commits={COMMIT: {SALES: OLD}}),
+            id="no run recorded",
+        ),
+        pytest.param(
+            (BUILT_BY,),
+            FixedGoldens(now_held={SALES: OLD}, commits={}),
+            id="commit not in the checkout",
+        ),
+    ],
+)
+def test_goldens_changed_or_not_known_do_not_say_nothing_changed(
+    runs: tuple[RunRow, ...], goldens: FixedGoldens
+) -> None:
+    assert not _unchanged(runs=runs, goldens=goldens)

@@ -6,6 +6,7 @@ import pytest
 
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
+from fryer.clean.configured_gho import build_gho
 from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
@@ -250,6 +251,25 @@ def test_a_build_of_world_bank_records_follows_its_reader_and_its_cleaning() -> 
     ]
 
 
+def test_a_build_of_gho_records_follows_its_reader_and_its_cleaning() -> None:
+    reached = reached_code(root=SRC, entries=(build_gho.__module__,))
+
+    assert {
+        "fryer.clean.configured_gho",
+        "fryer.clean.gho_answers",
+        "fryer.clean.json_records",
+        "fryer.clean.json_text",
+        "fryer.clean.table",
+    } <= set(reached.modules)
+    # It shares how JSON records are read with the World Bank's reader, no more
+    assert "fryer.clean.world_bank_pages" not in reached.modules
+    assert not [
+        module
+        for module in reached.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
 def test_each_fetch_pattern_hashes_its_own_fetch_and_build() -> None:
     graph = load_graph(directory=DATASETS)
 
@@ -295,7 +315,14 @@ def test_an_ons_time_series_is_hashed_by_the_file_fetch_and_its_own_reader() -> 
 
 def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
     # So adding it gave no other dataset a new data id
-    for build in (build_configured, build_zipped, build_features):
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_gho,
+        build_spreadsheet,
+    ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.ons_time_series" not in reached.modules
 
@@ -350,6 +377,7 @@ def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:
         build_features,
         build_time_series,
         build_world_bank,
+        build_gho,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not SPREADSHEET_READERS & set(reached.modules)

@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"M_Est_tob_curr_std" = "873d3df12f50d645757223ba1d1a8a462fc2d68aa9e6f7eee70cf0731f13f2eb"

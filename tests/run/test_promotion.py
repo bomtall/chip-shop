@@ -63,6 +63,7 @@ def _ready(*, versions: tuple[VersionRow, ...]) -> tuple[Ready, ...]:
         versions=versions,
         snapshot=SEEN,
         current=NOW,
+        trusted=frozenset(),
     )
 
 
@@ -122,6 +123,7 @@ def test_rebuilds_all_the_same_alias_whatever_was_declared() -> None:
         asset=SALES,
         rebuilt=(Rebuild(version=SAME_2024, comparison=_compared(version=SAME_2024)),),
         new=(NEW_2025,),
+        trusted=(),
     )
 
     promotion = decided(ready=same, undeclared="its golden is unchanged")
@@ -130,3 +132,51 @@ def test_rebuilds_all_the_same_alias_whatever_was_declared() -> None:
     # Readers see nothing change, so the new key is left to the plan
     assert promotion.pointers == {}
     assert promotion.aliased == (SAME_2024,)
+
+
+def _trusting(
+    *, compared: tuple[VersionRow, ...], trusted: tuple[str, ...]
+) -> tuple[Ready, ...]:
+    return ready(
+        expected=EXPECTED,
+        compared=[_compared(version=each) for each in compared],
+        versions=(*compared, NEW_2025),
+        snapshot=SEEN,
+        current=NOW,
+        trusted=frozenset(KeyRef(asset=SALES, key=key) for key in trusted),
+    )
+
+
+def test_an_asset_whose_proof_level_rebuilds_nothing_aliases_with_no_rebuild() -> None:
+    (found,) = _trusting(compared=(), trusted=KEYS[:2])
+
+    promotion = decided(ready=found, undeclared=None)
+
+    assert found.rebuilt == ()
+    assert promotion.move == Move.ALIAS
+    assert promotion.trusted == KEYS[:2]
+    assert promotion.pointers == {}
+
+
+def test_keys_rebuilt_as_readers_see_them_alias_those_left_unrebuilt() -> None:
+    (found,) = _trusting(compared=(SAME_2024,), trusted=("2013",))
+
+    promotion = decided(ready=found, undeclared="its golden is unchanged")
+
+    assert promotion.move == Move.ALIAS
+    assert promotion.aliased == (SAME_2024,)
+    assert promotion.trusted == ("2013",)
+
+
+def test_a_key_rebuilt_to_other_content_holds_keys_left_unrebuilt() -> None:
+    (found,) = _trusting(compared=(CHANGED_2013,), trusted=("2024",))
+
+    # Even were its change declared, the key left unrebuilt is of old logic
+    promotion = decided(ready=found, undeclared=None)
+
+    assert promotion.move == Move.HOLD
+    assert promotion.trusted == ()
+    assert promotion.held_because == (
+        "1 of 1 keys rebuilt differ from what readers see, and its proof level"
+        " left 1 of its keys unrebuilt; 2013: 2 more rows"
+    )
