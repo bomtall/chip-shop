@@ -1,7 +1,15 @@
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from types import NoneType
-from typing import TYPE_CHECKING, Annotated, NewType, NoReturn, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    NewType,
+    NoReturn,
+    Protocol,
+    get_args,
+    get_origin,
+)
 
 import polars as pl
 from pydantic import AwareDatetime
@@ -212,6 +220,10 @@ class Column:
     nullable: bool
 
 
+class _Reads(Protocol):
+    def __call__(self, *, actual: pl.DataType, expected: pl.DataType) -> bool: ...
+
+
 class LedgerExportError(Exception):
     pass
 
@@ -260,10 +272,16 @@ def scan_export(*, path: Path) -> dict[Table, pl.LazyFrame]:
         if table in found
     }
     for table, frame in frames.items():
-        problems += _schema_problems(table=table, actual=frame.collect_schema())
+        problems += _schema_problems(
+            table=table, actual=frame.collect_schema(), reads=_written_before
+        )
     if problems:
         _refuse(what=f"{path} is not a ledger export", problems=problems)
-    return frames
+    # Cast by value, not by position, so an older export reads as one written today
+    return {
+        table: frame.cast(_schema(row_type=ROWS[table]))
+        for table, frame in frames.items()
+    }
 
 
 def current_export(*, root: Path) -> Path:
@@ -315,7 +333,7 @@ def _file(*, path: Path, table: Table) -> Path:
 
 
 def _frame_problems(*, table: Table, frame: pl.DataFrame) -> list[str]:
-    problems = _schema_problems(table=table, actual=frame.schema)
+    problems = _schema_problems(table=table, actual=frame.schema, reads=_same)
     if problems:
         return problems
     defined = columns(row_type=ROWS[table])
@@ -328,7 +346,20 @@ def _frame_problems(*, table: Table, frame: pl.DataFrame) -> list[str]:
     ]
 
 
-def _schema_problems(*, table: Table, actual: pl.Schema) -> list[str]:
+def _same(*, actual: pl.DataType, expected: pl.DataType) -> bool:
+    return actual == expected
+
+
+def _written_before(*, actual: pl.DataType, expected: pl.DataType) -> bool:
+    # A fixed list only grows, as the validators do, so an export written
+    # before a value was added still reads; one naming a value this code does
+    # not know is refused, even where no row holds it
+    if isinstance(actual, pl.Enum) and isinstance(expected, pl.Enum):
+        return set(actual.categories) <= set(expected.categories)
+    return actual == expected
+
+
+def _schema_problems(*, table: Table, actual: pl.Schema, reads: _Reads) -> list[str]:
     expected = _schema(row_type=ROWS[table])
     missing = [
         f"{table} has no column {name}" for name in expected if name not in actual
@@ -341,7 +372,7 @@ def _schema_problems(*, table: Table, actual: pl.Schema) -> list[str]:
     mistyped = [
         f"{table}.{name} is {actual[name]}, not {dtype}"
         for name, dtype in expected.items()
-        if name in actual and actual[name] != dtype
+        if name in actual and not reads(actual=actual[name], expected=dtype)
     ]
     return missing + unexpected + mistyped
 

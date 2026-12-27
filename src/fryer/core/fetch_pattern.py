@@ -20,6 +20,9 @@ class FetchPattern(StrEnum):
     # One file of an ONS time series dataset, a column per series, which the
     # build reads as a row per value
     ONS_TIME_SERIES = auto()
+    # WHO's Global Health Observatory OData API, every record of one indicator
+    # a key, in one answer
+    GHO_ODATA = auto()
     # One zip per key, as for http_zip, of SDMX-CSV that writes a row for each
     # group of series beside those of its observations, which the build
     # carries the group's attributes onto

@@ -1,5 +1,6 @@
 import json
 import tempfile
+from enum import StrEnum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -9,7 +10,14 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.core.clock import FrozenClock
 from fryer.core.data_id import config_hash
-from fryer.core.declaration import RAW_PREFIX, Column, DiscoveredKeys, DType
+from fryer.core.declaration import (
+    RAW_PREFIX,
+    Column,
+    DiscoveredKeys,
+    DType,
+    ItemListing,
+)
+from fryer.core.frozen import FrozenModel
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.fetch.listing import offered as listing_offers
@@ -19,6 +27,7 @@ from tests.examples.golden import (
     EXAMPLES,
     LISTING,
     build,
+    collected,
     declaration,
     declared_table,
     every_key,
@@ -42,6 +51,9 @@ BY_AREA = "Data/multi_csv/ONSPD_NOV_2026_UK_QA.csv"
 FAKE_AREA = "Q"
 ITEMS = "https://www.arcgis.com/sharing/rest/content/items/"
 NOVEMBER = "00000000000000000000000000002611"
+AUGUST = "00000000000000000000000000002608"
+MAY = "00000000000000000000000000002605"
+AUGUST_2025 = "00000000000000000000000000002508"
 FEBRUARY = "00000000000000000000000000002702"
 # Where a postcode is, null where it has no grid reference
 PLACED = ("easting", "northing", "latitude", "longitude")
@@ -73,13 +85,122 @@ def test_the_fixture_has_no_real_rows() -> None:
     assert all(each.startswith(FAKE_AREA) for each in postcodes["postcode"])
 
 
-def test_the_fixture_is_headed_as_the_source_is() -> None:
-    fixture = fixtures(asset=ASSET)[KEY]
-    header = (fixture / MEMBER).read_bytes().partition(b"\r\n")[0].decode()
+def _header(*, key: Key) -> list[str]:
+    [member] = (fixtures(asset=ASSET)[key] / "Data").glob("ONSPD_*_UK.csv")
+    return member.read_bytes().partition(b"\r\n")[0].decode().split(",")
 
-    assert header.split(",") == list(
-        declared_table(asset=ASSET).source_names().values()
+
+def test_the_fixture_is_headed_as_the_source_is() -> None:
+    assert _header(key=KEY) == list(declared_table(asset=ASSET).source_names().values())
+
+
+# How each earlier release's header differs from November 2026's, as the
+# source's were read on 2026-12-26: a release before August 2026 lacks its
+# last two columns, and each names some areas by an earlier year. By
+# November's name, the name each column had before the release that renamed it
+ADDED_IN_AUGUST = ["oac21ind", "imd25ind"]
+RENAMED_IN_NOVEMBER = {"ced26cd": "ced25cd", "bua26cd": "bua24cd"}
+RENAMED_IN_AUGUST = {
+    **RENAMED_IN_NOVEMBER,
+    "cty26cd": "cty25cd",
+    "lad26cd": "lad25cd",
+    "wd26cd": "wd25cd",
+    "parncp26cd": "parncp25cd",
+    "ctry26cd": "ctry25cd",
+    "rgn26cd": "rgn25cd",
+}
+RENAMED_IN_MAY = {
+    **RENAMED_IN_AUGUST,
+    "sicbl26cd": "sicbl24cd",
+    "cal26cd": "cal24cd",
+    "icb26cd": "icb23cd",
+}
+
+
+class Header(FrozenModel):
+    # How a release's header differs from November 2026's
+    renamed: dict[str, str]
+    lacks: list[str]
+
+
+HEADED = {
+    "2026-08": Header(renamed=RENAMED_IN_NOVEMBER, lacks=[]),
+    "2026-05": Header(renamed=RENAMED_IN_AUGUST, lacks=ADDED_IN_AUGUST),
+    "2025-08": Header(renamed=RENAMED_IN_MAY, lacks=ADDED_IN_AUGUST),
+}
+
+
+@pytest.mark.parametrize("key", list(HEADED))
+def test_each_earlier_fixture_is_headed_as_its_release_is(key: Key) -> None:
+    header = HEADED[key]
+
+    assert _header(key=key) == [
+        header.renamed.get(name, name)
+        for name in _header(key=KEY)
+        if name not in header.lacks
+    ]
+
+
+def test_each_header_since_the_start_has_a_fixture() -> None:
+    # August 2025 to February 2026 are headed alike, so the start, the oldest
+    # key read, stands for the three
+    listing = _keys().listing
+    assert isinstance(listing, ItemListing)
+
+    assert list(fixtures(asset=ASSET)) == sorted([*HEADED, KEY])
+    assert listing.start == min(HEADED)
+
+
+@pytest.mark.parametrize("key", list(HEADED))
+def test_each_release_builds_under_the_one_declaration(key: Key) -> None:
+    built = collected(asset=ASSET, key=key, raw=fixtures(asset=ASSET)[key])
+    november = collected(asset=ASSET, key=KEY, raw=fixtures(asset=ASSET)[KEY])
+    table = declared_table(asset=ASSET)
+    absent = [
+        name for name, column in table.columns.items() if not column.held_in(key=key)
+    ]
+
+    # The same rows as November's, the columns its file lacks null, so every
+    # release has one schema
+    assert built.schema == november.schema
+    assert built.drop(absent).equals(november.drop(absent))
+    assert built.select(absent).null_count().row(0) == (len(built),) * len(absent)
+    assert [table.columns[name].source_name for name in absent] == HEADED[key].lacks
+
+
+class Declared(StrEnum):
+    # What a release's header asks its columns to declare
+    ALSO_NAMED = auto()
+    FIRST_KEY = auto()
+
+
+def _undeclared(*, field: Declared) -> Table:
+    # The declaration with no column's earlier names, or no column's range
+    table = declared_table(asset=ASSET)
+    return table.model_copy(
+        update={
+            "columns": {
+                name: column.model_copy(
+                    update={field: Column.model_fields[field].default}
+                )
+                for name, column in table.columns.items()
+            }
+        }
     )
+
+
+def test_an_earlier_release_fails_without_what_its_header_declares() -> None:
+    may = fixtures(asset=ASSET)["2026-05"]
+
+    with pytest.raises(CleanError) as unnamed:
+        _collected(table=_undeclared(field=Declared.ALSO_NAMED), raw=may, key="2026-05")
+    with pytest.raises(CleanError) as unranged:
+        _collected(table=_undeclared(field=Declared.FIRST_KEY), raw=may, key="2026-05")
+
+    # Read by November's names, which May's header does not have
+    assert "lad26cd, wd26cd" in str(unnamed.value)
+    assert "not in the table" in str(unnamed.value)
+    assert "oac21ind, imd25ind" in str(unranged.value)
 
 
 def test_only_the_whole_directory_is_read_not_its_areas_beside_it() -> None:
@@ -87,7 +208,7 @@ def test_only_the_whole_directory_is_read_not_its_areas_beside_it() -> None:
     rows = (fixture / MEMBER).read_bytes().count(b"\r\n") - 1
 
     assert (fixture / BY_AREA).is_file()
-    assert len(every_key(asset=ASSET)) == rows
+    assert len(collected(asset=ASSET, key=KEY, raw=fixture)) == rows
 
 
 def test_a_postcode_with_no_grid_reference_is_placed_nowhere() -> None:
@@ -104,7 +225,8 @@ def test_a_postcode_with_no_grid_reference_is_placed_nowhere() -> None:
 
 
 def test_an_index_that_does_not_cover_a_postcode_is_null() -> None:
-    postcodes = every_key(asset=ASSET)
+    # In a release that has the index, as November's does
+    postcodes = collected(asset=ASSET, key=KEY, raw=fixtures(asset=ASSET)[KEY])
     english = postcodes.filter(pl.col("country_code") == ENGLAND)
 
     assert postcodes["imd_2025_rank"].null_count() > 0
@@ -272,8 +394,13 @@ def test_the_listing_offers_each_release_from_the_start_at_its_item() -> None:
         keys=_keys(),
     )
 
-    assert found == {KEY: f"{ITEMS}{NOVEMBER}/data"}
-    assert offered()[RAW] == {KEY}
+    assert found == {
+        "2025-08": f"{ITEMS}{AUGUST_2025}/data",
+        "2026-05": f"{ITEMS}{MAY}/data",
+        "2026-08": f"{ITEMS}{AUGUST}/data",
+        KEY: f"{ITEMS}{NOVEMBER}/data",
+    }
+    assert offered()[RAW] == set(fixtures(asset=ASSET))
 
 
 def test_a_new_release_in_the_search_is_a_new_key_without_a_code_change() -> None:
@@ -303,5 +430,5 @@ def test_a_new_release_in_the_search_is_a_new_key_without_a_code_change() -> Non
         discovered={**offered(), RAW: frozenset(found)},
     )
 
-    assert [each.key for each in keys[ASSET]] == [KEY, "2027-02"]
+    assert [each.key for each in keys[ASSET]] == [*fixtures(asset=ASSET), "2027-02"]
     assert found["2027-02"] == f"{ITEMS}{FEBRUARY}/data"
