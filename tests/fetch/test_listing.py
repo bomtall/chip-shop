@@ -1,8 +1,15 @@
+import json
 from typing import TYPE_CHECKING
 
 import pytest
 
-from fryer.core.declaration import DiscoveredKeys, ItemListing, LinkListing, Source
+from fryer.core.declaration import (
+    DiscoveredKeys,
+    ItemListing,
+    LinkListing,
+    PageListing,
+    Source,
+)
 from fryer.core.period import Step
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
@@ -180,3 +187,53 @@ def test_a_search_that_lists_no_release_fails_the_listing(tmp_path: Path) -> Non
         _discover_items(body=body, into=tmp_path)
 
     assert f"{SEARCH} lists no item named as a month release" in str(raised.value)
+
+
+PAGES = "https://www.example.org/wp-json/wp/v2/pages?parent=7&per_page=100"
+LISTED_PAGES = DiscoveredKeys(
+    kind="discovered",
+    step=Step.MONTH,
+    listing=PageListing(
+        kind="wordpress_pages",
+        url=PAGES,
+        media_type=JSON,
+        names=("Monthly sales %B %Y",),
+        suffix=".csv",
+        start="2025-11",
+    ),
+)
+
+
+def _discover_pages(*, html: str, into: Path) -> dict[str, str]:
+    body = json.dumps(
+        [{"link": "https://www.example.org/sales/", "content": {"rendered": html}}]
+    )
+    routes = Routes(replies={PAGES: [_page(body=body.encode(), media_type=JSON)]})
+    sleep = sleeper()
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        return discover(
+            client=client, source=_source(url=None), keys=LISTED_PAGES, into=into
+        )
+
+
+def test_pages_offer_each_month_at_the_file_its_link_gives(tmp_path: Path) -> None:
+    html = '<a href="/files/n-x1.csv">Monthly sales November 2025 (CSV, 28KB)</a>'
+
+    found = _discover_pages(html=html, into=tmp_path)
+
+    assert found == {"2025-11": "https://www.example.org/files/n-x1.csv"}
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pages_that_link_to_no_month_fail_the_listing(tmp_path: Path) -> None:
+    html = '<a href="/files/n-x1.xls">Monthly sales November 2025 (XLS)</a>'
+
+    with pytest.raises(FetchError) as raised:
+        _discover_pages(html=html, into=tmp_path)
+
+    assert f"{PAGES} links to no file named as a month key" in str(raised.value)

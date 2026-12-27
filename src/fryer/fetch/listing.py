@@ -1,10 +1,11 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import KEY_FIELD, ItemListing
+from fryer.core.declaration import KEY_FIELD, ItemListing, PageListing
 from fryer.core.period import KeyFormatError, first_day
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
+from fryer.fetch.wordpress_pages import files_offered
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,6 +49,12 @@ def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str
         found = items_offered(text=text, listing=listing, step=keys.step)
         if not found:
             msg = f"{listing.url} lists no item named as a {keys.step} release"
+            raise FetchError(msg)
+        return found
+    if isinstance(listing, PageListing):
+        found = files_offered(text=text, listing=listing, step=keys.step)
+        if not found:
+            msg = f"{listing.url} links to no file named as a {keys.step} key"
             raise FetchError(msg)
         return found
     if source.url is None:

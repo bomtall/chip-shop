@@ -9,6 +9,7 @@ from fryer.core.declaration import (
     CollectedKeys,
     DiscoveredKeys,
     ItemListing,
+    PageListing,
     SourceFormat,
 )
 from fryer.core.load import DeclarationError, load_declaration
@@ -771,6 +772,107 @@ def test_a_listing_of_items_with_a_source_url_is_refused(tmp_path: Path) -> None
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert "a listing of items gives each key its item's url" in _problems(path=path)
+
+
+PAGES = """\
+kind = "discovered"
+step = "month"
+
+[keys.listing]
+kind = "wordpress_pages"
+url = "https://data.example.org/wp-json/wp/v2/pages?parent=7&per_page=100"
+media_type = "application/json"
+names = ["Monthly sales %B %Y"]
+suffix = ".csv"
+start = "2025-11"
+"""
+
+
+def _pages(*, replace: tuple[str, str] = ("", "")) -> str:
+    # MINIMAL, its keys listed by pages' links, its url left out as a link
+    # gives each
+    text = MINIMAL.replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"', PAGES.replace(*replace), 1
+    )
+    return text.replace('url = "https://data.example.org/sales-{key}.csv"\n', "", 1)
+
+
+@pytest.mark.parametrize(
+    "asset",
+    [
+        "nhs_england.ae_attendances_and_emergency_admissions",
+        "nhs_england.cancelled_elective_operations",
+    ],
+)
+def test_nhs_englands_statistics_load_with_their_pages(asset: str) -> None:
+    declaration = load_declaration(path=DATASETS / f"{asset}.toml")
+
+    assert declaration.source is not None
+    assert declaration.source.url is None
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert isinstance(declaration.keys.listing, PageListing)
+    assert declaration.keys.listing.url.startswith(
+        "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent="
+    )
+    assert declaration.keys.listing.suffix == ".csv"
+
+
+def test_a_listing_of_pages_needs_no_source_url(tmp_path: Path) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=_pages())
+
+    declaration = load_declaration(path=path)
+
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert isinstance(declaration.keys.listing, PageListing)
+    assert declaration.keys.listing.names == ("Monthly sales %B %Y",)
+    assert declaration.keys.listing.start == "2025-11"
+
+
+@pytest.mark.parametrize(
+    ("replace", "expected"),
+    [
+        pytest.param(
+            ('start = "2025-11"', 'start = "2025"'),
+            "listing.start '2025' is not a month key, such as 1995-01",
+            id="a start of another step",
+        ),
+        pytest.param(
+            ("https://data.example.org/wp-json", "https://www.example.org/wp-json"),
+            "keys.listing.url is on www.example.org, which is not in source.hosts",
+            id="pages on an undeclared host",
+        ),
+        pytest.param(
+            ('names = ["Monthly sales %B %Y"]', "names = []"),
+            "listing.wordpress_pages.names: Tuple should have at least 1 item",
+            id="no names",
+        ),
+        pytest.param(
+            ('suffix = ".csv"', 'suffix = ""'),
+            "listing.wordpress_pages.suffix: String should have at least 1 character",
+            id="no suffix",
+        ),
+    ],
+)
+def test_a_listing_of_pages_must_be_able_to_find_each_keys_file(
+    tmp_path: Path, replace: tuple[str, str], expected: str
+) -> None:
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=_pages(replace=replace)
+    )
+
+    assert expected in _problems(path=path)
+
+
+def test_a_listing_of_pages_with_a_source_url_is_refused(tmp_path: Path) -> None:
+    # It would name a second place for each key's file
+    text = _pages().replace(
+        'fetch = "http_file"\n',
+        'fetch = "http_file"\nurl = "https://data.example.org/sales-{key}.csv"\n',
+        1,
+    )
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert "a listing of pages gives each key its link's url" in _problems(path=path)
 
 
 @pytest.mark.parametrize(

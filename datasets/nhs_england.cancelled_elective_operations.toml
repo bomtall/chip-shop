@@ -1,0 +1,80 @@
+name = "nhs_england.cancelled_elective_operations"
+description = "Elective operations cancelled at the last minute for reasons that were not clinical, and the patients not then treated within 28 days, by provider and quarter, from NHS England's quarterly cancelled operations statistics, one key per financial year."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Cancelled Elective Operations. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each quarter's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# A key is a financial year, by the year it starts in, as 2026 for 2026-27,
+# as no key is written as a financial year. Its file is replaced each quarter
+# by one with the quarters so far, under a new name, so the key moves to the
+# new file and is fetched again
+[keys]
+kind = "discovered"
+step = "year"
+# The pages under Cancelled Elective Operations from the statistics site's
+# REST API, every one in one answer, the files on its page of data: a year's
+# file is its link of Download Cancelled Operations and the year, to a CSV.
+# The link for 2023-24 goes to a spreadsheet, so the start is 2024
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39673&per_page=100&_fields=link,content", media_type = "application/json", names = ["Download Cancelled Operations %Y/"], suffix = ".csv", start = "2024" }
+
+[table]
+# The file names its columns in its first row. Each year's file quotes its
+# fields its own way, which a read by the header takes alike
+header_row = true
+primary_key = ["period_name", "org_code"]
+
+# In the order of the source's columns
+
+# The financial year, as the source writes it, as 2026 - 27 or 2024-25
+[table.columns.year]
+dtype = "str"
+source_name = "Year"
+
+# The quarter, by the month it ends in, so a period of another kind fails the
+# build
+[table.columns.period_name]
+dtype = "str"
+source_name = "Period Name"
+map = { JUNE = "june", SEPTEMBER = "september", DECEMBER = "december", MARCH = "march" }
+
+# The NHS England region's ODS code and name, as the source writes them
+[table.columns.parent_org_code]
+dtype = "str"
+source_name = "Parent Org Code"
+
+[table.columns.parent_name]
+dtype = "str"
+source_name = "Parent Name"
+
+# The provider's ODS code, of three or five letters and digits
+[table.columns.org_code]
+dtype = "str"
+source_name = "Org Code"
+
+[table.columns.org_name]
+dtype = "str"
+source_name = "Org Name"
+
+# Operations cancelled on the day or after admission, for reasons that were
+# not clinical: up to 1,161 a quarter for one provider in the years from
+# 2024-25, and 19,000 to 23,000 for England, so the bounds catch a count below
+# nought or a row of England's total
+[table.columns.cancelled_operations]
+dtype = "i64"
+source_name = "Cancelled Operations"
+bounds = { minimum = [0, 10], maximum = [200, 5000] }
+
+# The patients of those not offered another date within 28 days: up to 462
+# for one provider, and 4,300 to 5,500 for England
+[table.columns.breaches_of_standard]
+dtype = "i64"
+source_name = "Breaches Of Standard"
+bounds = { minimum = [0, 10], maximum = [50, 2000] }

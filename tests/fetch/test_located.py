@@ -4,6 +4,7 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     ItemListing,
     LinkListing,
+    PageListing,
     Source,
     StaticKeys,
 )
@@ -29,6 +30,18 @@ LINKS = DiscoveredKeys(
     step="month",
     listing=LinkListing(
         kind="links", url="https://www.example.org/releases", media_type="text/html"
+    ),
+)
+PAGES = DiscoveredKeys(
+    kind="discovered",
+    step="month",
+    listing=PageListing(
+        kind="wordpress_pages",
+        url="https://www.example.org/wp-json/wp/v2/pages?parent=7&per_page=100",
+        media_type="application/json",
+        names=("Monthly sales %B %Y",),
+        suffix=".csv",
+        start="2026-11",
     ),
 )
 STATIC = StaticKeys(kind="static", values=("2026-11",))
@@ -65,6 +78,7 @@ def test_a_key_in_a_source_url_is_quoted_whole() -> None:
     assert located.url == "https://www.example.org/files/..%2Fx%3Fy%3D1.zip"
 
 
+@pytest.mark.parametrize("keys", [ITEMS, PAGES], ids=["items", "pages"])
 @pytest.mark.parametrize(
     ("listed", "fetched", "url"),
     [
@@ -74,13 +88,13 @@ def test_a_key_in_a_source_url_is_quoted_whole() -> None:
     ],
     ids=["listed and fetched before", "listed alone", "fetched before alone"],
 )
-def test_a_listed_item_is_where_it_was_listed_last(
-    listed: str | None, fetched: str | None, url: str
+def test_a_listed_file_is_where_it_was_listed_last(
+    keys: DiscoveredKeys, listed: str | None, fetched: str | None, url: str
 ) -> None:
     # Where the listing says now, if it said this run; else where it was fetched
     located = locate(
         source=_source(url=None),
-        keys=ITEMS,
+        keys=keys,
         key="2026-11",
         listed=listed,
         fetched=fetched,
@@ -89,11 +103,12 @@ def test_a_listed_item_is_where_it_was_listed_last(
     assert located == Located(key="2026-11", url=url)
 
 
-def test_an_item_neither_listed_nor_fetched_has_no_url() -> None:
+@pytest.mark.parametrize("keys", [ITEMS, PAGES], ids=["items", "pages"])
+def test_a_file_neither_listed_nor_fetched_has_no_url(keys: DiscoveredKeys) -> None:
     with pytest.raises(FetchError) as raised:
         locate(
             source=_source(url=None),
-            keys=ITEMS,
+            keys=keys,
             key="2026-11",
             listed=None,
             fetched=None,
