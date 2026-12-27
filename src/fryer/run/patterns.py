@@ -7,7 +7,13 @@ from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.fetch import arcgis_paged, http_file, http_zip, world_bank_paged
+from fryer.fetch import (
+    arcgis_paged,
+    govuk_attachment,
+    http_file,
+    http_zip,
+    world_bank_paged,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -77,5 +83,12 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # series, read as a row per value
     FetchPattern.ONS_TIME_SERIES: Pattern(
         fetch=http_file.fetch, probe=http_file.probe, build=build_time_series
+    ),
+    # One file of text a page attaches, found through the page, asked after by
+    # the url and size the page gives it, and read as http_file's is
+    FetchPattern.GOVUK_ATTACHMENT: Pattern(
+        fetch=govuk_attachment.fetch,
+        probe=govuk_attachment.probe,
+        build=build_configured,
     ),
 }

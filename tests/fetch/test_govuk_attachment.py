@@ -1,0 +1,315 @@
+import json
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fryer.core.declaration import Source
+from fryer.fetch import govuk_attachment
+from fryer.fetch.client import HttpClient
+from fryer.fetch.errors import FetchError
+from fryer.fetch.policy import POLITE
+from tests.fetch.local import CSV, Reply, Routes, at, mock_transport, sleeper
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from fryer.fetch.probed import Probed
+    from fryer.store.fetch_record import Download
+
+SITE = "www.example.org"
+ASSETS = "assets.example.org"
+PAGE = f"https://{SITE}/api/content/government/statistical-data-sets/synthetic-use"
+PREFIX, SUFFIX = "synthetic_region_stacked_", ".csv"
+PARAMS = {"media_type": CSV, "filename_prefix": PREFIX, "filename_suffix": SUFFIX}
+# As the asset host names a file: a folder of the upload's own id, then its name
+FILE = f"https://{ASSETS}/media/0a1b2c3d4e5f60718293a4b5/{PREFIX}2005-2025.csv"
+DATA = b"Year,Code,Region,All_consumption_GWh\r\n2025,E99000001,Synthetic,1.5\r\n"
+ETAG = '"0a1b2c3d-49"'
+UPLOADED = "Tue, 15 Dec 2026 16:08:36 GMT"
+ROBOTS = [f"https://{host}/robots.txt" for host in (SITE, ASSETS)]
+
+
+def _source(*, params: Mapping[str, str | int] = PARAMS) -> Source:
+    return Source(
+        fetch="govuk_attachment",
+        url=PAGE,
+        hosts=(SITE, ASSETS),
+        terms="Synthetic test data",
+        params=dict(params),
+    )
+
+
+def _attachment(
+    *, filename: str, url: str = FILE, size: object = len(DATA)
+) -> dict[str, object]:
+    # As the Content API describes a file a page attaches, with its other
+    # fields, which are not read
+    return {
+        "attachment_type": "file",
+        "content_type": CSV,
+        "file_size": size,
+        "filename": filename,
+        "id": "9605847",
+        "title": "Synthetic use by region, 2005 to 2025",
+        "url": url,
+    }
+
+
+# Neither a file of another table nor an HTML publication, which has no
+# filename, is read
+OTHERS = [
+    _attachment(
+        filename="synthetic_LA_stacked_2005-2025.csv",
+        url=f"https://{ASSETS}/media/0a1b/synthetic_LA_stacked_2005-2025.csv",
+    ),
+    {
+        "attachment_type": "html",
+        "title": "Synthetic notes",
+        "url": f"https://{SITE}/government/statistics/synthetic-notes",
+    },
+]
+CURRENT = _attachment(filename=f"{PREFIX}2005-2025.csv")
+
+
+def _json(*, body: object) -> Reply:
+    headers = {"content-type": "application/json; charset=utf-8"}
+    return Reply(status=200, headers=headers, body=json.dumps(body).encode())
+
+
+def _page(*, attachments: list[object]) -> Reply:
+    item = {
+        "base_path": "/government/statistical-data-sets/synthetic-use",
+        "details": {"attachments": attachments, "body": "<p>Synthetic</p>"},
+        "public_updated_at": "2026-12-17T09:30:02+00:00",
+    }
+    return _json(body=item)
+
+
+SERVED = Reply(
+    status=200,
+    headers={"content-type": CSV, "etag": ETAG, "last-modified": UPLOADED},
+    body=DATA,
+)
+
+
+def _routes(*, page: Reply) -> Routes:
+    return Routes(replies={PAGE: [page], FILE: [SERVED]})
+
+
+def _client(*, routes: Routes) -> HttpClient:
+    sleep = sleeper()
+    return HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    )
+
+
+def _fetch(*, routes: Routes, source: Source, into: Path) -> Download:
+    with _client(routes=routes) as client:
+        return govuk_attachment.fetch(
+            client=client,
+            source=source,
+            located=at(source=source, key="all"),
+            into=into,
+        )
+
+
+def _probe(*, routes: Routes, source: Source) -> Probed:
+    with _client(routes=routes) as client:
+        return govuk_attachment.probe(
+            client=client, source=source, located=at(source=source, key="all")
+        )
+
+
+def test_the_file_the_page_attaches_is_fetched_and_kept_as_served(
+    tmp_path: Path,
+) -> None:
+    routes = _routes(page=_page(attachments=[*OTHERS, CURRENT]))
+
+    download = _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert download.path.read_bytes() == DATA
+    assert routes.places() == [ROBOTS[0], PAGE, ROBOTS[1], FILE]
+    # Recorded where the file is, which the next release moves
+    assert download.url == download.final_url == FILE
+    assert download.etag == ETAG
+    assert download.last_modified == datetime(2026, 12, 15, 16, 8, 36, tzinfo=UTC)
+    # The page is not kept, only the file
+    assert list(tmp_path.iterdir()) == [download.path]
+
+
+def test_a_probe_asks_the_page_alone_for_the_file_and_its_size() -> None:
+    routes = _routes(page=_page(attachments=[CURRENT, *OTHERS]))
+
+    probed = _probe(routes=routes, source=_source())
+
+    assert routes.downloads() == [PAGE]
+    assert probed.url == probed.final_url == FILE
+    assert probed.size == len(DATA)
+    assert probed.etag is None
+    assert probed.last_modified is None
+
+
+@pytest.mark.parametrize("size", [None, "73497", 7.5])
+def test_a_probe_of_a_file_whose_size_is_not_given_gives_none(size: object) -> None:
+    attached = {**CURRENT, "file_size": size}
+    routes = _routes(page=_page(attachments=[attached]))
+
+    probed = _probe(routes=routes, source=_source())
+
+    assert probed.size is None
+
+
+def test_a_file_of_no_size_is_still_fetched(tmp_path: Path) -> None:
+    # The size is for the probe alone
+    attached = {key: value for key, value in CURRENT.items() if key != "file_size"}
+    routes = _routes(page=_page(attachments=[attached]))
+
+    download = _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert download.path.read_bytes() == DATA
+
+
+@pytest.mark.parametrize(
+    ("filename", "prefix", "suffix"),
+    [
+        # Another table's file
+        ("synthetic_LA_stacked_2005-2025.csv", PREFIX, SUFFIX),
+        # The table as a spreadsheet
+        (f"{PREFIX}2005-2025.xlsx", PREFIX, SUFFIX),
+        # Its start and end read from the same letters
+        ("synthetic_2025.csv", "synthetic_2025", "2025.csv"),
+    ],
+)
+def test_a_page_that_attaches_no_file_so_named_is_refused(
+    tmp_path: Path, filename: str, prefix: str, suffix: str
+) -> None:
+    params = {**PARAMS, "filename_prefix": prefix, "filename_suffix": suffix}
+    routes = _routes(page=_page(attachments=[_attachment(filename=filename)]))
+
+    with pytest.raises(FetchError) as raised:
+        _fetch(routes=routes, source=_source(params=params), into=tmp_path)
+
+    assert f"{PAGE} attaches no file named {prefix}...{suffix}" in str(raised.value)
+    assert FILE not in routes.places()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_file_named_by_its_start_and_end_alone_is_read(tmp_path: Path) -> None:
+    named = _attachment(filename=f"{PREFIX}{SUFFIX}")
+    routes = _routes(page=_page(attachments=[named]))
+
+    download = _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert download.url == FILE
+
+
+def test_a_page_that_attaches_two_files_so_named_is_refused() -> None:
+    # As a page holding last year's file beside this year's would
+    older = _attachment(
+        filename=f"{PREFIX}2005-2024.csv",
+        url=f"https://{ASSETS}/media/0a0a/{PREFIX}2005-2024.csv",
+    )
+    routes = _routes(page=_page(attachments=[CURRENT, older]))
+
+    with pytest.raises(FetchError) as raised:
+        _probe(routes=routes, source=_source())
+
+    assert (
+        f"{PAGE} attaches 2 files named {PREFIX}...{SUFFIX}, so which one a key"
+        f" reads is not known: {PREFIX}2005-2025.csv, {PREFIX}2005-2024.csv"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # A content item of no attachments, as a page of text alone is
+        {"base_path": "/guidance/synthetic", "details": {"body": "<p>Synthetic</p>"}},
+        {"details": {"attachments": {"first": CURRENT}}},
+        [CURRENT],
+    ],
+)
+def test_what_is_not_a_page_of_attachments_is_refused(
+    tmp_path: Path, body: object
+) -> None:
+    routes = _routes(page=_json(body=body))
+
+    with pytest.raises(FetchError) as raised:
+        _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert f"{PAGE} answered with what is not a GOV.UK page of attachments" in str(
+        raised.value
+    )
+
+
+def test_a_page_that_is_not_json_is_refused(tmp_path: Path) -> None:
+    headers = {"content-type": "application/json"}
+    routes = _routes(page=Reply(status=200, headers=headers, body=b"<p>busy</p>"))
+
+    with pytest.raises(FetchError) as raised:
+        _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert "is not a GOV.UK page of attachments" in str(raised.value)
+
+
+def test_a_file_served_as_a_page_is_never_kept(tmp_path: Path) -> None:
+    page = Reply(status=200, headers={"content-type": "text/html"}, body=b"<p>no</p>")
+    routes = Routes(
+        replies={PAGE: [_page(attachments=[CURRENT])], FILE: [page]},
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert f"{FILE} served text/html, not {CSV}" in str(raised.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_file_attached_from_a_host_not_declared_is_refused(tmp_path: Path) -> None:
+    elsewhere = "https://files.example.net/synthetic_region_stacked_2005-2025.csv"
+    routes = _routes(
+        page=_page(attachments=[_attachment(filename=f"{PREFIX}x.csv", url=elsewhere)])
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert "is on files.example.net, which the source does not declare" in str(
+        raised.value
+    )
+    assert elsewhere not in routes.places()
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"media_type": CSV, "filename_prefix": PREFIX},
+        {"media_type": CSV, "filename_suffix": SUFFIX},
+        {"filename_prefix": PREFIX, "filename_suffix": SUFFIX},
+        {**PARAMS, "filename_prefix": ""},
+        {**PARAMS, "filename_suffix": 2025},
+    ],
+)
+def test_a_source_that_does_not_say_which_file_it_reads_asks_nothing(
+    tmp_path: Path, params: Mapping[str, str | int]
+) -> None:
+    routes = _routes(page=_page(attachments=[CURRENT]))
+    source = _source(params=params)
+
+    with pytest.raises(FetchError) as fetched:
+        _fetch(routes=routes, source=source, into=tmp_path)
+    with pytest.raises(FetchError) as probed:
+        _probe(routes=routes, source=source)
+
+    expected = (
+        "govuk_attachment needs params.media_type, params.filename_prefix and"
+        " params.filename_suffix, each text"
+    )
+    assert expected in str(fetched.value)
+    assert expected in str(probed.value)
+    assert routes.seen == []

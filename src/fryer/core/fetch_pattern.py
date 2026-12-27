@@ -20,6 +20,9 @@ class FetchPattern(StrEnum):
     # One file of an ONS time series dataset, a column per series, which the
     # build reads as a row per value
     ONS_TIME_SERIES = auto()
+    # One file a GOV.UK page attaches, found through the page each time, as each
+    # release attaches its file anew
+    GOVUK_ATTACHMENT = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

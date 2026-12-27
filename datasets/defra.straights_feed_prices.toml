@@ -1,0 +1,57 @@
+name = "defra.straights_feed_prices"
+description = "The average price of each straight animal feed, a feedstuff fed on its own or mixed on the farm, such as feed wheat or soya bean meal, across Great Britain, each month since January 1990, in pounds a tonne, from the Department for Environment, Food & Rural Affairs's animal feed prices, its machine-readable table of straights; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_attachment"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release attaches its file anew, at a url of its own and
+# named for the day it is published, so the file is found by how its name
+# starts and ends
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/animal-feed-prices"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/animal-feed-prices"
+params = { media_type = "text/csv", filename_prefix = "commodity_prices_straights-", filename_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and each month's release
+# replaces it with one a month longer: the probe finds the new file by its url,
+# and the key is fetched and built again whole. The page's quarterly compound
+# feed prices are a spreadsheet alone, and are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# A byte order mark, which the build drops, then the file's column names in
+# its first row; nothing is quoted
+header_row = true
+primary_key = ["feedstuff", "date"]
+# Every month from the first to the last has a price of some feedstuff
+suites = ["monthly_series"]
+
+# Named in lower case with underscores, such as feed_barley
+[table.columns.feedstuff]
+dtype = "str"
+
+# The last day of the month priced, written day first
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+time_format = "%d/%m/%Y"
+
+# Pounds a tonne, written with at most two decimals, and [x] for a month with
+# no price, as before a feedstuff's series starts and in its gaps. Prices have
+# run from about £30 to £820 a tonne, so a file in pounds a kilogram or in
+# pence is caught. Hashed to 15 significant digits, every digit a double holds
+# for certain, so each is kept as written
+[table.columns.price]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { minimum = [1, 200], maximum = [200, 10_000] }
+
+# £/tonne, or [x] before a feedstuff's series starts
+[table.columns.unit]
+dtype = "str"
+nulls = ["[x]"]

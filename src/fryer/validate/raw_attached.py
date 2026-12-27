@@ -107,4 +107,6 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.ARCGIS_PAGED: _pages,
     FetchPattern.WORLD_BANK_PAGED: _pages,
     FetchPattern.ONS_TIME_SERIES: _series,
+    # The file a page attaches, read as http_file's is
+    FetchPattern.GOVUK_ATTACHMENT: _file,
 }

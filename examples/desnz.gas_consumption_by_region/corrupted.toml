@@ -1,0 +1,30 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects the four
+# energy tables share are shown once, by electricity's table by region
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "every_meter_counted_one_by_one"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "domestic_meters_thousands" }]
+
+[[variants]]
+name = "every_mean_and_median_in_mwh"
+key = "all"
+# A home's gas meter uses more than its electricity meter, so gas has bounds
+# of its own
+caught_by = [
+    { validator = "minimum", column_name = "domestic_mean_consumption_kwh_per_meter" },
+    { validator = "maximum", column_name = "domestic_mean_consumption_kwh_per_meter" },
+]
