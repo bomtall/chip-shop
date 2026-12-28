@@ -19,7 +19,9 @@ from fryer.ui.charts import (
     Unit,
     area_map,
     band_bars,
+    monthly_bars,
     monthly_lines,
+    paired_lines,
     series_scale,
     yearly_lines,
 )
@@ -205,3 +207,73 @@ def test_an_area_map_shades_the_areas_valued_over_grey_outlines_of_all() -> None
         "properties.median",
     ]
     assert shaded["projection"] == {"type": "mercator"}
+
+
+RATE = Measure(column="rate", title="Rate", unit=Unit.RATE)
+POINTS = Measure(column="points", title="Points", unit=Unit.DECIMAL)
+PARTS = pl.DataFrame(
+    {
+        "month": [date(2024, 1, 1)] * 2 + [date(2024, 2, 1)] * 2,
+        "series": ["Food", "Other"] * 2,
+        "points": [1.2, -0.4, 1.0, 0.3],
+    }
+)
+PAIRED = pl.DataFrame(
+    {
+        "month": [date(2024, 1, 1), date(2024, 2, 1)],
+        "series": ["Since 2022"] * 2,
+        "rate": [0.042, 0.044],
+        "points": [2.5, 2.4],
+    }
+)
+
+
+def test_a_rate_s_axis_writes_the_tenths_a_narrow_range_needs() -> None:
+    # As 3.5% and 4% are told apart, where .0% would write both as 4%
+    lines = _layers(
+        spec=monthly_lines(
+            frame=PAIRED, series=["Since 2022"], measure=RATE, titled=TITLED
+        ).to_dict()
+    )[0]
+
+    assert lines["encoding"]["y"]["axis"]["format"] == "~%"
+    assert lines["encoding"]["tooltip"][-1]["format"] == ".1%"
+
+
+def test_monthly_bars_stack_each_series_in_its_order_with_a_tooltip() -> None:
+    spec = monthly_bars(
+        frame=PARTS, series=["Food", "Other"], measure=POINTS, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert encoding["x"]["timeUnit"] == "yearmonth"
+    assert encoding["y"]["axis"]["format"] == "~f"
+    assert encoding["color"]["scale"]["domain"] == ["Food", "Other"]
+    assert encoding["order"]["field"] == "series_order"
+    assert spec["transform"] == [
+        {"calculate": 'indexof(["Food", "Other"], datum.series)', "as": "series_order"}
+    ]
+    assert spec["mark"]["cornerRadiusEnd"] == 0
+    assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
+        ("month", "%B %Y"),
+        ("series", None),
+        ("points", ".1f"),
+    ]
+
+
+def test_paired_lines_join_each_series_months_in_time_order() -> None:
+    spec = paired_lines(
+        frame=PAIRED, series=["Since 2022"], x=RATE, y=POINTS, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert (encoding["x"]["field"], encoding["y"]["field"]) == ("rate", "points")
+    assert encoding["x"]["scale"] == encoding["y"]["scale"] == {"zero": False}
+    assert encoding["order"] == {"field": "month", "type": "temporal"}
+    assert spec["mark"]["point"] == {"filled": True, "size": 24}
+    assert [each["field"] for each in encoding["tooltip"]] == [
+        "month",
+        "series",
+        "rate",
+        "points",
+    ]

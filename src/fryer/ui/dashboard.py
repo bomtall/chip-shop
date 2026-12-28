@@ -7,7 +7,7 @@ import marimo as mo
 from fryer.cli.tables import timestamp
 from fryer.ui.charts import Unit
 from fryer.ui.html import code, html_table, shown
-from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.ui.written import decimal, figure_text, percent, pounds, whole
 from fryer.validate.drift import Change
 
 if TYPE_CHECKING:
@@ -150,8 +150,10 @@ def table_view(
 def _written(*, value: float, unit: Unit) -> str:
     if unit is Unit.POUNDS:
         return pounds(value=value)
-    if unit is Unit.SHARE:
+    if unit in {Unit.SHARE, Unit.RATE}:
         return percent(value=value)
+    if unit is Unit.DECIMAL:
+        return decimal(value=value)
     return whole(value=int(value))
 
 

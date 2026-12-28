@@ -17,7 +17,7 @@ from fryer.ui.dashboard import (
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Compared, Outcome
 from fryer.ui.snapshot import Published
-from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.ui.written import decimal, figure_text, percent, pounds, whole
 from tests.examples.golden import declaration
 from tests.store.sample_export import sample_time, synthetic_hash
 from tests.ui.space import read
@@ -157,3 +157,14 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert percent(value=0.0732) == "7.3%"
     assert figure_text(value=290_500.0) == "290,500"
     assert figure_text(value=0.149779) == "0.1498"
+
+
+def test_a_table_view_writes_a_rate_and_a_decimal() -> None:
+    frame = pl.DataFrame({"rate": [0.036], "points": [3.704]})
+
+    drawn = table_view(
+        frame=frame, title="Rates", units={"rate": Unit.RATE, "points": Unit.DECIMAL}
+    )
+
+    assert "<td>3.6%</td><td>3.7</td>" in read(drawn=drawn)
+    assert decimal(value=1234.56) == "1,234.6"

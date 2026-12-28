@@ -210,7 +210,7 @@ Decided 2026-12-28: the subject dashboards start now, ahead of phases 10 and 11 
 | ☐ | 12.5a | The crime dashboard and its aggregates | As 12.4 |
 | ☐ | 12.5b | The road collisions dashboard and its aggregates | As 12.4 |
 | ☐ | 12.5c | The schools dashboard and its aggregates | As 12.4 |
-| ☐ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
+| ◐ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
 | ☐ | 12.5e | The world dashboard and its aggregates | As 12.4 |
 
 ## Phase 13: Hardening

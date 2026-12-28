@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
@@ -50,6 +51,11 @@ class Unit(StrEnum):
     POUNDS = auto()
     COUNT = auto()
     SHARE = auto()
+    # A rate held as a share, as of inflation, whose axis is written to the
+    # tenths of a per cent a narrow range of it needs
+    RATE = auto()
+    # A number written to a tenth, as an index or percentage points
+    DECIMAL = auto()
 
 
 # d3's formats, with the pound as the currency the chart's locale gives
@@ -57,11 +63,15 @@ _AXIS_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$~s",
     Unit.COUNT: "~s",
     Unit.SHARE: ".0%",
+    Unit.RATE: "~%",
+    Unit.DECIMAL: "~f",
 }
 _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$,.0f",
     Unit.COUNT: ",.0f",
     Unit.SHARE: ".1%",
+    Unit.RATE: ".1%",
+    Unit.DECIMAL: ".1f",
 }
 # Months are shown as people write them
 MONTH_FORMAT = "%B %Y"
@@ -352,3 +362,77 @@ def _framed(*, chart: alt.Chart | alt.LayerChart, titled: Titled) -> alt.TopLeve
             width="container",
         )
     )
+
+
+def monthly_bars(
+    *,
+    frame: pl.DataFrame,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw each month's bar, its series stacked, the negative ones below zero.
+
+    frame has month, series and the measure's column, as each part of a
+    whole, such as what each group of prices adds to inflation.
+    """
+    month = alt.X("yearmonth(month):T", title=None)
+    # Square ended, as each part of a bar meets the next
+    chart = (
+        alt.Chart(frame, mark=alt.MarkDef(type="bar", cornerRadiusEnd=0))
+        .encode(
+            x=month,
+            y=_y(measure=measure),
+            color=_colour(series=series),
+            order=alt.Order("series_order:Q"),
+            tooltip=[
+                alt.Tooltip("month:T", title="Month", format=MONTH_FORMAT),
+                alt.Tooltip("series:N", title="Series"),
+                tooltip_of(measure=measure),
+            ],
+        )
+        .transform_calculate(
+            # Stacked in the order of the series, the first nearest zero
+            series_order=f"indexof({json.dumps(list(series))}, datum.series)"
+        )
+    )
+    return _framed(chart=chart, titled=titled)
+
+
+def paired_lines(
+    *,
+    frame: pl.DataFrame,
+    series: Sequence[str],
+    x: Measure,
+    y: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw one measure against another, each series a line through its months.
+
+    frame has month, series and both measures' columns; each point is a
+    month, joined to the next in time, so the path a series took is drawn.
+    """
+    mark = alt.MarkDef(type="line", point=alt.OverlayMarkDef(filled=True, size=24))
+    chart = alt.Chart(frame, mark=mark).encode(
+        x=alt.X(
+            f"{x.column}:Q",
+            title=x.title,
+            axis=axis_of(measure=x),
+            scale=alt.Scale(zero=False),
+        ),
+        y=alt.Y(
+            f"{y.column}:Q",
+            title=y.title,
+            axis=axis_of(measure=y),
+            scale=alt.Scale(zero=False),
+        ),
+        color=_colour(series=series),
+        order=alt.Order("month:T"),
+        tooltip=[
+            alt.Tooltip("month:T", title="Month", format=MONTH_FORMAT),
+            alt.Tooltip("series:N", title="Series"),
+            tooltip_of(measure=x),
+            tooltip_of(measure=y),
+        ],
+    )
+    return _framed(chart=chart, titled=titled)

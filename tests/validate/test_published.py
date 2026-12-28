@@ -10,6 +10,7 @@ from fryer.validate.published import (
     PublishedMedian,
     PublishedShare,
     PublishedTotal,
+    PublishedValue,
     lower_medians,
     matching,
 )
@@ -271,3 +272,84 @@ def test_lower_medians_are_worked_out_per_group() -> None:
         ("Q12000001", 250_000),
         ("Q12000002", 400_000),
     ]
+
+
+def _value(**changed: object) -> PublishedValue:
+    params: dict[str, object] = {
+        "key": "2024",
+        "label": "The sales of new leasehold homes in Q12000002 in February",
+        "column": "sales",
+        "where": ("region_code=Q12000002", "month=2024-02-01"),
+        "published": 2,
+        "max_change": 0.5,
+        "change": "amount",
+        "source": SOURCE,
+        "quote": QUOTE,
+    }
+    return PublishedValue.model_validate(params | changed)
+
+
+def test_a_value_is_of_the_one_row_where_matches() -> None:
+    checked = _checked(validator=_value())
+
+    assert checked == Check(
+        validator=ValidatorName.PUBLISHED_VALUE,
+        column_name="sales",
+        passed=True,
+        measured="2.0",
+        expected=(
+            "The sales of new leasehold homes in Q12000002 in February: within 0.5"
+            f" of 2.0, as published at {SOURCE}"
+        ),
+    )
+
+
+def test_a_value_outside_its_change_of_the_published_figure_fails() -> None:
+    checked = _checked(validator=_value(published=3))
+
+    assert (checked.passed, checked.measured) == (False, "2.0")
+
+
+@pytest.mark.parametrize(
+    "where",
+    [("region_code=Q99999999",), ("region_code=Q12000001",)],
+    ids=["no row", "three rows"],
+)
+def test_a_value_of_no_row_or_of_more_than_one_fails(where: tuple[str, ...]) -> None:
+    # Where names one figure, so rows of two or more give none
+    checked = _checked(validator=_value(where=where))
+
+    assert (checked.passed, checked.measured) == (False, None)
+
+
+def test_a_value_left_empty_measures_nothing_and_fails() -> None:
+    data = pl.DataFrame({"sales": [None]}, schema={"sales": pl.Int64})
+
+    assert _value(where=()).figure(data=data.lazy()) is None
+
+
+def test_a_value_of_a_missing_or_text_column_measures_nothing() -> None:
+    for validator in (_value(column="price"), _value(column="old_new")):
+        assert _checked(validator=validator).measured is None
+
+
+def test_a_value_reads_the_rows_and_is_named_in_a_declaration() -> None:
+    params = {
+        "key": "2024",
+        "label": "The sales",
+        "column": "sales",
+        "where": ["old_new=old"],
+        "published": 4,
+        "max_change": 0,
+        "change": "amount",
+        "source": SOURCE,
+        "quote": QUOTE,
+    }
+
+    validator = load_validator(name=ValidatorName.PUBLISHED_VALUE, params=params)
+
+    assert READS[ValidatorName.PUBLISHED_VALUE] is Reads.DATA
+    assert validator == _value(
+        label="The sales", where=("old_new=old",), published=4, max_change=0
+    )
+    assert validator.check(subject=subject_of(data=COUNTED)).passed

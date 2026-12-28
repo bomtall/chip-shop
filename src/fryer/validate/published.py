@@ -236,3 +236,21 @@ def lower_medians(
         .group_by(*by)
         .agg(pl.col(value).min())
     )
+
+
+class PublishedValue(PublishedFigure):
+    # The value of a column in the one row where matches, such as a month's
+    # rate of a series; of no row, or of more than one, nothing, as where names
+    # one figure and a figure of two rows is none
+    name = ValidatorName.PUBLISHED_VALUE
+
+    @override
+    def _columns(self) -> frozenset[str]:
+        return frozenset({self.column})
+
+    @override
+    def _figure(self, *, rows: pl.LazyFrame) -> float | None:
+        values = rows.select(self.column).collect(engine="streaming")[self.column]
+        if len(values) != 1 or values[0] is None:
+            return None
+        return float(values[0])
