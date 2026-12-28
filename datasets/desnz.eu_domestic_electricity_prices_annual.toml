@@ -1,7 +1,7 @@
 name = "desnz.eu_domestic_electricity_prices_annual"
 description = "The price households paid for electricity in each country of the European Union and in the United Kingdom each year since 2008, in pence a kWh with every tax, levy and VAT, by how much a household uses, small, medium or large, with the median of the fourteen countries that were members before 2004 and the United Kingdom, and of all members and the United Kingdom, and how the United Kingdom compares with each, from the Department for Energy Security and Net Zero's international domestic energy prices, its annual prices with tax; one key holding the whole series as last revised."
-licence = "OGL-3.0"
-attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its prices for the countries of the European Union are derived from Eurostat's data on electricity prices, © European Union."
+licence = "OGL-3.0, but the prices of the countries of the European Union are Eurostat's, under CC-BY-4.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its prices for the countries of the European Union are derived from Eurostat's data on electricity prices, © European Union, licensed under CC BY 4.0, converted to pence a kWh and averaged over each year's two halves by the Department."
 
 [source]
 fetch = "govuk_spreadsheet"

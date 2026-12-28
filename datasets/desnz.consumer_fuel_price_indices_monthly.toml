@@ -52,39 +52,39 @@ map = { January = "01", February = "02", March = "03", April = "04", May = "05",
 # of all items, so fails the build. Hashed to 15 significant digits, every
 # digit a double holds for certain, so each is kept as written
 
-[table.columns.current_solid_fuels]
+[table.columns.solid_fuels_current]
 dtype = "f64"
 source_name = "Current price indices: Solid fuels"
 digits = 15
 
-[table.columns.current_gas]
+[table.columns.gas_current]
 dtype = "f64"
 source_name = "Current price indices: Gas"
 digits = 15
 
-[table.columns.current_electricity]
+[table.columns.electricity_current]
 dtype = "f64"
 source_name = "Current price indices: Electricity"
 digits = 15
 
-[table.columns.current_liquid_fuels]
+[table.columns.liquid_fuels_current]
 dtype = "f64"
 source_name = "Current price indices: Liquid fuels"
 digits = 15
 
-[table.columns.current_domestic_fuels]
+[table.columns.domestic_fuels_current]
 dtype = "f64"
 source_name = "Current price indices: Domestic fuels [Note 1]"
 digits = 15
 
-[table.columns.current_motor_fuel_and_oil]
+[table.columns.motor_fuel_and_oil_current]
 dtype = "f64"
 source_name = "Current price indices: Motor fuel & oil [Note 2]"
 digits = 15
 
 # All items has reached about 105, so a file of indices with 1 for 100 is
 # caught
-[table.columns.current_all_items]
+[table.columns.all_items_current]
 dtype = "f64"
 source_name = "Current price indices: All Items CPI 2025=100"
 digits = 15
@@ -93,37 +93,37 @@ bounds = { maximum = [60, 500] }
 # In real terms, empty for the latest months, whose GDP deflator is not yet
 # published
 
-[table.columns.real_solid_fuels]
+[table.columns.solid_fuels_real]
 dtype = "f64"
 source_name = "Real price indices: Solid fuels [Note 3]"
 digits = 15
 
-[table.columns.real_gas]
+[table.columns.gas_real]
 dtype = "f64"
 source_name = "Real price indices: Gas [Note 3]"
 digits = 15
 
-[table.columns.real_electricity]
+[table.columns.electricity_real]
 dtype = "f64"
 source_name = "Real price indices: Electricity [Note 3]"
 digits = 15
 
-[table.columns.real_liquid_fuels]
+[table.columns.liquid_fuels_real]
 dtype = "f64"
 source_name = "Real price indices: Liquid fuels [Note 3]"
 digits = 15
 
-[table.columns.real_domestic_fuels]
+[table.columns.domestic_fuels_real]
 dtype = "f64"
 source_name = "Real price indices: Domestic fuels [Note 1, 3]"
 digits = 15
 
-[table.columns.real_motor_fuel_and_oil]
+[table.columns.motor_fuel_and_oil_real]
 dtype = "f64"
 source_name = "Real price indices: Motor fuel & oil [Note 2, 3]"
 digits = 15
 
-[table.columns.real_all_items]
+[table.columns.all_items_real]
 dtype = "f64"
 source_name = "Real price indices: All Items CPI 2025=100 [Note 3]"
 digits = 15

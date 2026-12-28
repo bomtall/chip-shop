@@ -33,4 +33,4 @@ caught_by = [{ validator = "primary_key_unique" }]
 [[variants]]
 name = "every_index_with_1_for_100"
 key = "all"
-caught_by = [{ validator = "maximum", column_name = "current_all_items" }]
+caught_by = [{ validator = "maximum", column_name = "all_items_current" }]

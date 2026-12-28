@@ -1,7 +1,7 @@
 name = "desnz.eu_diesel_prices_monthly"
 description = "The pump price of diesel, with its tax and duty, in each country of the European Union and in the United Kingdom each month since January 1999, in pence a litre, with the day the prices were taken and where the United Kingdom ranked, from the European Commission's weekly oil bulletin and, for the United Kingdom, the Department for Energy Security and Net Zero's own fuel surveys, as its comparisons of international road fuel prices give them, its table 5.2.1; one key holding the whole series as last revised."
-licence = "OGL-3.0"
-attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its prices for the countries of the European Union are from the European Commission's Weekly Oil Bulletin, © European Union."
+licence = "OGL-3.0, but the prices of the countries of the European Union are the European Commission's, from its Weekly Oil Bulletin, under CC-BY-4.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its prices for the countries of the European Union are from the European Commission's Weekly Oil Bulletin, © European Union, licensed under CC BY 4.0, and were converted to pence a litre at mid-month exchange rates by the Department."
 
 [source]
 fetch = "govuk_spreadsheet"

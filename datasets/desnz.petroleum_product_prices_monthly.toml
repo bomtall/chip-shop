@@ -12,8 +12,8 @@ url = "https://www.gov.uk/api/content/government/statistical-data-sets/oil-and-p
 hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
 terms = "https://www.gov.uk/government/statistical-data-sets/oil-and-petroleum-products-monthly-statistics"
 
-# The workbook's sheet 4.1.1 holds the table under its title and four lines of
-# notes, so a release that adds a note moves the header and fails the build,
+# The workbook's sheet 4.1.1 holds the table under its title and three lines
+# of notes, so a release that adds a note moves the header and fails the build,
 # to be declared again
 [source.params]
 media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -94,8 +94,9 @@ dtype = "f64"
 source_name = "Crude oil acquired by refineries 2025 = 100 [Note 4]"
 digits = 15
 
-# Premium unleaded's price less diesel's, below nothing where diesel cost more
-[table.columns.petrol_less_diesel_pence_per_litre]
+# Diesel's price less premium unleaded's, below nothing where petrol cost more,
+# as in 1991
+[table.columns.diesel_less_petrol_pence_per_litre]
 dtype = "f64"
 source_name = "ULSP to ULSD Differential (Pence per litre)"
 digits = 15
