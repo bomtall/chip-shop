@@ -33,9 +33,10 @@ class Reads(StrEnum):
 
 
 # Every validator of a built key. One that reads the data cannot be judged
-# again from a stored profile, so its stored check stands, failing until a
-# waiver excuses it. allowed_values reads an enum's counts from the profile but
-# free text's from the rows, so it is taken as reading the data
+# again from a stored profile, so a stored check of it that holds the key is
+# settled by judging the rows again, or by a waiver. allowed_values reads an
+# enum's counts from the profile but free text's from the rows, so it is taken
+# as reading the data
 READS: Mapping[ValidatorName, Reads] = {
     ValidatorName.ROW_COUNT_BOUNDS: Reads.PROFILE,
     ValidatorName.COLUMNS_MATCH: Reads.DATA,
@@ -75,8 +76,9 @@ class Verdict(StrEnum):
     # Every check passes, or a waiver excuses it, so the key may be published
     PASSED = auto()
     HELD = auto()
-    # Nothing fails, but the validators that read the data are not those that
-    # judged it, so only judging its rows again can release it
+    # Nothing the profile shows fails, but a check of the rows held the key, or
+    # the validators that read them are not those that judged it, so only
+    # judging its rows again can release it
     DATA_NEEDED = auto()
 
 
@@ -112,9 +114,11 @@ class Ruling(FrozenModel):
         )
 
     def _excused(self, *, check: Check) -> bool:
-        return any(
-            waiver.excuses(ref=self.ref, content_hash=self.content_hash, check=check)
-            for waiver in self.waived
+        return _excused(
+            ref=self.ref,
+            content_hash=self.content_hash,
+            check=check,
+            waivers=self.waived,
         )
 
 
@@ -163,8 +167,11 @@ def rejudge(
     # A validator that reads the data cannot be run here, so which column it
     # judges is not known, only how many of each there are. A stored check
     # stands only while as many of its validator are configured as judged the
-    # key: one dropped since no longer holds it, and one whose count changed
-    # cannot be matched, so only judging the rows again can settle it
+    # key, and while it holds nothing: one dropped since no longer holds it, one
+    # whose count changed cannot be matched, and one that failed, unwaived, may
+    # pass now, as its threshold, its parameters or a format's shapes may have
+    # been loosened, outside the data id, so only judging the rows again can
+    # settle the last two. One that passed needs no read of the rows on its own
     reading = Counter(
         validator.name
         for validator in validators
@@ -175,6 +182,15 @@ def rejudge(
         check
         for check in of_data
         if reading[check.validator] == judged[check.validator]
+        and (
+            check.passed
+            or _excused(
+                ref=stored.ref,
+                content_hash=stored.content_hash,
+                check=check,
+                waivers=waivers,
+            )
+        )
     ]
     return _judged(
         ref=stored.ref,
@@ -182,6 +198,19 @@ def rejudge(
         checks=[*by_profile, *standing],
         waivers=waivers,
         data_judged=reading == Counter(check.validator for check in standing),
+    )
+
+
+def _excused(
+    *,
+    ref: KeyRef,
+    content_hash: ContentHash,
+    check: Check,
+    waivers: Sequence[Waiver],
+) -> bool:
+    return any(
+        waiver.excuses(ref=ref, content_hash=content_hash, check=check)
+        for waiver in waivers
     )
 
 

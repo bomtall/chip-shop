@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"ER.H2O.FWTL.ZS" = "527facd97cc3ec043770a0d6a9e51cec26ba50ab00357679c974c45ebb62806e"

@@ -1,0 +1,70 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# GOV.UK's page for a file it does not hold, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops before its unit
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_date_written_month_first"
+key = "all"
+build_error = "conversion from `str` to `date` failed in column 'date'"
+
+[[variants]]
+name = "a_price_held_back_with_another_marker"
+key = "all"
+# [c], as GOV.UK's statistics write a value held back, where the file writes
+# [x] for a price it has not got
+build_error = "conversion from `str` to `f64` failed in column 'price'"
+
+# The built key
+
+[[variants]]
+name = "a_feedstuff_and_month_given_twice"
+key = "all"
+# The barley's March given the day of its February
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_month_missing"
+key = "all"
+# May 2026 left out for every feedstuff
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "a_month_not_yet_over"
+key = "all"
+# A price for December 2026, dated its last day, after the day it is judged
+caught_by = [{ validator = "not_in_the_future", column_name = "date" }]
+
+[[variants]]
+name = "every_price_in_pounds_a_kilogram"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "price" },
+    { validator = "maximum", column_name = "price" },
+]

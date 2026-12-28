@@ -158,6 +158,7 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☑ | 9.1 | The first derived asset: price paid by area | It rebuilds when either input changes |
+| ◐ | 9.1b | Price paid by area built on the real data: its tolerances set from what was measured, Scottish data zones for border sales, and a held key's checks of its rows judged again from its stored rows | Every real year publishes, and a loosened check releases what it held with no rebuild |
 | ☑ | 9.2 | Reconciliation validators | A join that multiplies rows is held |
 | ☐ | 9.3 | The first analysis notebooks in marimo, written again from the old Jupyter ones in git history where they are worth keeping | Each notebook runs headless |
 | ☐ | 9.4 | Notebooks reading a pinned snapshot; a report as an asset | A report records the run it read |
@@ -247,14 +248,15 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 |---|---|---|---|
 | ☑ | 16.1a | The ONS time series datasets (`catalogue/uk.csv`, source `ons`), each one wide CSV, through the `ons_time_series` pattern | As 16.1b, a new release being found by its ETag |
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
-| ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1b |
+| ◐ | 16.2a | GOV.UK statistical data sets published as CSV (`govuk`), each found on its page through the Content API by the `govuk_attachment` pattern: DESNZ's stacked electricity and gas consumption by region and by strategic authority, Defra's straights feed prices and its wholesale fruit and vegetable prices | As 16.1b, a new release being found by its attachment's new url |
+| ☐ | 16.2b | The remaining GOV.UK statistical data sets, read as spreadsheets through 16.0 | As 16.1b |
 | ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1b; a changed page layout fails loudly, not silently |
 | ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
 | ☑ | 16.5a | The World Bank (`catalogue/world.csv`, source `wb`): the `world_bank_paged` pattern, one key per indicator holding its whole series, and its first three indicators, population, GDP growth and life expectancy | As 16.1b, a new release being an update of the source, which the probe finds; a slow or timed-out API is retried, not failed at once |
 | ☑ | 16.5b | Eurostat (`estat`), its six datasets through `http_file` | As 16.1b |
 | ☑ | 16.5c | BIS (`bis`), its first datasets through `http_zip`, from its bulk flat files | As 16.1b |
 | ☑ | 16.5d | Our World in Data's CO2 and greenhouse gas emissions file, from its maintained catalogue, through `http_file`. NOAA's two files are left out, as its `robots.txt` disallows them; OWID's energy file waits until the Energy Institute's terms can be read | As 16.1b |
-| ☐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country | As 16.5a |
+| ◐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country; military spending is left out, under SIPRI's terms | As 16.5a |
 | ☑ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
 | ◐ | 16.5g | Nine more BIS datasets: four whose every row is an observation through `http_zip`, and five that also write a row for each group of series through the `sdmx_grouped_zip` pattern. The four over 50 MB, WS_NA_SEC_DSS, WS_CBS_PUB, WS_DEBT_SEC2_PUB and WS_LBS_D_PUB, are left out | As 16.1b |
 | ☐ | 16.5h | IMF (`imf`), once an interface that serves non-browser clients is found: the DataMapper API answered 403 Access Denied to one on 2026-12-24, and is not to be worked around with a browser user agent, as decision 12 settles for the DfE site | As 16.5a |

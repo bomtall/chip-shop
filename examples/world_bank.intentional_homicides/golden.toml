@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"VC.IHR.PSRC.P5" = "f29e6ce6a8f278f50c155f3acec044ff69d45a856a06051b39b14ed9f16e6863"

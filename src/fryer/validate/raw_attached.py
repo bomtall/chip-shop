@@ -108,6 +108,8 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.WORLD_BANK_PAGED: _pages,
     FetchPattern.ONS_TIME_SERIES: _series,
     FetchPattern.GHO_ODATA: _pages,
+    # The file a page attaches, read as http_file's is
+    FetchPattern.GOVUK_ATTACHMENT: _file,
     # A zip read as http_zip's are, before its group rows are carried
     FetchPattern.SDMX_GROUPED_ZIP: _zip,
 }

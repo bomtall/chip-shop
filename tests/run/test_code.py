@@ -327,6 +327,43 @@ def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
         assert "fryer.clean.ons_time_series" not in reached.modules
 
 
+def test_a_govuk_attachment_is_hashed_by_its_own_fetch_and_the_file_reader() -> None:
+    graph = load_graph(directory=DATASETS)
+    gas = "desnz.gas_consumption_by_region"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{gas}", gas, SALES]
+    )
+
+    # Found through its page, then fetched as one file is
+    fetch = reached_code(root=SRC, entries=("fryer.fetch.govuk_attachment",))
+    assert hashes.fetches[f"raw.{gas}"] == fetch.code_hash
+    assert {"fryer.fetch.json_pages", "fryer.fetch.http_file"} <= set(fetch.modules)
+    # Read as any file of text is, so the pattern gave no build a new data id
+    assert hashes.tables[gas].code_hash == hashes.tables[SALES].code_hash
+    assert hashes.tables[gas].code_hash == (
+        reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
+    )
+
+
+def test_a_new_pattern_is_reached_by_no_build() -> None:
+    # Patterns are listed apart from what any build reads, so adding one
+    # changes the code hash of no dataset's table
+    listed = {"fryer.core.fetch_pattern", "fryer.run.patterns"}
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+        build_gho,
+        build_sdmx_grouped,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert not listed & set(reached.modules), build.__module__
+        assert "fryer.fetch.govuk_attachment" not in reached.modules
+
+
 def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
     graph = load_graph(directory=DATASETS)
     rates = "bis.effective_exchange_rates"

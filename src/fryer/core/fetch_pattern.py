@@ -23,6 +23,9 @@ class FetchPattern(StrEnum):
     # WHO's Global Health Observatory OData API, every record of one indicator
     # a key, in one answer
     GHO_ODATA = auto()
+    # One file a GOV.UK page attaches, found through the page each time, as each
+    # release attaches its file anew
+    GOVUK_ATTACHMENT = auto()
     # One zip per key, as for http_zip, of SDMX-CSV that writes a row for each
     # group of series beside those of its observations, which the build
     # carries the group's attributes onto

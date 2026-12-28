@@ -21,6 +21,8 @@ class ColumnKind(StrEnum):
     EVENT_DATE = auto()
     POSTCODE = auto()
     LSOA_CODE = auto()
+    # An LSOA code, or a Scottish data zone where a postcode places a row there
+    LSOA_OR_DATA_ZONE = auto()
     # Any GSS code, of any area of the UK, the Channel Islands or the Isle of Man
     GSS_CODE = auto()
     LATITUDE = auto()
@@ -42,6 +44,7 @@ KIND_DTYPES: Mapping[ColumnKind, frozenset[DType]] = {
     ColumnKind.EVENT_DATE: TIME_DTYPES,
     ColumnKind.POSTCODE: frozenset({DType.STR}),
     ColumnKind.LSOA_CODE: frozenset({DType.STR}),
+    ColumnKind.LSOA_OR_DATA_ZONE: frozenset({DType.STR}),
     ColumnKind.GSS_CODE: frozenset({DType.STR}),
     ColumnKind.LATITUDE: frozenset({DType.F64}),
     ColumnKind.LONGITUDE: frozenset({DType.F64}),

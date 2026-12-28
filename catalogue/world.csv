@@ -1,45 +1,5 @@
 source,theme,title,id,url,evidence,original_source
-wb,Economy,"GDP per capita, PPP",NY.GDP.PCAP.PP.CD,https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.CD,compiled from country reports,World Bank WDI
-wb,Economy,"Inflation, consumer prices",FP.CPI.TOTL.ZG,https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG,compiled from country reports,World Bank WDI
-wb,Economy,"Manufacturing, medium and high-tech share",NV.MNF.TECH.ZS.UN,https://data.worldbank.org/indicator/NV.MNF.TECH.ZS.UN,compiled from country reports,World Bank WDI
-wb,Economy,GDP per person employed,SL.GDP.PCAP.EM.KD,https://data.worldbank.org/indicator/SL.GDP.PCAP.EM.KD,modelled or estimated,World Bank WDI
-wb,Trade and finance,"Exports, % of GDP",NE.EXP.GNFS.ZS,https://data.worldbank.org/indicator/NE.EXP.GNFS.ZS,compiled from country reports,World Bank WDI
-wb,Trade and finance,"Foreign direct investment, net inflows",BX.KLT.DINV.CD.WD,https://data.worldbank.org/indicator/BX.KLT.DINV.CD.WD,compiled from country reports,World Bank WDI
-wb,Trade and finance,"External debt, % of GNI",DT.DOD.DECT.GN.ZS,https://data.worldbank.org/indicator/DT.DOD.DECT.GN.ZS,compiled from country reports,World Bank WDI
-wb,Trade and finance,Personal remittances received,BX.TRF.PWKR.CD.DT,https://data.worldbank.org/indicator/BX.TRF.PWKR.CD.DT,compiled from country reports,World Bank WDI
-wb,Trade and finance,Container port traffic,IS.SHP.GOOD.TU,https://data.worldbank.org/indicator/IS.SHP.GOOD.TU,compiled from country reports,World Bank WDI
-wb,Trade and finance,"High-technology exports, % of manufactured",TX.VAL.TECH.MF.ZS,https://data.worldbank.org/indicator/TX.VAL.TECH.MF.ZS,compiled from country reports,World Bank WDI
-wb,Population,Population growth,SP.POP.GROW,https://data.worldbank.org/indicator/SP.POP.GROW,modelled or estimated,World Bank WDI
-wb,Population,Fertility rate,SP.DYN.TFRT.IN,https://data.worldbank.org/indicator/SP.DYN.TFRT.IN,modelled or estimated,World Bank WDI
-wb,Population,"Population aged 65 and over, %",SP.POP.65UP.TO.ZS,https://data.worldbank.org/indicator/SP.POP.65UP.TO.ZS,modelled or estimated,World Bank WDI
-wb,Population,Age dependency ratio,SP.POP.DPND,https://data.worldbank.org/indicator/SP.POP.DPND,modelled or estimated,World Bank WDI
-wb,Population,"Urban population, %",SP.URB.TOTL.IN.ZS,https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS,modelled or estimated,World Bank WDI
-wb,Population,Net migration,SM.POP.NETM,https://data.worldbank.org/indicator/SM.POP.NETM,modelled or estimated,World Bank WDI
-wb,Poverty and inequality,Extreme poverty ($3.00 a day),SI.POV.DDAY,https://data.worldbank.org/indicator/SI.POV.DDAY,compiled from country reports,World Bank WDI
-wb,Poverty and inequality,Gini index,SI.POV.GINI,https://data.worldbank.org/indicator/SI.POV.GINI,compiled from country reports,World Bank WDI
-wb,Poverty and inequality,Undernourishment,SN.ITK.DEFC.ZS,https://data.worldbank.org/indicator/SN.ITK.DEFC.ZS,modelled or estimated,World Bank WDI
-wb,Work,Unemployment,SL.UEM.TOTL.ZS,https://data.worldbank.org/indicator/SL.UEM.TOTL.ZS,modelled or estimated,World Bank WDI
-wb,Work,Employment to population ratio,SL.EMP.TOTL.SP.ZS,https://data.worldbank.org/indicator/SL.EMP.TOTL.SP.ZS,modelled or estimated,World Bank WDI
-wb,Work,Female labour force participation,SL.TLF.CACT.FE.ZS,https://data.worldbank.org/indicator/SL.TLF.CACT.FE.ZS,modelled or estimated,World Bank WDI
-wb,Education,"Education spending, % of GDP",SE.XPD.TOTL.GD.ZS,https://data.worldbank.org/indicator/SE.XPD.TOTL.GD.ZS,compiled from country reports,World Bank WDI
-wb,Education,Primary completion rate,SE.PRM.CMPT.ZS,https://data.worldbank.org/indicator/SE.PRM.CMPT.ZS,compiled from country reports,World Bank WDI
-wb,Education,Tertiary enrolment,SE.TER.ENRR,https://data.worldbank.org/indicator/SE.TER.ENRR,compiled from country reports,World Bank WDI
-wb,Technology,Mobile subscriptions,IT.CEL.SETS.P2,https://data.worldbank.org/indicator/IT.CEL.SETS.P2,compiled from country reports,World Bank WDI
-wb,Technology,Fixed broadband subscriptions,IT.NET.BBND.P2,https://data.worldbank.org/indicator/IT.NET.BBND.P2,compiled from country reports,World Bank WDI
-wb,Technology,Secure internet servers,IT.NET.SECR.P6,https://data.worldbank.org/indicator/IT.NET.SECR.P6,compiled from country reports,World Bank WDI
-wb,Technology,"R&D spending, % of GDP",GB.XPD.RSDV.GD.ZS,https://data.worldbank.org/indicator/GB.XPD.RSDV.GD.ZS,compiled from country reports,World Bank WDI
-wb,Technology,"Patent applications, residents",IP.PAT.RESD,https://data.worldbank.org/indicator/IP.PAT.RESD,compiled from country reports,World Bank WDI
-wb,Technology,Scientific and technical articles,IP.JRN.ARTC.SC,https://data.worldbank.org/indicator/IP.JRN.ARTC.SC,compiled from country reports,World Bank WDI
-wb,Energy and environment,Access to electricity,EG.ELC.ACCS.ZS,https://data.worldbank.org/indicator/EG.ELC.ACCS.ZS,compiled from country reports,World Bank WDI
-wb,Energy and environment,"Renewable energy consumption, %",EG.FEC.RNEW.ZS,https://data.worldbank.org/indicator/EG.FEC.RNEW.ZS,compiled from country reports,World Bank WDI
-wb,Energy and environment,Energy use per person,EG.USE.PCAP.KG.OE,https://data.worldbank.org/indicator/EG.USE.PCAP.KG.OE,compiled from country reports,World Bank WDI
-wb,Energy and environment,"Forest area, %",AG.LND.FRST.ZS,https://data.worldbank.org/indicator/AG.LND.FRST.ZS,compiled from country reports,World Bank WDI
-wb,Energy and environment,Cereal yield,AG.YLD.CREL.KG,https://data.worldbank.org/indicator/AG.YLD.CREL.KG,compiled from country reports,World Bank WDI
-wb,Energy and environment,Freshwater withdrawals,ER.H2O.FWTL.ZS,https://data.worldbank.org/indicator/ER.H2O.FWTL.ZS,compiled from country reports,World Bank WDI
 wb,Security and governance,"Military spending, % of GDP",MS.MIL.XPND.GD.ZS,https://data.worldbank.org/indicator/MS.MIL.XPND.GD.ZS,compiled from country reports,World Bank WDI
-wb,Security and governance,Intentional homicides,VC.IHR.PSRC.P5,https://data.worldbank.org/indicator/VC.IHR.PSRC.P5,compiled from country reports,World Bank WDI
-wb,Security and governance,"Women in parliament, %",SG.GEN.PARL.ZS,https://data.worldbank.org/indicator/SG.GEN.PARL.ZS,compiled from country reports,World Bank WDI
-wb,Security and governance,Completeness of birth registration,SP.REG.BRTH.ZS,https://data.worldbank.org/indicator/SP.REG.BRTH.ZS,compiled from country reports,World Bank WDI
 imf,Outlook,"Real GDP growth, with forecasts",NGDP_RPCH,https://www.imf.org/external/datamapper/NGDP_RPCH,"IMF estimates, with forecasts",IMF
 imf,Outlook,"GDP, current prices",NGDPD,https://www.imf.org/external/datamapper/NGDPD,"IMF estimates, with forecasts",IMF
 imf,Outlook,"Share of world GDP, PPP",PPPSH,https://www.imf.org/external/datamapper/PPPSH,"IMF estimates, with forecasts",IMF
