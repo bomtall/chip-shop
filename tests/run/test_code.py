@@ -362,7 +362,11 @@ def test_a_govuk_attachment_is_hashed_by_its_own_fetch_and_the_file_reader() -> 
     # Found through its page, then fetched as one file is
     fetch = reached_code(root=SRC, entries=("fryer.fetch.govuk_attachment",))
     assert hashes.fetches[f"raw.{gas}"] == fetch.code_hash
-    assert {"fryer.fetch.json_pages", "fryer.fetch.http_file"} <= set(fetch.modules)
+    assert {
+        "fryer.fetch.json_pages",
+        "fryer.fetch.http_file",
+        "fryer.fetch.named_file",
+    } <= set(fetch.modules)
     # Read as any file of text is, so the pattern gave no build a new data id
     assert hashes.tables[gas].code_hash == hashes.tables[SALES].code_hash
     assert hashes.tables[gas].code_hash == (
@@ -532,9 +536,13 @@ def test_an_ons_dataset_is_hashed_by_its_own_fetch_and_the_spreadsheet_reader(
     # Found through its page, then fetched as one file is
     fetch = reached_code(root=SRC, entries=("fryer.fetch.ons_dataset",))
     assert hashes.fetches[f"raw.{flights}"] == fetch.code_hash
-    assert {"fryer.fetch.html_links", "fryer.fetch.govuk_attachment"} <= set(
-        fetch.modules
-    )
+    assert {
+        "fryer.fetch.html_links",
+        "fryer.fetch.named_file",
+        "fryer.fetch.read_page",
+    } <= set(fetch.modules)
+    # Sharing how a file is chosen by its name, not the GOV.UK pattern
+    assert "fryer.fetch.govuk_attachment" not in fetch.modules
     # Read as any workbook is, so the pattern gave no build a new data id
     assert hashes.tables[flights].code_hash == hashes.tables[visits].code_hash
     assert hashes.tables[flights].code_hash == (

@@ -31,10 +31,8 @@ PATH = "/economy/economicoutputandproductivity/output/datasets/dailyukflights"
 PAGE = f"{SITE}{PATH}"
 # Each week's file named for its day in the edition current, beside a frozen
 # edition holding a file named alike
-FILENAME, RELEASED_FILENAME = (
-    "dailyukflightsdataset171226.xlsx",
-    ("dailyukflightsdataset241226.xlsx"),
-)
+FILENAME = "dailyukflightsdataset171226.xlsx"
+RELEASED_FILENAME = "dailyukflightsdataset241226.xlsx"
 FROZEN = Edition(name="9february2023", files=("dailyukflightsdataset0902231.xlsx",))
 FILE = f"{SITE}{file_link(path=PATH, edition='current', filename=FILENAME)}"
 RELEASED = (
@@ -61,22 +59,22 @@ def _workbook(*, tmp_path: Path, added: bool) -> bytes:
     return zip_folder(folder=folder, to=tmp_path / f"{folder.name}.xlsx").read_bytes()
 
 
-def _routes(*, filename: str, files: dict[str, tuple[bytes, str]]) -> Routes:
+def _routes(*, filename: str, body: bytes, etag: str) -> Routes:
+    # The page, its edition current holding the one file, served with its ETag
     current = Edition(name="current", files=(filename,))
-    replies = {
-        url: [
-            Reply(status=200, headers={"content-type": XLSX, "etag": etag}, body=body)
-        ]
-        for url, (body, etag) in files.items()
-    }
+    url = f"{SITE}{file_link(path=PATH, edition=current.name, filename=filename)}"
+    served = Reply(status=200, headers={"content-type": XLSX, "etag": etag}, body=body)
     return Routes(
-        replies={PAGE: [dataset_page(path=PATH, editions=[current, FROZEN])], **replies}
+        replies={
+            PAGE: [dataset_page(path=PATH, editions=[current, FROZEN])],
+            url: [served],
+        }
     )
 
 
 def _first(*, tmp_path: Path) -> Routes:
     body = _workbook(tmp_path=tmp_path, added=False)
-    return _routes(filename=FILENAME, files={FILE: (body, FIRST)})
+    return _routes(filename=FILENAME, body=body, etag=FIRST)
 
 
 def _graph(*, tmp_path: Path) -> Graph:
@@ -156,7 +154,7 @@ def test_a_release_is_found_by_its_new_url_and_published(tmp_path: Path) -> None
     _run(tmp_path=tmp_path, routes=_first(tmp_path=tmp_path), sleep=sleep)
     sleep.clock.advance(by=timedelta(days=7))
     body = _workbook(tmp_path=tmp_path, added=True)
-    routes = _routes(filename=RELEASED_FILENAME, files={RELEASED: (body, SECOND)})
+    routes = _routes(filename=RELEASED_FILENAME, body=body, etag=SECOND)
 
     again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
 
@@ -185,7 +183,7 @@ def test_a_file_replaced_under_its_name_is_found_by_its_etag(tmp_path: Path) -> 
     _run(tmp_path=tmp_path, routes=_first(tmp_path=tmp_path), sleep=sleep)
     sleep.clock.advance(by=timedelta(days=1))
     body = _workbook(tmp_path=tmp_path, added=True)
-    routes = _routes(filename=FILENAME, files={FILE: (body, SECOND)})
+    routes = _routes(filename=FILENAME, body=body, etag=SECOND)
 
     again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
 

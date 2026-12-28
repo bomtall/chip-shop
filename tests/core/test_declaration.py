@@ -1080,38 +1080,68 @@ def test_a_table_on_a_sheet_needs_its_layout(
     assert expected in _problems(path=path)
 
 
-@pytest.mark.parametrize(
-    ("old", "new", "expected"),
-    [
-        pytest.param(
-            'header = "A4"\n',
-            'header = "A0"\n',
-            "source.params: 'A0' is not a cell",
-            id="a header that is no cell",
-        ),
-        pytest.param(
-            "header_row = true\n",
-            "",
-            "table: ons_dataset reads a table by the names in its header",
-            id="no header row",
-        ),
-    ],
-)
-def test_a_table_an_ons_dataset_page_links_to_needs_its_layout_too(
-    tmp_path: Path, old: str, new: str, expected: str
-) -> None:
-    # Its build is http_spreadsheet's, so it is refused as that one's is
+# Every pattern whose build reads a workbook's table, each named as it is
+# declared
+WORKBOOK_PATTERNS = ["http_spreadsheet", "ons_dataset"]
+NO_SHEET = 'sheet = "Table_1"\n'
+NO_CELL = ('header = "A4"\n', 'header = "A0"\n')
+
+
+def _of_pattern(*, pattern: str, table: bool, old: str, new: str) -> str:
+    # SPREADSHEET fetched by another pattern, with or without its table, and
+    # one change to it
     text = SPREADSHEET.replace(
-        'fetch = "http_spreadsheet"', 'fetch = "ons_dataset"', 1
+        'fetch = "http_spreadsheet"', f'fetch = "{pattern}"', 1
     ).replace(old, new, 1)
+    return text if table else text.partition("[table]")[0]
+
+
+@pytest.mark.parametrize("pattern", WORKBOOK_PATTERNS)
+@pytest.mark.parametrize("table", [True, False], ids=["a table", "no table"])
+def test_a_workbook_source_without_its_sheet_is_refused_naming_its_pattern(
+    tmp_path: Path, pattern: str, *, table: bool
+) -> None:
+    # Whether or not a table is read: a workbook kept as bytes alone is
+    # http_file's, and a fetch that finds its file by its name needs the layout
+    text = _of_pattern(pattern=pattern, table=table, old=NO_SHEET, new="")
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
 
-    assert expected in _problems(path=path)
+    assert (
+        f"source.params: {pattern} needs params.sheet and params.header"
+    ) in _problems(path=path)
 
 
-def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:
-    # Nothing reads a table from it
-    text = SPREADSHEET.replace('sheet = "Table_1"\n', "", 1).partition("[table]")[0]
+@pytest.mark.parametrize("pattern", WORKBOOK_PATTERNS)
+@pytest.mark.parametrize("table", [True, False], ids=["a table", "no table"])
+def test_a_workbook_source_whose_header_is_no_cell_is_refused(
+    tmp_path: Path, pattern: str, *, table: bool
+) -> None:
+    text = _of_pattern(pattern=pattern, table=table, old=NO_CELL[0], new=NO_CELL[1])
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert "source.params: 'A0' is not a cell" in _problems(path=path)
+
+
+def test_a_table_an_ons_dataset_page_links_to_needs_a_header_row(
+    tmp_path: Path,
+) -> None:
+    # Its build is http_spreadsheet's, so it is refused as that one's is,
+    # naming its own pattern
+    text = _of_pattern(
+        pattern="ons_dataset", table=True, old="header_row = true\n", new=""
+    )
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert "table: ons_dataset reads a table by the names in its header" in (
+        _problems(path=path)
+    )
+
+
+@pytest.mark.parametrize("pattern", WORKBOOK_PATTERNS)
+def test_a_workbook_kept_as_bytes_alone_loads_with_its_layout(
+    tmp_path: Path, pattern: str
+) -> None:
+    text = _of_pattern(pattern=pattern, table=False, old="", new="")
 
     declaration = load_declaration(
         path=write_declaration(directory=tmp_path, name="example.visits", text=text)

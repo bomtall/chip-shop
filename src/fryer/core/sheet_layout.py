@@ -8,8 +8,9 @@ from fryer.core.frozen import FrozenModel
 if TYPE_CHECKING:
     from fryer.core.declaration import Source
 
-# The parameters http_spreadsheet reads: the name of the sheet a key's table
-# is on, and the first cell of the table's header, as A6
+# The parameters a pattern that reads a workbook's table reads: the name of
+# the sheet a key's table is on, and the first cell of the table's header, as
+# A6
 SHEET = "sheet"
 HEADER = "header"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
@@ -42,7 +43,7 @@ def layout_of(*, source: Source) -> SheetLayout:
     header = source.params.get(HEADER)
     if not (isinstance(sheet, str) and sheet and isinstance(header, str)):
         msg = (
-            f"http_spreadsheet needs params.{SHEET} and params.{HEADER}: the sheet a"
+            f"{source.fetch} needs params.{SHEET} and params.{HEADER}: the sheet a"
             " key's table is on, and the first cell of the table's header, as A6"
         )
         raise LayoutError(msg)

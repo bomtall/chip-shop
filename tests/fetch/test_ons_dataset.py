@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING
+from urllib.parse import urljoin
 
 import pytest
 
@@ -174,6 +175,12 @@ def _page_with(*, links: Sequence[str], editions: Sequence[Edition]) -> Reply:
             id="two uris",
         ),
         pytest.param("http://[synthetic/file?uri=", id="no url"),
+        pytest.param(f"/file?uri={PATH}/../{PREFIX}1.xlsx", id="the edition .."),
+        pytest.param(f"/file?uri={PATH}/./{PREFIX}1.xlsx", id="the edition ."),
+        pytest.param(
+            f"/file?uri={PATH}/%2e%2e/{PREFIX}1.xlsx", id="the edition .. quoted"
+        ),
+        pytest.param(f"/file?uri={PATH}/2026/..", id="a file named .."),
     ],
 )
 def test_a_link_to_what_is_no_file_of_an_edition_is_passed_over(
@@ -189,16 +196,32 @@ def test_a_link_to_what_is_no_file_of_an_edition_is_passed_over(
     assert download.url == FILE
 
 
-def test_a_file_linked_twice_is_one_file(tmp_path: Path) -> None:
-    # As by a link above its edition's button
-    href = file_link(path=PATH, edition="current", filename=FILENAME)
+LINK = file_link(path=PATH, edition="current", filename=FILENAME)
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        pytest.param(LINK, id="as its button"),
+        pytest.param(f"http://www.example.org{LINK}", id="by http"),
+        pytest.param(f"{LINK}&lang=en", id="with a parameter more"),
+        pytest.param(f"{LINK}#download", id="with a fragment"),
+    ],
+)
+def test_a_file_linked_twice_is_one_file_fetched_where_first_linked(
+    tmp_path: Path, href: str
+) -> None:
+    # A file is named by its uri, so a link above its edition's button that
+    # names it too is the same file, under whatever url
+    url = urljoin(PAGE, href)
     routes = Routes(
-        replies={PAGE: [_page_with(links=[href], editions=CURRENT)], FILE: [SERVED]}
+        replies={PAGE: [_page_with(links=[href], editions=CURRENT)], url: [SERVED]}
     )
 
     download = _fetch(routes=routes, source=_source(), into=tmp_path)
 
-    assert download.url == FILE
+    assert download.url == url
+    assert routes.downloads() == [PAGE, url]
 
 
 def test_a_file_of_another_name_in_the_newest_edition_is_passed_over(
@@ -242,8 +265,8 @@ def test_a_newest_edition_with_no_file_so_named_is_refused_naming_its_files(
     message = _refused(routes=routes, source=_source(), into=tmp_path)
 
     assert (
-        f"has no file named {PREFIX}...{SUFFIX} in its newest edition, current;"
-        " the files it holds: syntheticflights171226.xlsx"
+        f"the newest edition of {PAGE}, current, holds no file named"
+        f" {PREFIX}...{SUFFIX}; the files it holds: syntheticflights171226.xlsx"
     ) in message
     assert routes.downloads() == [PAGE]
 
@@ -256,8 +279,9 @@ def test_a_newest_edition_with_two_files_so_named_is_refused(tmp_path: Path) -> 
     message = _refused(routes=routes, source=_source(), into=tmp_path)
 
     assert (
-        f"has 2 files named {PREFIX}...{SUFFIX} in its newest edition, current, so"
-        f" which one a key reads is not known: {FILENAME}, {PREFIX}171226revised.xlsx"
+        f"the newest edition of {PAGE}, current, holds 2 files named"
+        f" {PREFIX}...{SUFFIX}, so which one a key reads is not known: {FILENAME},"
+        f" {PREFIX}171226revised.xlsx"
     ) in message
 
 
@@ -316,7 +340,7 @@ def test_a_page_that_is_not_utf_8_is_refused(tmp_path: Path) -> None:
 
     message = _refused(routes=routes, source=_source(), into=tmp_path)
 
-    assert f"{PAGE} answered with a page that is not UTF-8" in message
+    assert f"{PAGE} is not text in UTF-8" in message
 
 
 def test_a_page_served_as_another_type_is_refused(tmp_path: Path) -> None:

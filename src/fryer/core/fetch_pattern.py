@@ -46,7 +46,10 @@ class FetchPattern(StrEnum):
 # config-driven build of their tables reads a shape into a geometry column
 FEATURE_PATTERNS = frozenset({FetchPattern.ARCGIS_PAGED})
 # The patterns whose build reads a table from a workbook's sheet, where its
-# source's layout says
+# source's layout says. Each is for a table, so its source says where the
+# table is whether or not one is declared, as a fetch that finds its file by
+# its name refuses a source that does not: a workbook kept as bytes alone is
+# http_file's, which fetches, asks after and judges it as http_spreadsheet does
 SPREADSHEET_PATTERNS = frozenset(
     {FetchPattern.HTTP_SPREADSHEET, FetchPattern.ONS_DATASET}
 )
@@ -57,8 +60,12 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source, table = declaration.source, declaration.table
-    if source is None or table is None or declaration.build is not None:
+    if source is None:
         return []
+    if table is None or declaration.build is not None:
+        # No table is read, but a spreadsheet pattern's source still says where
+        spreadsheet = source.fetch in SPREADSHEET_PATTERNS
+        return _layout_problems(source=source) if spreadsheet else []
     shapes = table.shapes()
     features = source.fetch in FEATURE_PATTERNS
     if features and not shapes:
@@ -81,14 +88,21 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
 def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
     # The config-driven build finds the table where the source's layout says,
     # and reads it by the names in its header, as no setting for CSV says
-    try:
-        layout_of(source=source)
-    except LayoutError as error:
-        return [f"source.params: {error}"]
+    problems = _layout_problems(source=source)
+    if problems:
+        return problems
     if not table.header_row or table.quotes_empty_fields:
         msg = (
             f"table: {source.fetch} reads a table by the names in its header, so"
             " header_row is true, and quotes_empty_fields, which is for CSV, false"
         )
         return [msg]
+    return []
+
+
+def _layout_problems(*, source: Source) -> list[str]:
+    try:
+        layout_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
     return []
