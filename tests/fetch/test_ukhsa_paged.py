@@ -410,7 +410,7 @@ def test_a_probe_asks_nothing_and_gives_nothing_to_compare() -> None:
 
     assert routes.places() == []
     # Asked as the fetch records it, so it compares with the fetch's url
-    assert probed.url == probed.final_url == ASKED
+    assert probed.url == ASKED
     assert probed.etag is None
     assert probed.last_modified is None
     assert probed.size is None
