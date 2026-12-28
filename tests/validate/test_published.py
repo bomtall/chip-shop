@@ -10,6 +10,7 @@ from fryer.validate.published import (
     PublishedMedian,
     PublishedShare,
     PublishedTotal,
+    PublishedValue,
     lower_medians,
     matching,
 )
@@ -83,6 +84,21 @@ def _total(**changed: object) -> PublishedTotal:
         "quote": QUOTE,
     }
     return PublishedTotal.model_validate(params | changed)
+
+
+def _value(**changed: object) -> PublishedValue:
+    params: dict[str, object] = {
+        "key": "2024",
+        "label": "The top band of Q12000002",
+        "column": "band_top",
+        "where": ("region_code=Q12000002",),
+        "published": 400_000,
+        "max_change": 0,
+        "change": "amount",
+        "source": SOURCE,
+        "quote": QUOTE,
+    }
+    return PublishedValue.model_validate(params | changed)
 
 
 def _checked(*, validator: PublishedFigure) -> Check:
@@ -185,6 +201,7 @@ def test_a_condition_compares_a_date_as_its_first_day_is_written() -> None:
         _median(weight="tenure_duration"),
         _median(column="price"),
         _total(column="old_new"),
+        _value(column="old_new"),
     ],
 )
 def test_a_missing_or_text_column_measures_nothing_and_fails(
@@ -201,6 +218,7 @@ def test_a_missing_or_text_column_measures_nothing_and_fails(
         _share(where=("region_code=Q99999999",)),
         _median(where=("old_new=other",)),
         _total(where=("old_new=other",)),
+        _value(where=("old_new=other",)),
     ],
 )
 def test_no_rows_to_work_a_figure_out_from_fails(
@@ -212,7 +230,8 @@ def test_no_rows_to_work_a_figure_out_from_fails(
 
 
 @pytest.mark.parametrize(
-    "validator", [_share(key="2016"), _median(key="2016"), _total(key="2016")]
+    "validator",
+    [_share(key="2016"), _median(key="2016"), _total(key="2016"), _value(key="2016")],
 )
 def test_another_key_passes_measuring_nothing(
     validator: PublishedFigure,
@@ -228,6 +247,7 @@ def test_each_reads_the_rows_so_a_waiver_releases_what_it_holds() -> None:
     assert READS[ValidatorName.PUBLISHED_SHARE] is Reads.DATA
     assert READS[ValidatorName.PUBLISHED_MEDIAN] is Reads.DATA
     assert READS[ValidatorName.PUBLISHED_TOTAL] is Reads.DATA
+    assert READS[ValidatorName.PUBLISHED_VALUE] is Reads.DATA
 
 
 def test_a_declaration_names_each_by_its_name() -> None:
@@ -271,3 +291,40 @@ def test_lower_medians_are_worked_out_per_group() -> None:
         ("Q12000001", 250_000),
         ("Q12000002", 400_000),
     ]
+
+
+def test_a_value_is_of_the_one_row_where_matches() -> None:
+    checked = _checked(validator=_value())
+
+    assert checked == Check(
+        validator=ValidatorName.PUBLISHED_VALUE,
+        column_name="band_top",
+        passed=True,
+        measured="400000.0",
+        expected=(
+            "The top band of Q12000002: within 0.0 of 400000.0, as published at"
+            f" {SOURCE}"
+        ),
+    )
+
+
+def test_a_value_outside_its_change_of_the_published_figure_fails() -> None:
+    checked = _checked(validator=_value(published=399_000))
+
+    assert (checked.passed, checked.measured) == (False, "400000.0")
+
+
+def test_a_value_of_more_than_one_row_measures_nothing_and_fails() -> None:
+    # A figure of one place and time is one row, so two match by mistake
+    checked = _checked(validator=_value(where=("region_code=Q12000001",)))
+
+    assert (checked.passed, checked.measured) == (False, None)
+
+
+def test_a_row_without_a_value_measures_nothing_and_fails() -> None:
+    data = pl.DataFrame(
+        {"region_code": ["Q12000002"], "band_top": [None]},
+        schema={"region_code": pl.String, "band_top": pl.Int64},
+    )
+
+    assert _value().figure(data=data.lazy()) is None

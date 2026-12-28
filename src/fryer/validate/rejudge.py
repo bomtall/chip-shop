@@ -72,6 +72,7 @@ READS: Mapping[ValidatorName, Reads] = {
     ValidatorName.PUBLISHED_SHARE: Reads.DATA,
     ValidatorName.PUBLISHED_MEDIAN: Reads.DATA,
     ValidatorName.PUBLISHED_TOTAL: Reads.DATA,
+    ValidatorName.PUBLISHED_VALUE: Reads.DATA,
 }
 
 

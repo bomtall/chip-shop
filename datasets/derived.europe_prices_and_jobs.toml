@@ -1,0 +1,67 @@
+name = "derived.europe_prices_and_jobs"
+description = "Harmonised consumer prices' rise on a year before, of all items, and the share of the labour force unemployed, of all and of those under 25, seasonally adjusted, from Eurostat's prc_hicp_minr and une_rt_m, per month for each of the European Union's 27 members and for the EU and the euro area, in one key holding the whole series."
+licence = "CC-BY-4.0"
+attribution = "Source: Eurostat, Harmonised index of consumer prices (HICP) - ECOICOP ver.2 - indices and rates of change, monthly data (prc_hicp_minr), https://doi.org/10.2908/PRC_HICP_MINR; Unemployment by sex and age - monthly data (une_rt_m), https://doi.org/10.2908/UNE_RT_M"
+build = "fryer.derive.money:europe"
+
+# Every key of each, the price index's two units among them, as one key built
+# again whenever either changes. Only the EU's members and the EU's and the
+# euro area's figures are kept, so the panel is under CC BY 4.0 alone, as
+# Eurostat's data on other countries is for non-commercial use only
+[reads]
+"estat.hicp_monthly" = "all"
+"estat.unemployment_monthly" = "all"
+
+[table]
+primary_key = ["geo", "month"]
+
+# A member by Eurostat's code, Greece as EL, or EU27_2020 for the EU, EA for
+# the euro area of each month's members, and EA19, EA20 and EA21 for that of
+# a set number of them
+[table.columns.geo]
+dtype = "str"
+
+[table.columns.grouping]
+dtype = "bool"
+
+# The first day of the month
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+# Per cent on the same month a year before. On the real data from -4.4 to
+# 547.6, Bulgaria's in 1997, so a rate written as a share of one, which would
+# have no value above 6, is caught
+[table.columns.inflation]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-100, 100], maximum = [1, 10_000] }
+
+# Per cent of the labour force, aged 15 to 74 and under 25. On the real data
+# from 1.3 to 28.3 and from 2.7 to 61.4, so a share of one, or thousands of
+# persons, is caught
+[table.columns.unemployment]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 20], maximum = [1, 100] }
+
+[table.columns.youth_unemployment]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 40], maximum = [1, 100] }
+
+# Eurostat's figures for October 2022, the euro area's highest since the euro
+# began, each to a tenth, as Eurostat publishes them, and as each is on the
+# real data: 10.6, 11.5 and 22.5. The euro area's is of its 19 members then,
+# as EA19
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Inflation in the euro area of 19 members in October 2022, in per cent", column = "inflation", where = ["geo=EA19", "month=2022-10-01"], published = 10.6, max_change = 0.05, change = "amount", source = "https://ec.europa.eu/eurostat/documents/2995521/15265521/2-17112022-AP-EN.pdf/", quote = "The euro area annual inflation rate was 10.6% in October 2022, up from 9.9% in September." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Inflation in the EU in October 2022, in per cent", column = "inflation", where = ["geo=EU27_2020", "month=2022-10-01"], published = 11.5, max_change = 0.05, change = "amount", source = "https://ec.europa.eu/eurostat/documents/2995521/15265521/2-17112022-AP-EN.pdf/", quote = "European Union annual inflation was 11.5% in October 2022" }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Inflation in Estonia in October 2022, the highest of any member, in per cent", column = "inflation", where = ["geo=EE", "month=2022-10-01"], published = 22.5, max_change = 0.05, change = "amount", source = "https://ec.europa.eu/eurostat/documents/2995521/15265521/2-17112022-AP-EN.pdf/", quote = "The highest annual rates were recorded in Estonia (22.5%), Lithuania (22.1%) and Hungary (21.9%)." }

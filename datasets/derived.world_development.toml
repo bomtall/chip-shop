@@ -1,0 +1,93 @@
+name = "derived.world_development"
+description = "Life expectancy at birth, GDP per head at purchasing power parity, population, fertility, the share in extreme poverty and the share with electricity, from the World Bank's World Development Indicators, per economy and year any of them gives a figure for, each economy marked apart from the World Bank's aggregates of them, such as the World, its regions and its income groups, in one key holding the whole series."
+licence = "CC-BY-4.0"
+attribution = "The World Bank: World Development Indicators: Life expectancy at birth, total (years) (SP.DYN.LE00.IN); GDP per capita, PPP (current international $) (NY.GDP.PCAP.PP.CD); Population, total (SP.POP.TOTL); Fertility rate, total (births per woman) (SP.DYN.TFRT.IN); Poverty headcount ratio at $3.00 a day (2021 PPP) (% of population) (SI.POV.DDAY); Access to electricity (% of population) (EG.ELC.ACCS.ZS)."
+build = "fryer.derive.world:development"
+
+# Each indicator is one key holding its whole series, so the panel is one key
+# built from all of them, again whenever any is updated
+[reads]
+"world_bank.life_expectancy" = "all"
+"world_bank.gdp_per_capita_ppp" = "all"
+"world_bank.population" = "all"
+"world_bank.fertility_rate" = "all"
+"world_bank.extreme_poverty" = "all"
+"world_bank.access_to_electricity" = "all"
+
+[table]
+primary_key = ["economy_code", "year"]
+
+# An economy, or an aggregate of economies, by the World Bank's code of two
+# letters or digits, its name and its code of three letters, which the
+# indicators leave empty for the income groups
+[table.columns.economy_code]
+dtype = "str"
+
+[table.columns.economy_name]
+dtype = "str"
+
+[table.columns.economy_iso3_code]
+dtype = "str"
+
+# An aggregate of economies, the World Bank's own figure for the group by its
+# own method, which a sum or mean of the economies here would not always give
+[table.columns.grouping]
+dtype = "bool"
+
+[table.columns.year]
+dtype = "i64"
+
+# Each indicator's value, null where it gives none for the year, each bounded
+# as its own declaration bounds it, so a value in another unit is caught
+
+# Years
+[table.columns.life_expectancy]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [5, 40], maximum = [70, 100] }
+
+# International dollars of the year, so not comparable across years but in
+# their ratio to each other
+[table.columns.gdp_per_head]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [50, 2_000], maximum = [50_000, 1_000_000] }
+
+# People, at midyear
+[table.columns.population]
+dtype = "i64"
+bounds = { minimum = [1_000, 100_000], maximum = [1_000_000_000, 15_000_000_000] }
+
+# Births per woman
+[table.columns.fertility_rate]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0.1, 1.5], maximum = [6, 12] }
+
+# Per cent of the population, in the years a household survey gives
+[table.columns.extreme_poverty]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [50, 100] }
+
+# Per cent of the population
+[table.columns.electricity_access]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 20], maximum = [90, 100] }
+
+# Every population figure kept once, so a join that dropped or doubled a row
+# moves the total. On the real data, 1960 to 2025, 17,460 rows held every one
+# of the 17,460 figures population gives, for 265 of its 266 economies and
+# aggregates, the last having no figure in any indicator
+[[table.validators]]
+name = "total_conserved"
+params = { column = "population", base = "world_bank.population", base_column = "value", max_change = 0, change = "amount" }
+
+# The UN's own figure, which the World Bank's comes from, though its World is
+# its own weighted mean of its economies: 73.48 years on the real data, so
+# within a quarter of a year, which still catches a year of the wrong
+# economy or another indicator's value
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Life expectancy at birth in the World in 2024", column = "life_expectancy", where = ["economy_code=1W", "year=2024"], published = 73.3, max_change = 0.25, change = "amount", source = "https://desapublications.un.org/file/20847/download", quote = "Globally, life expectancy at birth reached 73.3 years in 2024, an increase of 8.4 years since 1995." }

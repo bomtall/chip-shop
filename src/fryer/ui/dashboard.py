@@ -7,7 +7,7 @@ import marimo as mo
 from fryer.cli.tables import timestamp
 from fryer.ui.charts import Unit
 from fryer.ui.html import code, html_table, shown
-from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.ui.written import figure_text, percent, pounds, tenths, whole
 from fryer.validate.drift import Change
 
 if TYPE_CHECKING:
@@ -24,6 +24,9 @@ if TYPE_CHECKING:
 # says its version as the plan asks of every page: the snapshot, when what it
 # reads last changed, what that was built from, and its licence and
 # attribution; and the figures it is checked against
+
+# How a table writes a figure it has no value for
+NO_VALUE = "—"
 
 
 class Params(Protocol):
@@ -101,7 +104,7 @@ def compared_table(*, compared: Sequence[Compared]) -> str:
             each.figure.label,
             f"{each.figure.key} of {each.asset}",
             figure_text(value=each.figure.published),
-            "—" if each.measured is None else figure_text(value=each.measured),
+            NO_VALUE if each.measured is None else figure_text(value=each.measured),
             _allowed(compared=each),
             each.outcome,
         )
@@ -134,11 +137,14 @@ def table_view(
     *, frame: pl.DataFrame, title: str, units: Mapping[str, Unit]
 ) -> mo.Html:
     # The numbers a chart draws, folded away, for a reader its colours fail:
-    # each column of a measure written as its unit says, the rest as they are
+    # each column of a measure written as its unit says, the rest as they are,
+    # and a measure with no value as a dash
     rows = [
         tuple(
             str(value)
             if column not in units
+            else NO_VALUE
+            if value is None
             else _written(value=value, unit=units[column])
             for column, value in zip(frame.columns, row, strict=True)
         )
@@ -152,6 +158,8 @@ def _written(*, value: float, unit: Unit) -> str:
         return pounds(value=value)
     if unit is Unit.SHARE:
         return percent(value=value)
+    if unit is Unit.TENTHS:
+        return tenths(value=value)
     return whole(value=int(value))
 
 

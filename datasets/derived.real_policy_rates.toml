@@ -1,0 +1,66 @@
+name = "derived.real_policy_rates"
+description = "The policy rate each central bank set, as at the end of each month, beside consumer prices' rise on the year before in its economy and the rate less that rise, the real policy rate, from the BIS's central bank policy rates and its long series on consumer prices, per economy and month, in one key holding the whole series."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, central bank policy rates; consumer prices, long series."
+build = "fryer.derive.money:real_policy_rates"
+
+# Each data set is one key holding its whole series, so the panel is one key
+# built from both, again whenever either is revised
+[reads]
+"bis.central_bank_policy_rates" = "all"
+"bis.long_consumer_prices" = "all"
+
+[table]
+primary_key = ["area_code", "month"]
+
+# An economy, or the euro area, by the BIS's code, and its name as the policy
+# rates name it
+[table.columns.area_code]
+dtype = "str"
+
+# The first day of the month, the rate being as at its end
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+[table.columns.area_name]
+dtype = "str"
+
+# Per cent a year, bounded as the policy rates' own declaration bounds them,
+# so a rate written a hundredfold either way is caught
+[table.columns.policy_rate]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-10, 0], maximum = [100, 10_000_000], median = [0.5, 50] }
+
+# Per cent on the same month a year before; null where the BIS gives no
+# monthly figure, as for some economies before their monthly series starts.
+# Prices never fall by all they were, and the median, 3.5 on the real data,
+# catches a rise written as a share of one
+[table.columns.inflation]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-100, 0], median = [0.5, 20] }
+
+# The policy rate less inflation, in points, null where inflation is
+[table.columns.real_rate]
+dtype = "f64"
+digits = 15
+
+# A row a month of a policy rate, so no more rows than the rates have, their
+# days with them. On the real data, 1945 to 2026, 25,156 months of 49
+# economies' rates, 23,933 of them with inflation beside them
+[[table.validators]]
+name = "rows_not_multiplied"
+params = { driving = "bis.central_bank_policy_rates" }
+
+# The tops of the 2022 to 2023 rises, each as its central bank announced it,
+# and as the BIS shows a target range, by its middle, which each month's end
+# had: 5.375 and 4.5 on the real data
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The United States' policy rate in August 2023, the middle of the target range, in per cent", column = "policy_rate", where = ["area_code=US", "month=2023-08-01"], published = 5.375, max_change = 0, change = "amount", source = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20230726a.htm", quote = "the Committee decided to raise the target range for the federal funds rate to 5-1/4 to 5-1/2 percent." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The euro area's policy rate in October 2023, the rate on its main refinancing operations, in per cent", column = "policy_rate", where = ["area_code=XM", "month=2023-10-01"], published = 4.5, max_change = 0, change = "amount", source = "https://www.ecb.europa.eu/press/pr/date/2023/html/ecb.mp230914~aab39f8c21.en.html", quote = "Accordingly, the interest rate on the main refinancing operations and the interest rates on the marginal lending facility and the deposit facility will be increased to 4.50%, 4.75% and 4.00% respectively, with effect from 20 September 2023." }

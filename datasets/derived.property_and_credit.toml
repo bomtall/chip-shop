@@ -1,0 +1,57 @@
+name = "derived.property_and_credit"
+description = "Residential property prices in real terms, as an index and as the change on a year before, beside credit to the private non-financial sector as a share of GDP and its gap from its long-run trend, from the BIS's selected residential property prices and its credit-to-GDP gaps, per economy and quarter either gives a figure for, in one key holding the whole series."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, selected residential property prices; credit-to-GDP gaps."
+build = "fryer.derive.money:property_and_credit"
+
+# Each data set is one key holding its whole series, so the panel is one key
+# built from both, again whenever either is revised. Commercial property is
+# left out: its series are indices of many bases, and prices per square
+# metre, by kind of property and area, none of them in real terms
+[reads]
+"bis.selected_residential_property_prices" = "all"
+"bis.credit_to_gdp_gaps" = "all"
+
+[table]
+primary_key = ["area_code", "quarter"]
+
+# An economy, or a group such as the euro area or the world, by the BIS's
+# code, and its name as the data sets name it
+[table.columns.area_code]
+dtype = "str"
+
+# The first day of the quarter
+[table.columns.quarter]
+dtype = "date"
+kind = "event_date"
+
+[table.columns.area_name]
+dtype = "str"
+
+# Nominal prices deflated by consumer prices, 2010 = 100. On the real data
+# from 12.7 to 263.7, the median 95.8, so an index of 2010 = 1 is caught
+[table.columns.real_house_prices]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [100, 10_000], median = [20, 500] }
+
+# Per cent on the same quarter a year before; prices never fall by all they
+# were
+[table.columns.real_house_price_change]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-100, 100] }
+
+# Per cent of GDP, as at the quarter's end. On the real data from 7.5 to
+# 488.2, the median 110.3, so a share of one is caught
+[table.columns.credit_to_gdp]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [100, 2_000], median = [20, 300] }
+
+# Points of GDP above the ratio's trend, found by the BIS's one-sided filter;
+# from 10 years after the ratio starts. On the real data from -110.6 to 90.1
+[table.columns.credit_gap]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-500, 0], maximum = [0, 500] }

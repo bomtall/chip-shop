@@ -251,7 +251,8 @@
         "rows_conserved",
         "published_share",
         "published_median",
-        "published_total"
+        "published_total",
+        "published_value"
       ],
       "title": "ValidatorName",
       "type": "string"

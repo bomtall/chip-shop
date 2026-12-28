@@ -13,6 +13,10 @@ def percent(*, value: float) -> str:
     return f"{value:.1%}"
 
 
+def tenths(*, value: float) -> str:
+    return f"{value:,.1f}"
+
+
 def figure_text(*, value: float) -> str:
     # As a declaration writes it: a whole number with its thousands marked,
     # and a fraction to four significant digits
