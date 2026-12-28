@@ -46,10 +46,10 @@ def undeclared(  # noqa: PLR0913 - what the ledger holds, and the goldens to rea
     """
     built = _commits(
         published={
-            KeyRef(asset=each.asset, key=each.key): each.published
+            KeyRef.of(item=each): each.published
             for each in differing
             if not same_code(
-                ref=KeyRef(asset=each.asset, key=each.key),
+                ref=KeyRef.of(item=each),
                 hashes=hashes,
                 held=each.published,
                 versions=versions,
@@ -147,7 +147,6 @@ def _built_at(
     runs = [
         version.run
         for version in versions
-        if KeyRef(asset=version.asset, key=version.key) == ref
-        and version.content_hash == held
+        if KeyRef.of(item=version) == ref and version.content_hash == held
     ]
     return commits.get(runs[-1]) if runs else None

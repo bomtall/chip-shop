@@ -8,7 +8,7 @@ from fryer.fetch.client import MOST_REDIRECTS, HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
 from fryer.fetch.probed import Probed
-from fryer.fetch.robots import USER_AGENT
+from fryer.fetch.robots import LARGEST, USER_AGENT
 from tests.fetch.local import (
     CSV,
     DATA,
@@ -282,6 +282,24 @@ def test_a_redirect_to_a_signed_link_is_recorded_without_its_signature(
     assert (download.url, download.final_url) == (start, f"https://{MIRROR}/data/a.zip")
 
 
+def test_a_redirect_to_a_url_with_a_password_is_recorded_without_it(
+    tmp_path: Path,
+) -> None:
+    signed = f"https://tok:secret@{MIRROR}/data/a.csv"
+    routes = Routes(replies={URL: [_moved(to=signed)], signed: [FILE]})
+
+    with _client(routes=routes, sleep=sleeper()) as client:
+        download = _download(
+            client=client,
+            url=URL,
+            hosts=(FILES, MIRROR),
+            obey_robots=False,
+            into=tmp_path,
+        )
+
+    assert download.final_url == f"https://{MIRROR}/data/a.csv"
+
+
 @pytest.mark.parametrize(
     "reply",
     [
@@ -303,16 +321,6 @@ def test_a_signed_link_refused_is_named_without_its_signature(
 
     assert f"https://{MIRROR}/data/a.csv " in refusal
     assert "secret" not in refusal
-
-
-def test_a_signed_link_probed_is_recorded_without_its_signature() -> None:
-    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
-    said = Reply(status=200, headers={"content-type": CSV})
-    routes = Routes(replies={URL: [_moved(to=signed)], signed: [said]})
-
-    probed = _probe(routes=routes, hosts=(FILES, MIRROR), obey_robots=False)
-
-    assert probed.final_url == f"https://{MIRROR}/data/a.csv"
 
 
 def test_a_signed_link_probed_and_refused_is_named_without_its_signature() -> None:
@@ -431,6 +439,21 @@ def test_a_file_robots_txt_refuses_is_never_asked_for(tmp_path: Path) -> None:
 
     assert f"robots.txt refuses {URL}" in refusal
     assert routes.places() == [ROBOTS]
+
+
+def test_a_rule_past_what_robots_txt_is_read_to_is_not_followed(
+    tmp_path: Path,
+) -> None:
+    padding = b"#" * LARGEST + b"\n"
+    robots = Reply(status=200, body=b"User-agent: *\n" + padding + b"Disallow: /\n")
+    routes = Routes(replies={ROBOTS: [robots], URL: [FILE]})
+
+    with _client(routes=routes, sleep=sleeper()) as client:
+        _download(
+            client=client, url=URL, hosts=(FILES,), obey_robots=True, into=tmp_path
+        )
+
+    assert routes.places() == [ROBOTS, URL]
 
 
 def test_a_source_that_may_ignore_robots_txt_never_reads_it(tmp_path: Path) -> None:
@@ -847,7 +870,6 @@ def test_a_probe_asks_with_head_what_the_source_says_of_its_file() -> None:
 
     assert probed == Probed(
         url=URL,
-        final_url=moved_to,
         etag='"v2"',
         last_modified=datetime(2026, 10, 30, 9, 0, tzinfo=UTC),
         size=2048,

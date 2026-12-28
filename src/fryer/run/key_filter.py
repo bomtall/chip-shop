@@ -1,22 +1,13 @@
-from dataclasses import dataclass
-from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from pydantic import field_validator
 
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
-from fryer.core.period import KeyFormatError, Step, first_day, key_of, period_on
+from fryer.core.period import KeyFormatError, Span, period_span
 
 if TYPE_CHECKING:
     from fryer.store.interface import KeyRef
-
-
-@dataclass(frozen=True, kw_only=True)
-class _Span:
-    # The days a period covers, both included
-    first: date
-    last: date
 
 
 class KeyFilter(FrozenModel):
@@ -40,7 +31,7 @@ class KeyFilter(FrozenModel):
             return False
         if self.first is None and self.last is None:
             return True
-        span = _span(key=ref.key)
+        span = period_span(key=ref.key)
         return (
             span is not None
             and (self.first is None or span.last >= _period(key=self.first).first)
@@ -65,31 +56,9 @@ def period_bound(*, text: str) -> Key:
     return text
 
 
-def _span(*, key: Key) -> _Span | None:
-    try:
-        return _period(key=key)
-    except KeyFormatError:
-        return None
-
-
-def _period(*, key: Key) -> _Span:
-    # In whichever step's format the key is written, as one asset's keys may mix
-    for step in Step:
-        try:
-            first = first_day(step=step, key=key)
-        except KeyFormatError:
-            continue
-        return _Span(first=first, last=_last_day(step=step, first=first))
-    msg = f"{key!r} is not a period, such as 2020, 2020-Q2, 2020-06 or 2020-06-30"
-    raise KeyFormatError(msg)
-
-
-def _last_day(*, step: Step, first: date) -> date:
-    # The day before the next period's first, or the calendar's last
-    if step == Step.DAY:
-        return first
-    after = key_of(step=step, period=period_on(step=step, day=first) + 1)
-    try:
-        return first_day(step=step, key=after) - timedelta(days=1)
-    except KeyFormatError:
-        return date.max
+def _period(*, key: Key) -> Span:
+    span = period_span(key=key)
+    if span is None:
+        msg = f"{key!r} is not a period, such as 2020, 2020-Q2, 2020-06 or 2020-06-30"
+        raise KeyFormatError(msg)
+    return span

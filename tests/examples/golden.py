@@ -46,8 +46,9 @@ LISTING = "listing.json"
 # would not do, as one whose sales are at postcodes the directory's example
 # does not hold, laid out as that input's raw fixture is
 INPUTS = "inputs"
-# Any fixed time after every fixture key, so the keys listed do not change
-LISTED_AT = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
+# Any fixed time after every fixture key, so the keys listed do not change,
+# and a run judges a key after its period, as it would
+AFTER_EVERY_KEY = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 ASSETS = sorted(folder.name for folder in EXAMPLES.iterdir())
 # The one command that writes every golden; a golden that differs from what
 # it writes fails the tests, so its diff is how a change of output is declared
@@ -110,7 +111,7 @@ def derived_keys(*, asset: str) -> dict[Key, Mapping[AssetName, tuple[Key, ...]]
     # fixture, with the keys it reads
     listing = expected_keys(
         graph=load_graph(directory=DATASETS),
-        clock=FrozenClock(at=LISTED_AT),
+        clock=FrozenClock(at=AFTER_EVERY_KEY),
         discovered=offered(),
     )
     return {

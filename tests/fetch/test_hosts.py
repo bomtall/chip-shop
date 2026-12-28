@@ -100,6 +100,14 @@ def test_a_redirect_to_a_malformed_url_is_refused() -> None:
         ),
         ("https://mirror.example.test/b.csv#part", "https://mirror.example.test/b.csv"),
         ("https://mirror.example.test/b.csv?", "https://mirror.example.test/b.csv"),
+        (
+            "https://tok:secret@mirror.example.test:8443/b.csv?area=GB",
+            "https://mirror.example.test:8443/b.csv?area=GB",
+        ),
+        (
+            "https://tok@mirror.example.test/b.csv?sig=secret",
+            "https://mirror.example.test/b.csv",
+        ),
     ],
     ids=[
         "as asked",
@@ -107,6 +115,8 @@ def test_a_redirect_to_a_malformed_url_is_refused() -> None:
         "moved with a query added",
         "moved to a fragment",
         "moved to an empty query",
+        "moved to a user and password with the query asked",
+        "moved to a user with a query added",
     ],
 )
 def test_a_url_is_recorded_with_only_the_query_asked_for(url: str, kept: str) -> None:

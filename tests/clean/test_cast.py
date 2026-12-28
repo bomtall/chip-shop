@@ -212,6 +212,19 @@ def test_a_float_too_big_to_hold_fails_the_build(text: str) -> None:
     assert f"value: {text} is too big for a float" in str(raised.value)
 
 
+@pytest.mark.parametrize("text", ["1e-400", "-1E-999", "0.5e-330"])
+def test_a_float_too_small_to_hold_fails_the_build(text: str) -> None:
+    with pytest.raises(pl.exceptions.PolarsError) as raised:
+        _cast(text=["0", text], dtype=DType.F64, time_format=None)
+
+    assert f"value: {text} is too small for a float" in str(raised.value)
+
+
+@pytest.mark.parametrize("text", ["0", "-0.0", "0e-400", "0.000E5"])
+def test_a_zero_written_any_way_reads_as_zero(text: str) -> None:
+    assert _cast(text=[text], dtype=DType.F64, time_format=None) == [0.0]
+
+
 @pytest.mark.parametrize(
     ("text", "dtype", "time_format"),
     [

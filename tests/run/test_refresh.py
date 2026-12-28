@@ -128,7 +128,7 @@ def test_new_data_is_no_refresh_while_another_key_of_its_asset_is_of_old_logic()
     rebuilt = next(
         version.model_copy(update=CHANGED[SALES].model_dump())
         for version in holdings.versions
-        if KeyRef(asset=version.asset, key=version.key) == SALES_2025
+        if KeyRef.of(item=version) == SALES_2025
     )
 
     found = _refreshed(

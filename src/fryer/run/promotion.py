@@ -87,12 +87,12 @@ def ready(  # noqa: PLR0913 - what the ledger holds, and what proof trusts
     and current data ids, and trusted the keys fryer.run.proof says a proof
     level leaves unrebuilt, which are not waited for: an asset all of whose
     changed keys are trusted is ready with no rebuild. A key readers see is
-    rebuilt when a version waiting
-    for promotion compares it, or when a version under the data id it has now
-    already holds what readers see. A new key built and passed moves with the
-    asset when it promotes; one not built yet, or held, holds nothing back, as
-    readers see nothing of it, and is published like any new key once its asset
-    has moved, as is every new key of an asset that aliases.
+    rebuilt when a version waiting for promotion compares it, or when a version
+    under the data id it has now already holds what readers see. A new key
+    built and passed moves with the asset when it promotes; one not built yet,
+    or held, holds nothing back, as readers see nothing of it, and is published
+    like any new key once its asset has moved, as is every new key of an asset
+    that aliases.
     """
     found: list[Ready] = []
     for asset, keys in expected.items():
@@ -221,7 +221,7 @@ def _holds(
 ) -> bool:
     # Readers see what the key is built to now, whatever became of the version
     return any(
-        KeyRef(asset=version.asset, key=version.key) == ref
+        KeyRef.of(item=version) == ref
         and version.data_id == current.get(ref)
         and version.content_hash == snapshot[ref]
         for version in versions
@@ -233,7 +233,7 @@ def _rejected(
 ) -> bool:
     # Built as now it would come out as a rollback withdrew (fryer.run.withdrawn)
     return any(
-        KeyRef(asset=version.asset, key=version.key) == ref
+        KeyRef.of(item=version) == ref
         and version.status == VersionStatus.REJECTED
         and version.data_id == now
         for version in versions
@@ -247,7 +247,7 @@ def _pending(
     found = [
         version
         for version in versions
-        if KeyRef(asset=version.asset, key=version.key) == ref
+        if KeyRef.of(item=version) == ref
         and version.status == VersionStatus.PENDING
         and version.data_id == now
     ]

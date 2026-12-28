@@ -12,10 +12,10 @@ from fryer.fetch.policy import POLITE
 from fryer.fetch.probed import Probed
 from fryer.run.probing import Probes, probe_held, stale_reason, unchanged
 from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import CheckRow, FetchRow
+from fryer.store.ledger_export import CheckRow, FetchRow, SnapshotEntryRow
 from fryer.validate.validator import ValidatorName
 from tests.fetch.local import CSV, Reply, Routes, mock_transport, sleeper
-from tests.run.test_attempts import FIRST, SECOND
+from tests.run.test_attempts import FIRST, SECOND, THIRD
 from tests.store.sample_export import synthetic_hash
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ LATER = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 SIZE = 2_048
 OLD = ContentHash(synthetic_hash(label="old"))
 NEW = ContentHash(synthetic_hash(label="new"))
+FOURTH, FIFTH = RunId("synthetic-run-4"), RunId("synthetic-run-5")
 DECLARATION = f"""name = "{SALES}"
 description = "Synthetic sales, one file per year."
 licence = "OGL-3.0"
@@ -84,10 +85,13 @@ def _check(*, fetch: FetchRow, passed: bool) -> CheckRow:
     )
 
 
+def _entry(*, run: RunId, content: ContentHash) -> SnapshotEntryRow:
+    return SnapshotEntryRow(run=run, asset=RAW, key="2024", content_hash=content)
+
+
 FETCHED = _fetch(run=FIRST, content=OLD)
 SAME = Probed(
     url=FETCHED.url,
-    final_url=FETCHED.final_url,
     etag='"v1"',
     last_modified=WHEN,
     size=SIZE,
@@ -136,7 +140,10 @@ SAME = Probed(
 def test_a_source_that_changed_or_cannot_tell_is_stale(
     probed: Probed, why: str
 ) -> None:
-    assert stale_reason(probed=probed, fetches=[FETCHED], held=OLD, checks=[]) == why
+    assert (
+        stale_reason(probed=probed, fetches=[FETCHED], held=OLD, checks=[], entries=[])
+        == why
+    )
     assert not unchanged(probed=probed, fetch=FETCHED)
 
 
@@ -150,12 +157,15 @@ def test_a_source_that_changed_or_cannot_tell_is_stale(
     ids=["every marker", "the size alone"],
 )
 def test_a_source_as_last_fetched_is_not_stale(probed: Probed) -> None:
-    assert stale_reason(probed=probed, fetches=[FETCHED], held=OLD, checks=[]) is None
+    assert (
+        stale_reason(probed=probed, fetches=[FETCHED], held=OLD, checks=[], entries=[])
+        is None
+    )
     assert unchanged(probed=probed, fetch=FETCHED)
 
 
 def test_a_key_with_no_fetch_on_record_is_stale() -> None:
-    assert stale_reason(probed=SAME, fetches=[], held=OLD, checks=[]) == (
+    assert stale_reason(probed=SAME, fetches=[], held=OLD, checks=[], entries=[]) == (
         "no fetch of it is on record to compare the source with"
     )
 
@@ -163,9 +173,9 @@ def test_a_key_with_no_fetch_on_record_is_stale() -> None:
 def test_it_is_compared_with_the_newest_fetch() -> None:
     older = FETCHED.model_copy(update={"etag": '"v0"'})
 
-    assert stale_reason(probed=SAME, fetches=[older, FETCHED], held=OLD, checks=[]) is (
-        None
-    )
+    assert stale_reason(
+        probed=SAME, fetches=[older, FETCHED], held=OLD, checks=[], entries=[]
+    ) is (None)
 
 
 def test_a_fetch_a_killed_run_left_unpublished_is_stale_to_be_taken_up() -> None:
@@ -176,9 +186,34 @@ def test_a_fetch_a_killed_run_left_unpublished_is_stale_to_be_taken_up() -> None
         fetches=[FETCHED, newer],
         held=OLD,
         checks=[_check(fetch=newer, passed=True)],
+        entries=[_entry(run=FIRST, content=OLD)],
     )
 
     assert why == f"fetched again by run {SECOND}, which did not publish it"
+
+
+def test_a_fetch_a_rollback_withdrew_is_stale_to_be_taken_up_and_says_so() -> None:
+    newer = _fetch(run=SECOND, content=NEW)
+
+    why = stale_reason(
+        probed=SAME,
+        fetches=[FETCHED, newer],
+        held=OLD,
+        checks=[_check(fetch=newer, passed=True)],
+        # Withdrawn, taken up again, and withdrawn again: the last rollback says
+        entries=[
+            _entry(run=FIRST, content=OLD),
+            _entry(run=SECOND, content=NEW),
+            _entry(run=THIRD, content=OLD),
+            _entry(run=FOURTH, content=NEW),
+            _entry(run=FIFTH, content=OLD),
+        ],
+    )
+
+    assert why == (
+        f"withdrawn by rollback {FIFTH}, though the source still offers what run"
+        f" {SECOND} fetched, so it is taken up again"
+    )
 
 
 def test_a_held_download_the_source_still_offers_is_not_fetched_again() -> None:
@@ -190,6 +225,7 @@ def test_a_held_download_the_source_still_offers_is_not_fetched_again() -> None:
         fetches=[FETCHED, newer],
         held=OLD,
         checks=[_check(fetch=newer, passed=False)],
+        entries=[],
     )
 
     assert why is None
@@ -226,6 +262,7 @@ def _probe_held(
             listed={},
             fetches=(FETCHED,),
             checks=(),
+            entries=(),
         )
 
 
@@ -246,7 +283,7 @@ def test_only_raw_readers_see_is_asked_after(tmp_path: Path) -> None:
 
     assert [(seen.method, seen.at) for seen in routes.seen] == [("HEAD", url)]
     assert probes.heads == {
-        held: Probed(url=url, final_url=url, etag='"v2"', last_modified=None, size=SIZE)
+        held: Probed(url=url, etag='"v2"', last_modified=None, size=SIZE)
     }
     assert probes.stale == {
         held: f"the source changed since run {FIRST} fetched it: its ETag changed"

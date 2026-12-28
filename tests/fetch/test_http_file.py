@@ -255,6 +255,5 @@ def test_a_probe_asks_after_the_key_file_quoted_as_a_fetch_is() -> None:
             client=client, source=declared, located=at(source=declared, key="../x?y=1")
         )
 
-    assert probed.final_url == asked
     assert probed.size == len(DATA)
     assert [(seen.method, seen.at) for seen in routes.seen] == [("HEAD", asked)]

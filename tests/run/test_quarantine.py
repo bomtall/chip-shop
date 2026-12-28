@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.core.ids import RunId
-    from fryer.run.quarantine import RawJudgement
+    from fryer.run.judgement import Judgement
     from fryer.store.ledger_export import FetchRow
 
 ASSET = "land_registry.price_paid"
@@ -53,7 +53,7 @@ def _fetched(*, store: DiskStore, run: RunId, data: bytes, into: Path) -> FetchR
 
 def _judged(
     *, store: DiskStore, fetch: FetchRow, published: FetchRow | None
-) -> RawJudgement:
+) -> Judgement:
     return judge_download(
         declaration=declaration(asset=ASSET),
         store=store,
@@ -62,7 +62,7 @@ def _judged(
     )
 
 
-def _failed_names(*, judgement: RawJudgement) -> set[ValidatorName]:
+def _failed_names(*, judgement: Judgement) -> set[ValidatorName]:
     return {check.validator for check in judgement.failed()}
 
 
@@ -73,7 +73,6 @@ def test_a_good_download_may_be_published_and_built_from(tmp_path: Path) -> None
     judgement = _judged(store=store, fetch=fetch, published=None)
 
     assert judgement.failed() == ()
-    assert judgement.cleared_content() == fetch.content_hash
     assert judgement.result() == Built(
         asset=RAW_2024.asset,
         key=RAW_2024.key,
@@ -95,13 +94,7 @@ def test_a_bad_download_is_kept_but_never_built_from(tmp_path: Path) -> None:
         ValidatorName.RAW_NOT_HTML,
         ValidatorName.RAW_FIELD_COUNT,
     }
-    with pytest.raises(QuarantineError) as raised:
-        judgement.cleared_content()
-    assert (
-        f"raw.{ASSET} 2024 is quarantined: its bytes are kept as {fetch.content_hash},"
-        " but they failed raw_not_html, raw_field_count, so they are neither"
-        " published nor built from"
-    ) in str(raised.value)
+    assert isinstance(judgement.result(), Held)
 
 
 def test_a_quarantined_download_is_held_with_the_checks_it_failed(
@@ -165,7 +158,12 @@ def test_the_same_bytes_again_are_judged_against_what_readers_see(
 
     judgement = _judged(store=store, fetch=fetch, published=published)
 
-    assert judgement.cleared_content() == published.content_hash
+    assert judgement.result() == Built(
+        asset=RAW_2024.asset,
+        key=RAW_2024.key,
+        outcome=StepOutcome.SUCCEEDED,
+        content_hash=published.content_hash,
+    )
 
 
 def test_a_quarantined_raw_key_is_retried_and_left_unpublished() -> None:

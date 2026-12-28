@@ -41,7 +41,7 @@ def test_the_page_shows_the_last_runs_with_their_outcomes_and_timings(
                     "4.0 s",
                     "0",
                     "0",
-                    f"{short}, dirty",
+                    f"{short}, with uncommitted changes",
                 ),
                 (
                     KILLED,
@@ -108,7 +108,7 @@ def test_a_commit_built_from_uncommitted_code_says_so() -> None:
     held, _, idle = RUNS
 
     assert commit(run=held) == GIT_SHA[:12]
-    assert commit(run=idle) == f"{GIT_SHA[:12]}, dirty"
+    assert commit(run=idle) == f"{GIT_SHA[:12]}, with uncommitted changes"
 
 
 def test_the_console_page_shows_the_runs_of_the_tree_it_is_given(

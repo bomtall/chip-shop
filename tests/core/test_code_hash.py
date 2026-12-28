@@ -6,7 +6,6 @@ import pytest
 from fryer.core.code_hash import (
     CodeHashError,
     ReachedCode,
-    build_module,
     reached_code,
 )
 
@@ -200,6 +199,15 @@ def test_a_module_that_does_not_exist_is_refused(tmp_path: Path) -> None:
     assert "fryer.clean.gone is not a module in fryer" in str(raised.value)
 
 
+def test_an_entry_outside_fryer_is_refused(tmp_path: Path) -> None:
+    root = _write(root=tmp_path, files=FILES)
+
+    with pytest.raises(CodeHashError) as raised:
+        reached_code(root=root, entries=("other.derive",))
+
+    assert "other.derive is not a module in fryer" in str(raised.value)
+
+
 @pytest.mark.parametrize(
     ("statement", "used"),
     [
@@ -217,6 +225,11 @@ def test_a_module_that_does_not_exist_is_refused(tmp_path: Path) -> None:
         ("TITLE = __doc__", "__doc__"),
         ("TITLE = tidy.__doc__", "__doc__"),
         ("import sys\nloaded = sys.modules", "sys.modules"),
+        ("import sys\nloaded = sys.modules.get", "sys.modules"),
+        ("import sys as system\nloaded = system.modules", "sys.modules"),
+        ("from sys import modules", "sys.modules"),
+        ("from sys import modules as loaded", "sys.modules"),
+        ("from sys import *", "sys.modules"),
         ("here = __file__", "__file__"),
         ("found = __path__", "__path__"),
         ("load = __builtins__", "__builtins__"),
@@ -238,6 +251,13 @@ def test_what_the_hash_cannot_follow_is_refused(
         f"fryer.clean.text uses {used}, which the code hash cannot follow, so"
         " builds may not use it"
     ) in str(raised.value)
+
+
+def test_what_else_sys_offers_is_allowed(tmp_path: Path) -> None:
+    statement = "import sys as system\nfrom sys import maxsize\nSIZE = system.maxsize"
+    files = _changed(name=TEXT, old="def tidy", new=f"{statement}\n\n\ndef tidy")
+
+    assert "fryer.clean.text" in _reached(root=tmp_path, files=files).modules
 
 
 def test_a_star_import_from_fryer_is_refused(tmp_path: Path) -> None:
@@ -339,32 +359,6 @@ def test_several_entries_reach_what_each_reaches(tmp_path: Path) -> None:
     reached = reached_code(root=root, entries=(BUILD, "fryer.clean.unused"))
 
     assert {"fryer.clean.text", "fryer.clean.unused"} <= set(reached.modules)
-
-
-def test_a_build_names_its_module(tmp_path: Path) -> None:
-    root = _write(root=tmp_path, files=FILES)
-
-    assert build_module(root=root, build=f"{BUILD}:by_area") == BUILD
-
-
-@pytest.mark.parametrize(
-    ("build", "expected"),
-    [
-        (f"{BUILD}:by_postcode", "by_postcode must be defined with def in"),
-        ("fryer.derive.gone:by_area", "fryer.derive.gone is not a module in fryer"),
-        ("other.derive:by_area", "other.derive is not a module in fryer"),
-    ],
-    ids=["no such function", "no such module", "not fryer"],
-)
-def test_a_build_that_cannot_be_found_is_refused(
-    tmp_path: Path, build: str, expected: str
-) -> None:
-    root = _write(root=tmp_path, files=FILES)
-
-    with pytest.raises(CodeHashError) as raised:
-        build_module(root=root, build=build)
-
-    assert expected in str(raised.value)
 
 
 def test_fryer_itself_is_followed_from_its_own_source() -> None:

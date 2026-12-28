@@ -13,7 +13,7 @@ from fryer.fetch.hosts import declared_host, origin_of, recorded, redirected
 from fryer.fetch.pace import Pacer
 from fryer.fetch.probed import Probed
 from fryer.fetch.retry import transient_status, with_retries
-from fryer.fetch.robots import PATH, USER_AGENT, Robots
+from fryer.fetch.robots import PATH, USER_AGENT, Robots, text_of
 from fryer.fetch.speed import at_least
 from fryer.store.fetch_record import Download
 
@@ -119,13 +119,12 @@ class HttpClient:
         with self._final(
             method=Method.HEAD, url=url, source=source, obey_robots=source.obey_robots
         ) as response:
-            final_url = recorded(url=str(response.url), asked=url)
             if not response.is_success:
-                msg = f"{final_url} answered {response.status_code}"
+                shown = recorded(url=str(response.url), asked=url)
+                msg = f"{shown} answered {response.status_code}"
                 raise FetchError(msg)
             return Probed(
                 url=url,
-                final_url=final_url,
                 etag=response.headers.get("etag"),
                 last_modified=headers.last_modified(
                     value=response.headers.get("last-modified")
@@ -231,12 +230,12 @@ class HttpClient:
         ) as response:
             return Robots(
                 status=response.status_code,
-                text=b"".join(
-                    self._body(
+                text=text_of(
+                    chunks=self._body(
                         response=response,
                         url=recorded(url=str(response.url), asked=url),
                     )
-                ).decode("utf-8", errors="replace"),
+                ),
             )
 
     def _body(self, *, response: httpx.Response, url: str) -> Iterator[bytes]:

@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from typing import Literal
 
@@ -381,6 +382,16 @@ def test_config_becomes_reconciliation_validators() -> None:
 def test_a_loss_outside_a_share_is_refused(max_loss: float) -> None:
     with pytest.raises(ValidationError):
         RowsNotLost(driving=SALES_ASSET, max_loss=max_loss)
+
+
+@pytest.mark.parametrize("max_change", [-1, math.inf])
+def test_a_conserved_change_out_of_range_is_refused(max_change: float) -> None:
+    with pytest.raises(ValidationError) as raised:
+        RowsConserved(
+            column="sales", base=SALES_ASSET, max_change=max_change, change=Change.SHARE
+        )
+
+    assert "max_change" in str(raised.value)
 
 
 def test_an_input_that_is_not_an_asset_name_is_refused() -> None:

@@ -1,9 +1,13 @@
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.fetch.errors import FetchError
-from fryer.fetch.robots import AGENT, USER_AGENT, Robots
+from fryer.fetch.robots import AGENT, LARGEST, USER_AGENT, Robots, text_of
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 FILE = "https://files.example.test/data/a.csv"
 SECOND = timedelta(seconds=1)
@@ -80,7 +84,8 @@ def test_a_crawl_delay_as_long_as_a_run_waits_is_kept() -> None:
     assert robots.interval(at_least=SECOND, at_most=MINUTE) == MINUTE
 
 
-@pytest.mark.parametrize("delay", ["61", "9" * 20])
+# The last is a whole number too large to be a float
+@pytest.mark.parametrize("delay", ["61", "9" * 20, "1" + "0" * 400])
 def test_a_crawl_delay_longer_than_a_run_waits_is_given_up_on(delay: str) -> None:
     robots = Robots(status=200, text=f"User-agent: *\nCrawl-delay: {delay}\n")
 
@@ -88,3 +93,22 @@ def test_a_crawl_delay_longer_than_a_run_waits_is_given_up_on(delay: str) -> Non
         robots.interval(at_least=SECOND, at_most=MINUTE)
 
     assert f"robots.txt asks for {delay} seconds between requests" in str(raised.value)
+
+
+def test_a_robots_txt_is_read_whole_as_it_comes() -> None:
+    chunks = (b"User-agent: *\n", b"Disallow: /da", b"ta/\n")
+
+    assert text_of(chunks=chunks) == "User-agent: *\nDisallow: /data/\n"
+
+
+def test_a_robots_txt_is_read_no_further_than_its_largest() -> None:
+    kept = b"User-agent: *\n" + b"#" * (LARGEST - 20) + b"\n"
+    # A rule that ends past the largest, and more after it that is never asked for
+    cut = b"Disallow: /data/\n"
+
+    def chunks() -> Iterator[bytes]:
+        yield kept
+        yield cut
+        pytest.fail("read past the largest")
+
+    assert text_of(chunks=chunks()) == kept.decode()

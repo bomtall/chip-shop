@@ -7,14 +7,14 @@ from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, DataId, Digest
 from fryer.run.attempts import failed_attempts
 from fryer.run.estimates import estimate
-from fryer.run.logic import logic_changed
+from fryer.run.logic import moving_assets
 from fryer.run.order import WORKED, ordered
 from fryer.run.output import KeyState, LogicPart, PlannedKey, PlanOutput
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import StepOutcome, StepRow, VersionRow, VersionStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
 
     from fryer.core.keys import ExpectedKey
@@ -86,7 +86,7 @@ def plan(  # noqa: PLR0913 - a pure function of everything it judges by
     _refuse_unexpected(expected=expected, refs=frozenset(changed), what="changed")
     recorded: dict[KeyRef, list[VersionRow]] = {}
     for version in holdings.versions:
-        ref = KeyRef(asset=version.asset, key=version.key)
+        ref = KeyRef.of(item=version)
         recorded.setdefault(ref, []).append(version)
     known = _Known(
         snapshot=holdings.snapshot,
@@ -94,16 +94,11 @@ def plan(  # noqa: PLR0913 - a pure function of everything it judges by
         failed=failed_attempts(steps=holdings.steps),
         unoffered=unoffered,
         changed=changed,
-        moving=frozenset(
-            asset
-            for asset, keys in expected.items()
-            if not asset.startswith(RAW_PREFIX)
-            and logic_changed(
-                refs=[KeyRef(asset=asset, key=each.key) for each in keys],
-                hashes=hashes[asset],
-                snapshot=holdings.snapshot,
-                versions=holdings.versions,
-            )
+        moving=moving_assets(
+            expected=expected,
+            hashes=hashes,
+            snapshot=holdings.snapshot,
+            versions=holdings.versions,
         ),
     )
     judged: dict[KeyRef, _Judged] = {}
@@ -123,7 +118,7 @@ def plan(  # noqa: PLR0913 - a pure function of everything it judges by
             )
     keys = ordered(keys=tuple(each.key for each in judged.values()))
     costs = estimate(
-        refs=[_ref(key=each) for each in keys if each.state in WORKED],
+        refs=[KeyRef.of(item=each) for each in keys if each.state in WORKED],
         expected=expected,
         holdings=holdings,
     )
@@ -131,8 +126,10 @@ def plan(  # noqa: PLR0913 - a pure function of everything it judges by
     return PlanOutput(
         planned_at=planned_at,
         keys=tuple(
-            each.model_copy(update={"estimated_bytes": costs[_ref(key=each)].bytes})
-            if _ref(key=each) in costs
+            each.model_copy(
+                update={"estimated_bytes": costs[KeyRef.of(item=each)].bytes}
+            )
+            if KeyRef.of(item=each) in costs
             else each
             for each in keys
         ),
@@ -165,9 +162,7 @@ def _table(
     known: _Known,
     judged: Mapping[KeyRef, _Judged],
 ) -> _Judged:
-    refs = [
-        KeyRef(asset=asset, key=key) for asset, keys in reads.items() for key in keys
-    ]
+    refs = KeyRef.all_of(reads=reads)
     _refuse_unordered(ref=ref, refs=refs, judged=judged)
     # An input this run builds first changes this key's data id, or leaves it,
     # only once built, so this key waits for it; otherwise two runs would be
@@ -188,7 +183,7 @@ def _table(
         return _unsettled(
             ref=ref,
             state=KeyState.UNAVAILABLE,
-            reason=f"reads {_named(ref=waiting[0])}, which is unavailable",
+            reason=f"reads {waiting[0].named}, which is unavailable",
         )
     if ref in known.failed:
         return _failed(ref=ref, step=known.failed[ref])
@@ -292,7 +287,7 @@ def _waits(*, read: KeyRef, known: _Known, judged: Mapping[KeyRef, _Judged]) -> 
         why = "waiting to be published"
     else:
         why = f"{state} and built first"
-    return f"reads {_named(ref=read)}, which is {why}"
+    return f"reads {read.named}, which is {why}"
 
 
 def _changes(*, parts: DataIdParts, versions: list[VersionRow]) -> str:
@@ -335,14 +330,6 @@ def _planned(*, ref: KeyRef, state: KeyState, reason: str) -> PlannedKey:
     )
 
 
-def _ref(*, key: PlannedKey) -> KeyRef:
-    return KeyRef(asset=key.asset, key=key.key)
-
-
-def _named(*, ref: KeyRef) -> str:
-    return f"{ref.asset} {ref.key}"
-
-
 def _refuse_unhashed(
     *,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
@@ -360,12 +347,12 @@ def _refuse_unhashed(
 
 
 def _refuse_unordered(
-    *, ref: KeyRef, refs: list[KeyRef], judged: Mapping[KeyRef, _Judged]
+    *, ref: KeyRef, refs: Sequence[KeyRef], judged: Mapping[KeyRef, _Judged]
 ) -> None:
-    unplanned = [_named(ref=read) for read in refs if read not in judged]
+    unplanned = [read.named for read in refs if read not in judged]
     if unplanned:
         msg = (
-            f"cannot plan {_named(ref=ref)}: it reads {', '.join(unplanned)}, "
+            f"cannot plan {ref.named}: it reads {', '.join(unplanned)}, "
             "which is not expected before it"
         )
         raise PlanError(msg)
@@ -383,7 +370,7 @@ def _refuse_unexpected(
         if asset.startswith(RAW_PREFIX)
         for each in keys
     }
-    stray = sorted(_named(ref=ref) for ref in refs - raw)
+    stray = sorted(ref.named for ref in refs - raw)
     if stray:
         msg = f"only expected raw keys can be {what}, not {', '.join(stray)}"
         raise PlanError(msg)

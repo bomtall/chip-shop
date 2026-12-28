@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, BinaryIO
 
-from fryer.store.interface import StoreError
+from fryer.store.interface import StoreError, raw_has_no_table
 from fryer.store.joined import joined
 from fryer.store.lookup import ACCESS_CLASS
 from fryer.store.manifests import Manifests
@@ -96,8 +96,7 @@ class DiskStore:
         # Only what raw holds is refused as raw: an object gone since it was
         # published is reported missing by the object store, not taken for raw
         if any(self._raw.holds(content=c) for c in keys.values()):
-            msg = f"{asset} is raw, so it has no table to scan"
-            raise StoreError(msg)
+            raise raw_has_no_table(asset=asset)
         scans = {key: self._objects.scan(content=c) for key, c in keys.items()}
         return joined(asset=asset, scans=scans)
 

@@ -8,6 +8,7 @@ from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.fetch.listing import keys_linked
 from tests.examples.golden import (
+    AFTER_EVERY_KEY,
     DATASETS,
     EXAMPLES,
     LISTING,
@@ -19,7 +20,6 @@ from tests.examples.golden import (
     offered,
     read_golden,
 )
-from tests.examples.test_examples import LISTED_AT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -109,7 +109,7 @@ def test_a_new_year_on_the_page_is_a_new_key_without_a_code_change() -> None:
 
     listing = expected_keys(
         graph=graph,
-        clock=FrozenClock(at=LISTED_AT),
+        clock=FrozenClock(at=AFTER_EVERY_KEY),
         discovered={
             **offered(),
             RAW: keys_linked(

@@ -23,6 +23,7 @@ from fryer.core.keys import expected_keys
 from fryer.fetch.listing import offered as listing_offers
 from fryer.run.build import configured
 from tests.examples.golden import (
+    AFTER_EVERY_KEY,
     DATASETS,
     EXAMPLES,
     LISTING,
@@ -35,7 +36,6 @@ from tests.examples.golden import (
     offered,
     read_golden,
 )
-from tests.examples.test_examples import LISTED_AT
 from tests.examples.zipped import overlaid, served
 
 if TYPE_CHECKING:
@@ -426,7 +426,7 @@ def test_a_new_release_in_the_search_is_a_new_key_without_a_code_change() -> Non
     found = listing_offers(text=json.dumps(later), source=_source(), keys=_keys())
     keys = expected_keys(
         graph=graph,
-        clock=FrozenClock(at=LISTED_AT),
+        clock=FrozenClock(at=AFTER_EVERY_KEY),
         discovered={**offered(), RAW: frozenset(found)},
     )
 

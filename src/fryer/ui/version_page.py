@@ -15,10 +15,7 @@ if TYPE_CHECKING:
 
 def key_picker(*, root: Path) -> mo.ui.dropdown:
     # Every key a version is recorded of, in a list a browser draws itself
-    options = {
-        f"{ref.asset} {ref.key}": ref
-        for ref in versioned_keys(exported=exported(root=root))
-    }
+    options = {ref.named: ref for ref in versioned_keys(exported=exported(root=root))}
     return mo.ui.dropdown(
         options=options,
         value=next(iter(options), None),
@@ -53,4 +50,4 @@ def version_page(*, root: Path, ref: KeyRef | None) -> mo.Html:
         ),
         rows=rows,
     )
-    return mo.md(f"# Versions of {code(text=f'{ref.asset} {ref.key}')}\n\n{table}")
+    return mo.md(f"# Versions of {code(text=ref.named)}\n\n{table}")

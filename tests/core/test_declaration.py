@@ -154,7 +154,7 @@ def test_news_feed_loads(tmp_path: Path) -> None:
             "example.sales",
             'hosts = ["data.example.org"]',
             'hosts = ["other.example.org"]',
-            "source: url is on data.example.org, which is not in hosts",
+            "source: url is on data.example.org, which is not in source.hosts",
             id="undeclared host",
         ),
         pytest.param(

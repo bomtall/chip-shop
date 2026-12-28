@@ -9,12 +9,13 @@ def last_modified(*, value: str | None) -> datetime | None:
         return None
     try:
         parsed = parsedate_to_datetime(value)
-    except TypeError, ValueError:
+        # An HTTP date is always GMT; one written -0000 parses without a zone.
+        # One with an offset at the ends of the calendar has no time in UTC
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
+    except TypeError, ValueError, OverflowError:
         return None
-    # An HTTP date is always GMT; one written -0000 parses without a zone
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
 
 
 def media_type(*, value: str | None) -> str:

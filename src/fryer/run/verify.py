@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from fryer.core.data_id import inputs_hash
 from fryer.core.declaration import RAW_PREFIX, AssetName, Key
+from fryer.core.problems import listed
 from fryer.run.build import build_key
 from fryer.run.code import code_hashes, derived_build, table_of
 from fryer.run.derived import derive_key, input_frames
@@ -142,9 +143,8 @@ def _refuse_gone(
         }
     )
     if gone:
-        listed = "\n".join(f"  {each}" for each in gone)
-        msg = f"what run {versions[0].run} read is no longer in the store:\n{listed}"
-        raise VerifyError(msg)
+        heading = f"what run {versions[0].run} read is no longer in the store"
+        raise VerifyError(listed(heading=heading, problems=gone))
 
 
 def _changed(*, version: VersionRow, now: AssetHashes) -> tuple[LogicPart, ...]:

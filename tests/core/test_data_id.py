@@ -20,6 +20,7 @@ from fryer.core.load import load_declaration
 from tests.core.declarations import (
     ARTICLE_PAGES,
     DERIVED,
+    DISCOVERED,
     MINIMAL,
     write_declaration,
 )
@@ -90,6 +91,22 @@ def _sales(*, root: Path, text: str) -> str:
             'description = "Synthetic sales."\nlicence = "OGL-3.0"\n',
             'licence = "OGL-3.0"\ndescription = "Synthetic sales."\n',
         ),
+        (
+            'terms = "https://data.example.org/terms"\n',
+            'terms = "https://data.example.org/terms"\ninterval = "PT6H"\n',
+        ),
+        (
+            'terms = "https://data.example.org/terms"',
+            'terms = "https://data.example.org/licence"',
+        ),
+        (
+            'terms = "https://data.example.org/terms"\n',
+            'terms = "https://data.example.org/terms"\nobey_robots = false\n',
+        ),
+        (
+            'hosts = ["data.example.org"]',
+            'hosts = ["data.example.org", "files.example.org"]',
+        ),
     ],
     ids=[
         "the description",
@@ -104,6 +121,10 @@ def _sales(*, root: Path, text: str) -> str:
         "how far its raw file may shrink",
         "a default written out",
         "the order of fields",
+        "how often it is fetched",
+        "where its terms are",
+        "whether robots.txt is obeyed",
+        "the hosts it may be fetched from",
     ],
 )
 def test_what_cannot_change_a_key_keeps_the_config_hash(
@@ -172,6 +193,34 @@ def test_what_can_change_a_key_changes_the_config_hash(
     before = _sales(root=tmp_path / "before", text=SALES)
 
     assert _sales(root=tmp_path / "after", text=SALES.replace(old, new, 1)) != before
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "same"),
+    [
+        ('media_type = "text/html"', 'media_type = "application/xhtml+xml"', True),
+        (
+            'url = "https://data.example.org/releases"',
+            'url = "https://data.example.org/files"',
+            False,
+        ),
+    ],
+    ids=["the type its listing is served as", "where its listing is"],
+)
+def test_only_where_a_listing_is_is_in_the_config_hash(
+    tmp_path: Path, old: str, new: str, *, same: bool
+) -> None:
+    # A listing chooses which keys there are, but its media type only refuses
+    # a page, as an error page is refused
+    listed = MINIMAL.replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"\n', DISCOVERED, 1
+    )
+    assert old in listed
+    before = _sales(root=tmp_path / "before", text=listed)
+
+    after = _sales(root=tmp_path / "after", text=listed.replace(old, new, 1))
+
+    assert (after == before) is same
 
 
 @pytest.mark.parametrize(

@@ -80,7 +80,7 @@ def _sizes(
     # recorded, as the ledger lists versions in the order they were built
     seen: set[KeyRef] = set()
     for version in versions:
-        ref = KeyRef(asset=version.asset, key=version.key)
+        ref = KeyRef.of(item=version)
         if ref not in seen:
             sizes[ref] = version.bytes
         if snapshot.get(ref) == version.content_hash:

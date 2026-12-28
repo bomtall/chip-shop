@@ -35,7 +35,6 @@ def publish_record(
             version
             for version in versions
             if version.status == VersionStatus.PENDING
-            and snapshot.get(KeyRef(asset=version.asset, key=version.key))
-            == version.content_hash
+            and snapshot.get(KeyRef.of(item=version)) == version.content_hash
         ],
     )

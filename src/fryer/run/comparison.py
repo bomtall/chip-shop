@@ -89,7 +89,7 @@ def comparisons(
         )
     found: list[Comparison] = []
     for version in versions:
-        ref = KeyRef(asset=version.asset, key=version.key)
+        ref = KeyRef.of(item=version)
         if (
             version.status != VersionStatus.PENDING
             or ref not in snapshot
@@ -110,8 +110,7 @@ def comparisons(
                 same_inputs=any(
                     read.get(each.data_id) == read.get(version.data_id)
                     for each in versions
-                    if KeyRef(asset=each.asset, key=each.key) == ref
-                    and each.content_hash == published
+                    if KeyRef.of(item=each) == ref and each.content_hash == published
                 ),
                 rows_before=None if before is None else before.row_count,
                 rows_after=None if after is None else after.row_count,

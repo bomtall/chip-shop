@@ -3,7 +3,8 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.error import CleanError
-from fryer.clean.json_text import json_text, parsed_page
+from fryer.clean.json_records import TextColumns
+from fryer.clean.json_text import json_text, page_items
 from fryer.clean.wkb import wkb_of
 
 if TYPE_CHECKING:
@@ -27,10 +28,8 @@ def read_feature_pages(*, path: Path, table: Table) -> pl.LazyFrame:
     # file's fields, and each shape as WKB into the table's geometry column.
     # Read a page at a time, so no more than one page's JSON is held at once
     rows = _Rows(shape=_geometry_column(table=table))
-    with path.open("rb") as file:
-        for number, line in enumerate(file, start=1):
-            for feature in _features(line=line, number=number):
-                rows.add(feature=feature)
+    for feature in page_items(path=path, items_of=_features):
+        rows.add(feature=feature)
     return rows.frame().lazy()
 
 
@@ -44,8 +43,7 @@ def _geometry_column(*, table: Table) -> str:
     return shapes[0]
 
 
-def _features(*, line: bytes, number: int) -> Iterator[dict[str, object]]:
-    page = parsed_page(line=line, number=number)
+def _features(*, page: object, number: int) -> Iterator[dict[str, object]]:
     if not isinstance(page, dict) or page.get("type") != "FeatureCollection":
         msg = f"page {number} is not a GeoJSON FeatureCollection"
         raise CleanError(msg)
@@ -75,12 +73,12 @@ def _refuse_members(
 
 
 class _Rows:
-    # The features read so far, a list of values for each column. The
-    # properties are named by the first feature, and every other must have them
+    # The features read so far: their properties as text columns, and their
+    # shapes as WKB
 
     def __init__(self, *, shape: str) -> None:
         self._shape = shape
-        self._columns: dict[str, list[str | None]] | None = None
+        self._properties = TextColumns(row="feature", fields="properties")
         self._shapes: list[bytes | None] = []
 
     def add(self, *, feature: dict[str, object]) -> None:
@@ -88,26 +86,15 @@ class _Rows:
         if not isinstance(properties, dict):
             msg = "a feature's properties are not a JSON object"
             raise CleanError(msg)
-        if self._columns is None:
-            if self._shape in properties:
-                msg = f"a property is named {self._shape}, as the geometry column is"
-                raise CleanError(msg)
-            self._columns = {name: [] for name in properties}
-        if properties.keys() != self._columns.keys():
-            msg = "a feature's properties are not those of the first feature"
+        if self._shape in properties:
+            msg = f"a property is named {self._shape}, as the geometry column is"
             raise CleanError(msg)
-        for name, value in properties.items():
-            self._columns[name].append(json_text(value=value))
+        self._properties.add(
+            values={name: json_text(value=value) for name, value in properties.items()}
+        )
         self._shapes.append(wkb_of(geometry=feature.get("geometry")))
 
     def frame(self) -> pl.DataFrame:
-        if self._columns is None:
-            msg = "the pages hold no features"
-            raise CleanError(msg)
-        return pl.DataFrame(
-            {**self._columns, self._shape: self._shapes},
-            schema={
-                **dict.fromkeys(self._columns, pl.String),
-                self._shape: pl.Binary,
-            },
+        return self._properties.frame().with_columns(
+            pl.Series(self._shape, self._shapes, dtype=pl.Binary)
         )

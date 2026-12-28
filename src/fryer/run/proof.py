@@ -127,8 +127,7 @@ def _built_from(
     return any(
         version.inputs_hash == now
         for version in versions
-        if KeyRef(asset=version.asset, key=version.key) == ref
-        and version.content_hash == snapshot[ref]
+        if KeyRef.of(item=version) == ref and version.content_hash == snapshot[ref]
     )
 
 
@@ -178,11 +177,10 @@ def aliased_unrebuilt(  # noqa: PLR0913 - one version, whole
         *(
             InputRow(
                 data_id=now,
-                input_asset=asset,
-                input_key=key,
-                input_content_hash=snapshot[KeyRef(asset=asset, key=key)],
+                input_asset=read.asset,
+                input_key=read.key,
+                input_content_hash=snapshot[read],
             )
-            for asset, keys in expected.reads.items()
-            for key in keys
+            for read in KeyRef.all_of(reads=expected.reads)
         ),
     ]

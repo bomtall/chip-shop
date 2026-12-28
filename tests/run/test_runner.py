@@ -561,10 +561,9 @@ def test_a_publish_the_ledger_missed_is_recorded_by_the_next_run(
     assert _manifests(tmp_path=tmp_path) == [f"{killed_run.run}.json"]
     entries = _ledger(tmp_path=tmp_path).read(row_type=SnapshotEntryRow)
     assert {entry.run for entry in entries} == {killed_run.run}
-    assert {
-        KeyRef(asset=entry.asset, key=entry.key): entry.content_hash
-        for entry in entries
-    } == _store(tmp_path=tmp_path).snapshot(at=killed_run.run)
+    assert {KeyRef.of(item=entry): entry.content_hash for entry in entries} == _store(
+        tmp_path=tmp_path
+    ).snapshot(at=killed_run.run)
     assert _statuses(tmp_path=tmp_path) == [VersionStatus.PUBLISHED] * len(GOLDEN)
     # Recorded once: the run after does not record it again
     _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)

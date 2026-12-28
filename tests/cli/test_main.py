@@ -3,6 +3,7 @@ import shutil
 import sys
 from dataclasses import replace
 from functools import partial
+from importlib.machinery import EXTENSION_SUFFIXES
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,11 +18,13 @@ from fryer.store.ledger_export import (
     StepAction,
     StepOutcome,
     StepRow,
+    Table,
     current_export,
 )
 from fryer.store.lookup import ACCESS_CLASS
 from fryer.store.manifests import CURRENT, MANIFESTS
 from tests.cli.fixture import (
+    CODE,
     CSV,
     FIXTURES,
     RAW,
@@ -466,6 +469,11 @@ def test_a_run_takes_no_filter(
         ("--max-keys", "many", "'many' is not a whole number"),
         ("--max-bytes", "-1", "-1 is below zero"),
         ("--max-minutes", "1.5", "'1.5' is not a whole number"),
+        (
+            "--max-minutes",
+            "1440000000000",
+            "1440000000000 is more minutes than a budget can hold, 1,439,999,999,999",
+        ),
         ("--max-spend-gbp", "free", "'free' is not a number"),
         ("--max-spend-gbp", "-0.5", "-0.5 is not a sum of pounds from zero up"),
         ("--max-spend-gbp", "inf", "inf is not a sum of pounds from zero up"),
@@ -632,6 +640,72 @@ def test_a_hold_the_export_gives_no_reason_for_is_refused(tmp_path: Path) -> Non
     assert done.err == (
         f"fryer status: {SALES} 2025 was held in run {THIRD},"
         " but the ledger records no check that failed unwaived\n"
+    )
+
+
+def test_code_that_cannot_be_hashed_is_refused(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    shutil.copytree(CODE.source, source)
+    compiled = source / "fryer" / "fetch" / f"http_file{EXTENSION_SUFFIXES[0]}"
+    compiled.write_bytes(b"")
+    machine = replace(
+        _machine(tmp_path=tmp_path, routes=Routes(replies={})),
+        code=lambda: CODE.model_copy(update={"source": source}),
+    )
+
+    done = said(argv=["plan"], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.out == ""
+    assert done.err == (
+        "fryer plan: fryer.fetch.http_file has a compiled extension beside its"
+        " source; remove it\n"
+    )
+
+
+def test_keys_no_runner_lists_yet_are_refused(tmp_path: Path) -> None:
+    routes = served_fixture()
+    machine = _machine(tmp_path=tmp_path, routes=routes)
+    declaration = machine.datasets / f"{SALES}.toml"
+    text = declaration.read_text(encoding="utf-8")
+    keys = text[text.index("[keys]") : text.index("[table]")]
+    declaration.write_text(
+        text.replace(keys, '[keys]\nkind = "collected"\nwindow = "day"\n\n'),
+        encoding="utf-8",
+    )
+
+    done = said(argv=["plan"], machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.out == ""
+    assert done.err == (
+        f"fryer plan: {RAW} collects its keys, which are listed from step 15.1\n"
+    )
+    assert routes.seen == []
+
+
+@pytest.mark.parametrize(
+    "argv", [["plan"], ["status"], ["verify", str(SECOND)]], ids=lambda argv: argv[0]
+)
+def test_an_export_that_cannot_be_read_is_refused(
+    tmp_path: Path, argv: list[str]
+) -> None:
+    root = tmp_path / "space" / ACCESS_CLASS
+    ledger = Ledger(folder=tmp_path / "ledger")
+    ledger.record(rows=[row for table in sample_rows().values() for row in table])
+    ledger.export(root=root, run=SECOND)
+    export = current_export(root=root)
+    # Exports are written read-only; only a damaged one lacks a table
+    export.chmod(0o700)
+    (export / f"{Table.FETCHES}.parquet").unlink()
+    machine = _machine(tmp_path=tmp_path, routes=Routes(replies={}))
+
+    done = said(argv=argv, machine=machine)
+
+    assert done.status == ExitStatus.REFUSED
+    assert done.out == ""
+    assert done.err.startswith(
+        f"fryer {argv[0]}: {export} is not a ledger export:\n  no table fetches\n"
     )
 
 

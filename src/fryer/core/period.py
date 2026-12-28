@@ -1,3 +1,5 @@
+from calendar import monthrange
+from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum, auto
 
@@ -45,6 +47,13 @@ def key_of(*, step: Step, period: int) -> str:
             return date.fromordinal(period).isoformat()
 
 
+@dataclass(frozen=True, kw_only=True)
+class Span:
+    # The days a period covers, both included
+    first: date
+    last: date
+
+
 def first_day(*, step: Step, key: str) -> date:
     example = key_of(step=step, period=period_on(step=step, day=date(1995, 1, 31)))
     problem = f"{key!r} is not a {step} key, such as {example}"
@@ -57,6 +66,34 @@ def first_day(*, step: Step, key: str) -> date:
     if key_of(step=step, period=period_on(step=step, day=day)) != key:
         raise KeyFormatError(problem)
     return day
+
+
+def period_span(*, key: str) -> Span | None:
+    # In whichever step's format the key is written, as one asset's keys may
+    # mix; every step writes its own format, so at most one reads it. None for
+    # a key that names no period, such as all, a region code or a version
+    for step in Step:
+        try:
+            first = first_day(step=step, key=key)
+        except KeyFormatError:
+            continue
+        return Span(first=first, last=_last_day(step=step, first=first))
+    return None
+
+
+def _last_day(*, step: Step, first: date) -> date:
+    # From the calendar, not the next period's first day, which for 9999
+    # cannot be written as a key or a date
+    match step:
+        case Step.YEAR:
+            month = 12
+        case Step.QUARTER:
+            month = first.month + 2
+        case Step.MONTH:
+            month = first.month
+        case _:  # Step.DAY
+            return first
+    return date(first.year, month, monthrange(first.year, month)[1])
 
 
 def _first_day(*, step: Step, key: str) -> date:

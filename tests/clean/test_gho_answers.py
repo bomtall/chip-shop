@@ -92,6 +92,22 @@ def test_a_built_record_holds_the_values_the_source_meant(tmp_path: Path) -> Non
             id="not a number",
         ),
         pytest.param(
+            b'{"@odata.count":2,"value":[{"SpatialDim":"QMA"}],'
+            b'"value":[{"SpatialDim":"QMA"},{"SpatialDim":"QNB"}]}',
+            "page 2 holds value twice",
+            id="its records twice",
+        ),
+        pytest.param(
+            b'{"@odata.count":1,"value":[{"NumericValue":1E400}]}',
+            "1E400 is too big for a float",
+            id="too big",
+        ),
+        pytest.param(
+            b'{"@odata.count":1,"value":[{"NumericValue":2.5e-999}]}',
+            "2.5e-999 is too small for a float",
+            id="too small",
+        ),
+        pytest.param(
             b'{"@odata.count":2,"value":[{"SpatialDim":"QMA"}]}',
             "page 2 holds 1 records, where it counts 2",
             id="short of its count",

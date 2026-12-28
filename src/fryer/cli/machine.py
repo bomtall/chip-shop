@@ -44,7 +44,8 @@ class Machine:
     datasets: Path
     # Read only by a run, the one command that releases a held key
     waivers: Path
-    # Worked out only by a command that plans, as it runs uv and git
+    # Worked out only by a command that needs the code that runs, all but
+    # status and ui, as it runs uv and git
     code: Callable[[], Code]
     # Read by a run, the one command that promotes, by a plan, as what they
     # declare says how much of an asset a change of logic rebuilds, and by a

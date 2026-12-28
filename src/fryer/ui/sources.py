@@ -50,7 +50,7 @@ def sources(*, exported: Exported) -> tuple[Source, ...]:
     # Every raw key the ledger knows of, by its fetches and its fetch steps,
     # so a key whose every fetch failed is shown too
     fetches = exported.fetches
-    refs = {_ref(row=each) for each in fetches}
+    refs = {KeyRef.of(item=each) for each in fetches}
     refs |= {
         KeyRef(asset=each.asset, key=each.key)
         for each in exported.steps
@@ -71,7 +71,7 @@ def sources(*, exported: Exported) -> tuple[Source, ...]:
             keys=tuple(
                 _key(
                     ref=ref,
-                    fetches=[each for each in fetches if _ref(row=each) == ref],
+                    fetches=[each for each in fetches if KeyRef.of(item=each) == ref],
                     seen=seen.get(ref),
                     streak=failing.get(ref),
                 )
@@ -167,7 +167,3 @@ def _changed(*, fetches: Sequence[FetchRow]) -> FetchRow | None:
         if after.content_hash != before.content_hash:
             changed = after
     return changed
-
-
-def _ref(*, row: FetchRow) -> KeyRef:
-    return KeyRef(asset=row.asset, key=row.key)

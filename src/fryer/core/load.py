@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from fryer.core.declaration import Declaration
 from fryer.core.fetch_pattern import pattern_problems
+from fryer.core.problems import listed
 from fryer.core.vocabulary import vocabulary_problems
 from fryer.validate.registry import RegistryError, declared_validator
 
@@ -76,9 +77,7 @@ def _validator_problems(*, table: Table) -> list[str]:
 
 
 def _refuse(*, path: Path, problems: list[str]) -> NoReturn:
-    listed = "\n".join(f"  {problem}" for problem in problems)
-    msg = f"{path}:\n{listed}"
-    raise DeclarationError(msg)
+    raise DeclarationError(listed(heading=str(path), problems=problems))
 
 
 def describe_error(*, error: ErrorDetails) -> str:

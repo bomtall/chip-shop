@@ -134,6 +134,29 @@ def test_a_built_feature_holds_the_values_the_source_meant(tmp_path: Path) -> No
             "NaN is not a JSON value",
             id="not a number",
         ),
+        pytest.param(
+            b'{"type":"FeatureCollection","features":[],"features":[]}',
+            "page 1 holds features twice",
+            id="its features twice",
+        ),
+        pytest.param(
+            b'{"type":"FeatureCollection","features":[{"type":"Feature",'
+            b'"properties":{"CD":"A","CD":"B"},"geometry":null}]}',
+            "page 1 holds CD twice",
+            id="a property twice",
+        ),
+        pytest.param(
+            b'{"type":"FeatureCollection","features":[{"type":"Feature",'
+            b'"properties":{"S":-1e400},"geometry":null}]}',
+            "-1e400 is too big for a float",
+            id="too big",
+        ),
+        pytest.param(
+            b'{"type":"FeatureCollection","features":[{"type":"Feature",'
+            b'"properties":{"S":1e-400},"geometry":null}]}',
+            "1e-400 is too small for a float",
+            id="too small",
+        ),
         pytest.param(b"[]", "page 1 is not a GeoJSON FeatureCollection", id="a list"),
         pytest.param(
             b'{"type":"Feature"}',
@@ -251,3 +274,15 @@ def test_a_table_without_a_geometry_column_has_nowhere_for_the_shapes(
     assert "features have shapes, so the table needs a geometry column" in str(
         raised.value
     )
+
+
+def test_a_zero_written_with_an_exponent_is_still_zero(tmp_path: Path) -> None:
+    path = tmp_path / "pages.ndjson"
+    path.write_bytes(
+        b'{"type":"FeatureCollection","features":[{"type":"Feature",'
+        b'"properties":{"S":0.0e-400},"geometry":null}]}\n'
+    )
+
+    read = read_feature_pages(path=path, table=TABLE).collect()
+
+    assert read["S"].to_list() == ["0.0"]

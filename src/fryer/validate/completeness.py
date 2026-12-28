@@ -5,7 +5,7 @@ from pydantic import Field, model_validator
 
 from fryer.core.declaration import Identifier
 from fryer.core.ordered import refuse_unordered
-from fryer.validate.drift import Change, change_text, within_change
+from fryer.validate.drift import Change, MaxChange, change_text, within_change
 from fryer.validate.validator import (
     Check,
     Subject,
@@ -82,7 +82,7 @@ class _ChangeFromPrevious(Validator):
     passes, as drift does before its baseline exists.
     """
 
-    max_change: float = Field(ge=0)
+    max_change: MaxChange
     change: Change
 
     @abstractmethod

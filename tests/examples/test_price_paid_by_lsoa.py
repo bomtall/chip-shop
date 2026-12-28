@@ -7,8 +7,9 @@ from fryer.validate.attached import table_validators
 from fryer.validate.kinds import identifier_columns
 from fryer.validate.profiler import profile_data
 from fryer.validate.validator import Baseline, Subject
-from tests.examples.corrupted import JUDGED_AT, Found, judged
+from tests.examples.corrupted import Found, judged
 from tests.examples.golden import (
+    AFTER_EVERY_KEY,
     declaration,
     declared_table,
     derived_inputs,
@@ -69,7 +70,7 @@ def test_each_key_of_the_example_passes_every_check_against_its_inputs(
         inputs=inputs,
         profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
         baseline=Baseline(previous=None, neighbours=()),
-        judged_at=JUDGED_AT,
+        judged_at=AFTER_EVERY_KEY,
     )
 
     checks = [

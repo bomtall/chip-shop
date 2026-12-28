@@ -1,5 +1,4 @@
 import tomllib
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Self
 
 from pydantic import Field, model_validator
@@ -17,6 +16,7 @@ from fryer.validate.kinds import identifier_columns
 from fryer.validate.profiler import profile_data
 from fryer.validate.validator import NO_INPUTS, Baseline, Subject, ValidatorName
 from tests.examples.golden import (
+    AFTER_EVERY_KEY,
     EXAMPLES,
     collected,
     declaration,
@@ -37,8 +37,6 @@ if TYPE_CHECKING:
 # and what each must be caught by
 CORRUPTED = "corrupted"
 VARIANTS = "corrupted.toml"
-# Any fixed time after every fixture key, as a run judges a key after its period
-JUDGED_AT = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 PUBLISHED, FETCHED = RunId("synthetic-run-1"), RunId("synthetic-run-2")
 CODE_HASH = "c" * 64
 
@@ -105,7 +103,7 @@ def _fetched(*, store: DiskStore, run: RunId, ref: KeyRef, raw: Path) -> FetchRo
         path=raw,
         url="https://data.example.org/example.csv",
         final_url="https://data.example.org/example.csv",
-        fetched_at=JUDGED_AT,
+        fetched_at=AFTER_EVERY_KEY,
         etag=None,
         last_modified=None,
     )
@@ -142,7 +140,7 @@ def _table_checks(*, asset: str, key: Key, built: pl.DataFrame) -> tuple[Check, 
         inputs=NO_INPUTS,
         profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
         baseline=Baseline(previous=None, neighbours=()),
-        judged_at=JUDGED_AT,
+        judged_at=AFTER_EVERY_KEY,
     )
     return tuple(
         validator.check(subject=subject)

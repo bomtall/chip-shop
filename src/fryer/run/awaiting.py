@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from fryer.core.data_id import data_id
 from fryer.core.declaration import RAW_PREFIX, ProofLevel
 from fryer.core.frozen import FrozenModel
-from fryer.run.logic import logic_changed
+from fryer.run.logic import moving_assets
 from fryer.run.order import WORKED
 from fryer.run.planner import data_id_parts
 from fryer.run.proof import trusted
@@ -57,12 +57,12 @@ def awaiting(  # noqa: PLR0913 - as next_plan passes them on
     # holdings, refreshed what fryer.run.refresh found changed upstream, and
     # proofs what fryer.run.proof found may be proved by less than a rebuild.
     # expected lists inputs before what reads them, so what waits carries down
-    states = {KeyRef(asset=each.asset, key=each.key): each.state for each in plan.keys}
+    states = {KeyRef.of(item=each): each.state for each in plan.keys}
     current = current_data_ids(
         expected=expected, hashes=hashes, snapshot=holdings.snapshot
     )
     reading = {
-        KeyRef(asset=asset, key=each.key): _reads(each=each)
+        KeyRef(asset=asset, key=each.key): KeyRef.all_of(reads=each.reads)
         for asset, keys in expected.items()
         for each in keys
     }
@@ -83,18 +83,12 @@ def awaiting(  # noqa: PLR0913 - as next_plan passes them on
     rebuilt: set[KeyRef] = set()
     withheld: set[KeyRef] = set()
     behind: dict[KeyRef, KeyRef] = {}
-    # Raw is never rebuilt: what changes it is its source, which probing finds
-    moving = {
-        asset
-        for asset, keys in expected.items()
-        if not asset.startswith(RAW_PREFIX)
-        and logic_changed(
-            refs=[KeyRef(asset=asset, key=each.key) for each in keys],
-            hashes=hashes[asset],
-            snapshot=holdings.snapshot,
-            versions=holdings.versions,
-        )
-    }
+    moving = moving_assets(
+        expected=expected,
+        hashes=hashes,
+        snapshot=holdings.snapshot,
+        versions=holdings.versions,
+    )
     for asset, keys in expected.items():
         if asset.startswith(RAW_PREFIX):
             continue
@@ -107,7 +101,7 @@ def awaiting(  # noqa: PLR0913 - as next_plan passes them on
             first = next(
                 (
                     read
-                    for read in _reads(each=each)
+                    for read in KeyRef.all_of(reads=each.reads)
                     if read in rebuilt
                     or read in withheld
                     or read in behind
@@ -131,7 +125,7 @@ def awaiting(  # noqa: PLR0913 - as next_plan passes them on
         pending=frozenset(
             ref
             for ref, version in (
-                (KeyRef(asset=version.asset, key=version.key), version)
+                (KeyRef.of(item=version), version)
                 for version in holdings.versions
                 if version.status == VersionStatus.PENDING
             )
@@ -162,12 +156,12 @@ def current_data_ids(
         for asset, keys in expected.items()
         if not asset.startswith(RAW_PREFIX)
         for each in keys
-        if all(read in snapshot for read in _reads(each=each))
+        if all(read in snapshot for read in KeyRef.all_of(reads=each.reads))
     }
 
 
 def _released(
-    *, ref: KeyRef, moving: set[AssetName], snapshot: Mapping[KeyRef, ContentHash]
+    *, ref: KeyRef, moving: frozenset[AssetName], snapshot: Mapping[KeyRef, ContentHash]
 ) -> bool:
     return (
         not ref.asset.startswith(RAW_PREFIX)
@@ -176,19 +170,11 @@ def _released(
     )
 
 
-def _reads(*, each: ExpectedKey) -> list[KeyRef]:
-    return [
-        KeyRef(asset=read, key=key)
-        for read, read_keys in each.reads.items()
-        for key in read_keys
-    ]
-
-
 def _pending(*, ref: KeyRef, now: DataId | None, holdings: Holdings) -> bool:
     # Rebuilt by an earlier run under the data id it has now, to other content
     # than readers see, and waiting for promotion since
     return any(
-        KeyRef(asset=version.asset, key=version.key) == ref
+        KeyRef.of(item=version) == ref
         and version.status == VersionStatus.PENDING
         and version.data_id == now
         and version.content_hash != holdings.snapshot[ref]

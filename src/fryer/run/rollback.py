@@ -36,9 +36,11 @@ def rollback(
     *, settings: Settings, clock: Clock, code: Code, to: RunId
 ) -> RollbackOutput:
     # Readers see again what an earlier run published, in one swap, as a run
-    # of its own under the single-writer lock; what it withdraws is rejected,
-    # so the next run does not simply publish it again. Nothing is built or
-    # fetched, so committed code is not required even in production
+    # of its own under the single-writer lock; every version it withdraws is
+    # rejected, so the next run does not simply publish it again. Raw has no
+    # versions: while its source still offers what was withdrawn, the next run
+    # takes that up again, and leaves what reads it as readers see it. Nothing
+    # is built or fetched, so committed code is not required even in production
     if settings.path_write is None:
         msg = "a rollback writes, so it needs FRYER_PATH_WRITE"
         raise RollbackError(msg)

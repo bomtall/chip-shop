@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 import marimo as mo
 
-from fryer.cli.tables import SHORT_HASH, timestamp
+from fryer.cli.tables import SHORT_HASH, timestamp, uncommitted
 from fryer.store.exported import exported
 from fryer.ui.html import html_table
 from fryer.ui.runs import last_runs
@@ -46,8 +46,7 @@ def took(*, started_at: datetime, ended_at: datetime | None) -> str:
 
 def commit(*, run: RunRow) -> str:
     # A dirty tree's sha names a commit the run did not run as it was
-    dirty = ", dirty" if run.git_dirty else ""
-    return f"{run.git_sha[:SHORT_HASH]}{dirty}"
+    return f"{run.git_sha[:SHORT_HASH]}{uncommitted(dirty=run.git_dirty)}"
 
 
 def runs_table(*, runs: tuple[RunHistory, ...]) -> str:

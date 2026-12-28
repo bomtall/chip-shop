@@ -95,7 +95,6 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     # Asked as the fetch is, whose record keeps the pages' url, not the count's
     return Probed(
         url=asked,
-        final_url=counted.download.final_url,
         etag=counted.download.etag,
         last_modified=counted.download.last_modified,
         size=None,

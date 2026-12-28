@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **5.10, 6.7, 7.6, 7.7, 7.8 and 8.7**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.9, 5.8b, 6.1 to 6.6, 7.1 to 7.5, 8.1 to 8.6, 8.2b, 8.2c, 9.1, 9.2, 16.1a, 16.5a to 16.5d and 16.5f are merged.
+No step is waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.2, 16.1a, 16.5a to 16.5d and 16.5f are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -108,7 +108,7 @@ The first point where something runs end to end.
 | ☑ | 5.8 | Waivers, and re-judging from stored profiles | A waiver releases a held key with no rebuild |
 | ☑ | 5.8b | Waivers and re-judging in the runner: load `waivers.toml`, release a waived key, re-judge held keys from stored profiles, record waiver rows | A waived key is published without a rebuild |
 | ☑ | 5.9 | Corrupted variants for every example dataset, checked in CI | A validator that stops catching its defect fails CI |
-| ◐ | 5.10 | The Validation console page | Held keys show measured against expected and the waiver entry |
+| ☑ | 5.10 | The Validation console page | Held keys show measured against expected and the waiver entry |
 
 ## Phase 6: Planner
 
@@ -120,7 +120,7 @@ The first point where something runs end to end.
 | ☑ | 6.4 | Detecting upstream change in `probe()` and propagating it | A changed raw file rebuilds exactly its descendants |
 | ☑ | 6.5 | `fryer backfill` | A filtered backfill does only what was asked |
 | ☑ | 6.6 | Resuming after an interruption | A killed run loses at most one key |
-| ◐ | 6.7 | The Plan and Runs console pages | The pages show the next plan and the last runs |
+| ☑ | 6.7 | The Plan and Runs console pages | The pages show the next plan and the last runs |
 
 ## Phase 7: Promotion
 
@@ -131,9 +131,9 @@ The first point where something runs end to end.
 | ☑ | 7.3 | Alias, promote or hold; an asset moves as a whole | A no-op refactor aliases; a declared change promotes; an undeclared one holds |
 | ☑ | 7.4 | The proof levels: `full`, `keys:N`, `examples` | Each rebuilds what it should |
 | ☑ | 7.5 | `fryer plan --against main` and the plan report in CI | The report appears on a pull request |
-| ◐ | 7.6 | `fryer verify` | A past run is rebuilt and matches |
-| ◐ | 7.7 | `fryer rollback` | A withdrawn version is not published again by the next run |
-| ◐ | 7.8 | The Promotion and Version console pages, and hash lookup | Any hash pasted in is explained |
+| ☑ | 7.6 | `fryer verify` | A past run is rebuilt and matches |
+| ☑ | 7.7 | `fryer rollback` | A withdrawn version is not published again by the next run |
+| ☑ | 7.8 | The Promotion and Version console pages, and hash lookup | Any hash pasted in is explained |
 | ☐ | 7.8b | The proof level recorded on each promote step, with a ledger migration for existing spaces | The Promotion page shows the level a decision was made under |
 
 ## Phase 8: Remaining datasets
@@ -150,7 +150,7 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | ☑ | 8.4 | DfT road accidents, with data guide discovery | As 8.2 |
 | ☑ | 8.5 | The `arcgis_paged` pattern and ONS geography; settle how geometry is built | Geometry round-trips through the store |
 | ☑ | 8.6 | School performance through the DfE statistics API | As 8.1 |
-| ◐ | 8.7 | The Sources console page | Every source shows its last probe and change |
+| ☑ | 8.7 | The Sources console page | Every source shows its last probe and change |
 | ☐ | 8.7b | A probes table in the ledger and its export, one row per key probed, with a migration for existing spaces | The Sources page shows what the latest probe saw |
 
 ## Phase 9: Derived data and analysis

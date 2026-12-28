@@ -37,11 +37,16 @@ def recorded(*, url: str, asked: str) -> str:
     # A url as it may be stored and shown. A redirect to a link signed for a
     # while, as a storage account's, carries its credential in a query the
     # source never asked for, and the ledger is exported for anyone to read,
-    # so a query is kept only where it is the one asked for
+    # so a query is kept only where it is the one asked for. A user and
+    # password before the host are a credential wherever they come from, so
+    # they are never kept
     parts = _split(url=url)
-    if parts.query == _split(url=asked).query:
+    netloc = parts.netloc.rpartition("@")[2]
+    as_asked = parts.query == _split(url=asked).query
+    if as_asked and netloc == parts.netloc:
         return url
-    return urlunsplit(parts._replace(query="", fragment=""))
+    query = parts.query if as_asked else ""
+    return urlunsplit(parts._replace(netloc=netloc, query=query, fragment=""))
 
 
 def origin_of(*, url: str) -> str:
