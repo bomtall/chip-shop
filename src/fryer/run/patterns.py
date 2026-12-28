@@ -11,6 +11,7 @@ from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import (
     arcgis_paged,
     gho_odata,
+    govuk_attachment,
     http_file,
     http_zip,
     world_bank_paged,
@@ -89,5 +90,12 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # is by, asked after by the newest time a record is dated
     FetchPattern.GHO_ODATA: Pattern(
         fetch=gho_odata.fetch, probe=gho_odata.probe, build=build_gho
+    ),
+    # One file of text a page attaches, found through the page, asked after by
+    # the url and size the page gives it, and read as http_file's is
+    FetchPattern.GOVUK_ATTACHMENT: Pattern(
+        fetch=govuk_attachment.fetch,
+        probe=govuk_attachment.probe,
+        build=build_configured,
     ),
 }
