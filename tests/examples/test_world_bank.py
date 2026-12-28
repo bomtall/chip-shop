@@ -47,14 +47,30 @@ def _fake(*, code: str) -> bool:
     return code[:1] == FAKE_FIRST and low <= code[1:2] <= high
 
 
-def test_each_declares_the_same_source_and_table_but_for_its_own_indicator() -> None:
-    # A copy in each declaration, as a declaration cannot leave its columns to
-    # its pattern; so a change to one is made to every one
-    declared = {
-        asset: declaration(asset=asset).model_dump(exclude=OWN) for asset in ASSETS
-    }
+def _fields(*, dumped: dict[str, object], prefix: str) -> dict[str, object]:
+    # Each field by its dotted path, so a failed comparison names the one that
+    # differs, such as table.columns.unit.dtype, not the whole table
+    fields: dict[str, object] = {}
+    for name, value in dumped.items():
+        if isinstance(value, dict):
+            fields |= _fields(dumped=value, prefix=f"{prefix}{name}.")
+        else:
+            fields[f"{prefix}{name}"] = value
+    return fields
 
-    assert all(each == declared[POPULATION] for each in declared.values())
+
+def _shared(*, asset: str) -> dict[str, object]:
+    return _fields(dumped=declaration(asset=asset).model_dump(exclude=OWN), prefix="")
+
+
+@pytest.mark.parametrize("asset", [asset for asset in ASSETS if asset != POPULATION])
+def test_each_declares_the_same_source_and_table_but_for_its_own_indicator(
+    asset: str,
+) -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # its pattern; so a change to one is made to every one. A case for each
+    # copy, so a failure names the copy that drifted
+    assert _shared(asset=asset) == _shared(asset=POPULATION)
 
 
 @pytest.mark.parametrize(("asset", "key"), KEYS)
