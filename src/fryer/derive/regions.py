@@ -1,8 +1,8 @@
 import polars as pl
 
 # England's nine regions by their GSS codes, and Wales and Scotland by their
-# countries', as they have no regions: the areas the ONS and DfT give their
-# figures for
+# countries', as they have no regions: the areas regional figures are
+# published for
 REGION = "region_code"
 # The directory gives a postcode outside England's regions a pseudo region,
 # W99999999 in Wales, which names no area, so its country's code stands in

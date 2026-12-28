@@ -21,12 +21,14 @@ from tests.run.test_runner import ROOMY
 from tests.run.test_runner_features import LAYER, PUBLISHED
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
-# What every subject dashboard's night run is given besides its own data: the
-# directory example, which places what the aggregates count in regions, and
-# the outlines of the regions, which the map draws
+    from fryer.core.declaration import AssetName
 
+# What every subject dashboard's tests read: a night's run of the examples of
+# its aggregates, each source served as it serves them. Most place what they
+# count in regions, so they read the directory example too, and the regions
+# example's outlines, which the map draws
 GEOJSON = "application/json; charset=utf-8"
 POSTCODES = "ons.postcode_directory"
 OUTLINED = fixtures(asset=REGIONS)
@@ -39,17 +41,16 @@ FIRST_REGION, PLACED_REGION = b'"E99000001"', b'"E12999001"'
 def dashboard_space(
     *, folder: Path, datasets: Path, replies: Mapping[str, list[Reply]]
 ) -> Path:
-    # A night's run, as a scheduled one runs, of what a dashboard reads, each
-    # source as it serves it, and the tree fryer ui would name once the run
-    # has published
+    # A night's run, as a scheduled one runs, of the assets declared in
+    # datasets, each source answered by replies, and the tree fryer ui would
+    # name once the run has published
     sleep = sleeper()
-    served = {**_mapped(folder=folder), **replies}
     machine = Machine(
         environ={"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")},
         user="someone",
         clock=sleep.clock,
         sleep=sleep,
-        transport=lambda: mock_transport(routes=Routes(replies=served)),
+        transport=lambda: mock_transport(routes=Routes(replies=replies)),
         datasets=datasets,
         waivers=WAIVERS,
         code=lambda: CODE,
@@ -62,26 +63,30 @@ def dashboard_space(
     return folder / "space" / ACCESS_CLASS
 
 
-def mapped_datasets(*, folder: Path) -> None:
-    # The directory as declared, and the outlines of the examples' keys
-    # alone, as static keys, which changes nothing a key holds
-    outlines = (DATASETS / f"{REGIONS}.toml").read_text(encoding="utf-8")
-    assert PUBLISHED in outlines
-    listed = ", ".join(f'"{key}"' for key in OUTLINED)
-    (folder / f"{REGIONS}.toml").write_text(
-        outlines.replace(PUBLISHED, f"values = [{listed}]"), encoding="utf-8"
-    )
-    copied(folder=folder, assets=(POSTCODES,))
-
-
-def copied(*, folder: Path, assets: tuple[str, ...]) -> None:
+def copied(*, folder: Path, assets: Iterable[AssetName]) -> None:
     # Declarations as the repo has them
     for asset in assets:
         declared = DATASETS / f"{asset}.toml"
         (folder / declared.name).write_bytes(declared.read_bytes())
 
 
-def _mapped(*, folder: Path) -> dict[str, list[Reply]]:
+def placed_datasets(*, folder: Path, assets: Iterable[AssetName]) -> None:
+    # The outlines of the regions example's keys alone, as static keys, which
+    # changes nothing a key holds, and the directory and the assets given as
+    # declared: what a dashboard reads that places rows in regions and maps
+    # them
+    outlines = (DATASETS / f"{REGIONS}.toml").read_text(encoding="utf-8")
+    assert PUBLISHED in outlines
+    listed = ", ".join(f'"{key}"' for key in OUTLINED)
+    (folder / f"{REGIONS}.toml").write_text(
+        outlines.replace(PUBLISHED, f"values = [{listed}]"), encoding="utf-8"
+    )
+    copied(folder=folder, assets=(POSTCODES, *assets))
+
+
+def placed_replies(*, folder: Path) -> dict[str, list[Reply]]:
+    # The directory example's listing and releases, and the regions
+    # example's outlines, each as its source serves it
     replies: dict[str, list[Reply]] = {
         SEARCH: [
             Reply(
@@ -108,6 +113,14 @@ def _mapped(*, folder: Path) -> dict[str, list[Reply]]:
     return replies
 
 
+def tagged(*, data: bytes, media_type: str) -> Reply:
+    # Tagged by what it holds, as the sources tag theirs
+    etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
+    return Reply(
+        status=200, headers={"content-type": media_type, "etag": etag}, body=data
+    )
+
+
 def _releases(*, folder: Path) -> Mapping[str, bytes]:
     # Each release of the directory example, zipped as the ONS serves it
     with tempfile.TemporaryDirectory(dir=folder) as work:
@@ -122,11 +135,3 @@ def _layered(*, body: bytes) -> Reply:
     # did not change while it was paged is
     headers = {"content-type": GEOJSON, "etag": "sd1_1"}
     return Reply(status=200, headers=headers, body=body)
-
-
-def tagged(*, data: bytes, media_type: str) -> Reply:
-    # Tagged by what it holds, as the sources tag theirs
-    etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
-    return Reply(
-        status=200, headers={"content-type": media_type, "etag": etag}, body=data
-    )

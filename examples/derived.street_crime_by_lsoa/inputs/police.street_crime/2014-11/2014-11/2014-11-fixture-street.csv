@@ -1,0 +1,11 @@
+Crime ID,Month,Reported by,Falls within,Longitude,Latitude,Location,LSOA code,LSOA name,Crime type,Last outcome category,Context
+0000000000000000000000000000000000000000000000000000000000000163,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Example Street,E01999001,Fixtureton 001A,Violence and sexual offences,Investigation complete; no suspect identified,
+0000000000000000000000000000000000000000000000000000000000000164,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Synthetic Road,E01999001,Fixtureton 001A,Violence and sexual offences,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000165,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Fixture Lane,E01999001,Fixtureton 001A,Violence and sexual offences,Awaiting court outcome,
+0000000000000000000000000000000000000000000000000000000000000166,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Synthetic Road,E01999001,Fixtureton 001A,Shoplifting,Unable to prosecute suspect,
+0000000000000000000000000000000000000000000000000000000000000167,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Fixture Lane,E01999001,Fixtureton 001A,Burglary,Awaiting court outcome,
+,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Sample Avenue,E01999001,Fixtureton 001A,Anti-social behaviour,,
+,2014-11,Metropolitan Police Service,Metropolitan Police Service,-0.120000,51.500000,On or near Test Close,E01999001,Fixtureton 001A,Anti-social behaviour,,
+0000000000000000000000000000000000000000000000000000000000000168,2014-11,South Wales Police,South Wales Police,-3.180000,51.480000,On or near Example Street,W01999001,Fixtureton 002A,Violence and sexual offences,Under investigation,
+0000000000000000000000000000000000000000000000000000000000000169,2014-11,South Wales Police,South Wales Police,-3.180000,51.480000,On or near Synthetic Road,W01999001,Fixtureton 002A,Criminal damage and arson,Investigation complete; no suspect identified,
+,2014-11,South Wales Police,South Wales Police,-3.180000,51.480000,On or near Fixture Lane,W01999001,Fixtureton 002A,Anti-social behaviour,,

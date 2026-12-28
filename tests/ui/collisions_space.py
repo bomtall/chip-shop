@@ -4,7 +4,12 @@ from fryer.ui.collisions import BY_CIRCUMSTANCE, BY_REGION
 from tests.examples.golden import input_fixtures
 from tests.fetch.local import CSV, Reply
 from tests.run.test_discovery import COLLISIONS, DATA, JSON, LISTED, PAGE
-from tests.ui.dashboard_space import copied, dashboard_space, mapped_datasets, tagged
+from tests.ui.dashboard_space import (
+    dashboard_space,
+    placed_datasets,
+    placed_replies,
+    tagged,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,9 +24,12 @@ def collisions_space(*, folder: Path) -> Path:
     # brings and the directory example, in the tree fryer ui would name
     datasets = folder / "datasets"
     datasets.mkdir()
-    mapped_datasets(folder=datasets)
-    copied(folder=datasets, assets=(COLLISIONS, BY_CIRCUMSTANCE, BY_REGION))
-    return dashboard_space(folder=folder, datasets=datasets, replies=_happened())
+    placed_datasets(folder=datasets, assets=(COLLISIONS, BY_CIRCUMSTANCE, BY_REGION))
+    return dashboard_space(
+        folder=folder,
+        datasets=datasets,
+        replies={**placed_replies(folder=folder), **_happened()},
+    )
 
 
 def _happened() -> dict[str, list[Reply]]:

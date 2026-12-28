@@ -1,0 +1,38 @@
+name = "derived.street_crime_by_outcome"
+description = "Crimes reported to the police in England and Wales counted per year, region of England, and Wales, crime type and outcome as first published, each placed by its LSOA in the newest ONS Postcode Directory, one key per year."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.crime:by_outcome"
+
+# Each year's months by the newest directory, as derived.street_crime_by_region
+# reads them
+[reads]
+"police.street_crime" = "rollup"
+"ons.postcode_directory" = "latest"
+
+# Only the crimes with an outcome, so no count adds up to the rows it was
+# built from: anti-social behaviour has none, nor has a crime of a force that
+# publishes none, as British Transport Police and Northern Ireland's do not
+[table]
+primary_key = ["year", "region_code", "crime_type", "last_outcome_category"]
+
+# The year, the key's, which the rows of several keys are told apart by
+[table.columns.year]
+dtype = "i64"
+
+# A region of England, or Wales, by its GSS code
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The label of police.street_crime, which judges it
+[table.columns.crime_type]
+dtype = "str"
+
+# The outcome as police.uk first published the crime's month, a month or so
+# after it, which later archives update but no key reads
+[table.columns.last_outcome_category]
+dtype = "str"
+
+[table.columns.crimes]
+dtype = "i64"

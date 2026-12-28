@@ -4,7 +4,12 @@ from fryer.ui.house_prices import BY_BAND, BY_REGION
 from tests.cli.fixture import LAND_REGISTRY, RANGE
 from tests.examples.golden import DATASETS, input_fixtures
 from tests.fetch.local import CSV, Reply
-from tests.ui.dashboard_space import copied, dashboard_space, mapped_datasets, tagged
+from tests.ui.dashboard_space import (
+    dashboard_space,
+    placed_datasets,
+    placed_replies,
+    tagged,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,7 +25,7 @@ def house_prices_space(*, folder: Path) -> Path:
     return dashboard_space(
         folder=folder,
         datasets=_datasets(folder=folder / "datasets"),
-        replies=_sold(),
+        replies={**placed_replies(folder=folder), **_sold()},
     )
 
 
@@ -35,8 +40,7 @@ def _datasets(*, folder: Path) -> Path:
         sales.replace(RANGE, f'kind = "static"\nvalues = [{listed}]\n'),
         encoding="utf-8",
     )
-    mapped_datasets(folder=folder)
-    copied(folder=folder, assets=(BY_REGION, BY_BAND))
+    placed_datasets(folder=folder, assets=(BY_REGION, BY_BAND))
     return folder
 
 

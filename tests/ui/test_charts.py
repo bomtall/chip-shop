@@ -6,11 +6,13 @@ import pytest
 
 from fryer.ui.areas import Area
 from fryer.ui.charts import (
+    BAR_ROW,
     CATEGORICAL,
     DIVERGING,
     FONT,
     GRID,
     INK,
+    LEGEND_COLUMNS,
     OTHER,
     SEQUENTIAL,
     Categories,
@@ -20,6 +22,7 @@ from fryer.ui.charts import (
     Unit,
     area_map,
     band_bars,
+    category_bars,
     monthly_lines,
     ordered_lines,
     series_scale,
@@ -115,8 +118,8 @@ def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> N
         "price",
     ]
     # The pointer's month lists every series, the one it is nearest drawn
-    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
-        "month",
+    assert [each["title"] for each in hit["encoding"]["tooltip"]] == [
+        "Month",
         "Flats",
         "Houses",
     ]
@@ -126,6 +129,29 @@ def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> N
     assert nearest["select"]["nearest"]
     assert rule["transform"] == [{"filter": {"param": nearest["name"], "empty": False}}]
     assert spec["title"] == {"text": "A chart", "subtitle": "Of synthetic numbers"}
+
+
+def test_a_series_named_with_a_quote_or_a_dot_is_read_by_its_place() -> None:
+    names = {"Flats": "Women's pay", "Houses": "St. Albans"}
+    spec = monthly_lines(
+        frame=MONTHLY.with_columns(pl.col("series").replace_strict(names)),
+        series=list(names.values()),
+        measure=PRICE,
+        titled=TITLED,
+    ).to_dict()
+
+    hit = _layers(spec=spec)[2]
+    [pivot] = hit["transform"]
+    assert pivot["pivot"] == "place"
+    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
+        "month",
+        "series_0",
+        "series_1",
+    ]
+    assert [each["title"] for each in hit["encoding"]["tooltip"][1:]] == [
+        "Women's pay",
+        "St. Albans",
+    ]
 
 
 def test_one_series_needs_no_legend() -> None:
@@ -239,3 +265,51 @@ def test_an_area_map_shades_the_areas_valued_over_grey_outlines_of_all() -> None
         "properties.median",
     ]
     assert shaded["projection"] == {"type": "mercator"}
+
+
+def test_category_bars_run_across_in_the_frame_s_order() -> None:
+    frame = pl.DataFrame(
+        {"category": ["Second", "First"], "series": ["Sales"] * 2, "sales": [9, -2]}
+    )
+
+    spec = category_bars(
+        frame=frame, category="Region", series=["Sales"], measure=SALES, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert encoding["y"]["sort"] == ["Second", "First"]
+    assert encoding["x"]["field"] == "sales"
+    assert encoding["x"]["axis"] == {"format": "~s", "grid": True, "tickCount": 6}
+    assert encoding["color"]["legend"] is None
+    assert spec["mark"] == {"type": "bar"}
+    assert spec["height"] == {"step": BAR_ROW}
+    assert [(each["field"], each["title"]) for each in encoding["tooltip"]] == [
+        ("category", "Region"),
+        ("sales", "Sales"),
+    ]
+
+
+def test_category_bars_stack_their_series_square_ended_with_a_legend() -> None:
+    frame = pl.DataFrame(
+        {
+            "category": ["Burglary", "Burglary"],
+            "series": ["Charged", "Not charged"],
+            "share": [0.25, 0.75],
+        }
+    )
+
+    spec = category_bars(
+        frame=frame,
+        category="Crime type",
+        series=["Charged", "Not charged"],
+        measure=SHARE,
+        titled=TITLED,
+    ).to_dict()
+
+    assert spec["mark"]["cornerRadiusEnd"] == 0
+    assert spec["encoding"]["color"]["legend"] == {"columns": LEGEND_COLUMNS}
+    assert [each["field"] for each in spec["encoding"]["tooltip"]] == [
+        "category",
+        "series",
+        "share",
+    ]
