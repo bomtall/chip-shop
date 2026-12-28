@@ -154,6 +154,21 @@ def test_two_files_for_one_key_are_refused() -> None:
     ) in str(raised.value)
 
 
+def test_one_file_for_two_keys_is_refused() -> None:
+    # As when a link is copied for a new month and its text changed, but not
+    # where it goes, so the new month would be built from the old one's file
+    copied = _link(name="Nov-2025-x1.csv", text="Monthly sales December 2025 (CSV)")
+    text = _answer(_page(copied, NOVEMBER))
+
+    with pytest.raises(FetchError) as raised:
+        _offered(text=text)
+
+    assert (
+        f"{PAGES} links to one file for more than one key, 2025-11 and 2025-12:"
+        f" {FILES}/Nov-2025-x1.csv"
+    ) in str(raised.value)
+
+
 def test_a_month_named_otherwise_is_refused_not_left_out() -> None:
     # December's link written as the source might change it, so the months
     # around it are listed and it is not

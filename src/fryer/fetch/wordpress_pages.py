@@ -10,6 +10,7 @@ from fryer.fetch.html_links import links_in
 from fryer.fetch.released import released_on
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from datetime import date
 
     from fryer.core.declaration import Key, PageListing
@@ -26,6 +27,13 @@ class _Page:
     # html of its content
     link: str
     html: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class _File:
+    # A file a link goes to, and the period its text names
+    period: int
+    url: str
 
 
 def pages_asked(*, listing: PageListing) -> str:
@@ -50,23 +58,50 @@ def files_offered(*, text: str, listing: PageListing, step: Step) -> dict[Key, s
     """
     start = period_on(step=step, day=first_day(step=step, key=listing.start))
     found: dict[int, str] = {}
+    for file in _linked(text=text, listing=listing, step=step, start=start):
+        _refuse_doubles(found=found, file=file, listing=listing, step=step)
+        found[file.period] = file.url
+    _refuse_gaps(found=found, start=start, listing=listing, step=step)
+    return {key_of(step=step, period=period): found[period] for period in sorted(found)}
+
+
+def _linked(
+    *, text: str, listing: PageListing, step: Step, start: int
+) -> Iterator[_File]:
     for page in _pages(text=text, url=listing.url):
         for link in links_in(html=page.html):
             url = urljoin(page.link, link.href)
             if not urlsplit(url).path.endswith(listing.suffix):
                 continue
             day = _named(text=link.text, names=listing.names)
-            if day is None or (period := period_on(step=step, day=day)) < start:
-                continue
-            if found.get(period, url) != url:
-                msg = (
-                    f"{listing.url} links to more than one file for"
-                    f" {key_of(step=step, period=period)}: {found[period]} and {url}"
-                )
-                raise FetchError(msg)
-            found[period] = url
-    _refuse_gaps(found=found, start=start, listing=listing, step=step)
-    return {key_of(step=step, period=period): found[period] for period in sorted(found)}
+            if day is not None and (period := period_on(step=step, day=day)) >= start:
+                yield _File(period=period, url=url)
+
+
+def _refuse_doubles(
+    *, found: dict[int, str], file: _File, listing: PageListing, step: Step
+) -> None:
+    # Which file is a key's, or which key a file is, is not for a run to guess,
+    # as when a page names one month's file as another's, or a link copied for
+    # a new month has its text changed and not where it goes
+    if found.get(file.period, file.url) != file.url:
+        msg = (
+            f"{listing.url} links to more than one file for"
+            f" {key_of(step=step, period=file.period)}: {found[file.period]} and"
+            f" {file.url}"
+        )
+        raise FetchError(msg)
+    keys = sorted(
+        key_of(step=step, period=period)
+        for period, url in {**found, file.period: file.url}.items()
+        if url == file.url
+    )
+    if len(keys) > 1:
+        msg = (
+            f"{listing.url} links to one file for more than one key,"
+            f" {' and '.join(keys)}: {file.url}"
+        )
+        raise FetchError(msg)
 
 
 def _pages(*, text: str, url: str) -> list[_Page]:
