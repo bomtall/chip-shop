@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"IT.NET.BBND.P2" = "935ab4facda65a5d4706d02de65e53524b64247933ad5f0b6814d175c5d01489"

@@ -1,0 +1,73 @@
+name = "world_bank.freshwater_withdrawals"
+description = "The freshwater each economy withdraws in a year, as a share of its internal renewable water resources, in per cent, and the same for the World Bank's aggregates of economies, such as regions and income groups, each year since 1962: the World Bank's indicator ER.H2O.FWTL.ZS, from the FAO's AQUASTAT, as one key holding the whole series."
+licence = "CC-BY-4.0"
+attribution = "The World Bank: World Development Indicators: Annual freshwater withdrawals, total (% of internal resources) (ER.H2O.FWTL.ZS)."
+
+[source]
+fetch = "world_bank_paged"
+# The Indicators API, version 2, for every economy and aggregate at once
+url = "https://api.worldbank.org/v2/country/all/indicator/{key}"
+hosts = ["api.worldbank.org"]
+terms = "https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets"
+
+# The API serves only the latest revision of each year, and any year may be
+# revised, so the whole series is one key, the indicator's id, fetched again
+# whenever the source says it was updated
+[keys]
+kind = "static"
+values = ["ER.H2O.FWTL.ZS"]
+
+[table]
+primary_key = ["economy_code", "year"]
+
+# Every World Bank indicator's records hold these fields, in this order
+
+[table.columns.indicator_code]
+dtype = "str"
+source_name = "indicator.id"
+
+[table.columns.indicator_name]
+dtype = "str"
+source_name = "indicator.value"
+
+# An economy, or an aggregate of economies, by the World Bank's code of two
+# letters or digits, its name, and its code of three letters
+
+[table.columns.economy_code]
+dtype = "str"
+source_name = "country.id"
+
+[table.columns.economy_name]
+dtype = "str"
+source_name = "country.value"
+
+[table.columns.economy_iso3_code]
+dtype = "str"
+source_name = "countryiso3code"
+
+[table.columns.year]
+dtype = "i64"
+source_name = "date"
+
+# Per cent of internal resources, null where the source has no figure for the
+# year. The source writes at most fifteen significant digits. An economy that
+# draws on rivers from abroad, or desalinates water, can withdraw many times
+# its own, and the highest seen was over seven thousand, so a share of one is
+# caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [1_000, 100_000] }
+
+# Left empty in every record seen
+[table.columns.unit]
+dtype = "str"
+
+[table.columns.observation_status]
+dtype = "str"
+source_name = "obs_status"
+
+# The decimal places the World Bank shows the value to
+[table.columns.decimals]
+dtype = "i64"
+source_name = "decimal"

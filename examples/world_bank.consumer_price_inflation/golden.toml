@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"FP.CPI.TOTL.ZG" = "69f06356f844b3fe419f78f11227939aa5604f22fac9970e3cf9b12797975426"

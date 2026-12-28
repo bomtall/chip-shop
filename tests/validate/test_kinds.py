@@ -19,6 +19,9 @@ SUITES = {
     ColumnKind.EVENT_DATE: (NotNull(column="value"), NotInTheFuture(column="value")),
     ColumnKind.POSTCODE: (TextFormat(column="value", format=Format.POSTCODE),),
     ColumnKind.LSOA_CODE: (TextFormat(column="value", format=Format.LSOA_CODE),),
+    ColumnKind.LSOA_OR_DATA_ZONE: (
+        TextFormat(column="value", format=Format.LSOA_OR_DATA_ZONE),
+    ),
     ColumnKind.GSS_CODE: (TextFormat(column="value", format=Format.GSS_CODE),),
     ColumnKind.LATITUDE: (ValueRange(column="value", low=49.0, high=61.0),),
     ColumnKind.LONGITUDE: (ValueRange(column="value", low=-8.7, high=1.8),),
