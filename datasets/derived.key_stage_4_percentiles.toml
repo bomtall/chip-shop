@@ -1,0 +1,132 @@
+name = "derived.key_stage_4_percentiles"
+description = "The key stage 4 results of each school in England, from the DfE's performance tables, with each state-funded mainstream school's percentile within its year on each headline measure, and its council's region by the newest ONS Postcode Directory, one key per version of the data set."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0, from the Department for Education. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.schools:percentiles"
+
+# Each version of the results, its three years together, by the newest
+# directory, so a new release places every council by today's codes
+[reads]
+"dfe.key_stage_4_school_performance" = "same"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["year", "school_urn"]
+
+# The summer the year's exams were sat, as 2026 for 2025/26
+[table.columns.year]
+dtype = "i64"
+
+[table.columns.school_urn]
+dtype = "i64"
+kind = "identifier"
+
+[table.columns.school_name]
+dtype = "str"
+
+# The council, by the code it has in the key's newest year
+[table.columns.la_code]
+dtype = "str"
+kind = "gss_code"
+
+[table.columns.la_name]
+dtype = "str"
+
+# One of England's nine regions, by its GSS code; null for a council the
+# directory does not hold
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The labels of dfe.key_stage_4_school_performance, which judges them
+[table.columns.school_type]
+dtype = "str"
+
+# mainstream or special, both state-funded, or independent, with the
+# non-maintained special schools, which are not
+[table.columns.sector]
+dtype = "str"
+
+[table.columns.provisional]
+dtype = "bool"
+
+# Each null where the performance tables write a marker in its place: held
+# back, of low reliability or not applicable
+[table.columns.pupils]
+dtype = "i64"
+
+# A pupil's points across eight qualifications, at most 90 since 2018
+[table.columns.attainment8]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 90], maximum = [0, 90] }
+
+[table.columns.progress8]
+dtype = "f64"
+digits = 15
+
+# The shares of pupils with grade 5 or above, and 4 or above, in both
+# English and maths
+[table.columns.engmath_5]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [0, 1] }
+
+[table.columns.engmath_4]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [0, 1] }
+
+# Each the share of the year's ranked schools below the school, those tied
+# with it counted half; null for a school not ranked, or with no value
+[table.columns.attainment8_percentile]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [0, 1] }
+
+[table.columns.progress8_percentile]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [0, 1] }
+
+[table.columns.engmath_5_percentile]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [0, 1] }
+
+[table.columns.engmath_4_percentile]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [0, 1] }
+
+[[table.validators]]
+name = "allowed_values"
+params = { column = "sector", allowed = ["mainstream", "special", "independent"] }
+
+# A council the directory does not hold is in no region. On the real data,
+# key 2.0.2, every school was placed, once Barnsley and Sheffield took the
+# codes they have had since 2024; a council holds 0.6% of the schools on
+# average, so this holds a key that loses one of the larger, or several
+[[table.validators]]
+name = "null_rate"
+params = { column = "region_code", maximum = 0.01 }
+
+# The DfE's national figures, of every state-funded school, special schools
+# among them. The school figures count fewer pupils, 628,366 in 2025/26
+# against the 632,560 published, and none of a school whose results are held
+# back or not applicable, so on the real data they give 46.93 against 46.2,
+# 46.58 against 45.9 in 2023/24, and 47.14% against 46.3%. Within a point of
+# each, which still holds the mainstream schools alone, 47.56 and 47.83%, and
+# for the share every school counted, independent ones too, 44.18%. The
+# example's one key is the real data's, so it is made to give these figures
+[[table.validators]]
+name = "published_mean"
+params = { key = "2.0.2", label = "The average Attainment 8 score of pupils in state-funded schools in 2025/26", column = "attainment8", weight = "pupils", where = ["year=2026", "sector=mainstream", "sector=special"], published = 46.2, max_change = 1, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "The average Attainment 8 score is 46.2 in 2026, which has increased from 46.1 by 0.1 since 2025 and decreased by 0.5 points from 46.7 in 2018/19." }
+
+[[table.validators]]
+name = "published_mean"
+params = { key = "2.0.2", label = "The average Attainment 8 score of pupils in state-funded schools in 2023/24, in Table 1's row Average Attainment 8 score, column 2023/24", column = "attainment8", weight = "pupils", where = ["year=2024", "sector=mainstream", "sector=special"], published = 45.9, max_change = 1, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "Table 1: 'Key stage 4 accountability metrics in all state-funded schools by geography and all pupil characteristics' in England between 2018/19 and 2025/26" }
+
+[[table.validators]]
+name = "published_mean"
+params = { key = "2.0.2", label = "The share of pupils in state-funded schools with grade 5 or above in English and maths in 2025/26", column = "engmath_5", weight = "pupils", where = ["year=2026", "sector=mainstream", "sector=special"], published = 0.463, max_change = 0.01, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "46.3% of pupils achieved a grade 5 or higher in both English and Maths." }

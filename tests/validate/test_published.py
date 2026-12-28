@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from fryer.validate.published import (
     Condition,
     PublishedFigure,
+    PublishedMean,
     PublishedMedian,
     PublishedShare,
     PublishedTotal,
@@ -272,6 +273,100 @@ def test_lower_medians_are_worked_out_per_group() -> None:
         ("Q12000001", 250_000),
         ("Q12000002", 400_000),
     ]
+
+
+# As a declaration gives a mean, of Q12000001's prices, each band counted as
+# often as it has sales
+MEAN: dict[str, object] = {
+    "key": "2024",
+    "label": "The mean price in Q12000001",
+    "column": "band_top",
+    "weight": "sales",
+    "where": ("region_code=Q12000001",),
+    "published": 230_000,
+    "max_change": 0.01,
+    "change": "share",
+    "source": SOURCE,
+    "quote": QUOTE,
+}
+
+
+def _mean(**changed: object) -> PublishedMean:
+    return PublishedMean.model_validate(MEAN | changed)
+
+
+def test_a_mean_counts_each_row_as_often_as_its_weight() -> None:
+    # One sale at 100,000 and seven at 250,000
+    checked = _checked(validator=_mean())
+
+    assert checked == Check(
+        validator=ValidatorName.PUBLISHED_MEAN,
+        column_name="band_top",
+        passed=True,
+        measured="231250.0",
+        expected=(
+            "The mean price in Q12000001: within 0.01 of 230000.0, as a share of"
+            f" it, as published at {SOURCE}"
+        ),
+    )
+
+
+def test_a_mean_outside_its_share_of_the_published_figure_fails() -> None:
+    checked = _checked(validator=_mean(published=240_000))
+
+    assert (checked.passed, checked.measured) == (False, "231250.0")
+
+
+def test_a_row_without_a_value_or_a_weight_counts_for_nothing_in_a_mean() -> None:
+    # As a school whose results are held back counts none of its pupils
+    data = pl.DataFrame(
+        {
+            "region_code": ["Q12000001"] * 4,
+            "band_top": [100_000, None, 300_000, 900_000],
+            "sales": [1, 5, 3, None],
+        }
+    )
+
+    mean = _mean().figure(data=data.lazy())
+
+    assert mean == (100_000 * 1 + 300_000 * 3) / 4
+
+
+@pytest.mark.parametrize(
+    "validator",
+    [
+        _mean(where=("region_code=Q99999999",)),
+        _mean(column="old_new"),
+        _mean(weight="tenure_duration"),
+    ],
+)
+def test_a_mean_of_no_weight_or_of_text_measures_nothing_and_fails(
+    validator: PublishedMean,
+) -> None:
+    checked = _checked(validator=validator)
+
+    assert (checked.passed, checked.measured) == (False, None)
+
+
+def test_a_mean_of_rows_weighing_nothing_measures_nothing() -> None:
+    data = pl.DataFrame(
+        {"region_code": ["Q12000001"], "band_top": [100_000], "sales": [0]}
+    )
+
+    assert _mean().figure(data=data.lazy()) is None
+
+
+def test_a_mean_of_another_key_passes_measuring_nothing() -> None:
+    checked = _checked(validator=_mean(key="2016"))
+
+    assert (checked.passed, checked.measured) == (True, None)
+
+
+def test_a_mean_reads_the_rows_and_is_declared_by_its_name() -> None:
+    validator = load_validator(name=ValidatorName.PUBLISHED_MEAN, params=MEAN)
+
+    assert validator == _mean()
+    assert READS[ValidatorName.PUBLISHED_MEAN] is Reads.DATA
 
 
 def _value(**changed: object) -> PublishedValue:

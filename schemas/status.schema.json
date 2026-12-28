@@ -252,6 +252,7 @@
         "published_share",
         "published_median",
         "published_total",
+        "published_mean",
         "published_value"
       ],
       "title": "ValidatorName",

@@ -1,0 +1,42 @@
+name = "derived.street_crime_by_lsoa"
+description = "Crimes and anti-social behaviour reported to the police in England and Wales counted per year, LSOA and crime type, each LSOA placed in a region of England, or Wales, by the newest ONS Postcode Directory, one key per year."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.crime:by_lsoa"
+
+# Each year's months by the newest directory, as derived.street_crime_by_region
+# reads them
+[reads]
+"police.street_crime" = "rollup"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["year", "lsoa_code", "crime_type"]
+
+# The year, the key's, which the rows of several keys are told apart by
+[table.columns.year]
+dtype = "i64"
+
+# The LSOA police.uk places the crime in, of 2011 or of 2021 as it gives it
+[table.columns.lsoa_code]
+dtype = "str"
+kind = "lsoa_code"
+
+# The region of England, or Wales, holding most of the LSOA's postcodes
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The label of police.street_crime, which judges it
+[table.columns.crime_type]
+dtype = "str"
+
+[table.columns.crimes]
+dtype = "i64"
+
+# The crimes in no region, as derived.street_crime_by_region counts them: on
+# the real data, November 2025 to October 2026, at most 3.77% of a year's
+# rows
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "crimes", base = "police.street_crime", max_change = 0.06, change = "share" }

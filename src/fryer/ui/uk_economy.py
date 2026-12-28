@@ -54,8 +54,8 @@ RETAIL: Mapping[Indicator, str] = {
 }
 # What factories pay and charge, and what shops charge for goods
 PRODUCERS: Mapping[Indicator, str] = {
-    Indicator.PPI_INPUT_RATE: "Producer input prices",
-    Indicator.PPI_OUTPUT_RATE: "Producer output prices",
+    Indicator.PPI_INPUT_RATE: "Producers' input prices",
+    Indicator.PPI_OUTPUT_RATE: "Producers' output prices",
     Indicator.CPI_GOODS_RATE: "Consumer prices of goods",
 }
 SECTORS: Mapping[Holding, str] = {

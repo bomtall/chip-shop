@@ -1,0 +1,75 @@
+name = "derived.road_collisions_by_circumstance"
+description = "Personal injury collisions on public roads in Great Britain reported to the police and recorded in STATS19, counted per year, severity, hour of the day, day of the week, light, speed limit and urban or rural area, with DfT's count of them adjusted for how each police force records injuries, one key per year of final data."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+build = "fryer.derive.collisions:by_circumstance"
+
+[reads]
+"dft.road_collisions" = "same"
+
+[table]
+primary_key = ["year", "collision_severity", "hour", "day_of_week", "light_conditions", "speed_limit", "urban_or_rural_area"]
+
+# The key's year, which the rows of several keys are told apart by
+[table.columns.year]
+dtype = "i64"
+
+# The labels of dft.road_collisions, which judges them
+[table.columns.collision_severity]
+dtype = "str"
+
+# The hour the collision happened in, 0 for midnight to 00:59
+[table.columns.hour]
+dtype = "i64"
+
+[table.columns.day_of_week]
+dtype = "str"
+
+# Each as dft.road_collisions labels it, and unknown where the police did not
+# record it, so no key column is null and every collision is counted; a speed
+# limit is text for that reason, the limit in miles an hour, such as 30
+
+[table.columns.light_conditions]
+dtype = "str"
+
+[table.columns.speed_limit]
+dtype = "str"
+
+[table.columns.urban_or_rural_area]
+dtype = "str"
+
+[table.columns.collisions]
+dtype = "i64"
+
+# The fatal collisions, and each other one by DfT's estimate of the chance it
+# would have been serious had its force recorded injuries as an injury-based
+# system does. Each chance is given to five places and no group sums to
+# 100,000, so ten significant digits keep every place a sum can have
+[table.columns.fatal_or_serious_adjusted]
+dtype = "f64"
+digits = 10
+
+# Read alone, so every collision of the year is counted, as on the real data,
+# 2021 to 2025, each was
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "collisions", base = "dft.road_collisions", max_change = 0, change = "amount" }
+
+# DfT's own counts of the year, in RAS0101, which this data is the source of.
+# On the real data each count is as published, and the adjusted count of 2021
+# is 24,132.08, as DfT gives it to the whole collision. Within 0.1%, which
+# leaves room for a revision of the source's figures, and catches a month lost,
+# about 8% of a year, or a severity mislabelled. The examples' years, 2024 and
+# 2025, are left out, as synthetic collisions could match a real figure only
+# by being made to
+[[table.validators]]
+name = "published_total"
+params = { key = "2023", label = "The collisions reported in Great Britain in 2023, in the Collisions sheet's row 2023, column All collisions", column = "collisions", where = [], published = 104258, max_change = 0.001, change = "share", source = "https://assets.publishing.service.gov.uk/media/6a6398df9a419980593b2bdf/ras0101.ods", quote = "Reported road collisions, by severity, Great Britain, from 1926" }
+
+[[table.validators]]
+name = "published_total"
+params = { key = "2023", label = "The fatal collisions reported in Great Britain in 2023, in the Collisions sheet's row 2023, column Fatal", column = "collisions", where = ["collision_severity=fatal"], published = 1522, max_change = 0.001, change = "share", source = "https://assets.publishing.service.gov.uk/media/6a6398df9a419980593b2bdf/ras0101.ods", quote = "Reported road collisions, by severity, Great Britain, from 1926" }
+
+[[table.validators]]
+name = "published_total"
+params = { key = "2021", label = "The fatal or serious collisions in Great Britain in 2021, adjusted for how each force records injuries, in the Collisions sheet's row 2021, column FSC (adjusted)", column = "fatal_or_serious_adjusted", where = [], published = 24132, max_change = 0.001, change = "share", source = "https://assets.publishing.service.gov.uk/media/6a6398df9a419980593b2bdf/ras0101.ods", quote = "Reported road collisions, by severity, Great Britain, from 1926" }
