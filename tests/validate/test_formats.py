@@ -80,13 +80,14 @@ def test_a_null_fits_since_not_null_judges_it() -> None:
     assert _check(validator=POSTCODES, values=[None, None, "ZZ1 1AA"]).passed
 
 
-@pytest.mark.parametrize("code", ["E01000001", "W01999999"])
-def test_an_english_or_welsh_lsoa_code_fits(code: str) -> None:
+@pytest.mark.parametrize("code", ["E01000001", "W01999999", "S01019652"])
+def test_an_english_welsh_or_scottish_lsoa_code_fits(code: str) -> None:
     assert _check(validator=LSOA_CODES, values=["E01000002", code, "W01000003"]).passed
 
 
 @pytest.mark.parametrize(
-    "code", ["S01000001", "E02000001", "E0100001", "E010000011", "E0100000A"]
+    "code",
+    ["N01000001", "S02000001", "E02000001", "E0100001", "E010000011", "E0100000A"],
 )
 def test_any_other_lsoa_code_fails(code: str) -> None:
     check = _check(validator=LSOA_CODES, values=["E01000002", code, "W01000003"])

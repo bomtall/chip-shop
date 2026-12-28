@@ -1,4 +1,5 @@
 import tempfile
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -92,7 +93,7 @@ if TYPE_CHECKING:
     from fryer.run.key_filter import KeyFilter
     from fryer.run.planner import AssetHashes
     from fryer.run.promotion import Promotion
-    from fryer.validate.validator import Baseline
+    from fryer.validate.validator import Baseline, Check, Finding
     from fryer.validate.waiver import Waiver
 
 # Beside the access class trees, private to the service account
@@ -738,29 +739,16 @@ class _Run:
             # Left held: built again, it meets the same profile, and fails as
             # a key judged against an unreadable profile does
             return
-        ruling = rejudge(
-            stored=stored_judgement(
-                version=version,
-                attempt=attempt,
-                checks=self._checks,
-                profile=profile,
-                baseline=baseline,
-            ),
-            validators=validators,
-            waivers=self.waivers,
+        stored = stored_judgement(
+            version=version,
+            attempt=attempt,
+            checks=self._checks,
+            profile=profile,
+            baseline=baseline,
         )
+        ruling = rejudge(stored=stored, validators=validators, waivers=self.waivers)
         if ruling.verdict == Verdict.HELD:
             return
-        # Content of a change of logic, released, still waits for promotion,
-        # as does a new key of an asset whose logic changed: a waiver excuses
-        # its checks, not the change
-        if logic_changed(
-            refs=[KeyRef(asset=ref.asset, key=key) for key in self._order[ref.asset]],
-            hashes=hashes.tables[ref.asset],
-            snapshot=self._snapshot,
-            versions=self._versions,
-        ):
-            self._unpublished.add(ref)
         judged_at = self.clock.now()
         judgement = (
             Judgement(
@@ -788,6 +776,24 @@ class _Run:
                 waivers=self.waivers,
             )
         )
+        # Its rows judged again and held by the very checks that held them, as
+        # a key still failing a check of its rows is each run: left as it was,
+        # as a held verdict leaves it, so a hold records nothing new until what
+        # its checks find changes, on whatever day it is judged
+        if judgement.failed() and _findings(checks=judgement.checks) == _findings(
+            checks=stored.checks
+        ):
+            return
+        # Content of a change of logic, released, still waits for promotion,
+        # as does a new key of an asset whose logic changed: a waiver excuses
+        # its checks, not the change
+        if logic_changed(
+            refs=[KeyRef(asset=ref.asset, key=key) for key in self._order[ref.asset]],
+            hashes=hashes.tables[ref.asset],
+            snapshot=self._snapshot,
+            versions=self._versions,
+        ):
+            self._unpublished.add(ref)
         again = judged_again(
             version=version, run=self.run, passed=not judgement.failed()
         )
@@ -1228,6 +1234,10 @@ def _upstream(
     for read in reads:
         reads.extend(_inputs(expected=expected[read]))
     return set(reads)
+
+
+def _findings(*, checks: Sequence[Check]) -> Counter[Finding]:
+    return Counter(check.finding() for check in checks)
 
 
 def _ref(*, row: VersionRow | FetchRow) -> KeyRef:

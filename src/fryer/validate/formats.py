@@ -37,8 +37,10 @@ _SHAPES: Mapping[Format, tuple[str, ...]] = {
         "A9A 9AA",
         "AA9A 9AA",
     ),
-    # England's and Wales's, as the GSS codes them
-    Format.LSOA_CODE: ("E01999999", "W01999999"),
+    # England's and Wales's, as the GSS codes them, and Scotland's data zones,
+    # which the ONS Postcode Directory gives as the LSOA of a postcode there,
+    # among them a few on the border that Land Registry sells in England
+    Format.LSOA_CODE: ("E01999999", "W01999999", "S01999999"),
     # A letter for the country, then the entity and the area, as the GSS codes
     # every area; S99999999 and the like are its pseudo codes, for a postcode
     # in no area of the kind

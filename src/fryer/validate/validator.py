@@ -76,6 +76,24 @@ class Check(FrozenModel):
     # The rule as a person reads it, for alerts and the console
     expected: str
 
+    def finding(self) -> Finding:
+        return Finding(
+            validator=self.validator,
+            column_name=self.column_name,
+            passed=self.passed,
+            measured=self.measured,
+        )
+
+
+class Finding(FrozenModel):
+    # What a check found, as a waiver names it, without the rule's text, which
+    # may name the day it was judged, as NotInTheFuture's does, so a check
+    # judged again on a later day finds the same of the same rows
+    validator: ValidatorName
+    column_name: str | None
+    passed: bool
+    measured: str | None
+
 
 class Baseline(FrozenModel):
     # What a key is compared with. A change between versions is judged against

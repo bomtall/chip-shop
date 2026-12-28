@@ -42,11 +42,14 @@ name = "lookup_key_unique"
 params = { lookup = "ons.postcode_directory", columns = ["postcode"] }
 
 # A sale lost to a postcode the directory lacks, or one held twice, moves
-# the count and the total away from the sales they count
+# the count and the total away from the sales they count. On the real data,
+# 1995 to 2026, at most 0.54% of a year's sales and 1.18% of its value were
+# lost, the value more since the sales lost are dearer, so these leave room
+# for that and still catch the losses doubling
 [[table.validators]]
 name = "rows_conserved"
 params = { column = "sales", base = "land_registry.price_paid", max_change = 0.01, change = "share" }
 
 [[table.validators]]
 name = "total_conserved"
-params = { column = "total_price", base = "land_registry.price_paid", base_column = "price", max_change = 0.01, change = "share" }
+params = { column = "total_price", base = "land_registry.price_paid", base_column = "price", max_change = 0.02, change = "share" }

@@ -263,13 +263,54 @@ def test_a_validator_dropped_since_no_longer_holds_the_key() -> None:
 DUPLICATED = pl.concat([SALES, SALES.head(1)])
 
 
-def test_a_check_of_the_rows_stands_as_it_was_stored() -> None:
-    stored = _held(validators=[UNIQUE], data=DUPLICATED)
+MISPLACED = SALES.with_columns(postcode=pl.Series(["AA1 1AA", "NOT A POSTCODE", None]))
 
-    ruling = rejudge(stored=stored, validators=[UNIQUE], waivers=())
+
+@pytest.mark.parametrize(
+    ("validator", "data"),
+    [
+        pytest.param(UNIQUE, DUPLICATED, id="a key used twice"),
+        pytest.param(POSTCODE, MISPLACED, id="a value of no shape"),
+    ],
+)
+def test_a_failed_check_of_the_rows_needs_the_rows_judged_again(
+    validator: Validator, data: pl.DataFrame
+) -> None:
+    # Configured as it was, it may judge them otherwise now: its threshold,
+    # its parameters or a format's shapes are outside the data id
+    stored = _held(validators=[validator, *BY_PROFILE], data=data)
+    assert not all(check.passed for check in stored.checks)
+
+    ruling = rejudge(stored=stored, validators=[validator, *BY_PROFILE], waivers=())
+
+    assert ruling.verdict is Verdict.DATA_NEEDED
+    assert [check.validator for check in ruling.checks] == [
+        each.name for each in BY_PROFILE
+    ]
+
+
+def test_no_rows_are_judged_again_while_the_profile_holds_the_key() -> None:
+    # Judging the rows again could not release it, as the profile still fails
+    stored = _held(validators=[TOO_FEW, UNIQUE], data=DUPLICATED)
+
+    ruling = rejudge(stored=stored, validators=[TOO_FEW, UNIQUE], waivers=())
 
     assert ruling.verdict is Verdict.HELD
-    assert ruling.failing() == stored.checks
+    assert [check.validator for check in ruling.failing()] == [
+        ValidatorName.ROW_COUNT_BOUNDS
+    ]
+
+
+def test_a_passed_check_of_the_rows_stands_with_no_read_of_them() -> None:
+    stored = _held(validators=[TOO_FEW, UNIQUE, POSTCODE])
+    waiver = _waiver(check=stored.checks[0])
+
+    ruling = rejudge(
+        stored=stored, validators=[TOO_FEW, UNIQUE, POSTCODE], waivers=[waiver]
+    )
+
+    assert ruling.verdict is Verdict.PASSED
+    assert ruling.checks == stored.checks
 
 
 def test_a_waiver_releases_a_check_of_the_rows() -> None:
