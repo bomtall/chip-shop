@@ -1,0 +1,156 @@
+name = "bis.credit_to_the_non_financial_sector"
+description = "Credit to households, companies, government and the non-financial sector as a whole, in currencies and as a share of GDP, quarterly, from the BIS's total credit data set, WS_TC, one row per observation with its group's decimals, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, credit to the non-financial sector."
+
+[source]
+fetch = "sdmx_grouped_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: a row per observation, and a row per group of series, with no
+# frequency, period or value, holding the attributes, such as the unit, that
+# the group's observations leave empty. Each coded field is written as its
+# code and its label
+url = "https://data.bis.org/static/bulk/WS_TC_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_TC_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "borrowers_cty", "tc_borrowers", "tc_lenders", "valuation", "unit_type", "tc_adjust", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written. The build carries each group row's attributes onto the
+# group's observations and drops the group rows, so a row is an observation
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_TC(2.0): Total credit" = "bis_ws_tc_2_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+[table.columns.borrowers_cty]
+dtype = "str"
+source_name = "BORROWERS_CTY:Borrowers' country"
+
+# A dimension: the sector that borrows
+[table.columns.tc_borrowers]
+dtype = "str"
+source_name = "TC_BORROWERS:Borrowing sector"
+map = { "C: Non financial sector" = "non_financial_sector", "G: General government" = "general_government", "H: Households & NPISHs" = "households_and_npishs", "N: Non-financial corporations" = "non_financial_corporations", "P: Private non-financial sector" = "private_non_financial_sector" }
+
+# A dimension: every lender, or domestic banks alone
+[table.columns.tc_lenders]
+dtype = "str"
+source_name = "TC_LENDERS:Lending sector"
+map = { "A: All sectors" = "all_sectors", "B: Banks, domestic" = "banks_domestic" }
+
+# A dimension: debt securities at their market or their nominal value
+[table.columns.valuation]
+dtype = "str"
+source_name = "VALUATION:Valuation method"
+map = { "M: Market value" = "market_value", "N: Nominal value" = "nominal_value" }
+
+# A dimension: the economy's own currency, US dollars, or a share of GDP at
+# market or at PPP exchange rates
+[table.columns.unit_type]
+dtype = "str"
+source_name = "UNIT_TYPE:Unit type"
+map = { "770: Percentage of GDP" = "percentage_of_gdp", "799: Percentage of GDP (using PPP exchange rates)" = "percentage_of_gdp_using_ppp_exchange_rates", "USD: US dollar" = "us_dollar", "XDC: Domestic currency (incl. conv. to current ccy made using a fix parity)" = "domestic_currency" }
+
+# A dimension: adjusted for breaks, or not
+[table.columns.tc_adjust]
+dtype = "str"
+source_name = "TC_ADJUST:Adjustment"
+map = { "A: Adjusted for breaks" = "adjusted_for_breaks", "U: Unadjusted" = "unadjusted" }
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Billions of a currency, or per cent of GDP, as unit_type, unit_measure and
+# unit_mult say. The source writes at most 14 significant digits, which 15
+# hold exactly. The bounds hold every value since 1940, from the tiny ones of
+# a currency before it was redenominated, in the units it has now, to those of
+# a currency of small units, and catch the values written a hundredfold either
+# way, or one below nought
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [0, 1], maximum = [1e6, 1e9], median = [20, 2000] }
+
+# Written on the group row and on each observation alike, as the build
+# requires of a field both give
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "0: Units" = "units", "9: Billions" = "billions" }
+
+# The currency an economy's amounts are in, or per cent
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "367: Per cent" = "per_cent", "ARS: Argentine peso" = "argentine_peso", "AUD: Australian dollar" = "australian_dollar", "BRL: Brazilian real" = "brazilian_real", "CAD: Canadian dollar" = "canadian_dollar", "CHF: Swiss franc" = "swiss_franc", "CLP: Chilean peso" = "chilean_peso", "CNY: Renminbi" = "renminbi", "COP: Colombian peso" = "colombian_peso", "CZK: Czech koruna" = "czech_koruna", "DKK: Danish krone" = "danish_krone", "EUR: Euro" = "euro", "GBP: Pound (sterling)" = "pound_sterling", "HKD: Hong Kong dollar" = "hong_kong_dollar", "HUF: Forint" = "forint", "IDR: Rupiah" = "rupiah", "ILS: New shekel" = "new_shekel", "INR: Indian rupee" = "indian_rupee", "JPY: Yen" = "yen", "KRW: Won" = "won", "MXN: Mexican peso" = "mexican_peso", "MYR: Malaysian ringgit" = "malaysian_ringgit", "NOK: Norwegian krone" = "norwegian_krone", "NZD: New Zealand dollar" = "new_zealand_dollar", "PLN: Zloty" = "zloty", "RUB: Russian rouble" = "russian_rouble", "SAR: Saudi riyal" = "saudi_riyal", "SEK: Swedish krona" = "swedish_krona", "SGD: Singapore dollar" = "singapore_dollar", "THB: Baht" = "baht", "TRY: Turkish lira" = "turkish_lira", "USD: US dollar" = "us_dollar", "ZAR: Rand" = "rand" }
+
+[table.columns.title_ts]
+dtype = "str"
+source_name = "TITLE_TS:Title (tseries level)"
+
+# The decimals a value is shown to, which says nothing of what it means. Given
+# by the group row
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "B: Break" = "break" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }

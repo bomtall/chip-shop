@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"SN.ITK.DEFC.ZS" = "07809d50dce0af030256f0d3b4afa51999b2dedd0fe570ea9b64c27341b48c95"

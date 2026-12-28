@@ -1,0 +1,8 @@
+Period,Org Code,Parent Org,Org name,A&E attendances Type 1,A&E attendances Type 2,A&E attendances Other A&E Department,A&E attendances Booked Appointments Type 1,A&E attendances Booked Appointments Type 2,A&E attendances Booked Appointments Other Department,Attendances over 4hrs Type 1,Attendances over 4hrs Type 2,Attendances over 4hrs Other Department,Attendances over 4hrs Booked Appointments Type 1,Attendances over 4hrs Booked Appointments Type 2,Attendances over 4hrs Booked Appointments Other Department,Patients who have waited 4-12 hs from DTA to admission,Patients who have waited 12+ hrs from DTA to admission,Emergency admissions via A&E - Type 1,Emergency admissions via A&E - Type 2,Emergency admissions via A&E - Other A&E department,Other emergency admissions
+MSitAE-NOVEMBER-2026,0A1,NHS ENGLAND FIXTURE NORTH,FIXTURE GENERAL HOSPITALS NHS FOUNDATION TRUST,13890,0,3012,214,0,91,5304,0,230,44,0,7,1302,1011,3540,0,10,1488
+MSitAE-NOVEMBER-2026,0B2,NHS ENGLAND FIXTURE NORTH,"FIXTURE, MARSH AND VALE HOSPITALS NHS TRUST",9604,0,0,120,0,0,3577,0,0,25,0,0,851,640,2455,0,0,960
+MSitAE-NOVEMBER-2026,0C3,NHS ENGLAND FIXTURE SOUTH,FIXTURE EYE HOSPITAL NHS FOUNDATION TRUST,0,2302,0,0,31,0,0,87,0,0,1,0,0,0,0,38,0,0
+MSitAE-NOVEMBER-2026,0D4K5,NHS ENGLAND FIXTURE SOUTH,FIXTURE WALK IN CENTRE,0,0,3950,0,0,147,0,0,30,0,0,2,0,0,0,0,0,0
+MSitAE-NOVEMBER-2026,0E5K6Z,NHS ENGLAND FIXTURE SOUTH,FIXTURE COMMUNITY URGENT TREATMENT CENTRE,0,0,2690,0,0,58,0,0,12,0,0,0,0,0,0,0,0,0
+MSitAE-NOVEMBER-2026,0F6,NHS ENGLAND FIXTURE NORTH,FIXTURE-ON-SEA TEACHING HOSPITALS NHS TRUST,11288,0,1904,171,0,37,4230,0,118,30,0,1,1088,744,2962,0,4,1213
+TOTAL,TOTAL,TOTAL,TOTAL,"1,388,502",47506,795012,26871,503,43308,611402,2290,32411,8102,74,655,81230,61904,381005,1502,5702,138811

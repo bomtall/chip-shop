@@ -3,10 +3,18 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.ids import RunId
-from fryer.run.status import StatusError, status
+from fryer.run.status import (
+    StatusError,
+    newest_run,
+    published_snapshots,
+    seen_snapshot,
+    status,
+)
 from fryer.store.exported import NOTHING, Exported
+from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import (
     CheckRow,
+    FetchRow,
     InputRow,
     RunRow,
     SnapshotEntryRow,
@@ -52,6 +60,7 @@ def _sample(*, more: tuple[Row, ...]) -> Exported:
         steps=_of(rows=rows, row_type=StepRow),
         versions=_of(rows=rows, row_type=VersionRow),
         inputs=_of(rows=rows, row_type=InputRow),
+        fetches=_of(rows=rows, row_type=FetchRow),
         snapshot_entries=_of(rows=rows, row_type=SnapshotEntryRow),
         checks=_of(rows=rows, row_type=CheckRow),
         waivers=_of(rows=rows, row_type=WaiverRow),
@@ -124,6 +133,23 @@ def test_a_space_never_run_in_has_nothing_to_report() -> None:
     assert reported.last_run is None
     assert reported.held == ()
     assert reported.freshness == ()
+
+
+def test_readers_see_the_newest_snapshot_published() -> None:
+    sample = _sample(more=())
+    snapshots = published_snapshots(entries=sample.snapshot_entries)
+
+    assert newest_run(snapshots=snapshots) == SECOND
+    assert seen_snapshot(exported=sample) == {
+        KeyRef(asset=entry.asset, key=entry.key): entry.content_hash
+        for entry in sample.snapshot_entries
+        if entry.run == SECOND
+    }
+
+
+def test_readers_see_nothing_before_any_run_published() -> None:
+    assert newest_run(snapshots={}) is None
+    assert seen_snapshot(exported=NOTHING) == {}
 
 
 def test_a_hold_a_waiver_released_and_published_stands_no_more() -> None:

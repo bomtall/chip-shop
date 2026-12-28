@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 class Format(StrEnum):
     POSTCODE = auto()
     LSOA_CODE = auto()
+    LSOA_OR_DATA_ZONE = auto()
     GSS_CODE = auto()
 
 
@@ -36,13 +37,25 @@ _SHAPES: Mapping[Format, tuple[str, ...]] = {
         "AA99 9AA",
         "A9A 9AA",
         "AA9A 9AA",
+        # Newport's non-geographic postcodes, whose outward code is the
+        # letters NPT, which the directory still lists
+        "NPT 9AA",
     ),
     # England's and Wales's, as the GSS codes them
     Format.LSOA_CODE: ("E01999999", "W01999999"),
+    # Those, and Scotland's data zones, which the ONS Postcode Directory gives
+    # as the LSOA of a postcode there, among them a few on the border that
+    # Land Registry sells in England
+    Format.LSOA_OR_DATA_ZONE: ("E01999999", "W01999999", "S01999999"),
     # A letter for the country, then the entity and the area, as the GSS codes
     # every area; S99999999 and the like are its pseudo codes, for a postcode
     # in no area of the kind
     Format.GSS_CODE: ("A99999999",),
+}
+# Values that fit as they are, since a shape cannot spell a letter A
+_EXACT: Mapping[Format, tuple[str, ...]] = {
+    # Girobank's postcode, the one outward code of three letters but NPT
+    Format.POSTCODE: ("GIR 0AA",),
 }
 _CLASSES: Mapping[str, tuple[str, ...]] = {
     "A": tuple(string.ascii_uppercase),
@@ -85,6 +98,7 @@ class TextFormat(Validator):
         # sum skips, since a null is NotNull's to judge
         value = pl.col(self.column).cast(pl.String)
         fits = pl.any_horizontal(
-            _fits(value=value, shape=shape) for shape in _SHAPES[self.format]
+            value.is_in(_EXACT.get(self.format, ())),
+            *(_fits(value=value, shape=shape) for shape in _SHAPES[self.format]),
         )
         return data.select(fits.not_().sum()).collect(engine="streaming").item()

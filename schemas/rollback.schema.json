@@ -1,0 +1,142 @@
+{
+  "$defs": {
+    "RunOutcome": {
+      "enum": [
+        "succeeded",
+        "held",
+        "failed",
+        "interrupted"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "RunRow": {
+      "additionalProperties": false,
+      "properties": {
+        "ended_at": {
+          "anyOf": [
+            {
+              "description": "UTC, written with a Z suffix",
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "git_dirty": {
+          "title": "Git Dirty",
+          "type": "boolean"
+        },
+        "git_sha": {
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Digest"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "UTC, written with a Z suffix",
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "started_at",
+        "ended_at",
+        "git_sha",
+        "git_dirty",
+        "image_digest",
+        "outcome"
+      ],
+      "title": "RunRow",
+      "type": "object"
+    },
+    "Withdrawn": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "rejected": {
+          "title": "Rejected",
+          "type": "boolean"
+        },
+        "restored": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Restored"
+        },
+        "withdrawn": {
+          "title": "Withdrawn",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "withdrawn",
+        "restored",
+        "rejected"
+      ],
+      "title": "Withdrawn",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "run": {
+      "$ref": "#/$defs/RunRow"
+    },
+    "to": {
+      "title": "To",
+      "type": "string"
+    },
+    "withdrawn": {
+      "items": {
+        "$ref": "#/$defs/Withdrawn"
+      },
+      "title": "Withdrawn",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run",
+    "to",
+    "withdrawn"
+  ],
+  "title": "RollbackOutput",
+  "type": "object"
+}

@@ -12,9 +12,11 @@ from fryer.cli.commands import (
     CommandError,
     against_command,
     plan_command,
+    rollback_command,
     run_command,
     status_command,
     ui_command,
+    verify_command,
 )
 from fryer.cli.machine import production_machine
 from fryer.cli.tables import human
@@ -22,15 +24,18 @@ from fryer.core.data_id import DataIdError
 from fryer.core.declaration import AssetName
 from fryer.core.golden import GoldenError
 from fryer.core.graph import GraphError
+from fryer.core.ids import RunId
 from fryer.core.period import KeyFormatError
 from fryer.core.settings import SettingsError
 from fryer.run.budget import Budget
 from fryer.run.code import UnsupportedError
 from fryer.run.key_filter import EVERY_KEY, KeyFilter, period_bound
 from fryer.run.lock import LockError
-from fryer.run.output import Command, RunOutput, output_json
+from fryer.run.output import Command, RunOutput, VerifyOutput, output_json
+from fryer.run.rollback import RollbackError
 from fryer.run.runner import RunError
 from fryer.run.status import StatusError
+from fryer.run.verify import VerifyError
 from fryer.store.ledger import LedgerError
 from fryer.store.ledger_export import RunOutcome
 from fryer.validate.waiver import WaiverError
@@ -78,10 +83,12 @@ REFUSALS = (
     GraphError,
     LedgerError,
     LockError,
+    RollbackError,
     RunError,
     SettingsError,
     StatusError,
     UnsupportedError,
+    VerifyError,
     WaiverError,
 )
 
@@ -97,6 +104,9 @@ class ExitStatus(IntEnum):
     # fryer's, and from each other, as a hold waits for a person
     FAILED = 4
     HELD = 5
+    # fryer verify found a key rebuilt to other content than its run
+    # recorded, or one it could not rebuild
+    DIFFERED = 6
 
 
 # A run that returns has ended, so is never interrupted: one killed part way
@@ -121,6 +131,8 @@ def main(*, argv: Sequence[str], machine: Machine, out: TextIO, err: TextIO) -> 
     # An honest exit, so a scheduler sees what a person would
     if isinstance(output, RunOutput):
         return RUN_EXITS[output.run.outcome]
+    if isinstance(output, VerifyOutput) and not output.reproduced():
+        return ExitStatus.DIFFERED
     return ExitStatus.SUCCEEDED
 
 
@@ -174,6 +186,20 @@ def _parser() -> argparse.ArgumentParser:
         parents=[form, _budget_options(default=BACKFILL), asked],
         help="do the plan for the keys asked for, and what they wait for, now",
     )
+    verified = commands.add_parser(
+        Command.VERIFY,
+        parents=[form],
+        help="rebuild what a run built, from the inputs it recorded, with the"
+        " code now, and compare content hashes; publishes nothing",
+    )
+    verified.add_argument("run", type=RunId, help="the run's id, as status shows it")
+    rolled = commands.add_parser(
+        Command.ROLLBACK,
+        parents=[form],
+        help="return readers to the snapshot an earlier run published, and"
+        " reject what that withdraws, so no run publishes it again until a fix",
+    )
+    rolled.add_argument("to", metavar="RUN", help="the run whose snapshot to return to")
     ui = commands.add_parser(
         UI, help="serve the console on this machine alone, until stopped"
     )
@@ -244,12 +270,8 @@ def _filter_options() -> argparse.ArgumentParser:
 
 
 def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> Output:
-    if command == Command.PLAN and asked.against is not None:
-        return _against(asked=asked, machine=machine)
     if command == Command.PLAN:
-        return plan_command(
-            machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
-        )
+        return _plan(asked=asked, machine=machine)
     if command == Command.RUN:
         return run_command(
             machine=machine, budget=_budget(asked=asked), asked=EVERY_KEY
@@ -258,7 +280,19 @@ def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> O
         return run_command(
             machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
         )
+    if command == Command.VERIFY:
+        return verify_command(machine=machine, run=asked.run)
+    if command == Command.ROLLBACK:
+        return rollback_command(machine=machine, to=RunId(asked.to))
     return status_command(machine=machine)
+
+
+def _plan(*, asked: argparse.Namespace, machine: Machine) -> Output:
+    if asked.against is not None:
+        return _against(asked=asked, machine=machine)
+    return plan_command(
+        machine=machine, budget=_budget(asked=asked), asked=_filter(asked=asked)
+    )
 
 
 def _against(*, asked: argparse.Namespace, machine: Machine) -> Output:

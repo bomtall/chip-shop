@@ -2,16 +2,15 @@ from typing import TYPE_CHECKING
 
 import marimo as mo
 
+from fryer.cli.tables import SHORT_HASH
 from fryer.store.exported import exported
 from fryer.ui.data_graph import data_graph
+from fryer.ui.html import code, html_table
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.ui.data_graph import AssetNode, DataGraph
-
-# Enough to tell hashes apart by eye; the full hash is in the table below
-SHORT = 12
 
 
 def graph_page(*, root: Path) -> mo.Html:
@@ -22,15 +21,16 @@ def graph_page(*, root: Path) -> mo.Html:
         return mo.md("# Data graph\n\nNo run has published a snapshot yet.")
     return mo.vstack(
         [
-            mo.md(f"# Data graph\n\nAs published by run `{graph.run}`."),
+            mo.md(f"# Data graph\n\nAs published by run {code(text=graph.run)}."),
             mo.mermaid(mermaid(graph=graph)),
-            mo.md(_table(graph=graph)),
+            mo.Html(_table(graph=graph)),
         ]
     )
 
 
 def label(*, node: AssetNode) -> str:
-    return f"{node.asset} · {node.content_hash[:SHORT]}"
+    # Short, to tell hashes apart by eye; the full hash is in the table below
+    return f"{node.asset} · {node.content_hash[:SHORT_HASH]}"
 
 
 def mermaid(*, graph: DataGraph) -> str:
@@ -44,8 +44,7 @@ def mermaid(*, graph: DataGraph) -> str:
 
 
 def _table(*, graph: DataGraph) -> str:
-    rows = [
-        f"| `{node.asset}` | {node.keys} | `{node.content_hash}` |"
-        for node in graph.nodes
-    ]
-    return "\n".join(["| Asset | Keys | Content hash |", "|---|---|---|", *rows])
+    return html_table(
+        header=("Asset", "Keys", "Content hash"),
+        rows=[(node.asset, str(node.keys), node.content_hash) for node in graph.nodes],
+    )

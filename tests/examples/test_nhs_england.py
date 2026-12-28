@@ -1,0 +1,196 @@
+import json
+from dataclasses import dataclass
+from datetime import date
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fryer.core.clock import FrozenClock
+from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
+from fryer.core.graph import load_graph
+from fryer.core.keys import expected_keys
+from fryer.core.period import Step, key_of, period_on
+from fryer.fetch.errors import FetchError
+from fryer.fetch.listing import offered as listing_offers
+from tests.examples.golden import (
+    DATASETS,
+    EXAMPLES,
+    LISTING,
+    collected,
+    declaration,
+    declared_table,
+    every_key,
+    fixtures,
+    offered,
+)
+from tests.examples.test_examples import LISTED_AT
+
+if TYPE_CHECKING:
+    from fryer.core.declaration import Key
+
+AE = "nhs_england.ae_attendances_and_emergency_admissions"
+CANCELLED = "nhs_england.cancelled_elective_operations"
+ASSETS = [AE, CANCELLED]
+# No ODS code starts with a digit, and no organisation's name with FIXTURE, so
+# no fixture row can be a real provider's; England's row is TOTAL throughout
+FAKE_CODE = "0"
+FAKE_NAME = "FIXTURE"
+ENGLAND = "TOTAL"
+UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
+NOVEMBER = f"{UPLOADS}/2026/12/November-2026-CSV-fixture.csv"
+
+
+def _listing(*, asset: str) -> str:
+    return (EXAMPLES / asset / LISTING).read_text(encoding="utf-8")
+
+
+def _offers(*, asset: str, text: str) -> dict[Key, str]:
+    declared = declaration(asset=asset)
+    assert declared.source is not None
+    assert isinstance(declared.keys, DiscoveredKeys)
+    return listing_offers(text=text, source=declared.source, keys=declared.keys)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Month:
+    year: int
+    month: int
+
+    def period(self) -> int:
+        return period_on(step=Step.MONTH, day=date(self.year, self.month, 1))
+
+
+def _months(*, first: _Month, last: _Month) -> set[str]:
+    periods = range(first.period(), last.period() + 1)
+    return {key_of(step=Step.MONTH, period=period) for period in periods}
+
+
+@pytest.mark.parametrize("asset", ASSETS)
+def test_the_fixture_has_no_real_rows(asset: str) -> None:
+    built = every_key(asset=asset)
+    names = [name for name in built.columns if name.endswith("org_name")]
+
+    assert all(
+        code == ENGLAND or code.startswith(FAKE_CODE) for code in built["org_code"]
+    )
+    for name in names:
+        assert all(each == ENGLAND or FAKE_NAME in each for each in built[name])
+
+
+@pytest.mark.parametrize("asset", ASSETS)
+def test_the_fixture_is_headed_as_the_source_is(asset: str) -> None:
+    table = declared_table(asset=asset)
+    for raw in fixtures(asset=asset).values():
+        header = raw.read_bytes().decode("utf-8").partition("\r\n")[0]
+        assert header.replace('"', "").split(",") == list(table.source_names().values())
+
+
+def test_each_month_of_ae_holds_one_row_a_provider_and_englands() -> None:
+    for key, raw in fixtures(asset=AE).items():
+        month = collected(asset=AE, key=key, raw=raw)
+        totals = month.filter(month["org_code"] == ENGLAND)
+
+        assert totals["period"].to_list() == [ENGLAND]
+        assert set(month["period"]) - {ENGLAND} == {
+            f"MSitAE-{'OCTOBER' if key.endswith('10') else 'NOVEMBER'}-2026"
+        }
+
+
+def test_each_year_of_cancelled_operations_is_the_financial_year_it_starts() -> None:
+    for key, raw in fixtures(asset=CANCELLED).items():
+        year = collected(asset=CANCELLED, key=key, raw=raw)
+        later = f"{(int(key) + 1) % 100:02d}"
+
+        assert set(year["year"]) <= {f"{key}-{later}", f"{key} - {later}"}
+
+
+def test_the_ae_listing_offers_every_month_from_its_start() -> None:
+    # Not the months before October 2024, the spreadsheets of the same months,
+    # the commentaries or the weekly files of another year
+    assert offered()[f"{RAW_PREFIX}{AE}"] == _months(
+        first=_Month(year=2024, month=10), last=_Month(year=2026, month=11)
+    )
+
+
+def test_the_cancelled_operations_listing_offers_each_year_from_its_start() -> None:
+    # 2023-24's link goes to a spreadsheet, and the quarters' files are named
+    # otherwise
+    assert offered()[f"{RAW_PREFIX}{CANCELLED}"] == {"2024", "2025", "2026"}
+
+
+def test_a_new_month_on_the_page_is_a_new_key_without_a_code_change() -> None:
+    graph = load_graph(directory=DATASETS)
+    text = _listing(asset=AE)
+    link = f'<li><a href=\\"{NOVEMBER}\\">Monthly A&amp;E November 2026 (CSV, 28KB)</a>'
+    assert link in text
+    # As the 2026-27 page changes each month, when a month's data is added
+    december = link.replace("November", "December").replace("2026/12", "2027/01")
+    later = text.replace(link, f"{december}</li>\\n{link}", 1)
+
+    listing = expected_keys(
+        graph=graph,
+        clock=FrozenClock(at=LISTED_AT),
+        discovered={
+            **offered(),
+            f"{RAW_PREFIX}{AE}": frozenset(_offers(asset=AE, text=later)),
+        },
+    )
+
+    assert [each.key for each in listing[AE]][-3:] == ["2026-10", "2026-11", "2026-12"]
+
+
+def test_a_revised_month_is_found_at_its_new_file() -> None:
+    # A revision is uploaded under a new name, and its link replaces the old
+    revised = f"{UPLOADS}/2027/01/November-2026-Revised-CSV-fixture.csv"
+    later = _listing(asset=AE).replace(NOVEMBER, revised, 1)
+
+    assert _offers(asset=AE, text=later)["2026-11"] == revised
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(
+            "Monthly A&amp;E July 2025 (revised 13.11.25) (CSV",
+            "A&amp;E monthly July 2025 (revised 13.11.25) (CSV",
+            id="a month named otherwise",
+        ),
+        pytest.param(
+            "2025/08/July-2025-CSV-fixture.csv",
+            "2025/08/July-2025.xlsx",
+            id="a month's file a spreadsheet",
+        ),
+    ],
+)
+def test_a_month_the_page_no_longer_names_fails_the_listing(old: str, new: str) -> None:
+    text = _listing(asset=AE)
+    assert old in text
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=AE, text=text.replace(old, new, 1))
+
+    assert (
+        "links to no file for 2025-07, of the month keys from its start, 2024-10"
+        in str(raised.value)
+    )
+
+
+def test_a_year_page_laid_out_otherwise_fails_the_listing() -> None:
+    pages = json.loads(_listing(asset=AE))
+    pages[0]["content"] = pages[0]["content"]["rendered"]
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=AE, text=json.dumps(pages))
+
+    assert "answered with a page without its link and the html of its content" in str(
+        raised.value
+    )
+
+
+def test_pages_that_name_no_month_fail_the_listing() -> None:
+    text = _listing(asset=AE).replace("Monthly A&amp;E", "Accident and emergency")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=AE, text=text)
+
+    assert "links to no file named as a month key" in str(raised.value)

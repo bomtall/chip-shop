@@ -56,6 +56,22 @@ def test_publishing_keeps_keys_it_does_not_name(tmp_path: Path) -> None:
     assert manifests.resolve(asset=RAW_SALES.asset, at=None) == {"2024": NEW}
 
 
+def test_a_rollback_publishes_an_earlier_snapshot_whole_as_its_own(
+    tmp_path: Path,
+) -> None:
+    manifests = _manifests(tmp_path=tmp_path)
+    manifests.publish(run=FIRST, pointers={SALES: OLD})
+    manifests.publish(run=SECOND, pointers={SALES: NEW, SALES_2025: NEW})
+    third = RunId("20261013T020000Z-0b7e")
+
+    manifests.roll_back(run=third, to=FIRST)
+
+    # The key published since is gone with the rest, not kept as a publish keeps it
+    assert manifests.snapshot(at=None) == {SALES: OLD}
+    assert manifests.is_current(run=third)
+    assert manifests.snapshot(at=SECOND) == {SALES: NEW, SALES_2025: NEW}
+
+
 def test_an_earlier_run_is_read_as_it_was(tmp_path: Path) -> None:
     manifests = _manifests(tmp_path=tmp_path)
     manifests.publish(run=FIRST, pointers={SALES: OLD})

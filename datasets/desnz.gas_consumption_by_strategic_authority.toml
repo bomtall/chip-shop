@@ -1,0 +1,119 @@
+name = "desnz.gas_consumption_by_strategic_authority"
+description = "Gas used in each strategic authority of England, the combined and other authorities with powers devolved to them, in the rest of England together, and in England, each year since 2015: the meters, the gas they used and the mean and median a meter used, domestic and non-domestic, from the Department for Energy Security and Net Zero's subnational gas consumption statistics, its stacked table by strategic authority; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_attachment"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release attaches its file anew, at a url of its own and
+# named for the years it holds, so the file is found by how its name starts
+# and ends
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/stacked-gas-consumption-statistics-data"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/stacked-gas-consumption-statistics-data"
+params = { media_type = "text/csv", filename_prefix = "gas_strategic_authority_stacked_", filename_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and each December's release
+# replaces it with one a year longer: the probe finds the new file by its url,
+# and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row, quotes nothing and leaves a
+# value it does not have empty
+header_row = true
+primary_key = ["year", "strategic_authority_code"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# An authority's GSS code, or England's. The rest of England together is a row
+# of its own, whose code is its name, England - Other, so no code is judged as
+# a GSS code
+[table.columns.strategic_authority_code]
+dtype = "str"
+source_name = "SA_Code"
+
+[table.columns.strategic_authority]
+dtype = "str"
+source_name = "SA"
+
+# The measures, the same in the table by region, each named as the source
+# names it, in lower case, with its unit last: meters in thousands, the gas
+# they used in GWh, and a mean or median in kWh. None is empty, as the table
+# starts after 2012. Each is hashed to 15 significant digits, every digit a
+# double holds for certain, so it is kept as written: the file writes at most
+# ten
+
+# Headed with thousands misspelt. England has about 21 million,
+# so a file counting meters one by one is caught
+[table.columns.domestic_meters_thousands]
+dtype = "f64"
+source_name = "Domestic_meters_thouasands"
+digits = 15
+bounds = { maximum = [10_000, 100_000] }
+
+[table.columns.non_domestic_meters_thousands]
+dtype = "f64"
+source_name = "Non_domestic_meters_thousands"
+digits = 15
+
+[table.columns.all_meters_thousands]
+dtype = "f64"
+source_name = "All_meters_thousands"
+digits = 15
+
+[table.columns.domestic_consumption_gwh]
+dtype = "f64"
+source_name = "Domestic_consumption_GWh"
+digits = 15
+
+[table.columns.non_domestic_consumption_gwh]
+dtype = "f64"
+source_name = "Non_domestic_consumption_GWh"
+digits = 15
+
+# England's was about 416,000 GWh in 2015 and 376,000 in 2025, so a file in
+# MWh or in TWh is caught
+[table.columns.all_consumption_gwh]
+dtype = "f64"
+source_name = "All_consumption_GWh"
+digits = 15
+bounds = { maximum = [100_000, 2_000_000] }
+
+# A home's meter uses about 9,000 to 15,000 kWh a year, so a file in MWh or
+# in Wh is caught
+[table.columns.domestic_mean_consumption_kwh_per_meter]
+dtype = "f64"
+source_name = "Domestic_mean_consumption_KWh_per_meter"
+digits = 15
+bounds = { minimum = [3_000, 12_000], maximum = [12_000, 50_000] }
+
+[table.columns.non_domestic_mean_consumption_kwh_per_meter]
+dtype = "f64"
+source_name = "Non_domestic_mean_consumption_KWh_per_meter"
+digits = 15
+
+[table.columns.all_mean_consumption_kwh_per_meter]
+dtype = "f64"
+source_name = "All_mean_consumption_kWh_per_meter"
+digits = 15
+
+[table.columns.domestic_median_consumption_kwh_per_meter]
+dtype = "f64"
+source_name = "Domestic_median_consumption_kWh_per_meter"
+digits = 15
+
+[table.columns.non_domestic_median_consumption_kwh_per_meter]
+dtype = "f64"
+source_name = "Non_domestic_median_consumption_kWh_per_meter"
+digits = 15
+
+[table.columns.all_median_consumption_kwh_per_meter]
+dtype = "f64"
+source_name = "All_median_consumption_kWh_per_meter"
+digits = 15
