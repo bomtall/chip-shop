@@ -57,15 +57,6 @@ VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
 # England's row of the virtual ward workbooks, its region and codes -
 ENGLANDS = {"-", "ENGLAND*", "England"}
-# What one file of the source stands for in more than one example: the RTT
-# measures' listing, and both virtual ward tables' listing and workbooks. An
-# example reads its fixture from its own folder alone, so each holds a copy,
-# and the copies are held alike
-FIRST_RTT, *OTHER_RTT = RTT
-COPIES = [
-    *((asset, FIRST_RTT, LISTING) for asset in OTHER_RTT),
-    *((VIRTUAL_WARDS[1], PROVIDERS, part) for part in (LISTING, RAW)),
-]
 
 
 def _listing(*, asset: str) -> str:
@@ -307,6 +298,30 @@ def test_an_occupancy_past_the_capacity_or_not_reported_is_null(asset: str) -> N
     )
 
 
+@dataclass(frozen=True, kw_only=True)
+class _Copy:
+    # A part of one example that another holds too, as the source serves both
+    # one file: an example reads its fixture from its own folder alone, so
+    # each holds a copy, and the copies are held alike
+    asset: str
+    of: str
+    part: str
+
+    def named(self) -> str:
+        return f"{self.asset}-{self.part}"
+
+
+FIRST_RTT, *OTHER_RTT = RTT
+# The RTT measures' listing, and both virtual ward tables' listing and workbooks
+COPIES = [
+    *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
+    *(
+        _Copy(asset=VIRTUAL_WARDS[1], of=PROVIDERS, part=part)
+        for part in (LISTING, RAW)
+    ),
+]
+
+
 def _held(*, path: Path) -> dict[str, bytes]:
     # A file's bytes, or those of each file in a folder, by its path there
     if path.is_file():
@@ -315,10 +330,10 @@ def _held(*, path: Path) -> dict[str, bytes]:
     return {each.relative_to(path).as_posix(): each.read_bytes() for each in files}
 
 
-@pytest.mark.parametrize(("asset", "copied", "part"), COPIES)
-def test_examples_of_one_source_file_hold_the_same_copy(
-    asset: str, copied: str, part: str
-) -> None:
+@pytest.mark.parametrize("copy", COPIES, ids=[each.named() for each in COPIES])
+def test_examples_of_one_source_file_hold_the_same_copy(copy: _Copy) -> None:
     # So a copy edited alone, as for a new month or a cell put right, fails
     # here rather than leave the other example testing another file
-    assert _held(path=EXAMPLES / asset / part) == _held(path=EXAMPLES / copied / part)
+    held = _held(path=EXAMPLES / copy.asset / copy.part)
+
+    assert held == _held(path=EXAMPLES / copy.of / copy.part)
