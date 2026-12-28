@@ -27,14 +27,15 @@ caught_by = [
     { validator = "raw_size_change" },
 ]
 
-# The build
-
 [[variants]]
 name = "a_commissioners_file_at_its_link"
 key = "2026-10"
-# The commissioners' file of the month where the providers' link goes, its
-# rows by the commissioner
-build_error = "Provider Code, Provider Name not in the table"
+# The month's file by commissioner where the providers' link goes, laid out
+# as the real one of October 2026 is: a sheet each of the nation, regions,
+# ICBs and sub-ICBs, so none named Provider
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
 
 [[variants]]
 name = "a_count_written_with_a_comma"

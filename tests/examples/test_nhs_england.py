@@ -19,6 +19,7 @@ from tests.examples.golden import (
     DATASETS,
     EXAMPLES,
     LISTING,
+    RAW,
     collected,
     declaration,
     declared_source,
@@ -56,6 +57,15 @@ VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
 # England's row of the virtual ward workbooks, its region and codes -
 ENGLANDS = {"-", "ENGLAND*", "England"}
+# What one file of the source stands for in more than one example: the RTT
+# measures' listing, and both virtual ward tables' listing and workbooks. An
+# example reads its fixture from its own folder alone, so each holds a copy,
+# and the copies are held alike
+FIRST_RTT, *OTHER_RTT = RTT
+COPIES = [
+    *((asset, FIRST_RTT, LISTING) for asset in OTHER_RTT),
+    *((VIRTUAL_WARDS[1], PROVIDERS, part) for part in (LISTING, RAW)),
+]
 
 
 def _listing(*, asset: str) -> str:
@@ -295,3 +305,20 @@ def test_an_occupancy_past_the_capacity_or_not_reported_is_null(asset: str) -> N
         patients > capacity or not capacity
         for patients, capacity in unread.select("patients", "capacity").iter_rows()
     )
+
+
+def _held(*, path: Path) -> dict[str, bytes]:
+    # A file's bytes, or those of each file in a folder, by its path there
+    if path.is_file():
+        return {path.name: path.read_bytes()}
+    files = sorted(each for each in path.rglob("*") if each.is_file())
+    return {each.relative_to(path).as_posix(): each.read_bytes() for each in files}
+
+
+@pytest.mark.parametrize(("asset", "copied", "part"), COPIES)
+def test_examples_of_one_source_file_hold_the_same_copy(
+    asset: str, copied: str, part: str
+) -> None:
+    # So a copy edited alone, as for a new month or a cell put right, fails
+    # here rather than leave the other example testing another file
+    assert _held(path=EXAMPLES / asset / part) == _held(path=EXAMPLES / copied / part)
