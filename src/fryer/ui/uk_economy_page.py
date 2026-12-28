@@ -43,8 +43,8 @@ if TYPE_CHECKING:
 TITLE = "# The UK economy"
 # The address's query names the view, so it can be bookmarked or sent
 MONTH, SINCE = "month", "since"
-RATE = Measure(column="value", title="Rate over 12 months", unit=Unit.RATE)
-GROWTH = Measure(column="value", title="Growth on a year before", unit=Unit.RATE)
+RATE = Measure(column="value", title="Rate over 12 months", unit=Unit.SHARE)
+GROWTH = Measure(column="value", title="Growth on a year before", unit=Unit.SHARE)
 POINTS = Measure(column="points", title="Percentage points", unit=Unit.TENTHS)
 INDEX = Measure(column="value", title="Index", unit=Unit.TENTHS)
 WEEKLY_PAY = Measure(
@@ -52,10 +52,10 @@ WEEKLY_PAY = Measure(
 )
 WORTH = Measure(column="net_worth", title="Net worth", unit=Unit.POUNDS)
 UNEMPLOYMENT = Measure(
-    column="unemployment", title="Unemployed, of the labour force", unit=Unit.RATE
+    column="unemployment", title="Unemployed, of the labour force", unit=Unit.SHARE
 )
 VACANCIES = Measure(
-    column="vacancy_rate", title="Vacancies, against the labour force", unit=Unit.RATE
+    column="vacancy_rate", title="Vacancies, against the labour force", unit=Unit.SHARE
 )
 # How the ONS dates a figure of three months: the labour force survey's and
 # the vacancies' by their middle month, earnings' by their last
@@ -386,7 +386,7 @@ def _work(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
             ),
             frame=curve,
             titled=titled,
-            units={UNEMPLOYMENT.column: Unit.RATE, VACANCIES.column: Unit.RATE},
+            units={UNEMPLOYMENT.column: Unit.SHARE, VACANCIES.column: Unit.SHARE},
         ),
     ]
 

@@ -11,6 +11,9 @@ from fryer.core.workbook import WorkbookFormat
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+# Every format a workbook may be in, for a test to run in each
+FORMATS = list(WorkbookFormat)
+
 # Tiny synthetic workbooks, written as XLSX and ODS from XML text, so no
 # writer of spreadsheets is needed: an XLSX file's text in shared strings and
 # its dates as numbers styled as dates, as Excel writes them, and an ODS

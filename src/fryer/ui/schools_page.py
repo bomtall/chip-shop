@@ -1,12 +1,12 @@
 import html
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import marimo as mo
 import polars as pl
 
 from fryer.core.load import load_declaration
-from fryer.derive.schools import Headline, Sector
+from fryer.derive.schools import PER_CENT, Headline, Sector
 from fryer.run.code import table_of
 from fryer.run.status import freshness
 from fryer.store.exported import exported
@@ -37,8 +37,8 @@ if TYPE_CHECKING:
 TITLE = "# Secondary schools in England"
 # The address's query names the view, so it can be bookmarked or sent
 MEASURE, YEAR, COUNCIL, SCHOOL = "measure", "year", "council", "school"
-# The data set whose type groups the aggregates keep, by the labels it maps
-RESULTS = "dfe.key_stage_4_school_performance"
+# The column of the results whose type groups the aggregates keep, by the
+# labels it maps
 TYPES = "establishment_type_group"
 # Where the DfE says what changes the figures, in its own words
 RELEASE = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26"
@@ -125,7 +125,11 @@ def schools_view(*, root: Path, datasets: Path) -> Schools | None:
         areas_ranked=ranks.newest_rows(root=root, published=by_area),
         declarations=tuple(shown_declarations.values()),
         freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        compared=as_shares(
+            compared=compared(
+                exported=found, snapshot=snapshot, declarations=declarations
+            )
+        ),
         types=_types(datasets=datasets),
         outlines=outlines,
         areas=None
@@ -134,10 +138,20 @@ def schools_view(*, root: Path, datasets: Path) -> Schools | None:
     )
 
 
+def as_shares(*, compared: tuple[Compared, ...]) -> tuple[Compared, ...]:
+    # A figure of a measure the aggregates hold as a share of pupils is
+    # written as a share, as its quote gives it; no column kind says so
+    shares = {str(measure) for measure in PER_CENT}
+    return tuple(
+        replace(each, unit=Unit.SHARE) if each.figure.column in shares else each
+        for each in compared
+    )
+
+
 def _types(*, datasets: Path) -> dict[str, str]:
     # Each label the results' declaration gives a type group, back to the
     # name the source writes
-    declared = load_declaration(path=datasets / f"{RESULTS}.toml")
+    declared = load_declaration(path=datasets / f"{ranks.RESULTS}.toml")
     mapped = table_of(declaration=declared).columns[TYPES].map or {}
     return {label: written for written, label in mapped.items()}
 
@@ -248,8 +262,18 @@ def ranked_text(*, view: Schools, picked: Picked) -> str:
         " A year in which every school does better, or whose grades are given"
         " otherwise, moves no school: one rises only by doing better than the"
         f" others. In {ranks.year_label(year=picked.year)},"
-        f" {whole(value=ranked)} schools were ranked on {named}."
+        f" {whole(value=ranked)} schools were ranked on {named}"
+        f"{if_provisional(view=view, year=picked.year)}."
     )
+
+
+def if_provisional(*, view: Schools, year: int) -> str:
+    # After what is said of one year, wherever the page draws it, as a
+    # school's figures say which they are: the DfE publishes a year's
+    # provisional figures first and revises them months later
+    if year not in ranks.provisional_years(schools=view.schools):
+        return ""
+    return ", by the provisional figures, to be revised"
 
 
 def school_text(*, name: str, found: ranks.SchoolInYear | None, picked: Picked) -> str:
@@ -382,7 +406,12 @@ def _areas(*, view: Schools, picked: Picked) -> list[object]:
     )
     return [
         mo.md(text),
-        *_map(view=view, regions=regions, title=f"{named} by region in {year}"),
+        *_map(
+            view=view,
+            regions=regions,
+            title=f"{named} by region in {year}",
+            year=picked.year,
+        ),
         table_view(
             frame=regions.select("region", "median", "schools"),
             title=f"{named} by region in {year}",
@@ -415,7 +444,9 @@ def regions_text(*, regions: pl.DataFrame, named: str, year: str) -> str:
     )
 
 
-def _map(*, view: Schools, regions: pl.DataFrame, title: str) -> list[object]:
+def _map(
+    *, view: Schools, regions: pl.DataFrame, title: str, year: int
+) -> list[object]:
     if view.areas is None:
         return [
             mo.md(
@@ -432,7 +463,10 @@ def _map(*, view: Schools, regions: pl.DataFrame, title: str) -> list[object]:
             ),
             titled=Titled(
                 title=title,
-                subtitle="The median percentile of the region's ranked schools",
+                subtitle=(
+                    "The median percentile of the region's ranked schools"
+                    + if_provisional(view=view, year=year)
+                ),
             ),
         )
     ]

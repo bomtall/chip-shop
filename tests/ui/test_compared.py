@@ -3,11 +3,13 @@ import pytest
 from fryer.core.ids import ContentHash, RunId
 from fryer.store.exported import NOTHING, Exported
 from fryer.store.ledger_export import CheckRow, RunOutcome, RunRow, WaiverRow
+from fryer.ui.charts import Unit
 from fryer.ui.house_prices import BY_BAND, BY_REGION
-from fryer.ui.published import Outcome, compared
+from fryer.ui.published import Outcome, compared, unit_of
 from fryer.ui.snapshot import Snapshot
 from fryer.validate.attached import table_validators
-from fryer.validate.published import PublishedFigure
+from fryer.validate.drift import Change
+from fryer.validate.published import PublishedFigure, PublishedTotal
 from tests.examples.golden import declaration
 from tests.store.sample_export import GIT_SHA, sample_time, synthetic_hash
 
@@ -80,6 +82,38 @@ def test_every_figure_the_declarations_cite_is_compared_in_their_order() -> None
     found = compared(exported=NOTHING, snapshot=SNAPSHOT, declarations=DECLARATIONS)
 
     assert [(each.asset, each.figure) for each in found] == FIGURES
+
+
+def test_each_figure_is_written_in_the_unit_of_what_it_is() -> None:
+    found = compared(exported=NOTHING, snapshot=SNAPSHOT, declarations=DECLARATIONS)
+
+    # The leasehold shares, then the medians of band_top, a column of money
+    assert [each.unit for each in found] == [
+        Unit.SHARE,
+        Unit.SHARE,
+        Unit.POUNDS,
+        Unit.POUNDS,
+        Unit.POUNDS,
+    ]
+
+
+def test_a_figure_of_a_column_of_no_unit_has_none() -> None:
+    # A count of sales, written as the declaration writes it
+    total = PublishedTotal(
+        key="2024",
+        label="Synthetic sales",
+        column="sales",
+        where=(),
+        published=1.0,
+        max_change=0.0,
+        change=Change.AMOUNT,
+        source=FIGURE.source,
+        quote=FIGURE.quote,
+    )
+    table = DECLARATIONS[BY_REGION].table
+    assert table is not None
+
+    assert unit_of(figure=total, table=table) is None
 
 
 def test_a_key_the_snapshot_does_not_hold_is_said_to_be_unpublished() -> None:

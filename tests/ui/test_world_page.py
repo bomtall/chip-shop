@@ -13,17 +13,20 @@ from fryer.ui.world_page import (
     World,
     numbers_text,
     place_picker,
+    reported_so_far,
     world,
     world_page,
     year_picker,
 )
 from tests.ui.international_space import world_space
-from tests.ui.space import Page, page_text, read, sample_space
+from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
 from tests.ui.test_world import DEVELOPMENT, HEALTH, emissions_frame
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import marimo as mo
 
 
 @pytest.fixture(scope="module")
@@ -39,12 +42,14 @@ def panels(space: Path) -> World:
 
 
 def _drawn(*, panels: World, asked: Address) -> str:
-    return read(
-        drawn=world_page(
-            world=panels,
-            place=place_picker(world=panels, params=asked),
-            year=year_picker(world=panels, params=asked),
-        )
+    return read(drawn=_page(panels=panels, asked=asked))
+
+
+def _page(*, panels: World, asked: Address) -> mo.Html:
+    return world_page(
+        world=panels,
+        place=place_picker(world=panels, params=asked),
+        year=year_picker(world=panels, params=asked),
     )
 
 
@@ -189,3 +194,58 @@ def test_without_child_mortality_or_healthy_life_nothing_is_said_of_them(
     assert "Furthest from the target" not in page
     assert "WHO gives no healthy life expectancy for World" in page
     assert "No country here has both GDP and emissions 15 years apart" in page
+
+
+@pytest.mark.parametrize(("reported", "partial"), [(2, True), (3, False)])
+def test_a_newest_year_fewer_countries_have_reported_says_so(
+    panels: World, reported: int, *, partial: bool
+) -> None:
+    # The example's countries in 2023 too, and only some of them in 2024
+    frame = panels.development.frame
+    countries = ["QMA", "QNA", "QPA"][:reported]
+    development = pl.concat(
+        [
+            frame.with_columns(year=pl.lit(2023, dtype=pl.Int64)),
+            frame.filter(
+                pl.col("grouping") | pl.col("economy_iso3_code").is_in(countries)
+            ),
+        ]
+    )
+
+    drawn = _page(panels=_with(panels=panels, development=development), asked=Address())
+
+    said = reported_so_far(year=2024, countries=reported, before=3)
+    assert (f"{said}." in read(drawn=drawn)) is partial
+    subtitle = chart_specs(drawn=drawn)["Life expectancy against GDP per head in 2024"][
+        "title"
+    ]["subtitle"]
+    assert subtitle.endswith(f"; {said}") is partial
+
+
+def test_a_year_still_being_reported_says_how_many_countries_have() -> None:
+    assert reported_so_far(year=2024, countries=150, before=180) == (
+        "2024 holds only the 150 countries that have reported both so far,"
+        " against 180 in 2023"
+    )
+
+
+def test_an_older_year_is_never_said_to_be_still_reported(panels: World) -> None:
+    # 2023 has fewer countries than 2022, but 2024 is the newest
+    frame = panels.development.frame
+    development = pl.concat(
+        [
+            frame.with_columns(year=pl.lit(2022, dtype=pl.Int64)),
+            frame.filter(
+                pl.col("grouping") | (pl.col("economy_iso3_code") != "QPA")
+            ).with_columns(year=pl.lit(2023, dtype=pl.Int64)),
+            frame,
+        ]
+    )
+    shown = replace(
+        _with(panels=panels, development=development), years=("2024", "2023")
+    )
+
+    page = _drawn(panels=shown, asked=Address(year="2023"))
+
+    assert "Life expectancy against GDP per head in 2023" in page
+    assert "reported both so far" not in page

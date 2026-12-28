@@ -205,7 +205,7 @@ def test_ordered_lines_keep_the_categories_in_the_order_given() -> None:
         "Speed limit",
     )
     assert encoding["color"]["scale"]["domain"] == ["Urban", "Rural"]
-    assert encoding["y"]["axis"]["format"] == ".0%"
+    assert encoding["y"]["axis"]["format"] == "~%"
     assert [(each["title"], each.get("format")) for each in encoding["tooltip"]] == [
         ("Speed limit", None),
         ("Series", None),
@@ -221,7 +221,8 @@ def test_band_bars_span_each_band_and_tell_its_count_and_share() -> None:
         "band_bottom",
         "band_top",
     )
-    assert encoding["y"]["axis"]["format"] == ".0%"
+    # No precision, which Vega takes from the step between ticks
+    assert encoding["y"]["axis"]["format"] == "~%"
     assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
         ("band", None),
         ("sales", ",.0f"),
@@ -324,7 +325,7 @@ def test_category_bars_stack_their_series_square_ended_with_a_legend() -> None:
     ]
 
 
-RATE = Measure(column="rate", title="Rate", unit=Unit.RATE)
+RATE = Measure(column="rate", title="Rate", unit=Unit.SHARE)
 POINTS = Measure(column="points", title="Points", unit=Unit.TENTHS)
 PARTS = pl.DataFrame(
     {
@@ -344,7 +345,8 @@ PAIRED = pl.DataFrame(
 
 
 def test_a_rate_s_axis_writes_the_tenths_a_narrow_range_needs() -> None:
-    # As 3.5% and 4% are told apart, where .0% would write both as 4%
+    # A rate is a share, whose axis takes its precision from its ticks, so
+    # 3.5% and 4% are told apart, where .0% would write both as 4%
     lines = _layers(
         spec=monthly_lines(
             frame=PAIRED, series=["Since 2022"], measure=RATE, titled=TITLED

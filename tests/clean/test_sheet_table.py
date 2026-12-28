@@ -17,12 +17,11 @@ from tests.clean.visits import (
     TABLE,
     visits,
 )
-from tests.core.workbooks import Error, Sheet, Value, workbook
+from tests.core.workbooks import FORMATS, Error, Sheet, Value, workbook
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-FORMATS = list(WorkbookFormat)
 NO_MERGES = ()
 # A second table, as one sheet may hold beside the first, past a blank column
 BESIDE: dict[str, Value] = {

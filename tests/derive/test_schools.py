@@ -13,6 +13,7 @@ from fryer.derive.schools import (
     percentile_of,
     percentiles,
 )
+from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
@@ -124,12 +125,8 @@ def test_the_build_gives_the_columns_the_declaration_declares() -> None:
     ranked = _ranked(results=[Result(urn=1, attainment8="48.5")])
     areas = _areas(results=[Result(urn=1, attainment8="48.5")])
 
-    assert ranked.columns == list(
-        declared_table(asset="derived.key_stage_4_percentiles").columns
-    )
-    assert areas.columns == list(
-        declared_table(asset="derived.key_stage_4_percentiles_by_area").columns
-    )
+    assert ranked.columns == list(declared_table(asset=PERCENTILES).columns)
+    assert areas.columns == list(declared_table(asset=BY_AREA).columns)
 
 
 def test_schools_are_ranked_within_their_year_ties_counted_half() -> None:
@@ -194,9 +191,7 @@ def test_text_that_is_neither_a_number_nor_a_marker_fails_the_build() -> None:
 
 
 def test_every_type_the_results_declare_is_in_a_sector() -> None:
-    mapped = declared_table(asset="dfe.key_stage_4_school_performance").columns[
-        "establishment_type_group"
-    ]
+    mapped = declared_table(asset=RESULTS).columns["establishment_type_group"]
 
     assert mapped.map is not None
     assert set(SECTORS) == set(mapped.map.values())

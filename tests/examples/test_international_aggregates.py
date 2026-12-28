@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.keys import ALL_KEY
+from fryer.ui.money import EUROPE, PROPERTY, RATES
+from fryer.ui.world import DEVELOPMENT, EMISSIONS, HEALTH
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     FIGURES,
@@ -22,12 +24,12 @@ if TYPE_CHECKING:
 
 # Step 12.5e's aggregates, each one key built from every key of its inputs
 ASSETS = (
-    "derived.world_development",
-    "derived.world_health",
-    "derived.world_emissions",
-    "derived.real_policy_rates",
-    "derived.property_and_credit",
-    "derived.europe_prices_and_jobs",
+    DEVELOPMENT,
+    HEALTH,
+    EMISSIONS,
+    RATES,
+    PROPERTY,
+    EUROPE,
 )
 INPUT_KEYS = [
     (asset, read, key)
@@ -77,7 +79,7 @@ def test_the_example_passes_every_check_against_its_inputs(
 
 @pytest.mark.parametrize(
     "asset",
-    [asset for asset in ASSETS if asset != "derived.property_and_credit"],
+    [asset for asset in ASSETS if asset != PROPERTY],
 )
 def test_the_example_brings_the_rows_its_figures_are_of(asset: str) -> None:
     # The base examples' places are synthetic, so hold no row of a real one

@@ -59,20 +59,18 @@ class Unit(StrEnum):
     POUNDS = auto()
     COUNT = auto()
     SHARE = auto()
-    # A rate held as a share, as of inflation, whose axis is written to the
-    # tenths of a per cent a narrow range of it needs
-    RATE = auto()
     # A measure written to a tenth, as years of life, deaths per 1,000, an
     # index or percentage points are
     TENTHS = auto()
 
 
-# d3's formats, with the pound as the currency the chart's locale gives
+# d3's formats, with the pound as the currency the chart's locale gives. A
+# share gives no precision, so Vega takes it from the step between ticks, and
+# 0.5%, 1% and 1.5% are never all written 1%, nor 0.05% and 0.1% both 0.1%
 _AXIS_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$~s",
     Unit.COUNT: "~s",
-    Unit.SHARE: ".0%",
-    Unit.RATE: "~%",
+    Unit.SHARE: "~%",
     # Not ~s, which writes a half as 500m; with a precision, as without one
     # Vega picks one from the ticks and writes 200 as 2e+2
     Unit.TENTHS: ",.6~g",
@@ -81,7 +79,6 @@ _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$,.0f",
     Unit.COUNT: ",.0f",
     Unit.SHARE: ".1%",
-    Unit.RATE: ".1%",
     Unit.TENTHS: ",.1f",
 }
 # Months are shown as people write them

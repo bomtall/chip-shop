@@ -4,6 +4,7 @@ import polars as pl
 import pytest
 
 from fryer.derive.world import development, emissions, health
+from fryer.ui.world import DEVELOPMENT, EMISSIONS, HEALTH
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
@@ -212,15 +213,15 @@ def test_a_place_without_a_code_is_a_grouping_but_kosovo() -> None:
 
 # Each build of no rows, or of one, as its declaration types its columns
 BUILT: Mapping[str, Callable[[], pl.DataFrame]] = {
-    "derived.world_development": lambda: _developed(
+    DEVELOPMENT: lambda: _developed(
         life_expectancy=_indicator(rows=[(ECONOMIES[0], 2024, 70.0)])
     ),
-    "derived.world_health": lambda: health(
+    HEALTH: lambda: health(
         life_expectancy=_who(rows=[]),
         healthy_life_expectancy=_who(rows=[]),
         under_five_mortality=_who(rows=[]),
     ).collect(),
-    "derived.world_emissions": lambda: emissions(
+    EMISSIONS: lambda: emissions(
         co2_and_greenhouse_gas_emissions=_owid(rows=[])
     ).collect(),
 }

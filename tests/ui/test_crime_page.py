@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import date
 from typing import TYPE_CHECKING
 
 import marimo as mo
@@ -11,10 +12,13 @@ from fryer.ui.areas import OUTLINES, REGIONS
 from fryer.ui.crime_page import (
     TITLE,
     Picked,
+    StreetCrime,
     counted_as,
     held_text,
+    published_so_far,
     region_picker,
     seasons,
+    so_far,
     street_crime,
     street_crime_page,
     type_picker,
@@ -23,7 +27,7 @@ from fryer.ui.crime_page import (
 )
 from fryer.ui.published import Outcome
 from tests.ui.crime_space import YEARS, crime_space
-from tests.ui.space import Page, page_text, read, sample_space
+from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_crime import LONDON, TYPES, busy_julys, by_region_of
 from tests.ui.test_dashboard import Address
 
@@ -39,6 +43,7 @@ BURGLARY = Picked(
     region_name="London",
     type_name="Burglary",
     counted="crimes of burglary",
+    so_far=None,
 )
 
 
@@ -65,13 +70,15 @@ def _numbers(
 
 def _drawn(*, asked: Address, space: Path) -> str:
     street = street_crime(root=space, datasets=DATASETS)
-    return read(
-        drawn=street_crime_page(
-            street=street,
-            region=region_picker(street=street, params=asked),
-            crime_type=type_picker(street=street, params=asked),
-            year=year_picker(street=street, params=asked),
-        )
+    return read(drawn=_page(street=street, asked=asked))
+
+
+def _page(*, street: StreetCrime | None, asked: Address) -> mo.Html:
+    return street_crime_page(
+        street=street,
+        region=region_picker(street=street, params=asked),
+        crime_type=type_picker(street=street, params=asked),
+        year=year_picker(street=street, params=asked),
     )
 
 
@@ -260,3 +267,52 @@ def test_the_seasons_are_drawn_once_two_years_of_months_are_published() -> None:
     assert "Burglary in London is most above the trend in July, by 84.6%" in text
     assert "most below it in January, by 7.7%." in text
     assert "Burglary against the trend, by month" in text
+
+
+def test_a_year_police_uk_is_still_publishing_says_so_wherever_it_is_drawn(
+    space: Path,
+) -> None:
+    street = street_crime(root=space, datasets=DATASETS)
+    assert street is not None
+    # As police.uk holds the newest year before its last two months
+    newest = int(NEWEST)
+    frame = street.by_region.frame.filter(pl.col("month") < date(newest, 11, 1))
+    partial = replace(street, by_region=replace(street.by_region, frame=frame))
+
+    drawn = _page(street=partial, asked=Address())
+
+    said = published_so_far(year=newest, months=10)
+    assert f"In the 10 months of {newest} published so far, by" in read(drawn=drawn)
+    specs = chart_specs(drawn=drawn)
+    for title in (
+        f"All crimes by region in {newest}",
+        f"All crimes by force in {newest}",
+        f"The LSOAs holding half of each type in {newest}",
+        f"Outcomes as first published in {newest}",
+    ):
+        assert specs[title]["title"]["subtitle"].endswith(f"; {said}")
+
+
+def test_only_the_newest_year_short_of_months_is_still_being_published(
+    space: Path,
+) -> None:
+    street = street_crime(root=space, datasets=DATASETS)
+    assert street is not None
+
+    # The newest year of the examples is whole, and the first archive's year,
+    # of December alone, is as whole as police.uk holds it
+    assert [so_far(street=street, year=int(year)) for year in YEARS] == [None, None]
+    assert "so far" not in _drawn(asked=Address(), space=space)
+
+
+def test_a_year_still_being_published_is_said_to_hold_the_months_published() -> None:
+    assert published_so_far(year=2026, months=10) == (
+        "2026 holds only the 10 months police.uk has published so far"
+    )
+    text = year_text(
+        numbers=replace(_numbers(commonest=None, change=None), months=10),
+        picked=replace(BURGLARY, so_far=published_so_far(year=2024, months=10)),
+        types=TYPES,
+    )
+
+    assert "In the 10 months of 2024 published so far, by 2 forces" in text

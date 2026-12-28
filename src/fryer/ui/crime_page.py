@@ -118,9 +118,7 @@ def street_crime(*, root: Path, datasets: Path) -> StreetCrime | None:
         types=words["crime_type"],
         forces=words["reported_by"],
         regions=region_choices(regions=held["region_code"][0]),
-        years=year_options(
-            years=held["month"][0], published_in=snapshot.run.started_at.year
-        ),
+        years=year_options(years=held["month"][0]),
         outlines=outlines,
         areas=None
         if outlines is None
@@ -176,6 +174,9 @@ class Picked:
     region_name: str
     type_name: str
     counted: str
+    # What the year lacks while police.uk is still publishing it, said
+    # wherever the page draws it; None for a year it has published whole
+    so_far: str | None
 
 
 def street_crime_page(
@@ -198,6 +199,7 @@ def street_crime_page(
         region_name=name_of(region=region.value),
         type_name=type_name,
         counted=counted_as(crime_type=crime_type.value, type_name=type_name),
+        so_far=so_far(street=street, year=int(year.value)),
     )
     return mo.vstack(
         [
@@ -206,6 +208,27 @@ def street_crime_page(
             *_shown(street=street, picked=picked),
         ]
     )
+
+
+def so_far(*, street: StreetCrime, year: int) -> str | None:
+    # Only the newest year is still being published; an older one short of
+    # months, as the first archive's, is whole as police.uk holds it
+    if year != int(street.years[0]):
+        return None
+    months = crime.months_published(by_region=street.by_region.frame, year=year)
+    if months >= crime.YEAR_OF_MONTHS:
+        return None
+    return published_so_far(year=year, months=months)
+
+
+def published_so_far(*, year: int, months: int) -> str:
+    # police.uk publishes a year a month at a time
+    return f"{year} holds only the {months} months police.uk has published so far"
+
+
+def _after(*, picked: Picked) -> str:
+    # After a subtitle of the year picked
+    return "" if picked.so_far is None else f"; {picked.so_far}"
 
 
 def counted_as(*, crime_type: str, type_name: str) -> str:
@@ -269,8 +292,9 @@ def year_text(
             " published here."
         )
     counted = _counted(numbers=numbers, picked=picked, types=types)
+    published = "published" if picked.so_far is None else "published so far"
     return (
-        f"{heading}In the {numbers.months} months of {picked.year} published, by"
+        f"{heading}In the {numbers.months} months of {picked.year} {published}, by"
         f" {numbers.forces} forces, {counted} {_against(numbers=numbers)}"
     )
 
@@ -348,7 +372,7 @@ def _across_regions(*, street: StreetCrime, picked: Picked) -> list[object]:
                 title=title,
                 subtitle=(
                     "Crimes, not rates, as no population is declared here;"
-                    " Wales, not outlined, is in the table"
+                    " Wales, not outlined, is in the table" + _after(picked=picked)
                 ),
             ),
         ),
@@ -485,7 +509,10 @@ def _by_force(*, street: StreetCrime, picked: Picked) -> list[object]:
             measure=CRIMES,
             titled=Titled(
                 title=f"{picked.type_name} by force in {picked.year}",
-                subtitle=f"In {picked.region_name}, by the force that recorded them",
+                subtitle=(
+                    f"In {picked.region_name}, by the force that recorded them"
+                    + _after(picked=picked)
+                ),
             ),
         ),
         table_view(
@@ -515,6 +542,7 @@ def _concentrated(*, street: StreetCrime, picked: Picked) -> list[object]:
                 subtitle=(
                     f"In {picked.region_name}, as a share of every LSOA where"
                     " anything was recorded, the most concentrated first"
+                    + _after(picked=picked)
                 ),
             ),
         ),
@@ -575,7 +603,10 @@ def _outcomes(*, street: StreetCrime, picked: Picked) -> list[object]:
             measure=Measure(column="share", title="Share of crimes", unit=Unit.SHARE),
             titled=Titled(
                 title=f"Outcomes as first published in {picked.year}",
-                subtitle=f"In {picked.region_name}, each type's crimes by outcome",
+                subtitle=(
+                    f"In {picked.region_name}, each type's crimes by outcome"
+                    + _after(picked=picked)
+                ),
             ),
         ),
         table_view(

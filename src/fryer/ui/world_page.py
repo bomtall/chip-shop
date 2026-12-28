@@ -195,9 +195,32 @@ def numbers_text(*, numbers: w.InNumbers) -> str:
     return heading + text
 
 
+def reported_so_far(*, year: int, countries: int, before: int) -> str:
+    # What the newest year lacks while the World Bank fills it in, adding
+    # each economy's figures as it reports them
+    return (
+        f"{year} holds only the {countries} countries that have reported both"
+        f" so far, against {before} in {year - 1}"
+    )
+
+
+def _so_far(*, world: World, year: int, countries: int) -> str | None:
+    # The newest year with fewer countries than the year before is still
+    # being filled in; an older one is as whole as it will be
+    if year != int(world.years[0]):
+        return None
+    before = w.preston(
+        development=world.development.frame, year=year - 1, place=w.WORLD
+    ).height
+    if countries >= before:
+        return None
+    return reported_so_far(year=year, countries=countries, before=before)
+
+
 def _curve(*, world: World, place: str, year: int) -> list[object]:
     curve = w.preston(development=world.development.frame, year=year, place=place)
     fit = w.fit(curve=curve)
+    so_far = _so_far(world=world, year=year, countries=curve.height)
     said = (
         "Too few countries have both figures this year to fit a curve."
         if fit is None
@@ -210,7 +233,7 @@ def _curve(*, world: World, place: str, year: int) -> list[object]:
             " Of countries of a million people or more, furthest below the curve"
             f" were {', '.join(shown(text=name) for name in fit.below)}."
         )
-    )
+    ) + ("" if so_far is None else f" {so_far}.")
     # Every other country first, so the one picked is drawn over them
     picked = sorted(set(curve["group"]) - {w.COUNTRIES})
     return [
@@ -231,6 +254,7 @@ def _curve(*, world: World, place: str, year: int) -> list[object]:
                 subtitle=(
                     "Each country, sized by its people; income on a scale of"
                     " its logarithm, at the purchasing power of the year"
+                    + ("" if so_far is None else f"; {so_far}")
                 ),
             ),
         ),

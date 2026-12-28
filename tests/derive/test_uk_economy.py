@@ -16,13 +16,11 @@ from fryer.derive.uk_economy import (
     by_month,
     by_year,
 )
+from fryer.ui.uk_economy import BY_MONTH, BY_YEAR
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-
-BY_MONTH = "derived.economic_indicators_by_month"
-BY_YEAR = "derived.balance_sheet_by_year"
 
 
 # A series id, a period as the ONS reader keys it, and its value

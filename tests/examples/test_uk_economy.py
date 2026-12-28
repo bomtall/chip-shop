@@ -6,6 +6,7 @@ import pytest
 
 from fryer.core.keys import ALL_KEY
 from fryer.derive.uk_economy import Holding, Indicator
+from fryer.ui.uk_economy import BY_MONTH, BY_YEAR
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     cited_figures,
@@ -17,8 +18,6 @@ from tests.examples.golden import derived_keys, input_fixtures
 if TYPE_CHECKING:
     from pathlib import Path
 
-BY_MONTH = "derived.economic_indicators_by_month"
-BY_YEAR = "derived.balance_sheet_by_year"
 READS = {
     BY_MONTH: {
         "ons.consumer_price_inflation": "mm23",

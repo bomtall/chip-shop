@@ -1,12 +1,13 @@
 import html
 import importlib.util
+import json
 import os
 import socket
 import sys
 import time
 from contextlib import contextmanager
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import httpx
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
 
 # A server starts in a few seconds; a page that takes far longer is broken
 TRIES, PAUSE = 300, 0.1
+# What marimo writes each chart's Vega-Lite spec into, as a JSON string of it
+SPEC = "data-data='"
 
 
 class Page(StrEnum):
@@ -77,6 +80,17 @@ def read(*, drawn: mo.Html) -> str:
     return html.unescape(drawn.text)
 
 
+def chart_specs(*, drawn: mo.Html) -> dict[str, dict[str, Any]]:
+    # Each chart's spec by its title, read from the page as marimo writes it,
+    # each quote within the attribute escaped
+    chunks = drawn.text.split(SPEC)[1:]
+    specs = [
+        json.loads(json.loads(html.unescape(chunk.partition("'")[0])))
+        for chunk in chunks
+    ]
+    return {spec["title"]["text"]: spec for spec in specs}
+
+
 def page_text(*, page: Page, root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     # The page's app as marimo runs it, with the arguments fryer ui gives it;
     # what it shows is its last cell's output, as a person reads it
@@ -103,11 +117,16 @@ def sample_console(*, folder: Path) -> Console:
 
 
 def console_of(*, folder: Path, root: Path) -> Console:
-    # Every page, as fryer ui serves them, over root. marimo writes its
-    # config, logs and state where the XDG folders say, so a test keeps them
-    # in its own folder
+    # Every page, as fryer ui serves them, over root
+    return pages_console(folder=folder, pages=CONSOLE, root=root)
+
+
+def pages_console(*, folder: Path, pages: Path, root: Path) -> Console:
+    # The pages of a folder, served as fryer ui serves the console's. marimo
+    # writes its config, logs and state where the XDG folders say, so a test
+    # keeps them in its own folder
     return Console(
-        pages=CONSOLE,
+        pages=pages,
         root=root,
         port=free_port(),
         environ={
@@ -123,7 +142,7 @@ def address(*, console: Console) -> str:
     return f"http://{HOST}:{console.port}/"
 
 
-def page_address(*, served: str, page: Page) -> str:
+def page_address(*, served: str, page: str) -> str:
     # As marimo's home page links each page of the folder it serves, the
     # slash before a page in a folder within it escaped
     return f"{served}?file={quote(page, safe='')}"

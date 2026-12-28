@@ -4,7 +4,7 @@ from fryer.core.workbook import WorkbookFormat
 from fryer.validate.raw_workbook import RawWorkbook
 from fryer.validate.validator import Check, ValidatorName
 from tests.clean.visits import CELLS, SHEET, visits
-from tests.core.workbooks import zipped
+from tests.core.workbooks import FORMATS, zipped
 from tests.validate.raw_subjects import raw_subject_of
 
 EXPECTED = "an XLSX or ODS workbook with a sheet named Table_1"
@@ -16,7 +16,7 @@ def _checked(*, data: bytes) -> Check:
     )
 
 
-@pytest.mark.parametrize("form", list(WorkbookFormat))
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_workbook_holding_its_sheet_passes(form: WorkbookFormat) -> None:
     assert _checked(data=visits(form=form, cells=CELLS, merged=())) == Check(
         validator=ValidatorName.RAW_WORKBOOK,

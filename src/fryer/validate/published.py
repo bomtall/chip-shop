@@ -6,7 +6,7 @@ from pydantic import AfterValidator, BeforeValidator, Field
 
 from fryer.core.declaration import Identifier, Key
 from fryer.core.frozen import FrozenModel
-from fryer.validate.drift import Change, MaxChange, within_change
+from fryer.validate.drift import Change, MaxChange, change_text, within_change
 from fryer.validate.validator import (
     Check,
     Subject,
@@ -95,6 +95,16 @@ class PublishedFigure(Validator):
     def _columns(self) -> frozenset[str]:
         """Name the number columns the figure reads besides those of where."""
 
+    def conditions(self) -> Conditions:
+        # Every condition the figure's rows are matched by: where's, and a
+        # share's part
+        return self.where
+
+    def read_columns(self) -> frozenset[str]:
+        # Every column the figure reads, those of its conditions too
+        named = {condition.column for condition in self.conditions()}
+        return frozenset(named) | self._columns()
+
     @abstractmethod
     def _figure(self, *, rows: pl.LazyFrame) -> float | None:
         """Work out the figure from the rows where matches, None of none."""
@@ -128,8 +138,7 @@ class PublishedFigure(Validator):
         # None when a column is missing, or one counted is not a number, which
         # is a config fix
         schema = data.collect_schema()
-        named = {condition.column for condition in self.where}
-        if not (named | self._columns()) <= set(schema.names()) or not all(
+        if not self.read_columns() <= set(schema.names()) or not all(
             schema[column].is_numeric() for column in self._columns()
         ):
             return None
@@ -137,14 +146,11 @@ class PublishedFigure(Validator):
 
     def expected(self) -> str:
         # The rule of the key the figure is of, which the console finds its
-        # check by
-        within = (
-            f"within {measured_text(value=self.max_change)} of"
-            f" {measured_text(value=self.published)}"
+        # check by, its tolerance worded as every change allowed is
+        changed = change_text(
+            centre=self.published, change=self.change, max_change=self.max_change
         )
-        if self.change is Change.SHARE:
-            within = f"{within}, as a share of it"
-        return f"{self.label}: {within}, as published at {self.source}"
+        return f"{self.label}: {changed}, as published at {self.source}"
 
 
 class PublishedTotal(PublishedFigure):
@@ -177,6 +183,10 @@ class PublishedShare(PublishedFigure):
     @override
     def _columns(self) -> frozenset[str]:
         return frozenset({self.column})
+
+    @override
+    def conditions(self) -> Conditions:
+        return (*self.where, *self.part)
 
     @override
     def _figure(self, *, rows: pl.LazyFrame) -> float | None:
