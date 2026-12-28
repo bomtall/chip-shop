@@ -1,0 +1,62 @@
+from typing import TYPE_CHECKING
+
+from fryer.run.code import derived_build
+from fryer.validate.attached import table_validators
+from fryer.validate.kinds import identifier_columns
+from fryer.validate.profiler import profile_data
+from fryer.validate.published import PublishedFigure
+from fryer.validate.validator import Baseline, Subject, ValidatorName
+from tests.examples.golden import (
+    AFTER_EVERY_KEY,
+    declaration,
+    declared_table,
+    derived_inputs,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from fryer.core.declaration import Key
+    from fryer.validate.validator import Check
+
+# The reconciliations, which judge a derived key against what it was built from
+CONSERVED = frozenset({ValidatorName.ROWS_CONSERVED, ValidatorName.TOTAL_CONSERVED})
+
+
+def derived_checks(*, asset: str, key: Key, location: Path) -> list[Check]:
+    # Every check of one key of a derived example, built from its inputs'
+    # fixtures and judged against them, as a run judges it
+    table = declared_table(asset=asset)
+    inputs = derived_inputs(asset=asset, key=key, location=location)
+    data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
+    subject = Subject(
+        asset=asset,
+        key=key,
+        data=data,
+        inputs=inputs,
+        profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
+        baseline=Baseline(previous=None, neighbours=()),
+        judged_at=AFTER_EVERY_KEY,
+    )
+    return [
+        validator.check(subject=subject)
+        for validator in table_validators(table=table, keys=None)
+    ]
+
+
+def reconciled_nothing(*, checks: list[Check]) -> list[Check]:
+    # A reconciliation that measured nothing passed by judging nothing
+    return [
+        check
+        for check in checks
+        if check.validator in CONSERVED and check.measured is None
+    ]
+
+
+def figure_keys(*, asset: str) -> frozenset[Key]:
+    # The keys the figures an asset's declaration cites are of
+    return frozenset(
+        validator.key
+        for validator in table_validators(table=declared_table(asset=asset), keys=None)
+        if isinstance(validator, PublishedFigure)
+    )

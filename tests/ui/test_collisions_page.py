@@ -1,0 +1,249 @@
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import marimo as mo
+import polars as pl
+import pytest
+
+from fryer.cli.checkout import DATASETS
+from fryer.ui.areas import OUTLINES, REGIONS
+from fryer.ui.collisions import (
+    BY_CIRCUMSTANCE,
+    BY_REGION,
+    NIGHT_AGAINST_DAY,
+    Ratios,
+    YearInNumbers,
+)
+from fryer.ui.collisions_page import (
+    TITLE,
+    circumstances_text,
+    collisions,
+    collisions_page,
+    ratios_table,
+    region_picker,
+    reporting_text,
+    year_picker,
+    year_text,
+    years_text,
+)
+from fryer.ui.published import Outcome
+from tests.ui.collisions_space import HAPPENED, collisions_space
+from tests.ui.space import Page, page_text, read, sample_space
+from tests.ui.test_dashboard import Address
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+# The newest year of the examples' collisions, which the page sums up first
+NEWEST = max(HAPPENED)
+NIGHT = NIGHT_AGAINST_DAY
+
+
+@pytest.fixture(scope="module")
+def space(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return collisions_space(folder=tmp_path_factory.mktemp("collisions"))
+
+
+def _numbers(*, share_before: float | None) -> YearInNumbers:
+    return YearInNumbers(
+        year=2024,
+        collisions=1_000,
+        casualties=1_300,
+        fatal=15,
+        recorded=240,
+        adjusted=250.4,
+        share_before=share_before,
+    )
+
+
+def _night(*, like_for_like: float | None) -> Ratios:
+    return Ratios(
+        comparison=NIGHT,
+        exposed_share=0.035,
+        unexposed_share=0.0125,
+        recorded=2.8,
+        like_for_like=like_for_like,
+    )
+
+
+def test_a_space_without_the_aggregates_has_no_collisions(tmp_path: Path) -> None:
+    # The sample export publishes neither aggregate
+    roads = collisions(root=sample_space(folder=tmp_path), datasets=DATASETS)
+
+    page = read(drawn=collisions_page(collisions=roads, region=None, year=None))
+
+    assert roads is None
+    assert f"No road collisions are published yet: they need {BY_CIRCUMSTANCE}" in page
+
+
+def test_a_space_no_run_has_published_has_no_collisions(tmp_path: Path) -> None:
+    assert collisions(root=tmp_path, datasets=DATASETS) is None
+    assert region_picker(collisions=None, params=Address()) is None
+    assert year_picker(collisions=None, params=Address()) is None
+
+
+def test_the_regions_and_years_are_picked_from_what_is_published(
+    space: Path,
+) -> None:
+    roads = collisions(root=space, datasets=DATASETS)
+
+    region = region_picker(collisions=roads, params=Address())
+    year = year_picker(collisions=roads, params=Address())
+
+    assert region is not None
+    assert year is not None
+    # The directory example's English postcodes are in a synthetic region
+    assert region.options == {
+        "Great Britain": "K03000001",
+        "E12999001": "E12999001",
+        "Scotland": "S92000003",
+        "Wales": "W92000004",
+    }
+    assert list(year.options) == sorted(HAPPENED, reverse=True)
+    assert (region.value, year.value) == ("K03000001", NEWEST)
+
+
+def test_the_page_sums_up_the_year_picked_from_the_aggregates(space: Path) -> None:
+    roads = collisions(root=space, datasets=DATASETS)
+    asked = Address(region="W92000004", year="2024")
+    region = region_picker(collisions=roads, params=asked)
+    year = year_picker(collisions=roads, params=asked)
+
+    page = read(drawn=collisions_page(collisions=roads, region=region, year=year))
+
+    assert roads is not None
+    assert "Wales in 2024" in page
+    assert "collisions in which someone was hurt" in page
+    assert f"<code>{BY_REGION}</code>: 2 keys, 2024 to 2025" in page
+    assert f"<code>{REGIONS}</code>: 2 keys, BSC to BUC" in page
+    # The map's own spec, and its numbers below it
+    assert "Fatal or serious share by region in 2024" in page
+    assert "Fatal share by speed limit and light" in page
+    assert "Dark with no lighting against dark with lights lit" in page
+    assert "Checked against published work" in page
+    assert page.count(f"<td>{Outcome.NOT_PUBLISHED}</td>") == len(roads.compared)
+    assert "Contains Department for Transport data" in page
+
+
+@pytest.mark.parametrize(
+    ("share_before", "said"),
+    [
+        (None, "25.0% of them all; as"),
+        (0.2, "25.0% of them all, against 20.0% in 2023;"),
+    ],
+)
+def test_a_year_s_adjusted_share_is_set_against_the_year_before(
+    share_before: float | None, said: str
+) -> None:
+    text = year_text(
+        numbers=_numbers(share_before=share_before),
+        named="London",
+        year=2024,
+        unplaced=0,
+    )
+
+    assert "## London in 2024" in text
+    assert "1,000 collisions in which someone was hurt" in text
+    assert "1,300 casualties, and 15 of them were fatal" in text
+    assert "250 were fatal or serious" in text
+    assert said in text
+    assert "as the police recorded them, 240." in text
+    assert "no region" not in text
+
+
+def test_collisions_placed_in_no_region_are_said_to_be_left_out() -> None:
+    text = year_text(
+        numbers=_numbers(share_before=None),
+        named="Great Britain",
+        year=2024,
+        unplaced=4,
+    )
+
+    assert text.endswith(
+        "4 more were reported in a district and LSOA the newest postcode"
+        " directory places in no region, and are counted only in the"
+        " circumstances below."
+    )
+
+
+def test_a_year_without_collisions_in_the_region_says_so() -> None:
+    text = year_text(numbers=None, named="Scotland", year=2024, unplaced=0)
+
+    assert text == "## Scotland in 2024\n\nNo collision of 2024 is published here."
+
+
+def test_the_reporting_change_is_said_at_either_end_of_the_years() -> None:
+    shares = pl.DataFrame(
+        {
+            "year": [2021, 2021, 2023, 2023],
+            "series": ["Adjusted", "As recorded"] * 2,
+            "share": [0.24, 0.225, 0.268, 0.262],
+        }
+    )
+
+    text = reporting_text(shares=shares, named="Wales")
+
+    assert text == (
+        " Of Wales's collisions, the share fatal or serious was 22.5% as"
+        " recorded and 24.0% adjusted in 2021 and 26.2% as recorded and 26.8%"
+        " adjusted in 2023."
+    )
+
+
+@pytest.mark.parametrize(
+    ("years", "said"), [((2024,), "2024"), ((2021, 2025), "2021 to 2025")]
+)
+def test_the_years_counted_together_are_said_by_their_ends(
+    years: tuple[int, ...], said: str
+) -> None:
+    assert years_text(years=years) == said
+
+
+def test_the_night_is_compared_with_the_day_as_recorded_and_like_for_like() -> None:
+    text = circumstances_text(night=_night(like_for_like=2.81), years="2021 to 2025")
+
+    assert "the years 2021 to 2025 are counted together" in text
+    assert text.endswith(
+        "At night, between midnight and 5am, 3.5% of collisions were fatal,"
+        " against 1.2% between 7am and 7pm: 2.8 times as many, and still 2.8"
+        " times on roads of the same speed limit and area."
+    )
+
+
+def test_a_night_with_no_ratio_is_not_compared() -> None:
+    text = circumstances_text(night=_night(like_for_like=None), years="2024")
+
+    assert "At night" not in text
+
+
+def test_a_ratio_not_measured_is_shown_as_a_dash() -> None:
+    table = read(drawn=mo.Html(ratios_table(contrasts=[_night(like_for_like=None)])))
+
+    assert "<td>2.8 times</td><td>—</td>" in table
+    assert f"<td>{NIGHT.held_text}</td>" in table
+
+
+def test_the_dashboard_runs_as_marimo_runs_it(
+    space: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = page_text(page=Page.COLLISIONS, root=space, monkeypatch=monkeypatch)
+
+    assert TITLE.removeprefix("# ") in text
+    assert f"Great Britain in {NEWEST}" in text
+
+
+def test_a_snapshot_without_the_outlines_draws_no_map(space: Path) -> None:
+    roads = collisions(root=space, datasets=DATASETS)
+    assert roads is not None
+    unoutlined = replace(roads, outlines=None, areas=None)
+    asked = Address()
+
+    page = read(
+        drawn=collisions_page(
+            collisions=unoutlined,
+            region=region_picker(collisions=unoutlined, params=asked),
+            year=year_picker(collisions=unoutlined, params=asked),
+        )
+    )
+
+    assert f"the snapshot holds no {REGIONS} {OUTLINES} to outline them" in page

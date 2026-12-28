@@ -13,6 +13,7 @@ from fryer.ui.charts import (
     INK,
     OTHER,
     SEQUENTIAL,
+    Categories,
     ChartError,
     Measure,
     Titled,
@@ -20,6 +21,7 @@ from fryer.ui.charts import (
     area_map,
     band_bars,
     monthly_lines,
+    ordered_lines,
     series_scale,
     yearly_lines,
 )
@@ -37,6 +39,14 @@ MONTHLY = pl.DataFrame(
 )
 YEARLY = pl.DataFrame(
     {"year": [2023, 2024], "series": ["London"] * 2, "price": [500_000, 530_000]}
+)
+# Out of their order, as a frame may hold them
+LIMITS = pl.DataFrame(
+    {
+        "category": ["30 mph", "20 mph", "30 mph"],
+        "series": ["Rural", "Urban", "Urban"],
+        "share": [0.02, 0.01, 0.015],
+    }
 )
 BANDS = pl.DataFrame(
     {
@@ -141,6 +151,30 @@ def test_yearly_lines_mark_each_year() -> None:
         "year",
         "series",
         "price",
+    ]
+
+
+def test_ordered_lines_keep_the_categories_in_the_order_given() -> None:
+    spec = ordered_lines(
+        frame=LIMITS,
+        categories=Categories(title="Speed limit", order=("20 mph", "30 mph")),
+        series=["Urban", "Rural"],
+        measure=SHARE,
+        titled=TITLED,
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert spec["mark"]["point"] == {"filled": True, "size": 64}
+    assert (encoding["x"]["sort"], encoding["x"]["title"]) == (
+        ["20 mph", "30 mph"],
+        "Speed limit",
+    )
+    assert encoding["color"]["scale"]["domain"] == ["Urban", "Rural"]
+    assert encoding["y"]["axis"]["format"] == ".0%"
+    assert [(each["title"], each.get("format")) for each in encoding["tooltip"]] == [
+        ("Speed limit", None),
+        ("Series", None),
+        ("Share", ".1%"),
     ]
 
 

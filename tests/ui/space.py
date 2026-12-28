@@ -44,6 +44,7 @@ class Page(StrEnum):
     LOOKUP = "lookup.py"
     # The subject dashboards, in a folder of their own within the console's
     HOUSE_PRICES = "dashboards/house_prices.py"
+    COLLISIONS = "dashboards/collisions.py"
 
 
 def sample_space(*, folder: Path) -> Path:

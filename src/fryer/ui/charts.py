@@ -65,6 +65,8 @@ _TOOLTIP_FORMAT: Mapping[Unit, str] = {
 }
 # Months are shown as people write them
 MONTH_FORMAT = "%B %Y"
+# A line with each of its points marked, large enough to point at
+_MARKED = alt.MarkDef(type="line", point=alt.OverlayMarkDef(filled=True, size=64))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -73,6 +75,14 @@ class Measure:
     column: str
     title: str
     unit: Unit
+
+
+@dataclass(frozen=True, kw_only=True)
+class Categories:
+    # What a chart's categories are, as its axis names them, as the hour of
+    # the day or the speed limit, and their order
+    title: str
+    order: tuple[str, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -215,8 +225,7 @@ def yearly_lines(
     titled: Titled,
 ) -> alt.TopLevelMixin:
     # A point a year, each marked, with a tooltip of its own
-    mark = alt.MarkDef(type="line", point=alt.OverlayMarkDef(filled=True, size=64))
-    chart = alt.Chart(frame, mark=mark).encode(
+    chart = alt.Chart(frame, mark=_MARKED).encode(
         # A number, so a long run of years is labelled every few, not each
         x=alt.X(
             "year:Q",
@@ -228,6 +237,38 @@ def yearly_lines(
         color=_colour(series=series),
         tooltip=[
             alt.Tooltip("year:Q", title="Year", format="d"),
+            alt.Tooltip("series:N", title="Series"),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return _framed(chart=chart, titled=titled)
+
+
+def ordered_lines(
+    *,
+    frame: pl.DataFrame,
+    categories: Categories,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw one line per series across categories in order, each point marked.
+
+    frame has category, one of the categories, series and the measure's column.
+    """
+    across = categories.title
+    category = alt.X(
+        "category:O",
+        sort=list(categories.order),
+        title=across,
+        axis=alt.Axis(labelAngle=0),
+    )
+    chart = alt.Chart(frame, mark=_MARKED).encode(
+        x=category,
+        y=_y(measure=measure),
+        color=_colour(series=series),
+        tooltip=[
+            alt.Tooltip("category:O", title=across),
             alt.Tooltip("series:N", title="Series"),
             tooltip_of(measure=measure),
         ],
