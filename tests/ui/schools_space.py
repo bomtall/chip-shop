@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from fryer.ui.schools import BY_AREA, PERCENTILES
+from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS
 from tests.examples.golden import input_fixtures
 from tests.fetch.local import CSV
 from tests.ui.dashboard_space import (
@@ -13,7 +13,6 @@ from tests.ui.dashboard_space import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-RESULTS = "dfe.key_stage_4_school_performance"
 # The examples of both aggregates bring the same synthetic schools, in the
 # council the directory example places in a region
 SCHOOLS = input_fixtures(asset=PERCENTILES, read=RESULTS)

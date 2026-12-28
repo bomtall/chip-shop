@@ -5,34 +5,43 @@ import pytest
 
 from fryer.derive.house_prices import BAND
 from fryer.ui import house_prices as prices
+from fryer.ui.charts import OTHER
 from fryer.ui.house_prices import (
     ENGLAND_AND_WALES,
+    STANDARD,
     Fall,
     YearInNumbers,
+    held_regions,
     in_numbers,
     monthly_means,
     monthly_sales,
     name_of,
+    outside_sales,
+    property_series,
     region_choices,
     regional_medians,
     shown_bands,
     steepest_fall,
-    summary_year,
     yearly_medians,
+    yearly_series,
 )
 
-LONDON, WALES = "E12000007", "W92000004"
-STANDARD, ADDITIONAL = "standard_price_paid_entry", "additional_price_paid_entry"
+LONDON, WALES, EAST_MIDLANDS = "E12000007", "W92000004", "E12000004"
+# Where the directory places the few sales on the border it puts outside
+# England and Wales
+SCOTLAND = "S92000003"
+ADDITIONAL = "additional_price_paid_entry"
 # Synthetic sales as the aggregates count them
 BY_REGION = pl.LazyFrame(
     {
-        "region_code": [LONDON, LONDON, LONDON, WALES, LONDON],
+        "region_code": [LONDON, LONDON, LONDON, WALES, LONDON, SCOTLAND],
         "month": [
             date(2023, 6, 1),
             date(2024, 1, 1),
             date(2024, 1, 1),
             date(2024, 1, 1),
             date(2024, 2, 1),
+            date(2024, 3, 1),
         ],
         "property_type": [
             "terraced",
@@ -40,27 +49,47 @@ BY_REGION = pl.LazyFrame(
             "flats_or_maisonettes",
             "terraced",
             "other",
+            "detached",
         ],
-        "old_new": ["old", "old", "new", "old", "old"],
+        "old_new": ["old", "old", "new", "old", "old", "old"],
         "tenure_duration": [
             "freehold",
             "freehold",
             "leasehold",
             "freehold",
             "freehold",
+            "freehold",
         ],
-        "transaction_type": [STANDARD, STANDARD, STANDARD, STANDARD, ADDITIONAL],
-        "sales": [2, 3, 1, 4, 5],
-        "total_price": [800_000, 1_500_000, 600_000, 800_000, 9_000_000],
+        "transaction_type": [STANDARD] * 4 + [ADDITIONAL, STANDARD],
+        "sales": [2, 3, 1, 4, 5, 1],
+        "total_price": [800_000, 1_500_000, 600_000, 800_000, 9_000_000, 300_000],
     }
 )
 BY_BAND = pl.LazyFrame(
     {
-        "year": [2023, 2023, 2024, 2024, 2024, 2024, 2024],
-        "region_code": [LONDON, LONDON, LONDON, LONDON, LONDON, WALES, LONDON],
-        "transaction_type": [STANDARD] * 6 + [ADDITIONAL],
-        "band_top": [400_000, 420_000, 248_000, 250_000, 600_000, 200_000, 900_000],
-        "sales": [1, 1, 10, 30, 2, 4, 5],
+        "year": [2023, 2023, 2024, 2024, 2024, 2024, 2024, 2024],
+        "region_code": [
+            LONDON,
+            LONDON,
+            LONDON,
+            LONDON,
+            LONDON,
+            WALES,
+            LONDON,
+            SCOTLAND,
+        ],
+        "transaction_type": [STANDARD] * 6 + [ADDITIONAL, STANDARD],
+        "band_top": [
+            400_000,
+            420_000,
+            248_000,
+            250_000,
+            600_000,
+            200_000,
+            900_000,
+            300_000,
+        ],
+        "sales": [1, 1, 10, 30, 2, 4, 5, 1],
     }
 )
 
@@ -78,6 +107,27 @@ def test_england_and_wales_is_chosen_first_and_the_rest_by_code() -> None:
     }
 
 
+def test_no_region_outside_england_and_wales_is_offered() -> None:
+    # Land Registry registers homes in England and Wales alone, so the few
+    # the directory places in Scotland are no market of their own
+    assert sorted(held_regions(by_band=BY_BAND)) == [LONDON, WALES]
+
+
+def test_sales_placed_outside_england_and_wales_count_in_it_alone() -> None:
+    both, *regions = (
+        in_numbers(by_region=BY_REGION, by_band=BY_BAND, region=region, year=2024)
+        for region in (ENGLAND_AND_WALES, LONDON, WALES)
+    )
+    outside = outside_sales(by_band=BY_BAND, year=2024)
+
+    assert outside == 1
+    assert outside_sales(by_band=BY_BAND, year=2023) == 0
+    # Every region's, and the one placed in Scotland
+    assert both is not None
+    assert both.sales == sum(each.sales for each in regions if each) + outside
+    assert SCOTLAND not in regional_medians(by_band=BY_BAND, year=2024)["code"]
+
+
 def test_monthly_sales_are_of_standard_sales_by_property_type() -> None:
     sales = monthly_sales(by_region=BY_REGION, region=LONDON)
 
@@ -86,6 +136,18 @@ def test_monthly_sales_are_of_standard_sales_by_property_type() -> None:
         (date(2024, 1, 1), "Flats and maisonettes", 1),
         (date(2024, 1, 1), "Terraced", 3),
     ]
+    assert property_series(sales=sales) == list(prices.PROPERTY_TYPES.values())
+
+
+def test_a_standard_sale_of_no_type_the_charts_name_is_drawn_as_other() -> None:
+    # Land Registry types a sale other in the additional category alone, but
+    # one typed so in the standard draws the page all the same
+    typed = BY_REGION.with_columns(transaction_type=pl.lit(STANDARD))
+
+    sales = monthly_sales(by_region=typed, region=LONDON)
+
+    assert (date(2024, 2, 1), OTHER, 5) in sales.rows()
+    assert property_series(sales=sales) == [*prices.PROPERTY_TYPES.values(), OTHER]
 
 
 def test_england_and_wales_adds_up_every_region() -> None:
@@ -122,13 +184,18 @@ def test_england_and_wales_s_medians_are_shown_once() -> None:
 
 
 @pytest.mark.parametrize(
-    ("years", "published_in", "summed"),
-    [([2023, 2024, 2025], 2025, 2024), ([2025], 2025, 2025)],
+    ("region", "series"),
+    [
+        (ENGLAND_AND_WALES, ["England and Wales"]),
+        (LONDON, ["England and Wales", "London"]),
+        # Named before England and Wales, and drawn after it all the same
+        (EAST_MIDLANDS, ["England and Wales", "East Midlands"]),
+    ],
 )
-def test_the_year_summed_up_is_the_newest_over_when_published(
-    years: list[int], published_in: int, summed: int
+def test_england_and_wales_takes_the_first_colour_whichever_region_is_picked(
+    region: str, series: list[str]
 ) -> None:
-    assert summary_year(years=years, published_in=published_in) == summed
+    assert yearly_series(region=region) == series
 
 
 def test_a_year_in_numbers_is_of_standard_sales_with_the_additional_apart() -> None:

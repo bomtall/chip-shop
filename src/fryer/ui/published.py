@@ -2,14 +2,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from fryer.core.vocabulary import ColumnKind
 from fryer.run.status import excused
+from fryer.ui.charts import Unit
 from fryer.validate.attached import table_validators
-from fryer.validate.published import PublishedFigure
+from fryer.validate.published import PublishedFigure, PublishedShare
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from fryer.core.declaration import AssetName, Declaration
+    from fryer.core.declaration import AssetName, Declaration, Table
     from fryer.store.exported import Exported
     from fryer.store.ledger_export import CheckRow
     from fryer.ui.snapshot import Snapshot
@@ -36,6 +38,9 @@ class Compared:
     figure: PublishedFigure
     outcome: Outcome
     measured: float | None
+    # How the figure is written, as a chart writes its unit; None for a
+    # number of no unit, written as the declaration writes it
+    unit: Unit | None
 
 
 def compared(
@@ -47,7 +52,13 @@ def compared(
     # The figures are said once, in the declarations, and measured once, as
     # the run judged the key, so the page shows both as they were recorded
     return tuple(
-        _compared(exported=exported, snapshot=snapshot, asset=asset, figure=figure)
+        _compared(
+            exported=exported,
+            snapshot=snapshot,
+            asset=asset,
+            figure=figure,
+            unit=unit_of(figure=figure, table=declaration.table),
+        )
         for asset, declaration in declarations.items()
         if declaration.table is not None
         for figure in table_validators(table=declaration.table, keys=declaration.keys)
@@ -55,13 +66,33 @@ def compared(
     )
 
 
+def unit_of(*, figure: PublishedFigure, table: Table) -> Unit | None:
+    # A share is a share whatever it counts; any other figure has the unit
+    # of the column it is of, as money has
+    if isinstance(figure, PublishedShare):
+        return Unit.SHARE
+    column = table.columns.get(figure.column)
+    if column is not None and column.kind == ColumnKind.MONEY_GBP:
+        return Unit.POUNDS
+    return None
+
+
 def _compared(
-    *, exported: Exported, snapshot: Snapshot, asset: AssetName, figure: PublishedFigure
+    *,
+    exported: Exported,
+    snapshot: Snapshot,
+    asset: AssetName,
+    figure: PublishedFigure,
+    unit: Unit | None,
 ) -> Compared:
     content = snapshot.keys.get(asset, {}).get(figure.key)
     if content is None:
         return Compared(
-            asset=asset, figure=figure, outcome=Outcome.NOT_PUBLISHED, measured=None
+            asset=asset,
+            figure=figure,
+            outcome=Outcome.NOT_PUBLISHED,
+            measured=None,
+            unit=unit,
         )
     found = [
         check
@@ -72,7 +103,11 @@ def _compared(
     ]
     if not found:
         return Compared(
-            asset=asset, figure=figure, outcome=Outcome.NOT_JUDGED, measured=None
+            asset=asset,
+            figure=figure,
+            outcome=Outcome.NOT_JUDGED,
+            measured=None,
+            unit=unit,
         )
     # The newest, as the same content may have been judged again
     check = found[-1]
@@ -81,6 +116,7 @@ def _compared(
         figure=figure,
         outcome=_outcome(exported=exported, check=check),
         measured=None if check.measured is None else float(check.measured),
+        unit=unit,
     )
 
 
