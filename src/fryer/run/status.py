@@ -22,14 +22,20 @@ class StatusError(Exception):
 
 def status(*, checked_at: datetime, exported: Exported) -> StatusOutput:
     # Judged from the ledger export alone, as every reader judges
-    snapshots = published_snapshots(entries=exported.snapshot_entries)
     return StatusOutput(
         checked_at=checked_at,
         last_run=exported.runs[-1] if exported.runs else None,
         held=held_keys(exported=exported),
         held_assets=tuple(_held_assets(exported=exported)),
-        freshness=tuple(_freshness(exported=exported, snapshots=snapshots)),
+        freshness=freshness(exported=exported),
     )
+
+
+def freshness(*, exported: Exported) -> tuple[AssetFreshness, ...]:
+    # Each asset readers see, its newest key and when it last changed, as
+    # status and every dashboard say it
+    snapshots = published_snapshots(entries=exported.snapshot_entries)
+    return tuple(_freshness(exported=exported, snapshots=snapshots))
 
 
 def published_snapshots(
@@ -142,23 +148,26 @@ def _failed_checks(
     # A waived check is recorded failed, as measured, but holds nothing, so
     # status lists only what is still failing, as the run's alert does, and
     # the waived ones apart
-    excused = {
-        (waiver.content_hash, waiver.validator, waiver.column_name, waiver.measured)
-        for waiver in exported.waivers
-        if waiver.run == run and KeyRef.of(item=waiver) == ref
-    }
     return [
         check
         for check in exported.checks
         if check.run == run
         and KeyRef.of(item=check) == ref
         and not check.passed
-        and (
-            (check.content_hash, check.validator, check.column_name, check.measured)
-            in excused
-        )
-        == waived
+        and excused(exported=exported, check=check) == waived
     ]
+
+
+def excused(*, exported: Exported, check: CheckRow) -> bool:
+    # A waiver applied in the run the check was recorded in, to the same
+    # content and the same finding
+    return any(
+        waiver.run == check.run
+        and KeyRef.of(item=waiver) == KeyRef.of(item=check)
+        and (waiver.content_hash, waiver.validator, waiver.column_name, waiver.measured)
+        == (check.content_hash, check.validator, check.column_name, check.measured)
+        for waiver in exported.waivers
+    )
 
 
 def _freshness(

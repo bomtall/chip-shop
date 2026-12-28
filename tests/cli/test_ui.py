@@ -49,8 +49,13 @@ def test_the_console_serves_every_page_of_the_space_status_reads(
 
 
 def test_the_tests_name_every_page_in_the_folder_served() -> None:
-    # So the browser test of the home page looks for a link to each
-    pages = {each.name for each in CONSOLE.glob("*.py")} - {"__init__.py"}
+    # So the browser test of the home page looks for a link to each, the
+    # dashboards' in their folder within it too, as marimo serves those
+    pages = {
+        each.relative_to(CONSOLE).as_posix()
+        for each in CONSOLE.rglob("*.py")
+        if each.name != "__init__.py"
+    }
 
     assert pages == set(Page)
 

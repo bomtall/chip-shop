@@ -1,0 +1,84 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-11"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-11"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_layout_before_april_2025"
+key = "2026-11"
+# One sheet of ICBs, Virtual Ward Data, and none of providers, as every month
+# to March 2025
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "notes_numbered_otherwise"
+key = "2026-11"
+# Occupancy defined by a note 6, as when a note is added before it
+build_error = "Occupancy % (see note 5) not in the table"
+
+[[variants]]
+name = "an_error_in_an_occupancy"
+key = "2026-11"
+# #DIV/0! for a provider of no beds, where the source leaves the cell blank
+build_error = "1 cells of sheet Virtual Ward Data - Provider, the first H20, hold an error"
+
+# The table
+
+[[variants]]
+name = "a_provider_listed_twice"
+key = "2026-11"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_code"
+key = "2026-11"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2026-11"
+caught_by = [{ validator = "minimum", column_name = "capacity" }]
+
+[[variants]]
+name = "a_month_without_englands_row"
+key = "2026-11"
+# Without England's row, the largest counts are a provider's
+caught_by = [
+    { validator = "maximum", column_name = "capacity" },
+    { validator = "maximum", column_name = "patients" },
+]
+
+[[variants]]
+name = "occupancy_written_as_a_percentage"
+key = "2026-11"
+# 75 for 0.75, as the column's heading of % would have it
+caught_by = [
+    { validator = "minimum", column_name = "occupancy" },
+    { validator = "maximum", column_name = "occupancy" },
+]

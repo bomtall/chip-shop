@@ -1,0 +1,98 @@
+name = "nhs_england.virtual_wards_by_icb"
+description = "The capacity of virtual wards in England, per 100,000 patients registered with a GP, the patients on them and their occupancy, by integrated care board (ICB) and for England, as reported in each month's last situation report, from NHS England's monthly virtual ward statistics, one key per month."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Virtual Ward Capacity and Occupancy Statistics. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each month's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of ICBs holds the table, its header in row 16 from
+# column B, below the title, the month and the source's other notes; the
+# notes and the providers are on sheets of their own
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Virtual Ward Data - ICB", header = "B16" }
+
+[keys]
+kind = "discovered"
+step = "month"
+# The work area's own page, from the statistics site's REST API: a month is
+# added each month, and a month's file is its link of Monthly Virtual Ward
+# and the month, to a spreadsheet; the national time series of each year is
+# passed over. A revised month's file replaces its link, so the key moves to
+# the new file. The start is the first month of 2026-27, NHS England's
+# financial year, so a first backfill is short; every month from April 2025,
+# when the sheet was named for ICBs, is laid out alike
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=101064&_fields=link,content", media_type = "application/json", names = ["Monthly Virtual Ward %B %Y"], suffix = ".xlsx", start = "2026-04" }
+
+[table]
+# The sheet names its columns in its header row, each with the note that
+# defines it, so a release that numbers its notes otherwise fails the build
+header_row = true
+# A row an ICB, and England's first, whose region, region code and ICB code
+# are -
+primary_key = ["icb_code"]
+
+# In the order of the source's columns
+
+# The NHS England region, by its name, as London, and its code, as Y56
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+[table.columns.region_code]
+dtype = "str"
+source_name = "Region Code"
+
+# The ICB's ODS code, three letters and digits, or five for an ICB formed by
+# a merger in April 2026
+[table.columns.icb_code]
+dtype = "str"
+source_name = "ICB code"
+
+# England's is England
+[table.columns.icb_name]
+dtype = "str"
+source_name = "Name"
+
+# Virtual ward beds. England's row held 12,326 to 12,598 in each month from
+# April to November 2026, and the ICBs' 82 to 898, so the bounds catch a
+# count below nought, a month in thousands and a month without England's row
+[table.columns.capacity]
+dtype = "i64"
+source_name = "Virtual Ward Capacity (see note 1)"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 50_000] }
+
+# The beds per 100,000 patients registered with a GP, written to one place in
+# some months and in full in others
+[table.columns.capacity_per_100000_registered]
+dtype = "f64"
+source_name = "Virtual Ward Capacity per 100,000 GP registered population (see note 2)"
+digits = 15
+
+# The patients registered with a GP, counted in one month the notes name:
+# England's 63.7 million in those months, and the largest ICB's 4.7 million,
+# so the bounds catch a month without England's row
+[table.columns.registered_population]
+dtype = "i64"
+source_name = "GP registered population (see note 3)"
+bounds = { minimum = [0, 1_000_000], maximum = [20_000_000, 100_000_000] }
+
+# The patients on a virtual ward at 8am on the Thursday before the month's last
+# report: England's 8,571 to 9,684 in those months, an ICB's 21 to 952
+[table.columns.patients]
+dtype = "i64"
+source_name = "Patients in a Virtual Ward (see notes 1 and 4)"
+bounds = { minimum = [0, 1_000], maximum = [4_000, 50_000] }
+
+# The patients as a share of the capacity, from 0 to 1, though headed %, so
+# the bounds catch one written as a percentage; 100%* where the patients
+# outnumber the beds, which the source takes for a slip in what was reported,
+# read as null, as the patients and the capacity are still given
+[table.columns.occupancy]
+dtype = "f64"
+source_name = "Occupancy % (see note 5)"
+digits = 15
+nulls = ["100%*"]
+bounds = { minimum = [0, 0.9], maximum = [0.5, 1] }

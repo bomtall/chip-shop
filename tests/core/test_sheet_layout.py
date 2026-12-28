@@ -10,6 +10,7 @@ from fryer.core.sheet_layout import (
     cell_at,
     column_letters,
     layout_of,
+    period_columns_of,
 )
 
 FETCH = {
@@ -21,7 +22,7 @@ FETCH = {
 NEEDS = "http_spreadsheet needs params.sheet and params.header"
 
 
-def _source(*, params: dict[str, str | int]) -> Source:
+def _source(*, params: dict[str, str | int | bool]) -> Source:
     return Source.model_validate({**FETCH, "params": params})
 
 
@@ -100,3 +101,31 @@ def test_a_header_that_is_no_cell_is_refused() -> None:
         layout_of(source=_source(params={"sheet": "Table 1", "header": "6A"}))
 
     assert "'6A' is not a cell" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        pytest.param({}, False, id="not given"),
+        pytest.param({"period_columns": False}, False, id="false"),
+        pytest.param({"period_columns": True}, True, id="true"),
+    ],
+)
+def test_a_source_says_whether_its_periods_are_columns(
+    params: dict[str, str | int | bool], *, expected: bool
+) -> None:
+    source = _source(params={"sheet": "Table 1", "header": "A6", **params})
+
+    assert period_columns_of(source=source) is expected
+
+
+@pytest.mark.parametrize("periods", ["true", 1])
+def test_whether_periods_are_columns_is_a_flag(periods: str | int) -> None:
+    source = _source(
+        params={"sheet": "Table 1", "header": "A6", "period_columns": periods}
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        period_columns_of(source=source)
+
+    assert "params.period_columns is true or false" in str(raised.value)

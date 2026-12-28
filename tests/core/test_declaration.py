@@ -26,6 +26,7 @@ from tests.core.declarations import (
     GOVUK_SPREADSHEET,
     MINIMAL,
     SPREADSHEET,
+    WIDE_SPREADSHEET,
     derived,
     ranged,
     write_declaration,
@@ -1077,6 +1078,66 @@ def test_a_table_on_a_sheet_needs_its_layout(
     assert old in SPREADSHEET
     text = SPREADSHEET.replace(old, new, 1)
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_table_of_period_columns_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=WIDE_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_columns"] is True
+
+
+# The period and the value as WIDE_SPREADSHEET declares them, each read by its
+# own name alone, as the reader adds them
+DECLARED_PERIOD = '[table.columns.period]\ndtype = "i64"\n'
+DECLARED_VALUE = '[table.columns.value]\ndtype = "i64"\n'
+DECLARE_BOTH = (
+    "table: params.period_columns reads each period's column as rows of period and"
+    " value, so the table declares both, each read by its own name alone"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            'period_columns = "true"\n',
+            "source.params: params.period_columns is true or false",
+            id="not a flag",
+        ),
+        pytest.param(
+            DECLARED_VALUE,
+            '[table.columns.homes]\ndtype = "i64"\n',
+            DECLARE_BOTH,
+            id="no value",
+        ),
+        pytest.param(
+            DECLARED_PERIOD,
+            f'{DECLARED_PERIOD}source_name = "Year"\n',
+            DECLARE_BOTH,
+            id="another name",
+        ),
+        pytest.param(
+            DECLARED_VALUE,
+            f'{DECLARED_VALUE}also_named = ["Homes"]\n',
+            DECLARE_BOTH,
+            id="two names",
+        ),
+    ],
+)
+def test_a_table_of_period_columns_declares_its_period_and_value(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)
 

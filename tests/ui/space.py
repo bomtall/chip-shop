@@ -7,6 +7,7 @@ import time
 from contextlib import contextmanager
 from enum import StrEnum
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 import httpx
 
@@ -41,6 +42,8 @@ class Page(StrEnum):
     PROMOTION = "promotion.py"
     VERSION = "version.py"
     LOOKUP = "lookup.py"
+    # The subject dashboards, in a folder of their own within the console's
+    HOUSE_PRICES = "dashboards/house_prices.py"
 
 
 def sample_space(*, folder: Path) -> Path:
@@ -73,7 +76,7 @@ def page_text(*, page: Page, root: Path, monkeypatch: pytest.MonkeyPatch) -> str
     # what it shows is its last cell's output, as a person reads it
     monkeypatch.setattr(sys, "argv", [page, "--root", str(root)])
     spec = importlib.util.spec_from_file_location(
-        page.removesuffix(".py"), CONSOLE / page
+        page.removesuffix(".py").replace("/", "."), CONSOLE / page
     )
     assert spec is not None
     assert spec.loader is not None
@@ -94,11 +97,16 @@ def sample_console(*, folder: Path) -> Console:
 
 
 def console_of(*, folder: Path, root: Path) -> Console:
-    # Every page, as fryer ui serves them, over root. marimo writes its
-    # config, logs and state where the XDG folders say, so a test keeps them
-    # in its own folder
+    # Every page, as fryer ui serves them, over root
+    return pages_console(folder=folder, pages=CONSOLE, root=root)
+
+
+def pages_console(*, folder: Path, pages: Path, root: Path) -> Console:
+    # The pages of a folder, served as fryer ui serves the console's. marimo
+    # writes its config, logs and state where the XDG folders say, so a test
+    # keeps them in its own folder
     return Console(
-        pages=CONSOLE,
+        pages=pages,
         root=root,
         port=free_port(),
         environ={
@@ -114,9 +122,10 @@ def address(*, console: Console) -> str:
     return f"http://{HOST}:{console.port}/"
 
 
-def page_address(*, served: str, page: Page) -> str:
-    # As marimo's home page links each page of the folder it serves
-    return f"{served}?file={page}"
+def page_address(*, served: str, page: str) -> str:
+    # As marimo's home page links each page of the folder it serves, the
+    # slash before a page in a folder within it escaped
+    return f"{served}?file={quote(page, safe='')}"
 
 
 def wait_until_served(*, console: Console) -> None:

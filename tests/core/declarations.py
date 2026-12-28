@@ -147,6 +147,53 @@ nulls = [".."]
 digits = 15
 """
 
+# A table of a column a year, as tests.clean.homes lays it out, read as a row
+# for each area and year: its id columns declared, and its period and value
+WIDE_SPREADSHEET = """\
+name = "example.homes"
+description = "Synthetic homes by area, a year a column, from a workbook."
+licence = "OGL-3.0"
+attribution = "Synthetic"
+
+[source]
+fetch = "http_spreadsheet"
+url = "https://data.example.org/homes-{key}.xlsx"
+hosts = ["data.example.org"]
+terms = "https://data.example.org/terms"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+sheet = "Table_2"
+header = "A3"
+period_columns = true
+
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+primary_key = ["area_code", "period"]
+header_row = true
+
+[table.columns.area_code]
+dtype = "str"
+source_name = "Area code"
+
+[table.columns.area_name]
+dtype = "str"
+source_name = "Area name"
+
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+[table.columns.period]
+dtype = "i64"
+
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]", "[c]", "[z]", ".."]
+"""
 # The same table on a sheet of a workbook a GOV.UK page attaches, found by how
 # its filename starts and ends
 GOVUK_SPREADSHEET = SPREADSHEET.replace(
