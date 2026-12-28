@@ -10,7 +10,7 @@ Like the plan, this file is temporary. A step's row is ticked when it merges, an
 2. Once the gate passes, the changes are committed, the branch is pushed and the work stops.
 3. A pull request is opened, and you review its diff. The step's "look at" column says where to spend the time.
 4. Anything the review finds is fixed on the same branch and pushed again.
-5. The other owner approves, CI passes, it merges.
+5. The other owner approves, or another agent reviews it as [AGENTS.md](AGENTS.md#merging-a-pull-request) allows; CI passes; it merges.
 6. The next step starts from the updated `main`.
 
 A step that turns out too big to review in one sitting is split before it is reviewed, not after.
