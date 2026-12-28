@@ -3,14 +3,12 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.error import CleanError
-from fryer.core.sheet_layout import PERIOD, VALUE
+from fryer.core.sheet_layout import ADDED, PERIOD, VALUE
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fryer.core.declaration import Table
-
-ADDED = (PERIOD, VALUE)
 
 
 def period_rows(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:

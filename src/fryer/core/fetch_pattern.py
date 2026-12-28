@@ -2,6 +2,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.sheet_layout import (
+    ADDED,
     PERIOD,
     PERIOD_COLUMNS,
     VALUE,
@@ -94,7 +95,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
     # The reader adds the period and the value under their own names, so no
     # column is read from a header cell, which names an id column or a period
     read = table.read_names()
-    if periods and any(read.get(name) != (name,) for name in (PERIOD, VALUE)):
+    if periods and any(read.get(name) != (name,) for name in ADDED):
         msg = (
             f"table: params.{PERIOD_COLUMNS} reads each period's column as rows of"
             f" {PERIOD} and {VALUE}, so the table declares both, each read by its"

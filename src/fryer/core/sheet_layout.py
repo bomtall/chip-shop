@@ -19,6 +19,7 @@ HEADER = "header"
 PERIOD_COLUMNS = "period_columns"
 PERIOD = "period"
 VALUE = "value"
+ADDED = (PERIOD, VALUE)
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
