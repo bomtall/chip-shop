@@ -425,7 +425,6 @@ def test_a_probe_asks_for_the_count_alone_and_gives_the_layers_version() -> None
     assert routes.places() == [ROBOTS, COUNT]
     # Asked as the fetch records it, so a probe compares with the fetch's url
     assert probed.url == ASKED
-    assert probed.final_url == COUNT
     assert probed.etag == VERSION
     assert probed.last_modified == datetime(2024, 2, 27, 18, 18, 23, tzinfo=UTC)
     # The count's size is not the pages', so there is none to compare

@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -247,8 +248,12 @@ def test_config_becomes_a_change_from_the_previous_version() -> None:
     )
 
 
-def test_a_negative_change_from_the_previous_version_is_refused() -> None:
+@pytest.mark.parametrize("max_change", [-1, math.inf])
+def test_a_change_from_the_previous_version_out_of_range_is_refused(
+    max_change: float,
+) -> None:
+    # An infinite one would judge a share of a previous 0 as NaN, and fail
     with pytest.raises(ValidationError) as raised:
-        RowCountChange(change=Change.SHARE, max_change=-1)
+        RowCountChange(change=Change.SHARE, max_change=max_change)
 
     assert "max_change\n" in str(raised.value)

@@ -1,5 +1,3 @@
-import csv
-import io
 import zipfile
 from typing import TYPE_CHECKING, override
 
@@ -11,15 +9,15 @@ from fryer.core.zip_members import (
     member_chunks,
     named_members,
 )
+from fryer.validate.csv_rows import NOT_CSV, rows_of_another_width
 from fryer.validate.raw import RawSubject, RawValidator
 from fryer.validate.validator import Check, ValidatorName, measured_text
 
 if TYPE_CHECKING:
     from typing import BinaryIO
 
-# What reading a member as CSV raises, besides what reading the zip does; text
-# that is not UTF-8 raises a UnicodeDecodeError, which UNREADABLE holds
-NOT_CSV = (*UNREADABLE, csv.Error)
+# What reading a member as CSV raises, and what reading the zip does
+NOT_ZIPPED_CSV = (*UNREADABLE, *NOT_CSV)
 
 
 class RawZipMembers(RawValidator):
@@ -83,7 +81,7 @@ class RawZipFieldCount(RawValidator):
                 other = self._other_rows(stream=stream)
                 passed = other == 0
                 measured = measured_text(value=other)
-            except NOT_CSV as error:
+            except NOT_ZIPPED_CSV as error:
                 passed = False
                 measured = f"not readable as CSV: {error}"
         return Check(
@@ -101,19 +99,10 @@ class RawZipFieldCount(RawValidator):
     def _other_rows(self, *, stream: BinaryIO) -> int:
         with zipfile.ZipFile(stream) as archive:
             return sum(
-                _other_rows(archive=archive, info=info, fields=self.fields)
+                self._member_rows(archive=archive, info=info)
                 for info in named_members(archive=archive, members=self.members)
             )
 
-
-def _other_rows(
-    *, archive: zipfile.ZipFile, info: zipfile.ZipInfo, fields: int | None
-) -> int:
-    # A row at a time, so a member larger than memory is judged; strict, so a
-    # quote left open is an error, not a field that runs to the end
-    with archive.open(info) as member:
-        text = io.TextIOWrapper(member, encoding="utf-8-sig", newline="")
-        # A byte order mark is dropped, as the build drops it
-        rows = csv.reader(text, strict=True)
-        width = len(next(rows, [])) if fields is None else fields
-        return sum(len(row) != width for row in rows)
+    def _member_rows(self, *, archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> int:
+        with archive.open(info) as member:
+            return rows_of_another_width(stream=member, fields=self.fields)

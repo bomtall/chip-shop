@@ -1,10 +1,10 @@
-import textwrap
 from typing import TYPE_CHECKING, NoReturn
 
 from fryer.core.declaration import RAW_PREFIX, AssetName, Declaration
 from fryer.core.frozen import FrozenModel
 from fryer.core.keys import key_problems
 from fryer.core.load import DeclarationError, load_declaration
+from fryer.core.problems import listed
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -120,6 +120,5 @@ def _upstream_first(*, inputs: Mapping[str, tuple[str, ...]]) -> tuple[str, ...]
 
 
 def _refuse(*, directory: Path, problems: list[str]) -> NoReturn:
-    listed = "\n".join(textwrap.indent(problem, "  ") for problem in problems)
-    msg = f"{directory} does not hold a valid graph:\n{listed}"
-    raise GraphError(msg)
+    heading = f"{directory} does not hold a valid graph"
+    raise GraphError(listed(heading=heading, problems=problems))

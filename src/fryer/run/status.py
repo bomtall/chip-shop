@@ -109,7 +109,7 @@ def waived_checks(*, exported: Exported, held: HeldKey) -> tuple[Check, ...]:
         _check(row=check)
         for check in _failed_checks(
             exported=exported,
-            ref=KeyRef(asset=held.asset, key=held.key),
+            ref=KeyRef.of(item=held),
             run=held.run,
             waived=True,
         )
@@ -145,13 +145,13 @@ def _failed_checks(
     excused = {
         (waiver.content_hash, waiver.validator, waiver.column_name, waiver.measured)
         for waiver in exported.waivers
-        if waiver.run == run and KeyRef(asset=waiver.asset, key=waiver.key) == ref
+        if waiver.run == run and KeyRef.of(item=waiver) == ref
     }
     return [
         check
         for check in exported.checks
         if check.run == run
-        and KeyRef(asset=check.asset, key=check.key) == ref
+        and KeyRef.of(item=check) == ref
         and not check.passed
         and (
             (check.content_hash, check.validator, check.column_name, check.measured)

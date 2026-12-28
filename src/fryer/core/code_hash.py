@@ -1,5 +1,6 @@
 import ast
 import hashlib
+from collections import defaultdict
 from enum import StrEnum, auto
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
@@ -40,6 +41,14 @@ class RefusedName(StrEnum):
     DICT = "__dict__"
 
 
+# A module's table of every loaded module, by name. Refused wherever it is
+# written as names and attributes, sys under any name it is imported as or
+# from: sys.modules, s.modules after import sys as s or from os import sys as
+# s, and os.sys.modules. Reached through a value, as getattr(sys, "modules")
+# reaches it, it is not seen, as no reading of the source follows values
+SYS_MODULES = "sys.modules"
+
+
 class CodeHashError(Exception):
     pass
 
@@ -53,21 +62,6 @@ class ReachedCode(FrozenModel):
     # Other files in a reached package, such as a mapping kept beside a build,
     # by path within the root; a build may read them, so they are hashed too
     files: tuple[str, ...]
-
-
-def build_module(*, root: Path, build: str) -> str:
-    # A build is written module:function, and the function is defined there
-    module, _, function = build.partition(":")
-    tree = _parse(root=root, module=module)
-    defined = {
-        node.name
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-    }
-    if function not in defined:
-        msg = f"{build}: {function} must be defined with def in {module}"
-        raise CodeHashError(msg)
-    return module
 
 
 def reached_code(*, root: Path, entries: tuple[str, ...]) -> ReachedCode:
@@ -181,6 +175,9 @@ def _imports(*, root: Path, module: str, tree: ast.Module) -> list[str]:
     # The fryer modules each local name stands for, to follow attributes such as
     # fryer.clean.text.tidy, which reach a module no import statement names
     bound: dict[str, str] = {}
+    # What each local name an import binds may stand for, fryer's or not, so
+    # sys.modules is found under any name
+    imported: defaultdict[str, set[str]] = defaultdict(set)
     found: list[str] = []
     # Every import is followed, even one made only for type checking: the hash
     # may say code changed when it could not, never the other way round
@@ -193,8 +190,10 @@ def _imports(*, root: Path, module: str, tree: ast.Module) -> list[str]:
                     if alias.asname is None:
                         top = alias.name.partition(".")[0]
                         bound[top] = top
+                        imported[top].add(top)
                     else:
                         bound[alias.asname] = alias.name
+                        imported[alias.asname].add(alias.name)
             case ast.ImportFrom():
                 base = _absolute(package=package, node=node)
                 _refuse_star(module=module, base=base, node=node)
@@ -202,11 +201,13 @@ def _imports(*, root: Path, module: str, tree: ast.Module) -> list[str]:
                 for alias in node.names:
                     # A name imported from a package may be a module of its own
                     full = f"{base}.{alias.name}"
+                    imported[alias.asname or alias.name].add(full)
                     if _first_party(name=full) and _is_module(root=root, module=full):
                         found.append(full)
                         bound[alias.asname or alias.name] = full
             case _:
                 pass
+    _refuse_sys_modules(module=module, tree=tree, imported=imported)
     found += _attributes(root=root, tree=tree, bound=bound)
     return [
         each
@@ -269,19 +270,52 @@ def _refuse_dynamic(*, module: str, node: ast.AST) -> None:
             used = [alias.name.partition(".")[0] for alias in names]
         case ast.ImportFrom(module=imported, level=0) if imported is not None:
             used = [imported.partition(".")[0]]
+            # A star import from sys binds modules as well as naming it would
+            if imported == "sys" and any(
+                alias.name in {"modules", "*"} for alias in node.names
+            ):
+                used.append(SYS_MODULES)
         case ast.Name(id=name) | ast.Attribute(attr=name):
             used = [name]
         case _:
             return
-    refused = [name for name in used if name in RefusedModule or name in RefusedName]
-    if isinstance(node, ast.Attribute) and _chain(node=node) == ["sys", "modules"]:
-        refused.append("sys.modules")
+    refused = [
+        name
+        for name in used
+        if name in RefusedModule or name in RefusedName or name == SYS_MODULES
+    ]
     if refused:
-        msg = (
-            f"{module} uses {refused[0]}, which the code hash cannot follow, so"
-            " builds may not use it"
+        _refuse(module=module, used=refused[0])
+
+
+def _refuse_sys_modules(
+    *, module: str, tree: ast.Module, imported: dict[str, set[str]]
+) -> None:
+    # Once every import is seen, so sys.modules is caught under the name sys
+    # is imported as, such as s.modules after import sys as s, and reached
+    # through another module, as os.sys.modules is. A name is also read as
+    # itself, as a parameter named sys may be sys
+    reached = [target.split(".") for targets in imported.values() for target in targets]
+    for node in ast.walk(tree):
+        chain = _chain(node=node)
+        if chain is None:
+            continue
+        reached.extend(
+            [*head.split("."), *chain[1:]]
+            for head in {chain[0], *imported.get(chain[0], set())}
         )
-        raise CodeHashError(msg)
+    wanted = SYS_MODULES.split(".")
+    for parts in reached:
+        if any(parts[at : at + 2] == wanted for at in range(len(parts) - 1)):
+            _refuse(module=module, used=SYS_MODULES)
+
+
+def _refuse(*, module: str, used: str) -> None:
+    msg = (
+        f"{module} uses {used}, which the code hash cannot follow, so"
+        " builds may not use it"
+    )
+    raise CodeHashError(msg)
 
 
 def _dump(*, tree: ast.Module) -> str:

@@ -120,7 +120,7 @@ def test_a_probe_asks_the_page_alone_for_the_file_and_its_size() -> None:
     probed = _probe(routes=routes, source=_source())
 
     assert routes.downloads() == [PAGE]
-    assert probed.url == probed.final_url == FILE
+    assert probed.url == FILE
     assert probed.size == len(DATA)
     assert probed.etag is None
     assert probed.last_modified is None

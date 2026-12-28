@@ -118,6 +118,23 @@ def test_the_least_size_is_rounded_up_to_a_whole_byte() -> None:
     assert "at least 5 bytes" in check.expected
 
 
+@pytest.mark.parametrize(
+    ("max_shrink", "previous", "least"),
+    [(0.7, 10, 3), (0.1, 10, 9), (0.3, 1_000, 700)],
+    ids=["0.7 of 10", "0.1 of 10", "0.3 of 1000"],
+)
+def test_a_shrink_of_exactly_the_share_passes(
+    *, max_shrink: float, previous: int, least: int
+) -> None:
+    # In floats 1 - 0.7 is a little over 0.3, which would ask for a byte more
+    subject = raw_subject_of(data=b"a" * least, previous_size=previous)
+
+    check = RawSizeChange(max_shrink=max_shrink).check(subject=subject)
+
+    assert check.passed
+    assert f"at least {least} bytes" in check.expected
+
+
 def test_no_shrink_allows_none() -> None:
     subject = raw_subject_of(data=b"a" * 9, previous_size=10)
 
@@ -185,6 +202,17 @@ def test_every_row_of_another_width_counts() -> None:
     assert RawFieldCount(fields=3).check(
         subject=raw_subject_of(data=data, previous_size=None)
     ).measured == ("2")
+
+
+def test_a_field_longer_than_the_csv_modules_limit_is_one_field() -> None:
+    # Long free text or a geometry; the build reads it, so it is no fault
+    data = b'"a","' + b"x" * 200_000 + b'","z"\n'
+
+    check = RawFieldCount(fields=3).check(
+        subject=raw_subject_of(data=data, previous_size=None)
+    )
+
+    assert check.passed
 
 
 def test_an_html_page_is_not_rows_of_the_declared_width() -> None:

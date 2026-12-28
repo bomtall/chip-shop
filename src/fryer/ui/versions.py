@@ -36,18 +36,14 @@ class KeyVersion(FrozenModel):
 
 def versioned_keys(*, exported: Exported) -> tuple[KeyRef, ...]:
     # Every key a version is recorded of, by asset and key
-    found = {KeyRef(asset=each.asset, key=each.key) for each in exported.versions}
+    found = {KeyRef.of(item=each) for each in exported.versions}
     return tuple(sorted(found, key=lambda ref: (ref.asset, ref.key)))
 
 
 def key_versions(*, exported: Exported, ref: KeyRef) -> tuple[KeyVersion, ...]:
     # Oldest first, as the ledger recorded them
     started = {run.run: run.started_at for run in exported.runs}
-    mine = [
-        each
-        for each in exported.versions
-        if KeyRef(asset=each.asset, key=each.key) == ref
-    ]
+    mine = [each for each in exported.versions if KeyRef.of(item=each) == ref]
     return tuple(
         KeyVersion(
             run=version.run,

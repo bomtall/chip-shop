@@ -164,10 +164,10 @@ def run(  # noqa: PLR0913 - each is worked out once, by the caller
     # source changed, with what reads it; other stale keys are rebuilt as
     # unpublished objects, for promotion to compare with what readers see, who
     # see no change, and unavailable keys wait for sources to be asked what
-    # they offer. Held keys
-    # asked for are judged again first, with today's validators and waivers, so
-    # one released is published with no rebuild. Then promotion decides for
-    # each asset whose rebuild is done, reading goldens for what was declared
+    # they offer. Held keys asked for are judged again first, with today's
+    # validators and waivers, so one released is published with no rebuild.
+    # Then promotion decides for each asset whose rebuild is done, reading
+    # goldens for what was declared
     location = _location(settings=settings, code=code)
     with write_lock(location=location):
         store = DiskStore(location=location)
@@ -433,6 +433,8 @@ class _Run:
             listed=self._listed,
             fetches=self._fetches,
             checks=self._checks,
+            entries=self.ledger.read(row_type=SnapshotEntryRow),
+            steps=self.ledger.read(row_type=StepRow),
         )
         # A run with no raw readers see asked nothing, so says nothing of it
         if probes.heads or probes.stale:
@@ -520,7 +522,7 @@ class _Run:
                 current=current,
                 profiles=self._profiles,
             )
-            if KeyRef(asset=each.asset, key=each.key) not in self._pointers
+            if KeyRef.of(item=each) not in self._pointers
         ]
         moved: set[AssetName] = set()
         for each in ready(
@@ -657,7 +659,7 @@ class _Run:
                 contents=[
                     each.content_hash
                     for each in self._fetches
-                    if _ref(row=each) == ref
+                    if KeyRef.of(item=each) == ref
                     and each.code_hash == code_hash
                     and cleared(fetch=each, checks=self._checks)
                     and self._offered(ref=ref, fetch=each)
@@ -668,7 +670,7 @@ class _Run:
             else:
                 self._done(ref=ref, content=fetched)
             return
-        if blocked(inputs=_inputs(expected=expected), outcomes=self._outcomes):
+        if blocked(inputs=KeyRef.all_of(reads=expected.reads), outcomes=self._outcomes):
             self._skip(ref=ref)
             return
         # An input left alone this run, in a state a later step works on,
@@ -681,7 +683,7 @@ class _Run:
         # what a rollback withdrew, so readers keep what they see until a fix
         # changes its data id, as the planner says the next run
         if any(
-            _ref(row=each) == ref
+            KeyRef.of(item=each) == ref
             and each.data_id == building.built
             and (
                 each.content_hash == self._snapshot.get(ref)
@@ -694,7 +696,7 @@ class _Run:
             contents=[
                 each.content_hash
                 for each in self._versions
-                if _ref(row=each) == ref
+                if KeyRef.of(item=each) == ref
                 and each.data_id == building.built
                 and each.status == VersionStatus.PENDING
             ]
@@ -710,7 +712,7 @@ class _Run:
         # What a table key would be built from now, None while readers will not
         # see every key it reads
         held = self._seen()
-        if not all(each in held for each in _inputs(expected=expected)):
+        if not all(each in held for each in KeyRef.all_of(reads=expected.reads)):
             return None
         reads = {
             asset: {key: held[KeyRef(asset=asset, key=key)] for key in keys}
@@ -861,7 +863,7 @@ class _Run:
         if ref not in self._probes.stale:
             return True
         probed = self._probes.heads.get(ref)
-        newest = [each for each in self._fetches if _ref(row=each) == ref][-1]
+        newest = [each for each in self._fetches if KeyRef.of(item=each) == ref][-1]
         return (
             probed is not None
             and fetch == newest
@@ -1181,7 +1183,7 @@ class _Run:
         )
 
     def _report(self, *, result: KeyResult) -> None:
-        self._results[KeyRef(asset=result.asset, key=result.key)] = result
+        self._results[KeyRef.of(item=result)] = result
 
     def _skip(self, *, ref: KeyRef) -> None:
         self._outcomes[ref] = StepOutcome.SKIPPED
@@ -1250,27 +1252,15 @@ class _Run:
         )
 
 
-def _inputs(*, expected: ExpectedKey) -> list[KeyRef]:
-    return [
-        KeyRef(asset=asset, key=key)
-        for asset, keys in expected.reads.items()
-        for key in keys
-    ]
-
-
 def _upstream(
     *, refs: Iterable[KeyRef], expected: Mapping[KeyRef, ExpectedKey]
 ) -> set[KeyRef]:
     # Every key the keys read, at any depth; the graph has no cycle, so it ends
-    reads = [read for ref in refs for read in _inputs(expected=expected[ref])]
+    reads = [read for ref in refs for read in KeyRef.all_of(reads=expected[ref].reads)]
     for read in reads:
-        reads.extend(_inputs(expected=expected[read]))
+        reads.extend(KeyRef.all_of(reads=expected[read].reads))
     return set(reads)
 
 
 def _findings(*, checks: Sequence[Check]) -> Counter[Finding]:
     return Counter(check.finding() for check in checks)
-
-
-def _ref(*, row: VersionRow | FetchRow) -> KeyRef:
-    return KeyRef(asset=row.asset, key=row.key)

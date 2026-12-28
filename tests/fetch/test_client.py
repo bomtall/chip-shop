@@ -8,7 +8,7 @@ from fryer.fetch.client import MOST_REDIRECTS, HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
 from fryer.fetch.probed import Probed
-from fryer.fetch.robots import USER_AGENT
+from fryer.fetch.robots import LARGEST, USER_AGENT
 from tests.fetch.local import (
     CSV,
     DATA,
@@ -283,6 +283,25 @@ def test_a_redirect_to_a_signed_link_is_recorded_without_its_signature(
 
 
 @pytest.mark.parametrize(
+    "moved_to",
+    [f"https://tok:secret@{MIRROR}/data/a.csv", f"https://tok:secret@{FILES}/a.csv"],
+    ids=["another declared host", "the same host"],
+)
+def test_a_redirect_to_a_url_with_a_password_is_refused_before_it_is_contacted(
+    moved_to: str, tmp_path: Path
+) -> None:
+    routes = Routes(replies={URL: [_moved(to=moved_to)], moved_to: [FILE]})
+
+    refusal = _refusal(
+        routes=routes, hosts=(FILES, MIRROR), obey_robots=False, into=tmp_path
+    )
+
+    assert "names a user or password, which is never sent" in refusal
+    assert "secret" not in refusal
+    assert routes.places() == [URL]
+
+
+@pytest.mark.parametrize(
     "reply",
     [
         Reply(status=403),
@@ -303,16 +322,6 @@ def test_a_signed_link_refused_is_named_without_its_signature(
 
     assert f"https://{MIRROR}/data/a.csv " in refusal
     assert "secret" not in refusal
-
-
-def test_a_signed_link_probed_is_recorded_without_its_signature() -> None:
-    signed = f"https://{MIRROR}/data/a.csv?sig=secret"
-    said = Reply(status=200, headers={"content-type": CSV})
-    routes = Routes(replies={URL: [_moved(to=signed)], signed: [said]})
-
-    probed = _probe(routes=routes, hosts=(FILES, MIRROR), obey_robots=False)
-
-    assert probed.final_url == f"https://{MIRROR}/data/a.csv"
 
 
 def test_a_signed_link_probed_and_refused_is_named_without_its_signature() -> None:
@@ -383,6 +392,18 @@ def test_a_redirect_to_an_undeclared_host_is_refused_before_it_is_contacted(
     assert routes.places() == [URL]
 
 
+def test_a_signed_link_to_an_undeclared_host_is_named_without_its_signature(
+    tmp_path: Path,
+) -> None:
+    moved_to = f"https://{ELSEWHERE}/data/a.csv?sig=secret"
+    routes = Routes(replies={URL: [_moved(to=moved_to)], moved_to: [FILE]})
+
+    refusal = _refusal(routes=routes, hosts=(FILES,), obey_robots=False, into=tmp_path)
+
+    assert f"https://{ELSEWHERE}/data/a.csv is on {ELSEWHERE}" in refusal
+    assert "secret" not in refusal
+
+
 def test_a_redirect_that_gives_up_https_is_refused(tmp_path: Path) -> None:
     moved_to = f"http://{FILES}/data/a.csv"
     routes = Routes(replies={URL: [_moved(to=moved_to)], moved_to: [FILE]})
@@ -400,6 +421,21 @@ def test_redirects_that_go_round_in_circles_are_given_up(tmp_path: Path) -> None
 
     assert f"after more than {MOST_REDIRECTS} redirects" in refusal
     assert routes.places() == [URL] * (MOST_REDIRECTS + 1)
+
+
+def test_a_signed_link_given_up_on_in_circles_is_named_without_its_signature(
+    tmp_path: Path,
+) -> None:
+    signed = f"https://{FILES}/data/a.csv?sig=secret"
+    routes = Routes(replies={URL: [_moved(to=signed)], signed: [_moved(to=signed)]})
+
+    refusal = _refusal(routes=routes, hosts=(FILES,), obey_robots=False, into=tmp_path)
+
+    assert (
+        f"https://{FILES}/data/a.csv was reached after more than {MOST_REDIRECTS}"
+        " redirects"
+    ) in refusal
+    assert "secret" not in refusal
 
 
 def test_an_undeclared_host_is_never_contacted(tmp_path: Path) -> None:
@@ -431,6 +467,21 @@ def test_a_file_robots_txt_refuses_is_never_asked_for(tmp_path: Path) -> None:
 
     assert f"robots.txt refuses {URL}" in refusal
     assert routes.places() == [ROBOTS]
+
+
+def test_a_rule_past_what_robots_txt_is_read_to_is_not_followed(
+    tmp_path: Path,
+) -> None:
+    padding = b"#" * LARGEST + b"\n"
+    robots = Reply(status=200, body=b"User-agent: *\n" + padding + b"Disallow: /\n")
+    routes = Routes(replies={ROBOTS: [robots], URL: [FILE]})
+
+    with _client(routes=routes, sleep=sleeper()) as client:
+        _download(
+            client=client, url=URL, hosts=(FILES,), obey_robots=True, into=tmp_path
+        )
+
+    assert routes.places() == [ROBOTS, URL]
 
 
 def test_a_source_that_may_ignore_robots_txt_never_reads_it(tmp_path: Path) -> None:
@@ -578,7 +629,7 @@ def test_a_redirect_to_a_malformed_url_is_refused(tmp_path: Path) -> None:
 
     refusal = _refusal(routes=routes, hosts=(FILES,), obey_robots=False, into=tmp_path)
 
-    assert "which is not a url" in refusal
+    assert f"{URL} redirects to what is not a url" in refusal
     assert routes.places() == [URL]
 
 
@@ -847,7 +898,6 @@ def test_a_probe_asks_with_head_what_the_source_says_of_its_file() -> None:
 
     assert probed == Probed(
         url=URL,
-        final_url=moved_to,
         etag='"v2"',
         last_modified=datetime(2026, 10, 30, 9, 0, tzinfo=UTC),
         size=2048,

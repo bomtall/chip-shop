@@ -10,13 +10,13 @@ from fryer.fetch.policy import POLITE
 from tests.examples.golden import ASSETS as EXAMPLES
 from tests.examples.golden import (
     build,
-    collected,
     declaration,
     declared_source,
     every_key,
     fixtures,
     read_golden,
 )
+from tests.examples.synthetic import FAKE_NAME, fake_code
 from tests.fetch.local import at, sleeper
 
 if TYPE_CHECKING:
@@ -35,16 +35,6 @@ OWN = {
     "keys": {"values"},
     "table": {"columns": {"value": {"dtype", "digits", "bounds"}}},
 }
-# ISO 3166 leaves the codes from QM to QZ to its users, so no country has one,
-# and the World Bank gives none to an economy or an aggregate
-FAKE_FIRST = "Q"
-FAKE_SECOND = ("M", "Z")
-FAKE_NAME = "Synthetic "
-
-
-def _fake(*, code: str) -> bool:
-    low, high = FAKE_SECOND
-    return code[:1] == FAKE_FIRST and low <= code[1:2] <= high
 
 
 def _fields(*, dumped: dict[str, object], prefix: str) -> dict[str, object]:
@@ -86,20 +76,12 @@ def test_each_says_and_credits_the_indicator_it_holds(asset: str, key: str) -> N
 def test_the_fixture_has_no_real_rows(asset: str) -> None:
     economies = every_key(asset=asset)
 
-    assert all(_fake(code=code) for code in economies["economy_code"])
+    assert all(fake_code(code=code) for code in economies["economy_code"])
     assert all(
         code3.startswith(code)
         for code, code3 in economies.select("economy_code", "economy_iso3_code").rows()
     )
     assert all(name.startswith(FAKE_NAME) for name in economies["economy_name"])
-
-
-@pytest.mark.parametrize(("asset", "key"), KEYS)
-def test_a_key_holds_the_records_of_its_indicator_alone(asset: str, key: str) -> None:
-    # As a fetch keeps them, since the key is the indicator's id
-    built = collected(asset=asset, key=key, raw=fixtures(asset=asset)[key])
-
-    assert set(built["indicator_code"]) == {key}
 
 
 @pytest.mark.parametrize(("asset", "key"), KEYS)

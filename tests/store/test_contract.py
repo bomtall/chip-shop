@@ -243,3 +243,22 @@ def test_a_table_that_cannot_be_hashed_is_refused(store: Store) -> None:
         store.put_table(table=table, primary_key=["id"], digits={})
 
     assert "cannot be hashed: n is Int32" in str(raised.value)
+
+
+def test_a_primary_key_the_table_lacks_is_refused(store: Store) -> None:
+    with pytest.raises(StoreError) as raised:
+        store.put_table(table=_table(("a", 1)), primary_key=["id", "day"], digits={})
+
+    assert "the primary key names columns the table does not have: ['day']" in str(
+        raised.value
+    )
+
+
+def test_a_run_id_that_cannot_name_a_file_is_refused(store: Store) -> None:
+    content = store.put_table(table=_table(("a", 1)), primary_key=["id"], digits={})
+
+    with pytest.raises(StoreError) as raised:
+        store.publish(run=RunId("../escape"), pointers={SALES: content})
+
+    assert "cannot name a file: a run id is letters, digits and -" in str(raised.value)
+    assert store.resolve(asset=SALES.asset) == {}

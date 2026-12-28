@@ -7,9 +7,11 @@ from typing import TYPE_CHECKING, BinaryIO
 
 from fryer.core.ids import ContentHash, RunId
 from fryer.store.content_hash import ContentHashError, parquet_hash
+from fryer.store.files import run_name
 from fryer.store.geoparquet import geo_metadata
-from fryer.store.interface import KeyRef, StoreError
+from fryer.store.interface import KeyRef, StoreError, raw_has_no_table
 from fryer.store.joined import joined
+from fryer.store.objects import refuse_missing_key
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -46,6 +48,9 @@ class MemoryStore:
         primary_key: Sequence[str],
         digits: Mapping[str, int],
     ) -> ContentHash:
+        refuse_missing_key(
+            primary_key=primary_key, names=table.collect_schema().names()
+        )
         frame = table.collect().sort(primary_key)
         # Hashed as the real store will hash it, from the Parquet polars writes
         with tempfile.TemporaryDirectory() as directory:
@@ -59,6 +64,8 @@ class MemoryStore:
         return content
 
     def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None:
+        # Refused as the store on disk refuses it, which names a file by the run
+        run_name(run=run)
         if run in self._snapshots:
             msg = f"run {run} has already published"
             raise StoreError(msg)
@@ -84,8 +91,7 @@ class MemoryStore:
             msg = f"{asset} has no published keys"
             raise StoreError(msg)
         if any(content not in self._tables for content in keys.values()):
-            msg = f"{asset} is raw, so it has no table to scan"
-            raise StoreError(msg)
+            raise raw_has_no_table(asset=asset)
         scans = {key: self._tables[c].lazy() for key, c in keys.items()}
         return joined(asset=asset, scans=scans)
 

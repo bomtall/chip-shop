@@ -1,7 +1,7 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
-from fryer.cli.tables import timestamp
+from fryer.cli.tables import timestamp, uncommitted
 from fryer.core.declaration import RAW_PREFIX
 from fryer.core.frozen import FrozenModel
 from fryer.run.status import published_snapshots
@@ -129,9 +129,7 @@ def _explained(*, seen: Sequence[Sighting]) -> tuple[Explained, ...]:
 
 def _runs(*, exported: Exported) -> Iterator[Sighting]:
     for run in exported.runs:
-        commit = f"commit {run.git_sha}"
-        if run.git_dirty:
-            commit += ", with uncommitted changes"
+        commit = f"commit {run.git_sha}{uncommitted(dirty=run.git_dirty)}"
         yield Sighting(
             value=run.run,
             kind=HashKind.RUN_ID,

@@ -84,6 +84,21 @@ def test_a_built_record_holds_the_values_the_source_meant(tmp_path: Path) -> Non
             id="not a number",
         ),
         pytest.param(
+            b'[{"page":1},[{"date":"2025","value":"1","value":"2"}]]',
+            "page 2 holds value twice",
+            id="a field twice",
+        ),
+        pytest.param(
+            b'[{"page":1},[{"date":"2025","value":1e400}]]',
+            "1e400 is too big for a float",
+            id="too big",
+        ),
+        pytest.param(
+            b'[{"page":1},[{"date":"2025","value":-1e-400}]]',
+            "-1e-400 is too small for a float",
+            id="too small",
+        ),
+        pytest.param(
             b'[{"message":[{"id":"120"}]}]',
             "page 2 is not what the World Bank writes",
             id="an error",

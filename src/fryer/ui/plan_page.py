@@ -5,7 +5,7 @@ import marimo as mo
 
 from fryer.cli.commands import planned
 from fryer.cli.main import DAILY
-from fryer.cli.tables import timestamp
+from fryer.cli.tables import PLAN_HEADER, plan_rows, timestamp
 from fryer.run.key_filter import EVERY_KEY
 from fryer.run.output import KeyState
 from fryer.ui.html import html_table
@@ -46,15 +46,6 @@ def states(*, plan: Plan) -> str:
 def keys_table(*, plan: Plan) -> str:
     # Every expected key, current ones too, in the order a run takes them
     return html_table(
-        header=("Asset", "Key", "State", "Estimated bytes", "Reason"),
-        rows=[
-            (
-                each.asset,
-                each.key,
-                each.state,
-                "" if each.estimated_bytes is None else f"{each.estimated_bytes:,}",
-                each.reason,
-            )
-            for each in plan.output.keys
-        ],
+        header=tuple(each.capitalize() for each in PLAN_HEADER),
+        rows=plan_rows(output=plan.output),
     )

@@ -13,6 +13,7 @@ from fryer.store import raw
 from fryer.store.files import READ_ONLY
 from fryer.store.interface import StoreError
 from fryer.store.raw import RawStore
+from tests.store.files import names
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,10 +38,6 @@ def _file(*, directory: Path, data: bytes) -> Path:
     return path
 
 
-def _names(*, directory: Path) -> list[str]:
-    return sorted(path.name for path in directory.iterdir())
-
-
 def _read(*, store: RawStore, content: ContentHash) -> bytes:
     with store.open(content=content) as stream:
         return stream.read()
@@ -54,7 +51,7 @@ def test_raw_is_named_by_the_sha256_of_its_bytes_and_reads_back(
     content = store.put(source=_file(directory=tmp_path, data=DATA))
 
     assert content == hashlib.sha256(DATA).hexdigest()
-    assert _names(directory=tmp_path / "open" / "raw") == [content]
+    assert names(directory=tmp_path / "open" / "raw") == [content]
     assert _read(store=store, content=content) == DATA
 
 
@@ -78,9 +75,9 @@ def test_a_file_stored_twice_is_one_object_written_once(tmp_path: Path) -> None:
     second = store.put(source=_file(directory=tmp_path, data=DATA))
 
     assert first == second
-    assert _names(directory=tmp_path / "open" / "raw") == [first]
+    assert names(directory=tmp_path / "open" / "raw") == [first]
     assert (tmp_path / "open" / "raw" / first).stat().st_ino == written.st_ino
-    assert _names(directory=tmp_path / "open" / "tmp") == []
+    assert names(directory=tmp_path / "open" / "tmp") == []
 
 
 def test_an_object_cannot_be_written_to(tmp_path: Path) -> None:
@@ -146,8 +143,8 @@ def test_a_failed_write_leaves_no_trace(
     with pytest.raises(DiskFullError):
         store.put(source=_file(directory=tmp_path, data=DATA))
 
-    assert _names(directory=tmp_path / "open" / "raw") == []
-    assert _names(directory=tmp_path / "open" / "tmp") == []
+    assert names(directory=tmp_path / "open" / "raw") == []
+    assert names(directory=tmp_path / "open" / "tmp") == []
 
 
 def test_a_missing_source_leaves_no_trace(tmp_path: Path) -> None:
@@ -156,7 +153,7 @@ def test_a_missing_source_leaves_no_trace(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         store.put(source=tmp_path / "missing")
 
-    assert _names(directory=tmp_path / "open" / "tmp") == []
+    assert names(directory=tmp_path / "open" / "tmp") == []
 
 
 def _written_so_far(*, directory: Path) -> int:
@@ -203,8 +200,8 @@ def test_a_write_killed_part_way_leaves_nothing_in_raw(tmp_path: Path) -> None:
         writer.wait()
 
     assert writer.returncode == -signal.SIGKILL
-    assert _names(directory=root / "raw") == []
-    assert len(_names(directory=root / "tmp")) == 1
+    assert names(directory=root / "raw") == []
+    assert len(names(directory=root / "tmp")) == 1
 
 
 def test_sweeping_clears_what_a_killed_write_left_and_keeps_raw(
@@ -218,7 +215,7 @@ def test_sweeping_clears_what_a_killed_write_left_and_keeps_raw(
     store.sweep()
 
     assert not leftover.parent.exists()
-    assert _names(directory=tmp_path / "open" / "raw") == [kept]
+    assert names(directory=tmp_path / "open" / "raw") == [kept]
     assert _read(store=store, content=kept) == DATA
     again = store.put(source=_file(directory=tmp_path, data=b"later"))
     assert _read(store=store, content=again) == b"later"

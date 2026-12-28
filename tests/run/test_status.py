@@ -141,7 +141,7 @@ def test_readers_see_the_newest_snapshot_published() -> None:
 
     assert newest_run(snapshots=snapshots) == SECOND
     assert seen_snapshot(exported=sample) == {
-        KeyRef(asset=entry.asset, key=entry.key): entry.content_hash
+        KeyRef.of(item=entry): entry.content_hash
         for entry in sample.snapshot_entries
         if entry.run == SECOND
     }

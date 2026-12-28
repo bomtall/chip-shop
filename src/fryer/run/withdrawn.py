@@ -51,7 +51,7 @@ def rejections(
         and any(
             _holds(
                 version=version,
-                ref=KeyRef(asset=each.asset, key=each.key),
+                ref=KeyRef.of(item=each),
                 content=each.withdrawn,
             )
             for each in withdrawn
@@ -91,7 +91,7 @@ def rejected_back(
     # What a rollback to after would give readers again that a rollback
     # withdrew, as a person reads it, so it is refused rather than published
     return [
-        f"{ref.asset} {ref.key} {content}"
+        f"{ref.named} {content}"
         for ref, content in after.items()
         if before.get(ref) != content
         and any(
@@ -103,7 +103,4 @@ def rejected_back(
 
 
 def _holds(*, version: VersionRow, ref: KeyRef, content: ContentHash) -> bool:
-    return (
-        KeyRef(asset=version.asset, key=version.key) == ref
-        and version.content_hash == content
-    )
+    return KeyRef.of(item=version) == ref and version.content_hash == content

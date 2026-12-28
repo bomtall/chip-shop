@@ -76,8 +76,7 @@ def _edges(
     built = {
         version.data_id: version.asset
         for version in exported.versions
-        if published.get(KeyRef(asset=version.asset, key=version.key))
-        == version.content_hash
+        if published.get(KeyRef.of(item=version)) == version.content_hash
     }
     found = {
         Edge(source=each.input_asset, target=built[each.data_id])

@@ -458,7 +458,6 @@ def test_a_probe_asks_for_one_record_and_gives_the_day_the_source_was_updated() 
     assert routes.places() == [ROBOTS, f"{one}&page=1"]
     # Asked as the fetch records it, so a probe compares with the fetch's url
     assert probed.url == ASKED
-    assert probed.final_url == f"{one}&page=1"
     assert probed.etag is None
     assert probed.last_modified == datetime(2026, 12, 16, tzinfo=UTC)
     # The page's size is not the pages', so there is none to compare

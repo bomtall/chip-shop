@@ -18,6 +18,7 @@ from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, DataId, RunId
+from fryer.core.problems import listed
 from fryer.validate.validator import ValidatorName
 
 if TYPE_CHECKING:
@@ -381,6 +382,4 @@ def _schema_problems(*, table: Table, actual: pl.Schema, reads: _Reads) -> list[
 
 
 def _refuse(*, what: str, problems: list[str]) -> NoReturn:
-    listed = "\n".join(f"  {problem}" for problem in problems)
-    msg = f"{what}:\n{listed}"
-    raise LedgerExportError(msg)
+    raise LedgerExportError(listed(heading=what, problems=problems))

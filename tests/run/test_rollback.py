@@ -37,6 +37,7 @@ from tests.run.test_runner import (
     _run,
     _settings,
     _store,
+    _watch_plans,
     _with_2024,
 )
 from tests.run.test_runner_promotion import DECLARED, _night, _promoting, _rebuilt
@@ -162,20 +163,31 @@ def test_a_rollback_returns_readers_to_the_earlier_snapshot_in_one_swap(
 
 
 def test_a_withdrawn_version_is_not_published_again_by_the_next_run(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sleep, graph, first, _ = _revised(tmp_path=tmp_path)
-    _rolled_back(tmp_path=tmp_path, sleep=sleep, to=first.run.run)
+    sleep, graph, first, second = _revised(tmp_path=tmp_path)
+    rolled = _rolled_back(tmp_path=tmp_path, sleep=sleep, to=first.run.run)
     # Readers see 2024 as built from the raw they see again
     assert _reasons(tmp_path=tmp_path, graph=graph, sleep=sleep)["2024"] == (
         "data id matches"
     )
+    plans = _watch_plans(monkeypatch=monkeypatch)
 
     third = _night_after(tmp_path=tmp_path, graph=graph, sleep=sleep, data=REVISED)
 
     # The source still sends the revision, which is raw, taken up again; built
     # from it, 2024 would be what was withdrawn, so it is not built at all
     assert list(_built(output=third)) == [(RAW, "2024")]
+    (plan,) = plans
+    assert {
+        each.key: each.reason for each in plan.output.keys if each.asset == RAW
+    } == {
+        "2024": (
+            f"withdrawn by rollback {rolled.run.run}, though the source still"
+            f" offers what run {second.run.run} fetched, so it is taken up again"
+        ),
+        "2013": "fetched",
+    }
     assert _seen(tmp_path=tmp_path) == GOLDEN
     assert _reasons(tmp_path=tmp_path, graph=graph, sleep=sleep) == {
         "2024": REJECTED,

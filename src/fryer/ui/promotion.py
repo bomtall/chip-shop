@@ -132,7 +132,7 @@ def _waiting(
     # superseded is counted too
     newest: dict[KeyRef, VersionRow] = {}
     for version in versions:
-        ref = KeyRef(asset=version.asset, key=version.key)
+        ref = KeyRef.of(item=version)
         if (
             version.status == VersionStatus.PENDING
             and ref in seen

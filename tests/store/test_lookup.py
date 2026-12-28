@@ -10,6 +10,7 @@ from fryer.store.interface import KeyRef, StoreError
 from fryer.store.lookup import ACCESS_CLASS, scan_locations
 from fryer.store.manifests import Manifests
 from fryer.store.objects import ObjectStore
+from fryer.store.raw import RawStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -140,6 +141,21 @@ def test_an_asset_a_pinned_run_did_not_publish_is_refused(tmp_path: Path) -> Non
 
     # The write location publishes it now, but a pinned read looks only at FIRST
     assert f"run {FIRST} published a snapshot without {SALES}" in refusal
+
+
+def test_a_raw_asset_is_refused_as_raw(tmp_path: Path) -> None:
+    personal, _, prod = _spaces(tmp_path=tmp_path)
+    tree = prod / ACCESS_CLASS
+    download = tmp_path / "download"
+    download.write_bytes(b"year,price\n2024,100\n")
+    raw = KeyRef(asset=f"raw.{SALES}", key="2024")
+    content = RawStore(root=tree).put(source=download)
+    Manifests(root=tree).publish(run=FIRST, pointers={raw: content})
+
+    with pytest.raises(StoreError) as raised:
+        scan_locations(locations=[personal, prod], asset=raw.asset, at=None)
+
+    assert f"{raw.asset} is raw, so it has no table to scan" in str(raised.value)
 
 
 def test_with_no_locations_nothing_is_published() -> None:

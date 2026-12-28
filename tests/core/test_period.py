@@ -2,7 +2,15 @@ from datetime import date
 
 import pytest
 
-from fryer.core.period import KeyFormatError, Step, first_day, key_of, period_on
+from fryer.core.period import (
+    KeyFormatError,
+    Span,
+    Step,
+    first_day,
+    key_of,
+    period_on,
+    period_span,
+)
 
 
 @pytest.mark.parametrize(
@@ -87,3 +95,25 @@ def test_a_key_of_the_wrong_shape_is_refused(step: Step, key: str) -> None:
         first_day(step=step, key=key)
 
     assert f"{key!r} is not a {step} key, such as" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("key", "first", "last"),
+    [
+        ("2024", date(2024, 1, 1), date(2024, 12, 31)),
+        ("2024-Q1", date(2024, 1, 1), date(2024, 3, 31)),
+        ("2024-02", date(2024, 2, 1), date(2024, 2, 29)),
+        ("2023-02", date(2023, 2, 1), date(2023, 2, 28)),
+        ("2024-06-30", date(2024, 6, 30), date(2024, 6, 30)),
+        ("9999", date(9999, 1, 1), date(9999, 12, 31)),
+        ("9999-Q4", date(9999, 10, 1), date(9999, 12, 31)),
+        ("9999-12", date(9999, 12, 1), date(9999, 12, 31)),
+    ],
+)
+def test_a_key_spans_the_days_of_its_period(key: str, first: date, last: date) -> None:
+    assert period_span(key=key) == Span(first=first, last=last)
+
+
+@pytest.mark.parametrize("key", ["all", "E09000001", "2024-5", ""])
+def test_a_key_that_names_no_period_spans_nothing(key: str) -> None:
+    assert period_span(key=key) is None

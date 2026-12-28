@@ -1,4 +1,3 @@
-from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum, auto
@@ -8,7 +7,7 @@ import polars as pl
 from pydantic import Field, model_validator
 
 from fryer.core.declaration import Identifier
-from fryer.core.period import KeyFormatError, Step, first_day
+from fryer.core.period import period_span
 from fryer.validate.profile import TimeProfile
 from fryer.validate.validator import (
     Check,
@@ -112,7 +111,7 @@ class NoDateGaps(Validator):
         if profiled.earliest is None or profiled.latest is None:
             return 0
         earliest, latest = profiled.earliest.date(), profiled.latest.date()
-        period = _period(key=subject.key)
+        period = period_span(key=subject.key)
         if period is not None:
             # A key that is a period should hold the whole of it, so a period
             # missing at either end of it counts as one between would. One still
@@ -216,7 +215,7 @@ class Freshness(Validator):
     @override
     def check(self, *, subject: Subject) -> Check:
         end = subject.judged_at.date()
-        period = _period(key=subject.key)
+        period = period_span(key=subject.key)
         if period is not None:
             end = min(end, period.last)
         latest = _latest(subject=subject, column=self.column)
@@ -234,36 +233,3 @@ class Freshness(Validator):
             measured=None if day is None else str(day),
             expected=f"latest no more than {self.limit.days} days before {end}",
         )
-
-
-@dataclass(frozen=True, kw_only=True)
-class _Period:
-    first: date
-    last: date
-
-
-def _period(*, key: str) -> _Period | None:
-    # The days of a key that is a period; every step writes its keys in its
-    # own format, so at most one reads it. None for any other key, such as all
-    for step in Step:
-        try:
-            day = first_day(step=step, key=key)
-        except KeyFormatError:
-            continue
-        return _Period(first=day, last=_period_end(step=step, first=day))
-    return None
-
-
-def _period_end(*, step: Step, first: date) -> date:
-    # From the calendar, not the next period's first day, which for 9999
-    # cannot be written as a key or a date
-    match step:
-        case Step.YEAR:
-            month = 12
-        case Step.QUARTER:
-            month = first.month + 2
-        case Step.MONTH:
-            month = first.month
-        case _:  # Step.DAY
-            return first
-    return date(first.year, month, monthrange(first.year, month)[1])

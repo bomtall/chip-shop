@@ -48,7 +48,7 @@ def _land_registry_validators() -> tuple[Validator, ...]:
     return table_validators(table=_land_registry(), keys=declaration(asset=ASSET).keys)
 
 
-def _text(name: str) -> ColumnType:
+def _text(*, name: str) -> ColumnType:
     return ColumnType(column=name, dtype=DType.STR)
 
 
@@ -59,7 +59,7 @@ def test_land_registry_gets_its_validators() -> None:
         ColumnsMatch(columns=tuple(table.columns)),
         PrimaryKeyUnique(columns=("id_transaction",)),
         PrimaryKeyNotNull(columns=("id_transaction",)),
-        _text("id_transaction"),
+        _text(name="id_transaction"),
         ColumnType(column="price", dtype=DType.I64),
         NotNull(column="price"),
         ValueRange(column="price", low=0, high=math.inf),
@@ -74,9 +74,9 @@ def test_land_registry_gets_its_validators() -> None:
         ColumnType(column="date", dtype=DType.DATE),
         NotNull(column="date"),
         NotInTheFuture(column="date"),
-        _text("postcode"),
+        _text(name="postcode"),
         TextFormat(column="postcode", format=Format.POSTCODE),
-        _text("property_type"),
+        _text(name="property_type"),
         AllowedValues(
             column="property_type",
             allowed=(
@@ -87,25 +87,25 @@ def test_land_registry_gets_its_validators() -> None:
                 "other",
             ),
         ),
-        _text("old_new"),
+        _text(name="old_new"),
         AllowedValues(column="old_new", allowed=("new", "old")),
-        _text("tenure_duration"),
+        _text(name="tenure_duration"),
         AllowedValues(
             column="tenure_duration", allowed=("freehold", "leasehold", "unknown")
         ),
-        _text("primary_addressable_object_name"),
-        _text("secondary_addressable_object_name"),
-        _text("street"),
-        _text("locality"),
-        _text("town_city"),
-        _text("district"),
-        _text("county"),
-        _text("transaction_type"),
+        _text(name="primary_addressable_object_name"),
+        _text(name="secondary_addressable_object_name"),
+        _text(name="street"),
+        _text(name="locality"),
+        _text(name="town_city"),
+        _text(name="district"),
+        _text(name="county"),
+        _text(name="transaction_type"),
         AllowedValues(
             column="transaction_type",
             allowed=("standard_price_paid_entry", "additional_price_paid_entry"),
         ),
-        _text("record_status_monthly_file_only"),
+        _text(name="record_status_monthly_file_only"),
         AllowedValues(
             column="record_status_monthly_file_only",
             allowed=("addition", "change", "delete"),

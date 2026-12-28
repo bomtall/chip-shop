@@ -11,6 +11,7 @@ from fryer.store import files as files_module
 from fryer.store.files import READ_ONLY, point
 from fryer.store.interface import KeyRef, StoreError
 from fryer.store.manifests import Manifests
+from tests.store.files import DiskFullError, RenameError, fail_to_rename
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -149,25 +150,12 @@ def test_a_run_id_that_cannot_name_a_file_is_refused(tmp_path: Path, run: str) -
     assert not (tmp_path / "open").exists()
 
 
-class RenameError(OSError):
-    pass
-
-
-class DiskFullError(OSError):
-    pass
-
-
-def _fail_to_rename(self: Path, target: Path) -> Path:
-    msg = f"cannot rename {self} to {target}"
-    raise RenameError(msg)
-
-
 def test_a_failed_swap_publishes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     manifests = _manifests(tmp_path=tmp_path)
     manifests.publish(run=FIRST, pointers={SALES: OLD})
-    monkeypatch.setattr(Path, "replace", _fail_to_rename)
+    monkeypatch.setattr(Path, "replace", fail_to_rename)
 
     with pytest.raises(RenameError):
         manifests.publish(run=SECOND, pointers={SALES: NEW})
@@ -186,7 +174,7 @@ def test_a_failed_first_publish_publishes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     manifests = _manifests(tmp_path=tmp_path)
-    monkeypatch.setattr(Path, "replace", _fail_to_rename)
+    monkeypatch.setattr(Path, "replace", fail_to_rename)
 
     with pytest.raises(RenameError):
         manifests.publish(run=FIRST, pointers={SALES: OLD})

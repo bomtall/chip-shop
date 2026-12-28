@@ -1,11 +1,14 @@
 from typing import TYPE_CHECKING
 
+from fryer.core.declaration import RAW_PREFIX
 from fryer.store.interface import KeyRef
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
+    from fryer.core.declaration import AssetName
     from fryer.core.ids import ContentHash
+    from fryer.core.keys import ExpectedKey
     from fryer.run.planner import AssetHashes
     from fryer.store.ledger_export import VersionRow
 
@@ -24,8 +27,7 @@ def same_code(
         and version.config_hash == hashes.config_hash
         and version.environment_hash == hashes.environment_hash
         for version in versions
-        if KeyRef(asset=version.asset, key=version.key) == ref
-        and version.content_hash == held
+        if KeyRef.of(item=version) == ref and version.content_hash == held
     )
 
 
@@ -42,6 +44,29 @@ def logic_changed(
     # built now, as its version under today's hashes holds the same content
     return bool(
         changed_keys(refs=refs, hashes=hashes, snapshot=snapshot, versions=versions)
+    )
+
+
+def moving_assets(
+    *,
+    expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
+    hashes: Mapping[AssetName, AssetHashes],
+    snapshot: Mapping[KeyRef, ContentHash],
+    versions: Sequence[VersionRow],
+) -> frozenset[AssetName]:
+    # The table assets whose logic changed, judged by every expected key of
+    # each; raw is never rebuilt, as what changes it is its source, which
+    # probing finds
+    return frozenset(
+        asset
+        for asset, keys in expected.items()
+        if not asset.startswith(RAW_PREFIX)
+        and logic_changed(
+            refs=[KeyRef(asset=asset, key=each.key) for each in keys],
+            hashes=hashes[asset],
+            snapshot=snapshot,
+            versions=versions,
+        )
     )
 
 

@@ -5,7 +5,7 @@ import polars as pl
 from pydantic import Field
 
 from fryer.core.declaration import AssetName, Identifier
-from fryer.validate.drift import Change, change_text, within_change
+from fryer.validate.drift import Change, MaxChange, change_text, within_change
 from fryer.validate.primary_key import repeated_key_rows
 from fryer.validate.validator import (
     Check,
@@ -125,7 +125,7 @@ class _Conserved(Validator):
 
     column: Identifier
     base: AssetName
-    max_change: float = Field(ge=0)
+    max_change: MaxChange
     change: Change
 
     @abstractmethod

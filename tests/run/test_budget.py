@@ -46,7 +46,7 @@ def _reasons(*, keys: tuple[PlannedKey, ...]) -> dict[str, str]:
 
 
 def _refs(*, keys: tuple[PlannedKey, ...]) -> list[KeyRef]:
-    return [KeyRef(asset=each.asset, key=each.key) for each in keys]
+    return [KeyRef.of(item=each) for each in keys]
 
 
 def _chain(*, years: tuple[str, ...], state: KeyState) -> tuple[PlannedKey, ...]:
@@ -65,7 +65,7 @@ def _by_year(*, keys: tuple[PlannedKey, ...]) -> dict[KeyRef, tuple[KeyRef, ...]
     # Each asset reads the one before it by the same key
     above = {SALES: RAW, DERIVED: SALES}
     return {
-        KeyRef(asset=each.asset, key=each.key): (
+        KeyRef.of(item=each): (
             (KeyRef(asset=above[each.asset], key=each.key),)
             if each.asset in above
             else ()

@@ -59,6 +59,23 @@ def test_a_run_says_what_happened_to_each_key() -> None:
     ]
 
 
+def test_a_cell_writes_control_characters_as_their_escapes() -> None:
+    run = sample_run()
+    failed = run.results[0].model_copy(
+        update={"error": "could not parse 'x'\n\x1b[2J\x1b[31mfake line\u202e\u2028"}
+    )
+    text = human(output=run.model_copy(update={"results": (failed, *run.results[1:])}))
+
+    lines = text.splitlines()
+    assert len(lines) == 2 + len(run.results)
+    assert lines[2].endswith(
+        "could not parse 'x'\\n\\x1b[2J\\x1b[31mfake line\\u202e\\u2028"
+    )
+    assert "\x1b" not in text
+    assert "\u202e" not in text
+    assert "\u2028" not in text
+
+
 def test_a_run_with_nothing_to_do_says_so() -> None:
     text = human(output=RunOutput(run=THIRD_RUN, results=()))
 
@@ -103,7 +120,7 @@ def test_a_check_of_one_column_names_it() -> None:
 
     text = human(output=status.model_copy(update={"held": (one,)}))
 
-    assert "row_count_bounds on price" in text
+    assert "row_count_bounds of price" in text
 
 
 def test_a_plan_against_a_commit_lists_what_moves_and_counts_the_rest() -> None:

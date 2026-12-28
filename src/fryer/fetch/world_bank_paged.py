@@ -144,7 +144,6 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     # Asked as the fetch is, whose record keeps the pages' url, not the probe's
     return Probed(
         url=_asked(located=located, per_page=PER_PAGE).url,
-        final_url=first.page.download.final_url,
         etag=None,
         last_modified=first.metadata.updated(),
         size=None,

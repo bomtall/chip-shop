@@ -45,8 +45,9 @@ class CommandError(Exception):
 
 
 def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanOutput:
-    root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
-    return planned(machine=machine, root=root, budget=budget, asked=asked).output
+    return planned(
+        machine=machine, root=_root(machine=machine), budget=budget, asked=asked
+    ).output
 
 
 def planned(*, machine: Machine, root: Path, budget: Budget, asked: KeyFilter) -> Plan:
@@ -155,8 +156,9 @@ def rollback_command(*, machine: Machine, to: RunId) -> RollbackOutput:
 
 
 def status_command(*, machine: Machine) -> StatusOutput:
-    root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
-    return status(checked_at=machine.clock.now(), exported=exported(root=root))
+    return status(
+        checked_at=machine.clock.now(), exported=exported(root=_root(machine=machine))
+    )
 
 
 def verify_command(*, machine: Machine, run: RunId) -> VerifyOutput:
@@ -180,11 +182,10 @@ def ui_command(*, machine: Machine, port: int) -> int:
     # The space status reads, and through the same ledger export, so the
     # console shows what status says. Every page in the folder, which marimo
     # lists to choose from, so a new page needs no list of them
-    root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
     return machine.serve(
         console=Console(
             pages=machine.console,
-            root=root,
+            root=_root(machine=machine),
             port=port,
             environ=dict(machine.environ),
         )
@@ -208,6 +209,11 @@ def _refuse_unknown(*, asked: KeyFilter, graph: Graph) -> None:
 
 def _settings(*, machine: Machine) -> Settings:
     return load_settings(environ=machine.environ, user=machine.user)
+
+
+def _root(*, machine: Machine) -> Path:
+    # The access class's tree of the write space, where its ledger is exported
+    return _space(settings=_settings(machine=machine)) / ACCESS_CLASS
 
 
 def _space(*, settings: Settings) -> Path:
