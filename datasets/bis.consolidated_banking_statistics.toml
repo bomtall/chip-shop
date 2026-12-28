@@ -69,8 +69,9 @@ map = { "B: Break in stocks" = "break_in_stocks", "S: Amounts outstanding / Stoc
 dtype = "str"
 source_name = "L_REP_CTY:Reporting country"
 
-# A dimension: which banks, by where they are headquartered. A sum written
-# after a label, as (=4B +4C + 4D +4E), says the label again, so is left out
+# A dimension: which banks, by where they are headquartered. A code written
+# after a label, as the sum (=4B +4C + 4D +4E) or the (4B) of 4R, says the
+# label again, so is left out
 [table.columns.cbs_bank_type]
 dtype = "str"
 source_name = "CBS_BANK_TYPE:CBS bank type"

@@ -150,8 +150,9 @@ def test_a_period_is_kept_as_written_for_its_frequency(asset: str) -> None:
 
 
 @pytest.mark.parametrize("asset", sorted(AREAS))
-def test_a_value_is_null_where_no_value_can_exist(asset: str) -> None:
-    # The source writes NaN there, which is no value, not a broken one
+def test_a_value_is_null_where_the_source_gives_none(asset: str) -> None:
+    # The source writes NaN where no value can exist, on a holiday, or where
+    # it withholds one, which is no value, not a broken one
     built = every_key(asset=asset)
 
     missing = built["obs_status"].is_in(MISSING).to_list()
