@@ -9,7 +9,7 @@ from fryer.run.attempts import failed_attempts
 from fryer.run.estimates import estimate
 from fryer.run.logic import logic_changed
 from fryer.run.order import WORKED, ordered
-from fryer.run.output import KeyState, PlannedKey, PlanOutput
+from fryer.run.output import KeyState, LogicPart, PlannedKey, PlanOutput
 from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import StepOutcome, StepRow, VersionRow, VersionStatus
 
@@ -26,6 +26,15 @@ class AssetHashes(FrozenModel):
     code_hash: Digest
     config_hash: Digest
     environment_hash: Digest
+
+    def changed_from(self, *, then: AssetHashes) -> tuple[LogicPart, ...]:
+        # Which parts differ from another build's, as the console and the
+        # commands name them
+        return tuple(
+            LogicPart(name.removesuffix("_hash"))
+            for name in AssetHashes.model_fields
+            if getattr(self, name) != getattr(then, name)
+        )
 
 
 class Holdings(FrozenModel):

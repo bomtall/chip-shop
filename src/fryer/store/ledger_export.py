@@ -54,6 +54,9 @@ class StepAction(StrEnum):
     VALIDATE = auto()
     PROMOTE = auto()
     PUBLISH = auto()
+    # A run's whole work when it returns readers to an earlier snapshot, which
+    # it publishes as its own
+    ROLLBACK = auto()
 
 
 class StepOutcome(StrEnum):
