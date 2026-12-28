@@ -115,27 +115,30 @@ def _attachment(
     *, client: HttpClient, source: Source, located: Located, wanted: Wanted, into: Path
 ) -> Attachment:
     page = json_page(client=client, source=source, url=located.url, into=into)
-    fitting = [
-        each
-        for each in _attachments(parsed=page.parsed, url=located.url)
-        if wanted.fits(filename=each.filename)
-    ]
+    attached = _attachments(parsed=page.parsed, url=located.url)
+    fitting = [each for each in attached if wanted.fits(filename=each.filename)]
     match fitting:
         case [one]:
             return one
         case []:
+            # Each file named, so a release that names its file anew can be
+            # declared without asking the page by hand
             msg = (
-                f"{located.url} attaches no file named {wanted.prefix}..."
-                f"{wanted.suffix}"
+                f"{located.url} attaches no file named"
+                f" {wanted.prefix}...{wanted.suffix}; the files it attaches:"
+                f" {_names(attachments=attached)}"
             )
         case _:
-            names = ", ".join(each.filename for each in fitting)
             msg = (
                 f"{located.url} attaches {len(fitting)} files named"
                 f" {wanted.prefix}...{wanted.suffix}, so which one a key reads is"
-                f" not known: {names}"
+                f" not known: {_names(attachments=fitting)}"
             )
     raise FetchError(msg)
+
+
+def _names(*, attachments: list[Attachment]) -> str:
+    return ", ".join(each.filename for each in attachments) or "none"
 
 
 def _attachments(*, parsed: object, url: str) -> list[Attachment]:

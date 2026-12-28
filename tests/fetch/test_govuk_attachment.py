@@ -42,19 +42,20 @@ def _source(*, params: Mapping[str, str | int] = PARAMS) -> Source:
     )
 
 
-# Neither a file of another table nor an HTML publication, which has no
-# filename, is read
+# An HTML publication, which has no filename
+HTML = {
+    "attachment_type": "html",
+    "title": "Synthetic notes",
+    "url": f"https://{SITE}/government/statistics/synthetic-notes",
+}
+# Neither a file of another table nor an HTML publication is read
 OTHERS = [
     attachment(
         filename="synthetic_LA_stacked_2005-2025.csv",
         url=f"https://{ASSETS}/media/0a1b/synthetic_LA_stacked_2005-2025.csv",
         size=len(DATA),
     ),
-    {
-        "attachment_type": "html",
-        "title": "Synthetic notes",
-        "url": f"https://{SITE}/government/statistics/synthetic-notes",
-    },
+    HTML,
 ]
 CURRENT = attachment(filename=f"{PREFIX}2005-2025.csv", url=FILE, size=len(DATA))
 
@@ -170,9 +171,47 @@ def test_a_page_that_attaches_no_file_so_named_is_refused(
     with pytest.raises(FetchError) as raised:
         _fetch(routes=routes, source=_source(params=params), into=tmp_path)
 
-    assert f"{PAGE} attaches no file named {prefix}...{suffix}" in str(raised.value)
+    assert (
+        f"{PAGE} attaches no file named {prefix}...{suffix}; the files it attaches:"
+        f" {filename}"
+    ) in str(raised.value)
     assert FILE not in routes.places()
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("attachments", "names"),
+    [
+        # A release named anew, beside another table's file, and an HTML
+        # publication, which has no name to give
+        (
+            [
+                *OTHERS,
+                attachment(
+                    filename="synthetic_region_2005-2026.csv", url=FILE, size=len(DATA)
+                ),
+            ],
+            "synthetic_LA_stacked_2005-2025.csv, synthetic_region_2005-2026.csv",
+        ),
+        # No file at all
+        ([HTML], "none"),
+    ],
+)
+def test_a_page_that_attaches_no_file_so_named_names_those_it_does(
+    attachments: list[object], names: str
+) -> None:
+    # So a release that names its file anew is declared again without asking
+    # the page by hand
+    routes = _routes(page=content_item(attachments=attachments, updated=UPDATED))
+
+    with pytest.raises(FetchError) as raised:
+        _probe(routes=routes, source=_source())
+
+    assert (
+        f"{PAGE} attaches no file named {PREFIX}...{SUFFIX}; the files it attaches:"
+        f" {names}"
+    ) in str(raised.value)
+    assert routes.downloads() == [PAGE]
 
 
 def test_a_file_named_by_its_start_and_end_alone_is_read(tmp_path: Path) -> None:
