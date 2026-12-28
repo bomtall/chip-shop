@@ -4,6 +4,7 @@ import polars as pl
 import pytest
 
 from fryer.run.code import derived_build
+from fryer.ui.crime import AGGREGATES, BY_REGION, STREET_CRIME
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     derived_checks,
@@ -19,23 +20,18 @@ from tests.examples.golden import (
     input_fixtures,
 )
 from tests.examples.test_police import FAKE_ID, FAKE_LSOAS, FAKE_PLACE, FAKE_STREETS
+from tests.run.test_discovery import POSTCODES
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-BY_REGION = "derived.street_crime_by_region"
-BY_LSOA = "derived.street_crime_by_lsoa"
-BY_OUTCOME = "derived.street_crime_by_outcome"
-ASSETS = (BY_REGION, BY_LSOA, BY_OUTCOME)
-CRIME = "police.street_crime"
-POSTCODES = "ons.postcode_directory"
-KEYS = [(asset, key) for asset in ASSETS for key in derived_keys(asset=asset)]
+KEYS = [(asset, key) for asset in AGGREGATES for key in derived_keys(asset=asset)]
 # The first month an archive was published for, and the year after it
 MONTHS = ("2013-12", *(f"2014-{month:02}" for month in range(1, 13)))
 INPUT_KEYS = [
     (asset, read, key)
-    for asset in ASSETS
-    for read in (CRIME, POSTCODES)
+    for asset in AGGREGATES
+    for read in (STREET_CRIME, POSTCODES)
     for key in input_fixtures(asset=asset, read=read)
 ]
 
@@ -43,30 +39,30 @@ INPUT_KEYS = [
 def _crimes(*, asset: str) -> pl.DataFrame:
     return pl.concat(
         [
-            collected(asset=CRIME, key=key, raw=raw)
-            for key, raw in input_fixtures(asset=asset, read=CRIME).items()
+            collected(asset=STREET_CRIME, key=key, raw=raw)
+            for key, raw in input_fixtures(asset=asset, read=STREET_CRIME).items()
         ]
     )
 
 
-@pytest.mark.parametrize("asset", ASSETS)
+@pytest.mark.parametrize("asset", AGGREGATES)
 def test_each_year_rolls_up_its_months_and_reads_the_newest_directory(
     asset: str,
 ) -> None:
     assert derived_keys(asset=asset) == {
-        "2013": {CRIME: MONTHS[:1], POSTCODES: ("2026-11",)},
-        "2014": {CRIME: MONTHS[1:], POSTCODES: ("2026-11",)},
+        "2013": {STREET_CRIME: MONTHS[:1], POSTCODES: ("2026-11",)},
+        "2014": {STREET_CRIME: MONTHS[1:], POSTCODES: ("2026-11",)},
     }
 
 
-@pytest.mark.parametrize("asset", ASSETS)
+@pytest.mark.parametrize("asset", AGGREGATES)
 def test_each_example_brings_the_same_street_crime_of_its_own(asset: str) -> None:
     # In the areas the directory example places, so the dashboard's views of
     # the three agree
-    brought = input_fixtures(asset=asset, read=CRIME)
+    brought = input_fixtures(asset=asset, read=STREET_CRIME)
 
     assert input_fixtures(asset=asset, read=POSTCODES) == fixtures(asset=POSTCODES)
-    assert brought != fixtures(asset=CRIME)
+    assert brought != fixtures(asset=STREET_CRIME)
     assert _crimes(asset=asset).equals(_crimes(asset=BY_REGION))
 
 
@@ -83,7 +79,7 @@ def test_the_street_crime_brought_has_no_real_rows() -> None:
 def test_the_example_holds_no_key_a_published_figure_is_of() -> None:
     # The figures are of the real data, which a synthetic key could only
     # match by being made to, so each is judged in a key the example lacks
-    keys = frozenset().union(*(figure_keys(asset=asset) for asset in ASSETS))
+    keys = frozenset().union(*(figure_keys(asset=asset) for asset in AGGREGATES))
 
     assert keys == {"2026"}
     assert not keys & {key for _, key in KEYS}
@@ -118,6 +114,6 @@ def test_the_example_leaves_out_the_crimes_in_no_region(tmp_path: Path) -> None:
     data = derived_build(declaration=declaration(asset=BY_REGION)).frame(inputs=inputs)
 
     counted = data.select(pl.col("crimes").sum()).collect().item()
-    rows = inputs[CRIME].select(pl.len()).collect().item()
+    rows = inputs[STREET_CRIME].select(pl.len()).collect().item()
 
     assert rows - counted == unplaced

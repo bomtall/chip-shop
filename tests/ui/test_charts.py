@@ -196,7 +196,7 @@ def test_ordered_lines_keep_the_categories_in_the_order_given() -> None:
         "Speed limit",
     )
     assert encoding["color"]["scale"]["domain"] == ["Urban", "Rural"]
-    assert encoding["y"]["axis"]["format"] == ".0%"
+    assert encoding["y"]["axis"]["format"] == "~%"
     assert [(each["title"], each.get("format")) for each in encoding["tooltip"]] == [
         ("Speed limit", None),
         ("Series", None),
@@ -212,7 +212,8 @@ def test_band_bars_span_each_band_and_tell_its_count_and_share() -> None:
         "band_bottom",
         "band_top",
     )
-    assert encoding["y"]["axis"]["format"] == ".0%"
+    # No precision, which Vega takes from the step between ticks
+    assert encoding["y"]["axis"]["format"] == "~%"
     assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
         ("band", None),
         ("sales", ",.0f"),

@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.ui.charts import OTHER
 from fryer.ui.written import pounds
 from fryer.validate.published import lower_medians
 
@@ -19,7 +20,10 @@ BY_BAND = "derived.price_paid_by_band"
 STANDARD = "standard_price_paid_entry"
 # England and Wales together, by the code the ONS gives the two
 ENGLAND_AND_WALES = "K04000001"
-# As the ONS names its regions, and Scotland for the few sales on the border
+# As the ONS names its areas. Land Registry registers homes in England and
+# Wales alone, so the few sales the directory places in Scotland, near the
+# border, are of homes in one of them: England and Wales's figures count
+# them, but this dashboard never shows Scotland as a market
 REGION_NAMES: Mapping[str, str] = {
     ENGLAND_AND_WALES: "England and Wales",
     "E12000001": "North East",
@@ -34,8 +38,9 @@ REGION_NAMES: Mapping[str, str] = {
     "W92000004": "Wales",
     "S92000003": "Scotland",
 }
-# The property types of standard sales, as the charts name them; other is
-# only ever an additional sale, so a standard one of it fails the page loudly
+# The property types of standard sales, as the charts name them. Land
+# Registry types a sale other in the additional category alone, so a
+# standard sale of it, or of a type it may add, is drawn as Other
 PROPERTY_TYPES: Mapping[str, str] = {
     "detached": "Detached",
     "semi_detached": "Semi-detached",
@@ -78,6 +83,23 @@ def name_of(*, region: str) -> str:
     return REGION_NAMES.get(region, region)
 
 
+def in_england_or_wales() -> pl.Expr:
+    # By the first letter of the region's GSS code, as every area of
+    # England's starts E and every area of Wales's W
+    code = pl.col("region_code")
+    return code.str.starts_with("E") | code.str.starts_with("W")
+
+
+def held_regions(*, by_band: pl.LazyFrame) -> list[str]:
+    # The regions sales are placed in, none outside England and Wales
+    return (
+        by_band.filter(in_england_or_wales())
+        .select(pl.col("region_code").unique())
+        .collect()["region_code"]
+        .to_list()
+    )
+
+
 def region_choices(*, regions: Iterable[str]) -> dict[str, str]:
     # By name, England and Wales first and the rest in the order of their codes
     codes = [ENGLAND_AND_WALES, *sorted(set(regions) - {ENGLAND_AND_WALES})]
@@ -94,13 +116,21 @@ def in_region(*, frame: pl.LazyFrame, region: str) -> pl.LazyFrame:
 def monthly_sales(*, by_region: pl.LazyFrame, region: str) -> pl.DataFrame:
     return (
         in_region(frame=by_region, region=region)
-        .group_by("month", "property_type")
+        .with_columns(
+            series=pl.col("property_type").replace_strict(PROPERTY_TYPES, default=OTHER)
+        )
+        .group_by("month", "series")
         .agg(pl.col("sales").sum())
-        .with_columns(series=pl.col("property_type").replace_strict(PROPERTY_TYPES))
-        .select("month", "series", "sales")
         .sort("month", "series")
         .collect()
     )
+
+
+def property_series(*, sales: pl.DataFrame) -> list[str]:
+    # The types in their order, then Other only where a sale is of none of
+    # them, so the legend names no series the chart lacks
+    named = list(PROPERTY_TYPES.values())
+    return [*named, OTHER] if OTHER in sales["series"] else named
 
 
 def monthly_means(*, by_region: pl.LazyFrame, region: str) -> pl.DataFrame:
@@ -117,9 +147,20 @@ def monthly_means(*, by_region: pl.LazyFrame, region: str) -> pl.DataFrame:
     )
 
 
+def beside(*, region: str) -> tuple[str, ...]:
+    # England and Wales first, then the region picked, so each keeps one
+    # colour whichever region is picked
+    if region == ENGLAND_AND_WALES:
+        return (ENGLAND_AND_WALES,)
+    return (ENGLAND_AND_WALES, region)
+
+
+def yearly_series(*, region: str) -> list[str]:
+    return [name_of(region=each) for each in beside(region=region)]
+
+
 def yearly_medians(*, by_band: pl.LazyFrame, region: str) -> pl.DataFrame:
     # The region's, beside England and Wales's
-    shown = [region] if region == ENGLAND_AND_WALES else [region, ENGLAND_AND_WALES]
     return pl.concat(
         [
             lower_medians(
@@ -130,18 +171,19 @@ def yearly_medians(*, by_band: pl.LazyFrame, region: str) -> pl.DataFrame:
             )
             .select("year", series=pl.lit(name_of(region=each)), median="band_top")
             .collect()
-            for each in shown
+            for each in beside(region=region)
         ]
     ).sort("year", "series")
 
 
 def regional_medians(*, by_band: pl.LazyFrame, year: int) -> pl.DataFrame:
     # Every region's median of the year, by its code, as a map shades them,
-    # and named, a region the names lack by its code, as name_of names it
+    # and named, a region the names lack by its code, as name_of names it;
+    # none of the sales outside_sales counts
     return (
         lower_medians(
             rows=in_region(frame=by_band, region=ENGLAND_AND_WALES).filter(
-                pl.col("year") == year
+                pl.col("year") == year, in_england_or_wales()
             ),
             value="band_top",
             weight="sales",
@@ -157,27 +199,29 @@ def regional_medians(*, by_band: pl.LazyFrame, year: int) -> pl.DataFrame:
     )
 
 
-def summary_year(*, years: Iterable[int], published_in: int) -> int:
-    # The newest year that was over when the snapshot was published, as a
-    # year still going holds only the sales registered so far; the newest if
-    # none was
-    every = sorted(years)
-    over = [year for year in every if year < published_in]
-    return (over or every)[-1]
+def outside_sales(*, by_band: pl.LazyFrame, year: int) -> int:
+    # The year's standard sales the directory places outside England and
+    # Wales, which England and Wales's figures count and no region's do
+    return (
+        in_region(frame=by_band, region=ENGLAND_AND_WALES)
+        .filter(pl.col("year") == year, ~in_england_or_wales())
+        .select(pl.col("sales").sum())
+        .collect()
+        .item()
+    )
 
 
-def year_options(*, years: Iterable[int], published_in: int) -> tuple[str, ...]:
-    # The year summed up first, then the years before it, newest first
-    summed = summary_year(years=years, published_in=published_in)
-    rest = sorted((year for year in years if year != summed), reverse=True)
-    return tuple(str(year) for year in (summed, *rest))
+def year_options(*, years: Iterable[int]) -> tuple[str, ...]:
+    # Newest first, so a page opens on the newest year, which its text says
+    # is still being filled in
+    return tuple(str(year) for year in sorted(years, reverse=True))
 
 
 def in_numbers(
     *, by_region: pl.LazyFrame, by_band: pl.LazyFrame, region: str, year: int
 ) -> YearInNumbers | None:
-    # None for a year without standard sales in the region, as Scotland has
-    # but the few on the border, in some years alone
+    # None for a year without standard sales in the region, as a year before
+    # its first sale here has none
     medians = yearly_medians(by_band=by_band, region=region).filter(
         pl.col("series") == name_of(region=region)
     )

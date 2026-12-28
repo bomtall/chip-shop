@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 
 from fryer.derive.collisions import UNKNOWN, by_circumstance, by_region
+from fryer.ui.collisions import BY_CIRCUMSTANCE, BY_REGION
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
@@ -266,11 +267,11 @@ def test_a_district_the_directory_holds_many_times_places_its_collision_once() -
     ("asset", "built"),
     [
         (
-            "derived.road_collisions_by_circumstance",
+            BY_CIRCUMSTANCE,
             by_circumstance(road_collisions=_collisions(happened=[Collision()])),
         ),
         (
-            "derived.road_collisions_by_region",
+            BY_REGION,
             by_region(
                 road_collisions=_collisions(happened=[Collision()]),
                 postcode_directory=_directory(),

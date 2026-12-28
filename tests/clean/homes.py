@@ -1,0 +1,73 @@
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from fryer.core.sheet_layout import Cell
+from tests.core.workbooks import Sheet, Value, workbook
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from fryer.core.workbook import WorkbookFormat
+
+# A synthetic table of a column a year, as GOV.UK and the ONS publish many:
+# a title above the header, the columns that name an area, a column for each
+# year, headed by a number or by text, and a column of notes after them. A
+# value may be a marker for none, or empty where an area has no value yet
+SHEET = "Table_2"
+HEADER = Cell(row=3, column=1)
+ABOVE: dict[str, Value] = {
+    "A1": "Table 2: Synthetic homes by area and year",
+    "A2": "Some cells refer to notes, which can be found in the Notes worksheet.",
+}
+
+
+@dataclass(frozen=True, kw_only=True)
+class Column:
+    # A column of the table: its header cell, then its cells down, None empty
+    header: Value
+    cells: tuple[Value | None, ...]
+
+
+CODES = Column(header="Area code", cells=("E99000001", "E99000002", "E99000003"))
+NAMES = Column(
+    header="Area name", cells=("Fixtureland", "Fixture-on-Sea", "Fixture Vale")
+)
+YEARS = (
+    Column(header=2015, cells=(1200, "[x]", None)),
+    Column(header=2016, cells=(1250, "..", "[c]")),
+    Column(header="2017", cells=(1300, 655, "[z]")),
+)
+NOTES = Column(header="Notes", cells=("[note 1]", None, "[note 2]"))
+COLUMNS = (CODES, NAMES, *YEARS, NOTES)
+# The table as the reader gives it, a row for each area and year with a
+# value or a marker, and none for the empty cell, each as text
+FIRST = {"Area code": "E99000001", "Area name": "Fixtureland", "Notes": "[note 1]"}
+SECOND = {"Area code": "E99000002", "Area name": "Fixture-on-Sea", "Notes": None}
+THIRD = {"Area code": "E99000003", "Area name": "Fixture Vale", "Notes": "[note 2]"}
+ROWS = [
+    {**FIRST, "period": "2015", "value": "1200"},
+    {**FIRST, "period": "2016", "value": "1250"},
+    {**FIRST, "period": "2017", "value": "1300"},
+    {**SECOND, "period": "2015", "value": "[x]"},
+    {**SECOND, "period": "2016", "value": ".."},
+    {**SECOND, "period": "2017", "value": "655"},
+    {**THIRD, "period": "2016", "value": "[c]"},
+    {**THIRD, "period": "2017", "value": "[z]"},
+]
+
+
+def laid_out(*, columns: Sequence[Column]) -> dict[str, Value]:
+    # The title, then the columns side by side from the header's cell
+    cells = dict(ABOVE)
+    for place, column in enumerate(columns):
+        for row, value in enumerate((column.header, *column.cells)):
+            if value is not None:
+                cell = Cell(row=HEADER.row + row, column=HEADER.column + place)
+                cells[cell.reference()] = value
+    return cells
+
+
+def homes(*, form: WorkbookFormat, columns: Sequence[Column]) -> bytes:
+    return workbook(
+        form=form, sheets=[Sheet(name=SHEET, cells=laid_out(columns=columns))]
+    )

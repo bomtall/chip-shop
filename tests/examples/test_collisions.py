@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fryer.ui.collisions import BY_CIRCUMSTANCE, BY_REGION
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     derived_checks,
@@ -15,15 +16,12 @@ from tests.examples.golden import (
     fixtures,
     input_fixtures,
 )
+from tests.run.test_discovery import COLLISIONS, POSTCODES
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-BY_CIRCUMSTANCE = "derived.road_collisions_by_circumstance"
-BY_REGION = "derived.road_collisions_by_region"
 ASSETS = (BY_CIRCUMSTANCE, BY_REGION)
-COLLISIONS = "dft.road_collisions"
-POSTCODES = "ons.postcode_directory"
 KEYS = [(asset, key) for asset in ASSETS for key in derived_keys(asset=asset)]
 # The district the directory example does not name, so a collision in it is
 # placed by its LSOA, as one in a district merged since is

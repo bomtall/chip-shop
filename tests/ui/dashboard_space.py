@@ -16,7 +16,7 @@ from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures
 from tests.examples.zipped import zip_folder
 from tests.fetch.local import Reply, Routes, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
-from tests.run.test_discovery import RELEASES, SEARCH
+from tests.run.test_discovery import POSTCODES, RELEASES, SEARCH
 from tests.run.test_runner import ROOMY
 from tests.run.test_runner_features import LAYER, PUBLISHED
 
@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 # count in regions, so they read the directory example too, and the regions
 # example's outlines, which the map draws
 GEOJSON = "application/json; charset=utf-8"
-POSTCODES = "ons.postcode_directory"
 OUTLINED = fixtures(asset=REGIONS)
 # The regions example's first region, served as the region the directory
 # example places English postcodes in, so the map shades one region and

@@ -7,8 +7,8 @@ import marimo as mo
 from fryer.cli.tables import timestamp
 from fryer.ui.charts import Unit
 from fryer.ui.html import code, html_table, shown
-from fryer.ui.written import figure_text, percent, pounds, whole
-from fryer.validate.drift import Change
+from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
+from fryer.validate.drift import allowed_change
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -100,8 +100,10 @@ def compared_table(*, compared: Sequence[Compared]) -> str:
         (
             each.figure.label,
             f"{each.figure.key} of {each.asset}",
-            figure_text(value=each.figure.published),
-            "—" if each.measured is None else figure_text(value=each.measured),
+            _figure(value=each.figure.published, unit=each.unit),
+            "—"
+            if each.measured is None
+            else _figure(value=each.measured, unit=each.unit),
             _allowed(compared=each),
             each.outcome,
         )
@@ -114,10 +116,27 @@ def compared_table(*, compared: Sequence[Compared]) -> str:
 
 
 def _allowed(*, compared: Compared) -> str:
-    figure = compared.figure
-    if figure.change is Change.SHARE:
-        return f"within {percent(value=figure.max_change)} of it"
-    return f"within {figure_text(value=figure.max_change)}"
+    # The values the check allows, worked out as the check works them out
+    # and written in the figure's own unit, so its tolerance is worded once,
+    # in the check's rule
+    figure, unit = compared.figure, compared.unit
+    centre = figure.published
+    allowed = allowed_change(
+        centre=centre, change=figure.change, max_change=figure.max_change
+    )
+    return (
+        f"{_figure(value=centre - allowed, unit=unit)} to"
+        f" {_figure(value=centre + allowed, unit=unit)}"
+    )
+
+
+def _figure(*, value: float, unit: Unit | None) -> str:
+    # As its unit writes it, but a share finer, beside the range it must be in
+    if unit is None:
+        return figure_text(value=value)
+    if unit is Unit.SHARE:
+        return fine_percent(value=value)
+    return _written(value=value, unit=unit)
 
 
 def quotes_text(*, compared: Sequence[Compared]) -> str:
