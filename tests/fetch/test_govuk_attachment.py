@@ -1,4 +1,3 @@
-import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -9,6 +8,7 @@ from fryer.fetch import govuk_attachment
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
+from tests.fetch.govuk_pages import attachment, content_item, json_reply
 from tests.fetch.local import CSV, Reply, Routes, at, mock_transport, sleeper
 
 if TYPE_CHECKING:
@@ -28,6 +28,7 @@ FILE = f"https://{ASSETS}/media/0a1b2c3d4e5f60718293a4b5/{PREFIX}2005-2025.csv"
 DATA = b"Year,Code,Region,All_consumption_GWh\r\n2025,E99000001,Synthetic,1.5\r\n"
 ETAG = '"0a1b2c3d-49"'
 UPLOADED = "Tue, 15 Dec 2026 16:08:36 GMT"
+UPDATED = "2026-12-17T09:30:02+00:00"
 ROBOTS = [f"https://{host}/robots.txt" for host in (SITE, ASSETS)]
 
 
@@ -41,28 +42,13 @@ def _source(*, params: Mapping[str, str | int] = PARAMS) -> Source:
     )
 
 
-def _attachment(
-    *, filename: str, url: str = FILE, size: object = len(DATA)
-) -> dict[str, object]:
-    # As the Content API describes a file a page attaches, with its other
-    # fields, which are not read
-    return {
-        "attachment_type": "file",
-        "content_type": CSV,
-        "file_size": size,
-        "filename": filename,
-        "id": "9605847",
-        "title": "Synthetic use by region, 2005 to 2025",
-        "url": url,
-    }
-
-
 # Neither a file of another table nor an HTML publication, which has no
 # filename, is read
 OTHERS = [
-    _attachment(
+    attachment(
         filename="synthetic_LA_stacked_2005-2025.csv",
         url=f"https://{ASSETS}/media/0a1b/synthetic_LA_stacked_2005-2025.csv",
+        size=len(DATA),
     ),
     {
         "attachment_type": "html",
@@ -70,22 +56,7 @@ OTHERS = [
         "url": f"https://{SITE}/government/statistics/synthetic-notes",
     },
 ]
-CURRENT = _attachment(filename=f"{PREFIX}2005-2025.csv")
-
-
-def _json(*, body: object) -> Reply:
-    headers = {"content-type": "application/json; charset=utf-8"}
-    return Reply(status=200, headers=headers, body=json.dumps(body).encode())
-
-
-def _page(*, attachments: list[object]) -> Reply:
-    item = {
-        "base_path": "/government/statistical-data-sets/synthetic-use",
-        "details": {"attachments": attachments, "body": "<p>Synthetic</p>"},
-        "public_updated_at": "2026-12-17T09:30:02+00:00",
-    }
-    return _json(body=item)
-
+CURRENT = attachment(filename=f"{PREFIX}2005-2025.csv", url=FILE, size=len(DATA))
 
 SERVED = Reply(
     status=200,
@@ -128,7 +99,7 @@ def _probe(*, routes: Routes, source: Source) -> Probed:
 def test_the_file_the_page_attaches_is_fetched_and_kept_as_served(
     tmp_path: Path,
 ) -> None:
-    routes = _routes(page=_page(attachments=[*OTHERS, CURRENT]))
+    routes = _routes(page=content_item(attachments=[*OTHERS, CURRENT], updated=UPDATED))
 
     download = _fetch(routes=routes, source=_source(), into=tmp_path)
 
@@ -143,7 +114,7 @@ def test_the_file_the_page_attaches_is_fetched_and_kept_as_served(
 
 
 def test_a_probe_asks_the_page_alone_for_the_file_and_its_size() -> None:
-    routes = _routes(page=_page(attachments=[CURRENT, *OTHERS]))
+    routes = _routes(page=content_item(attachments=[CURRENT, *OTHERS], updated=UPDATED))
 
     probed = _probe(routes=routes, source=_source())
 
@@ -157,7 +128,7 @@ def test_a_probe_asks_the_page_alone_for_the_file_and_its_size() -> None:
 @pytest.mark.parametrize("size", [None, "73497", 7.5])
 def test_a_probe_of_a_file_whose_size_is_not_given_gives_none(size: object) -> None:
     attached = {**CURRENT, "file_size": size}
-    routes = _routes(page=_page(attachments=[attached]))
+    routes = _routes(page=content_item(attachments=[attached], updated=UPDATED))
 
     probed = _probe(routes=routes, source=_source())
 
@@ -167,7 +138,7 @@ def test_a_probe_of_a_file_whose_size_is_not_given_gives_none(size: object) -> N
 def test_a_file_of_no_size_is_still_fetched(tmp_path: Path) -> None:
     # The size is for the probe alone
     attached = {key: value for key, value in CURRENT.items() if key != "file_size"}
-    routes = _routes(page=_page(attachments=[attached]))
+    routes = _routes(page=content_item(attachments=[attached], updated=UPDATED))
 
     download = _fetch(routes=routes, source=_source(), into=tmp_path)
 
@@ -189,7 +160,12 @@ def test_a_page_that_attaches_no_file_so_named_is_refused(
     tmp_path: Path, filename: str, prefix: str, suffix: str
 ) -> None:
     params = {**PARAMS, "filename_prefix": prefix, "filename_suffix": suffix}
-    routes = _routes(page=_page(attachments=[_attachment(filename=filename)]))
+    routes = _routes(
+        page=content_item(
+            attachments=[attachment(filename=filename, url=FILE, size=len(DATA))],
+            updated=UPDATED,
+        )
+    )
 
     with pytest.raises(FetchError) as raised:
         _fetch(routes=routes, source=_source(params=params), into=tmp_path)
@@ -200,8 +176,8 @@ def test_a_page_that_attaches_no_file_so_named_is_refused(
 
 
 def test_a_file_named_by_its_start_and_end_alone_is_read(tmp_path: Path) -> None:
-    named = _attachment(filename=f"{PREFIX}{SUFFIX}")
-    routes = _routes(page=_page(attachments=[named]))
+    named = attachment(filename=f"{PREFIX}{SUFFIX}", url=FILE, size=len(DATA))
+    routes = _routes(page=content_item(attachments=[named], updated=UPDATED))
 
     download = _fetch(routes=routes, source=_source(), into=tmp_path)
 
@@ -210,11 +186,12 @@ def test_a_file_named_by_its_start_and_end_alone_is_read(tmp_path: Path) -> None
 
 def test_a_page_that_attaches_two_files_so_named_is_refused() -> None:
     # As a page holding last year's file beside this year's would
-    older = _attachment(
+    older = attachment(
         filename=f"{PREFIX}2005-2024.csv",
         url=f"https://{ASSETS}/media/0a0a/{PREFIX}2005-2024.csv",
+        size=len(DATA),
     )
-    routes = _routes(page=_page(attachments=[CURRENT, older]))
+    routes = _routes(page=content_item(attachments=[CURRENT, older], updated=UPDATED))
 
     with pytest.raises(FetchError) as raised:
         _probe(routes=routes, source=_source())
@@ -237,7 +214,7 @@ def test_a_page_that_attaches_two_files_so_named_is_refused() -> None:
 def test_what_is_not_a_page_of_attachments_is_refused(
     tmp_path: Path, body: object
 ) -> None:
-    routes = _routes(page=_json(body=body))
+    routes = _routes(page=json_reply(body=body))
 
     with pytest.raises(FetchError) as raised:
         _fetch(routes=routes, source=_source(), into=tmp_path)
@@ -260,7 +237,10 @@ def test_a_page_that_is_not_json_is_refused(tmp_path: Path) -> None:
 def test_a_file_served_as_a_page_is_never_kept(tmp_path: Path) -> None:
     page = Reply(status=200, headers={"content-type": "text/html"}, body=b"<p>no</p>")
     routes = Routes(
-        replies={PAGE: [_page(attachments=[CURRENT])], FILE: [page]},
+        replies={
+            PAGE: [content_item(attachments=[CURRENT], updated=UPDATED)],
+            FILE: [page],
+        },
     )
 
     with pytest.raises(FetchError) as raised:
@@ -273,7 +253,12 @@ def test_a_file_served_as_a_page_is_never_kept(tmp_path: Path) -> None:
 def test_a_file_attached_from_a_host_not_declared_is_refused(tmp_path: Path) -> None:
     elsewhere = "https://files.example.net/synthetic_region_stacked_2005-2025.csv"
     routes = _routes(
-        page=_page(attachments=[_attachment(filename=f"{PREFIX}x.csv", url=elsewhere)])
+        page=content_item(
+            attachments=[
+                attachment(filename=f"{PREFIX}x.csv", url=elsewhere, size=len(DATA))
+            ],
+            updated=UPDATED,
+        )
     )
 
     with pytest.raises(FetchError) as raised:
@@ -298,7 +283,7 @@ def test_a_file_attached_from_a_host_not_declared_is_refused(tmp_path: Path) -> 
 def test_a_source_that_does_not_say_which_file_it_reads_asks_nothing(
     tmp_path: Path, params: Mapping[str, str | int]
 ) -> None:
-    routes = _routes(page=_page(attachments=[CURRENT]))
+    routes = _routes(page=content_item(attachments=[CURRENT], updated=UPDATED))
     source = _source(params=params)
 
     with pytest.raises(FetchError) as fetched:

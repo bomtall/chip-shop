@@ -1,4 +1,3 @@
-import json
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -12,6 +11,7 @@ from fryer.run.runner import run
 from fryer.store.disk import DiskStore
 from fryer.store.ledger_export import RunOutcome
 from tests.examples.golden import DATASETS, fixtures, read_golden
+from tests.fetch.govuk_pages import attachment, content_item
 from tests.fetch.local import Reply, Routes, Sleeper, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
 from tests.run.test_runner import CODE, ROOMY
@@ -30,37 +30,16 @@ PAGE = (
 )
 MEDIA = "https://assets.publishing.service.gov.uk/media"
 # Each upload at a folder of its own id, so a release is at a new url
-FILE = f"{MEDIA}/0a1b2c3d4e5f60718293a4b5/elec_region_stacked_2005-2025.csv"
-RELEASED = f"{MEDIA}/0b2c3d4e5f60718293a4b5c6/elec_region_stacked_2005-2026.csv"
+FILENAME = "elec_region_stacked_2005-2025.csv"
+FILE = f"{MEDIA}/0a1b2c3d4e5f60718293a4b5/{FILENAME}"
+RELEASED_FILENAME = "elec_region_stacked_2005-2026.csv"
+RELEASED = f"{MEDIA}/0b2c3d4e5f60718293a4b5c6/{RELEASED_FILENAME}"
 # Another table the page attaches, which this dataset does not read
-OTHER = f"{MEDIA}/0c3d4e5f60718293a4b5c6d7/elec_LA_stacked_2005-2025.csv"
+OTHER_FILENAME = "elec_LA_stacked_2005-2025.csv"
+OTHER = f"{MEDIA}/0c3d4e5f60718293a4b5c6d7/{OTHER_FILENAME}"
 CSV = {"content-type": "text/csv"}
 # The year the release adds
 ADDED = 2026
-
-
-def _attachment(*, url: str, size: int) -> dict[str, object]:
-    return {
-        "attachment_type": "file",
-        "content_type": "text/csv",
-        "file_size": size,
-        "filename": url.rpartition("/")[2],
-        "url": url,
-    }
-
-
-def _page(*, attached: dict[str, int], updated: str) -> Reply:
-    # The page's content item, listing each file it attaches by its url
-    item = {
-        "details": {
-            "attachments": [
-                _attachment(url=url, size=size) for url, size in attached.items()
-            ]
-        },
-        "public_updated_at": updated,
-    }
-    headers = {"content-type": "application/json; charset=utf-8"}
-    return Reply(status=200, headers=headers, body=json.dumps(item).encode())
 
 
 def _fixture() -> bytes:
@@ -83,8 +62,11 @@ def _routes(*, page: Reply, files: dict[str, bytes]) -> Routes:
 
 def _first() -> Routes:
     return _routes(
-        page=_page(
-            attached={OTHER: 999, FILE: len(_fixture())},
+        page=content_item(
+            attachments=[
+                attachment(filename=OTHER_FILENAME, url=OTHER, size=999),
+                attachment(filename=FILENAME, url=FILE, size=len(_fixture())),
+            ],
             updated="2025-12-18T09:30:11+00:00",
         ),
         files={FILE: _fixture()},
@@ -148,8 +130,11 @@ def test_a_page_that_attaches_the_same_file_is_only_asked(tmp_path: Path) -> Non
     _run(tmp_path=tmp_path, routes=_first(), sleep=sleep)
     sleep.clock.advance(by=timedelta(days=1))
     routes = _routes(
-        page=_page(
-            attached={OTHER: 1000, FILE: len(_fixture())},
+        page=content_item(
+            attachments=[
+                attachment(filename=OTHER_FILENAME, url=OTHER, size=1000),
+                attachment(filename=FILENAME, url=FILE, size=len(_fixture())),
+            ],
             updated="2026-05-05T10:09:49+00:00",
         ),
         files={FILE: _fixture()},
@@ -166,8 +151,13 @@ def test_a_release_is_found_by_its_new_url_and_published(tmp_path: Path) -> None
     _run(tmp_path=tmp_path, routes=_first(), sleep=sleep)
     sleep.clock.advance(by=timedelta(days=1))
     routes = _routes(
-        page=_page(
-            attached={OTHER: 1000, RELEASED: len(_release())},
+        page=content_item(
+            attachments=[
+                attachment(filename=OTHER_FILENAME, url=OTHER, size=1000),
+                attachment(
+                    filename=RELEASED_FILENAME, url=RELEASED, size=len(_release())
+                ),
+            ],
             updated="2026-12-17T09:30:02+00:00",
         ),
         files={RELEASED: _release()},
