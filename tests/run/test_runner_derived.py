@@ -802,7 +802,7 @@ def test_a_held_key_is_released_once_its_format_takes_a_shape_it_holds(
 ) -> None:
     # Before Wales's areas were a shape of the code
     shapes = vars(formats_module)["_SHAPES"]
-    monkeypatch.setitem(shapes, Format.LSOA_CODE, ("E01999999",))
+    monkeypatch.setitem(shapes, Format.LSOA_OR_DATA_ZONE, ("E01999999",))
     machine = _first(tmp_path=tmp_path, by_lsoa=_declared(name=BY_LSOA), sold=SOLD)
     held = _held_areas(tmp_path=tmp_path)
     assert held

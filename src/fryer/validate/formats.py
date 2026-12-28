@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 class Format(StrEnum):
     POSTCODE = auto()
     LSOA_CODE = auto()
+    LSOA_OR_DATA_ZONE = auto()
     GSS_CODE = auto()
 
 
@@ -40,10 +41,12 @@ _SHAPES: Mapping[Format, tuple[str, ...]] = {
         # letters NPT, which the directory still lists
         "NPT 9AA",
     ),
-    # England's and Wales's, as the GSS codes them, and Scotland's data zones,
-    # which the ONS Postcode Directory gives as the LSOA of a postcode there,
-    # among them a few on the border that Land Registry sells in England
-    Format.LSOA_CODE: ("E01999999", "W01999999", "S01999999"),
+    # England's and Wales's, as the GSS codes them
+    Format.LSOA_CODE: ("E01999999", "W01999999"),
+    # Those, and Scotland's data zones, which the ONS Postcode Directory gives
+    # as the LSOA of a postcode there, among them a few on the border that
+    # Land Registry sells in England
+    Format.LSOA_OR_DATA_ZONE: ("E01999999", "W01999999", "S01999999"),
     # A letter for the country, then the entity and the area, as the GSS codes
     # every area; S99999999 and the like are its pseudo codes, for a postcode
     # in no area of the kind

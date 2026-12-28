@@ -158,6 +158,7 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☑ | 9.1 | The first derived asset: price paid by area | It rebuilds when either input changes |
+| ◐ | 9.1b | Price paid by area built on the real data: its tolerances set from what was measured, Scottish data zones for border sales, and a held key's checks of its rows judged again from its stored rows | Every real year publishes, and a loosened check releases what it held with no rebuild |
 | ☑ | 9.2 | Reconciliation validators | A join that multiplies rows is held |
 | ☐ | 9.3 | The first analysis notebooks in marimo, written again from the old Jupyter ones in git history where they are worth keeping | Each notebook runs headless |
 | ☐ | 9.4 | Notebooks reading a pinned snapshot; a report as an asset | A report records the run it read |
