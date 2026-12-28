@@ -1,7 +1,15 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
-from fryer.core.sheet_layout import LayoutError, layout_of
+from fryer.core.sheet_layout import (
+    ADDED,
+    PERIOD,
+    PERIOD_COLUMNS,
+    VALUE,
+    LayoutError,
+    layout_of,
+    period_columns_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -110,12 +118,24 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " header_row is true, and quotes_empty_fields, which is for CSV, false"
         )
         return [msg]
+    # The reader adds the period and the value under their own names, so no
+    # column is read from a header cell, which names an id column or a period
+    read = table.read_names()
+    periods = period_columns_of(source=source)
+    if periods and any(read.get(name) != (name,) for name in ADDED):
+        msg = (
+            f"table: params.{PERIOD_COLUMNS} reads each period's column as rows of"
+            f" {PERIOD} and {VALUE}, so the table declares both, each read by its"
+            " own name alone"
+        )
+        return [msg]
     return []
 
 
 def _layout_problems(*, source: Source) -> list[str]:
     try:
         layout_of(source=source)
+        period_columns_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

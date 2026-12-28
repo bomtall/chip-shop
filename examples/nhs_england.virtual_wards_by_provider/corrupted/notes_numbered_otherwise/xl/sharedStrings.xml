@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="68" uniqueCount="68">
+<si><t>Title:</t></si>
+<si><t>Virtual Ward Capacity and Occupancy monthly statistics in England</t></si>
+<si><t>Notes:</t></si>
+<si><t>1</t></si>
+<si><t>Virtual Ward Capacity, the number of virtual ward beds, as last reported in the month.</t></si>
+<si><t>2</t></si>
+<si><t>Virtual Ward Capacity per 100,000 GP registered population.</t></si>
+<si><t>3</t></si>
+<si><t>GP registered population, from the patients registered at a GP practice.</t></si>
+<si><t>4</t></si>
+<si><t>The patients on a virtual ward at 8am on the Thursday before the last report of the month.</t></si>
+<si><t>5</t></si>
+<si><t>Occupancy = Patients in a Virtual Ward / Virtual Ward Capacity (%)</t></si>
+<si><t>Data Quality:</t></si>
+<si><t>Where reported occupancy exceeds 100% it is shown as '100%*'; where a provider has not reported occupancy, it is blank.</t></si>
+<si><t>Summary:</t></si>
+<si><t>Management Information: virtual ward activity</t></si>
+<si><t>Month:</t></si>
+<si><t>November 2026</t></si>
+<si><t>Data Source:</t></si>
+<si><t xml:space="preserve">Virtual Ward Sitrep data submission </t></si>
+<si><t>Basis:</t></si>
+<si><t>Integrated Care Board (ICB), England</t></si>
+<si><t>Published:</t></si>
+<si><t>10th December 2026</t></si>
+<si><t>Revised:</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>Fixture Contact -</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Region</t></si>
+<si><t>Region Code</t></si>
+<si><t>ICB code</t></si>
+<si><t>Name</t></si>
+<si><t xml:space="preserve">Virtual Ward Capacity &#10;(see note 1) </t></si>
+<si><t xml:space="preserve">Virtual Ward Capacity per 100,000 GP registered population&#10;(see note 2) </t></si>
+<si><t xml:space="preserve">GP registered population&#10;(see note 3) </t></si>
+<si><t xml:space="preserve">Patients in a Virtual Ward&#10;(see notes 1 and 4) </t></si>
+<si><t xml:space="preserve">Occupancy %&#10;(see note 5) </t></si>
+<si><t>-</t></si>
+<si><t>England</t></si>
+<si><t>FIXTURE NORTH</t></si>
+<si><t>0Y1</t></si>
+<si><t>0Q1</t></si>
+<si><t>NHS FIXTURE NORTH INTEGRATED CARE BOARD</t></si>
+<si><t>0S1A2</t></si>
+<si><t>NHS FIXTURE CENTRAL INTEGRATED CARE BOARD</t></si>
+<si><t>100%*</t></si>
+<si><t>FIXTURE SOUTH</t></si>
+<si><t>0Y2</t></si>
+<si><t>0Q3</t></si>
+<si><t>NHS FIXTURE SOUTH INTEGRATED CARE BOARD</t></si>
+<si><t>Provider, England</t></si>
+<si><t>Provider code</t></si>
+<si><t>ENGLAND*</t></si>
+<si><t>0A1</t></si>
+<si><t>FIXTURE NORTH HOSPITALS NHS FOUNDATION TRUST</t></si>
+<si><t>0C3</t></si>
+<si><t>FIXTURE NORTH COMMUNITY HEALTH NHS TRUST</t></si>
+<si><t>0D4</t></si>
+<si><t>FIXTURE VALLEY NHS TRUST</t></si>
+<si><t/></si>
+<si><t>0E5</t></si>
+<si><t>FIXTURE COAST HOSPITALS NHS TRUST</t></si>
+<si><t>0F6</t></si>
+<si><t>FIXTURE RIVER COMMUNITY HEALTH AND CARE NHS TRUST</t></si>
+<si><t xml:space="preserve">Occupancy %&#10;(see note 6) </t></si>
+</sst>

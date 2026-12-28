@@ -13,6 +13,14 @@ if TYPE_CHECKING:
 # A6
 SHEET = "sheet"
 HEADER = "header"
+# And whether the table's periods are columns, as a table that gains one each
+# release has: every header cell but the id columns the table declares is a
+# period, and the table is read as a row for each id and period, its period
+# and its value in columns of these names
+PERIOD_COLUMNS = "period_columns"
+PERIOD = "period"
+VALUE = "value"
+ADDED = (PERIOD, VALUE)
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -48,6 +56,19 @@ def layout_of(*, source: Source) -> SheetLayout:
         )
         raise LayoutError(msg)
     return SheetLayout(sheet=sheet, header=cell_at(reference=header))
+
+
+def period_columns_of(*, source: Source) -> bool:
+    # False when not given, so a source that does not give it reads its table
+    # as it is laid out, as every one did before
+    periods = source.params.get(PERIOD_COLUMNS, False)
+    if not isinstance(periods, bool):
+        msg = (
+            f"params.{PERIOD_COLUMNS} is true or false: whether each header cell"
+            " but the id columns the table declares is a period"
+        )
+        raise LayoutError(msg)
+    return periods
 
 
 def cell_at(*, reference: str) -> Cell:

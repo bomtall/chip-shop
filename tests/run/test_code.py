@@ -481,6 +481,7 @@ SPREADSHEET_READERS = frozenset(
     {
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
+        "fryer.clean.sheet_periods",
         "fryer.clean.unread_cells",
         "fryer.core.sheet_layout",
         "fryer.core.workbook",
