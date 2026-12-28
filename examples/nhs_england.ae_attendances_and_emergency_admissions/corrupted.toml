@@ -1,0 +1,90 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-11"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-11"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2026-11"
+# England's row stops after its ninth field, which the build would pad with
+# nulls, as a row read by its header is
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2026-11"
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "six_columns_more_as_september_2024"
+key = "2026-11"
+# Every row six fields wider than the columns declared, five of them headed
+# with nothing and one with a, as the source's file of September 2024 is
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_column_renamed"
+key = "2026-11"
+# The source's hs for hrs put right in a header, which then names no column
+build_error = "Patients who have waited 4-12 hs from DTA to admission not in the table"
+
+[[variants]]
+name = "a_count_written_with_a_comma"
+key = "2026-11"
+# A separator of thousands, quoted, as another NHS England file writes its
+# counts
+build_error = "conversion from `str` to `i64` failed in column 'attendances_type_1'"
+
+# The table
+
+[[variants]]
+name = "a_provider_listed_twice"
+key = "2026-11"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_code"
+key = "2026-11"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2026-11"
+caught_by = [{ validator = "minimum", column_name = "attendances_type_1" }]
+
+[[variants]]
+name = "a_month_without_englands_total"
+key = "2026-11"
+# Without England's row, the largest count is a provider's
+caught_by = [
+    { validator = "maximum", column_name = "attendances_type_1" },
+    { validator = "maximum", column_name = "emergency_admissions_type_1" },
+]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "2026-11"
+caught_by = [
+    { validator = "maximum", column_name = "attendances_type_1" },
+    { validator = "maximum", column_name = "emergency_admissions_type_1" },
+]
