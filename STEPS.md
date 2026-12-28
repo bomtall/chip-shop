@@ -247,7 +247,8 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
 | ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1b |
 | ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1b; a changed page layout fails loudly, not silently |
-| ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
+| ☐ | 16.4a | The public health outcomes framework (`phof`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
+| ◐ | 16.4b | UKHSA (`ukhsa`), two of its flu series, through the UKHSA data dashboard's API; the ICU and HDU series is left out for its duplicate row | As 16.1b |
 | ☑ | 16.5a | The World Bank (`catalogue/world.csv`, source `wb`): the `world_bank_paged` pattern, one key per indicator holding its whole series, and its first three indicators, population, GDP growth and life expectancy | As 16.1b, a new release being an update of the source, which the probe finds; a slow or timed-out API is retried, not failed at once |
 | ☑ | 16.5b | Eurostat (`estat`), its six datasets through `http_file` | As 16.1b |
 | ☑ | 16.5c | BIS (`bis`), its first datasets through `http_zip`, from its bulk flat files | As 16.1b |
