@@ -25,12 +25,13 @@ FILENAME_SUFFIX = "filename_suffix"
 
 
 class Wanted(FrozenModel):
-    # What a source says of the attachment its key reads: the type the file is
-    # served as, so an error page is refused, and how its filename starts and
-    # ends, which stay as each release names the file anew
-    media_type: str = Field(min_length=1)
-    prefix: str = Field(min_length=1)
-    suffix: str = Field(min_length=1)
+    # What a source says of the attachment its key reads, its params and no
+    # others, so a param the pattern does not read is not taken as read: the
+    # type the file is served as, so an error page is refused, and how its
+    # filename starts and ends, which stay as each release names the file anew
+    media_type: str = Field(alias=MEDIA_TYPE, min_length=1, strict=True)
+    prefix: str = Field(alias=FILENAME_PREFIX, min_length=1, strict=True)
+    suffix: str = Field(alias=FILENAME_SUFFIX, min_length=1, strict=True)
 
     def fits(self, *, filename: str) -> bool:
         # Long enough for both, so neither is read from the other's letters
@@ -93,20 +94,13 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
 def _wanted(*, source: Source) -> Wanted:
     # Before a byte is fetched, so a source that does not say which file it
     # reads asks nothing of the page
-    params = source.params
     try:
-        return Wanted.model_validate(
-            {
-                "media_type": params.get(MEDIA_TYPE),
-                "prefix": params.get(FILENAME_PREFIX),
-                "suffix": params.get(FILENAME_SUFFIX),
-            }
-        )
+        return Wanted.model_validate(source.params)
     except ValidationError as error:
         msg = (
             f"govuk_attachment needs params.{MEDIA_TYPE}, params.{FILENAME_PREFIX}"
-            f" and params.{FILENAME_SUFFIX}, each text: the type its file is served"
-            " as, and how the file's name starts and ends"
+            f" and params.{FILENAME_SUFFIX}, each text, and no others: the type its"
+            f" file is served as, and how the file's name starts and ends: {error}"
         )
         raise FetchError(msg) from error
 

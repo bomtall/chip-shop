@@ -317,9 +317,12 @@ def test_a_file_attached_from_a_host_not_declared_is_refused(tmp_path: Path) -> 
         {"filename_prefix": PREFIX, "filename_suffix": SUFFIX},
         {**PARAMS, "filename_prefix": ""},
         {**PARAMS, "filename_suffix": 2025},
+        # One more, as an encoding would be, which is not read, so a source
+        # is never taken as read in it
+        {**PARAMS, "encoding": "windows-1252"},
     ],
 )
-def test_a_source_that_does_not_say_which_file_it_reads_asks_nothing(
+def test_a_source_without_what_govuk_attachment_reads_alone_asks_nothing(
     tmp_path: Path, params: Mapping[str, str | int]
 ) -> None:
     routes = _routes(page=content_item(attachments=[CURRENT], updated=UPDATED))
@@ -332,7 +335,7 @@ def test_a_source_that_does_not_say_which_file_it_reads_asks_nothing(
 
     expected = (
         "govuk_attachment needs params.media_type, params.filename_prefix and"
-        " params.filename_suffix, each text"
+        " params.filename_suffix, each text, and no others"
     )
     assert expected in str(fetched.value)
     assert expected in str(probed.value)
