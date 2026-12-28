@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 from fryer.core.sheet_layout import LayoutError, layout_of
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fryer.core.declaration import Declaration, Source, Table
 
 # Kept out of fryer.core.declaration, which every build reaches, so a new
@@ -45,14 +47,25 @@ class FetchPattern(StrEnum):
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
 FEATURE_PATTERNS = frozenset({FetchPattern.ARCGIS_PAGED})
+
+
+class LayoutReader(StrEnum):
+    # What reads a spreadsheet pattern's layout: its build alone, so a source
+    # whose workbook no table is read from may leave it out, or its fetch too,
+    # which finds its file by params that carry the layout, and refuses a
+    # source without it
+    BUILD = auto()
+    FETCH = auto()
+
+
 # The patterns whose build reads a table from a workbook's sheet, where its
-# source's layout says. Each is for a table, so its source says where the
-# table is whether or not one is declared, as a fetch that finds its file by
-# its name refuses a source that does not: a workbook kept as bytes alone is
-# http_file's, which fetches, asks after and judges it as http_spreadsheet does
-SPREADSHEET_PATTERNS = frozenset(
-    {FetchPattern.HTTP_SPREADSHEET, FetchPattern.ONS_DATASET}
-)
+# source's layout says, each with what reads that layout. Said here, as which
+# params a pattern's fetch reads is the fetch's own, which nothing in
+# fryer.core imports; a test holds each to its fetch
+SPREADSHEET_PATTERNS: Mapping[FetchPattern, LayoutReader] = {
+    FetchPattern.HTTP_SPREADSHEET: LayoutReader.BUILD,
+    FetchPattern.ONS_DATASET: LayoutReader.FETCH,
+}
 
 
 def pattern_problems(*, declaration: Declaration) -> list[str]:
@@ -63,9 +76,9 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     if source is None:
         return []
     if table is None or declaration.build is not None:
-        # No table is read, but a spreadsheet pattern's source still says where
-        spreadsheet = source.fetch in SPREADSHEET_PATTERNS
-        return _layout_problems(source=source) if spreadsheet else []
+        # No table is read, but a fetch that reads the layout still needs it
+        fetched = SPREADSHEET_PATTERNS.get(source.fetch) == LayoutReader.FETCH
+        return _layout_problems(source=source) if fetched else []
     shapes = table.shapes()
     features = source.fetch in FEATURE_PATTERNS
     if features and not shapes:

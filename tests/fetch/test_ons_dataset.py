@@ -204,24 +204,59 @@ LINK = file_link(path=PATH, edition="current", filename=FILENAME)
     [
         pytest.param(LINK, id="as its button"),
         pytest.param(f"http://www.example.org{LINK}", id="by http"),
+        pytest.param(f"https://files.example.org{LINK}", id="on another host"),
         pytest.param(f"{LINK}&lang=en", id="with a parameter more"),
         pytest.param(f"{LINK}#download", id="with a fragment"),
     ],
 )
-def test_a_file_linked_twice_is_one_file_fetched_where_first_linked(
+def test_a_file_linked_twice_is_one_file_fetched_from_the_pages_own_host(
     tmp_path: Path, href: str
 ) -> None:
     # A file is named by its uri, so a link above its edition's button that
-    # names it too is the same file, under whatever url
-    url = urljoin(PAGE, href)
+    # names it too is the same file; the button, on the page's own scheme and
+    # host and the first of those links as text, is the one fetched
     routes = Routes(
-        replies={PAGE: [_page_with(links=[href], editions=CURRENT)], url: [SERVED]}
+        replies={PAGE: [_page_with(links=[href], editions=CURRENT)], FILE: [SERVED]}
+    )
+
+    download = _fetch(routes=routes, source=_source(), into=tmp_path)
+
+    assert download.url == FILE
+    assert routes.downloads() == [PAGE, FILE]
+
+
+# Two links to one file on the page's own host, neither its button
+ALIKE = [f"{LINK}&lang=en", f"{LINK}#download"]
+
+
+@pytest.mark.parametrize("links", [ALIKE, ALIKE[::-1]], ids=["in order", "reordered"])
+def test_the_url_a_file_is_fetched_from_holds_however_its_links_are_ordered(
+    tmp_path: Path, links: list[str]
+) -> None:
+    # So a page that reorders its links is not taken for a file that moved
+    url = urljoin(PAGE, f"{LINK}#download")
+    routes = Routes(
+        replies={PAGE: [_page_with(links=links, editions=[])], url: [SERVED]}
     )
 
     download = _fetch(routes=routes, source=_source(), into=tmp_path)
 
     assert download.url == url
-    assert routes.downloads() == [PAGE, url]
+
+
+def test_a_file_linked_by_http_alone_from_a_page_by_https_is_not_fetched(
+    tmp_path: Path,
+) -> None:
+    # Which would send in the clear what https keeps private
+    http = f"http://www.example.org{LINK}"
+    routes = Routes(
+        replies={PAGE: [_page_with(links=[http], editions=[])], http: [SERVED]}
+    )
+
+    message = _refused(routes=routes, source=_source(), into=tmp_path)
+
+    assert f"{PAGE} links to no file of its dataset" in message
+    assert routes.downloads() == [PAGE]
 
 
 def test_a_file_of_another_name_in_the_newest_edition_is_passed_over(

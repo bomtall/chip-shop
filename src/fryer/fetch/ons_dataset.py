@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 from fryer.fetch.errors import FetchError
+from fryer.fetch.hosts import HTTPS
 from fryer.fetch.html_links import links_in
 from fryer.fetch.named_file import WantedTable, chosen, wanted_of
 from fryer.fetch.read_page import page_text
@@ -30,9 +31,11 @@ DOTS = frozenset({".", ".."})
 
 @dataclass(frozen=True, kw_only=True)
 class Linked:
-    # A file of the dataset its page links to, by the edition and the name its
-    # uri gives it, and where it is served. Each release is a new edition, or
-    # a new name in the edition current, so a new url
+    # A file of the dataset its page links to, by its uri, which names the
+    # file, the edition and the name the uri gives it, and where it is served.
+    # Each release is a new edition, or a new name in the edition current, so a
+    # new url
+    uri: str
     edition: str
     filename: str
     url: str
@@ -102,24 +105,41 @@ def _current(
 def _linked(*, html: str, page: str) -> list[Linked]:
     # Each file of the dataset the page links to, once, in page order. A link
     # to another dataset's file, or to an earlier version of an edition's,
-    # under its previous/v<N>, is passed over, as is one that is no url. A
-    # file is named by its uri, so one linked under two urls, as by http and
-    # https, with a parameter more or a fragment, is one, fetched where it is
-    # first linked
+    # under its previous/v<N>, is passed over, as is one that is no url
     dataset = urlsplit(page).path.rstrip("/") + "/"
-    found: dict[str, Linked] = {}
+    found: dict[str, list[Linked]] = {}
     for link in links_in(html=html):
-        try:
-            url = urljoin(page, link.href)
-            parts = urlsplit(url)
-        except ValueError:
-            continue
-        uris = parse_qs(parts.query).get(URI, [])
-        if parts.path != FILE_PATH or len(uris) != 1:
-            continue
-        (uri,) = uris
-        edition, _, filename = uri.removeprefix(dataset).partition("/")
-        named = uri.startswith(dataset) and edition and filename and "/" not in filename
-        if named and not {edition, filename} & DOTS:
-            found.setdefault(uri, Linked(edition=edition, filename=filename, url=url))
-    return list(found.values())
+        linked = _of_dataset(href=link.href, page=page, dataset=dataset)
+        if linked is not None:
+            found.setdefault(linked.uri, []).append(linked)
+    return [_kept(links=links, page=page) for links in found.values()]
+
+
+def _of_dataset(*, href: str, page: str, dataset: str) -> Linked | None:
+    # A link that gives up https is no link to follow, as the client refuses a
+    # redirect that does
+    try:
+        url = urljoin(page, href)
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    uris = parse_qs(parts.query).get(URI, [])
+    if parts.path != FILE_PATH or len(uris) != 1:
+        return None
+    if urlsplit(page).scheme == HTTPS and parts.scheme != HTTPS:
+        return None
+    (uri,) = uris
+    edition, _, filename = uri.removeprefix(dataset).partition("/")
+    named = uri.startswith(dataset) and edition and filename and "/" not in filename
+    if not named or {edition, filename} & DOTS:
+        return None
+    return Linked(uri=uri, edition=edition, filename=filename, url=url)
+
+
+def _kept(*, links: list[Linked], page: str) -> Linked:
+    # A file is named by its uri, so links to one under urls that differ, by
+    # host, a parameter more or a fragment, are one file: the url fetched is
+    # one on the page's own scheme and host, and the first of those as text, so
+    # the url recorded stays as it was however the page orders its links
+    origin = urlsplit(page)[:2]
+    return min(links, key=lambda each: (urlsplit(each.url)[:2] != origin, each.url))

@@ -1096,13 +1096,19 @@ def _of_pattern(*, pattern: str, table: bool, old: str, new: str) -> str:
     return text if table else text.partition("[table]")[0]
 
 
-@pytest.mark.parametrize("pattern", WORKBOOK_PATTERNS)
-@pytest.mark.parametrize("table", [True, False], ids=["a table", "no table"])
+@pytest.mark.parametrize(
+    ("pattern", "table"),
+    [
+        pytest.param("http_spreadsheet", True, id="http_spreadsheet, a table"),
+        pytest.param("ons_dataset", True, id="ons_dataset, a table"),
+        # Its fetch finds its file by params that carry the layout, so one
+        # without it would load and never fetch
+        pytest.param("ons_dataset", False, id="ons_dataset, no table"),
+    ],
+)
 def test_a_workbook_source_without_its_sheet_is_refused_naming_its_pattern(
     tmp_path: Path, pattern: str, *, table: bool
 ) -> None:
-    # Whether or not a table is read: a workbook kept as bytes alone is
-    # http_file's, and a fetch that finds its file by its name needs the layout
     text = _of_pattern(pattern=pattern, table=table, old=NO_SHEET, new="")
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
 
@@ -1111,8 +1117,14 @@ def test_a_workbook_source_without_its_sheet_is_refused_naming_its_pattern(
     ) in _problems(path=path)
 
 
-@pytest.mark.parametrize("pattern", WORKBOOK_PATTERNS)
-@pytest.mark.parametrize("table", [True, False], ids=["a table", "no table"])
+@pytest.mark.parametrize(
+    ("pattern", "table"),
+    [
+        pytest.param("http_spreadsheet", True, id="http_spreadsheet, a table"),
+        pytest.param("ons_dataset", True, id="ons_dataset, a table"),
+        pytest.param("ons_dataset", False, id="ons_dataset, no table"),
+    ],
+)
 def test_a_workbook_source_whose_header_is_no_cell_is_refused(
     tmp_path: Path, pattern: str, *, table: bool
 ) -> None:
@@ -1137,11 +1149,21 @@ def test_a_table_an_ons_dataset_page_links_to_needs_a_header_row(
     )
 
 
-@pytest.mark.parametrize("pattern", WORKBOOK_PATTERNS)
-def test_a_workbook_kept_as_bytes_alone_loads_with_its_layout(
-    tmp_path: Path, pattern: str
+def test_a_workbook_an_ons_page_links_to_kept_as_bytes_alone_loads_with_its_layout(
+    tmp_path: Path,
 ) -> None:
-    text = _of_pattern(pattern=pattern, table=False, old="", new="")
+    text = _of_pattern(pattern="ons_dataset", table=False, old="", new="")
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.table is None
+
+
+def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:
+    # Nothing reads a table from it
+    text = SPREADSHEET.replace('sheet = "Table_1"\n', "", 1).partition("[table]")[0]
 
     declaration = load_declaration(
         path=write_declaration(directory=tmp_path, name="example.visits", text=text)
