@@ -58,6 +58,7 @@ class ValidatorName(StrEnum):
     RAW_FIELD_COUNT = auto()
     RAW_ZIP_MEMBERS = auto()
     RAW_ZIP_FIELD_COUNT = auto()
+    RAW_WORKBOOK = auto()
     ROWS_NOT_MULTIPLIED = auto()
     ROWS_NOT_LOST = auto()
     LOOKUP_KEY_UNIQUE = auto()

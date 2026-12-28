@@ -246,6 +246,7 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 
 | | Id | Step | Done when |
 |---|---|---|---|
+| ◐ | 16.0 | Spreadsheets read: XLSX and ODS through fastexcel, a table found by its declared sheet and header cell, and the `http_spreadsheet` pattern | Tables read from XLSX and ODS fixtures are cleaned as their columns declare, and a renamed sheet, a moved table or an error cell fails loudly |
 | ☑ | 16.1a | The ONS time series datasets (`catalogue/uk.csv`, source `ons`), each one wide CSV, through the `ons_time_series` pattern | As 16.1b, a new release being found by its ETag |
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
 | ☑ | 16.2a | GOV.UK statistical data sets published as CSV (`govuk`), each found on its page through the Content API by the `govuk_attachment` pattern: DESNZ's stacked electricity and gas consumption by region and by strategic authority, Defra's straights feed prices and its wholesale fruit and vegetable prices | As 16.1b, a new release being found by its attachment's new url |

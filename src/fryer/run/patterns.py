@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
+from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
@@ -110,5 +111,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # they were revised, so a probe asks nothing and a run fetches them again
     FetchPattern.UKHSA_PAGED: Pattern(
         fetch=ukhsa_paged.fetch, probe=ukhsa_paged.probe, build=build_ukhsa
+    ),
+    # One file, fetched and asked after as for http_file, a workbook whose
+    # table is read from the sheet and header cell its source names
+    FetchPattern.HTTP_SPREADSHEET: Pattern(
+        fetch=http_file.fetch, probe=http_file.probe, build=build_spreadsheet
     ),
 }

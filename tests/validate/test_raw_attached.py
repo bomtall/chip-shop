@@ -1,3 +1,5 @@
+import tomllib
+
 import pytest
 from pydantic import ValidationError
 
@@ -12,7 +14,9 @@ from fryer.validate.raw_checks import (
     RawNotHtml,
     RawSizeChange,
 )
+from fryer.validate.raw_workbook import RawWorkbook
 from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
+from tests.core.declarations import SPREADSHEET
 from tests.examples.golden import declaration
 
 # Judged whatever the source holds; a source that names no shrink may shrink
@@ -224,6 +228,24 @@ def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone()
     declared = Declaration.model_validate({**SOURCE, "source": source, "table": TABLE})
 
     assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
+def test_a_workbook_the_config_builds_is_judged_as_holding_its_sheet() -> None:
+    declared = Declaration.model_validate(tomllib.loads(SPREADSHEET))
+
+    assert raw_validators(declaration=declared, key="all") == (
+        *EVERY,
+        RawNotHtml(),
+        RawWorkbook(sheet="Table_1"),
+    )
+
+
+def test_a_workbook_no_table_is_read_from_is_judged_by_size_alone() -> None:
+    data = tomllib.loads(SPREADSHEET)
+    del data["table"]
+    declared = Declaration.model_validate(data)
+
+    assert raw_validators(declaration=declared, key="all") == EVERY
 
 
 def test_bytes_no_table_is_read_from_are_judged_by_size_alone() -> None:

@@ -7,6 +7,7 @@ import pytest
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
+from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
@@ -23,7 +24,7 @@ from fryer.run.code import (
     source_of,
     table_of,
 )
-from tests.core.declarations import DERIVED, MINIMAL
+from tests.core.declarations import DERIVED, MINIMAL, SPREADSHEET
 
 SRC = Path(__file__).parents[2] / "src"
 DATASETS = Path(__file__).parents[2] / "datasets"
@@ -344,6 +345,7 @@ def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
         build_gho,
         build_sdmx_grouped,
         build_ukhsa,
+        build_spreadsheet,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.ons_time_series" not in reached.modules
@@ -381,6 +383,7 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         build_gho,
         build_sdmx_grouped,
         build_ukhsa,
+        build_spreadsheet,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not listed & set(reached.modules), build.__module__
@@ -443,6 +446,7 @@ def test_the_carrying_of_groups_is_reached_by_no_other_build() -> None:
         build_time_series,
         build_gho,
         build_ukhsa,
+        build_spreadsheet,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.sdmx_grouped" not in reached.modules
@@ -458,8 +462,67 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
         build_time_series,
         build_gho,
         build_sdmx_grouped,
+        build_spreadsheet,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not {"fryer.clean.ukhsa_pages", "fryer.core.ukhsa_page"} & set(
             reached.modules
         )
+
+
+# The modules only the build of a spreadsheet reaches
+SPREADSHEET_READERS = frozenset(
+    {
+        "fryer.clean.sheet_table",
+        "fryer.clean.sheet_cells",
+        "fryer.clean.unread_cells",
+        "fryer.core.sheet_layout",
+        "fryer.core.workbook",
+    }
+)
+
+
+def test_a_spreadsheet_is_hashed_by_the_file_fetch_and_its_own_reader(
+    tmp_path: Path,
+) -> None:
+    # No dataset declares one yet, so a synthetic declaration stands for it
+    visits = "example.visits"
+    graph = _graph(tmp_path=tmp_path, text=SPREADSHEET, name=visits)
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{visits}", visits]
+    )
+
+    # Fetched and asked after as any one file is
+    assert hashes.fetches[f"raw.{visits}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    )
+    reader = reached_code(root=SRC, entries=(build_spreadsheet.__module__,))
+    assert hashes.tables[visits].code_hash == reader.code_hash
+    assert SPREADSHEET_READERS | {
+        "fryer.clean.configured_spreadsheet",
+        "fryer.clean.table",
+        "fryer.clean.cast",
+    } <= set(reader.modules)
+    assert not {"fryer.clean.headed", "fryer.clean.headerless"} & set(reader.modules)
+    assert not [
+        module
+        for module in reader.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:
+    # So adding it gave no other dataset a new data id
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+        build_gho,
+        build_sdmx_grouped,
+        build_ukhsa,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert not SPREADSHEET_READERS & set(reached.modules)

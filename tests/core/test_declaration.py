@@ -24,6 +24,7 @@ from tests.core.declarations import (
     DISCOVERED,
     FEED_ITEMS,
     MINIMAL,
+    SPREADSHEET,
     derived,
     ranged,
     write_declaration,
@@ -1023,6 +1024,71 @@ def test_a_table_its_own_build_makes_may_hold_a_shape_of_any_pattern(
 
     assert declaration.table is not None
     assert declaration.table.shapes() == ["outline"]
+
+
+def test_a_table_on_a_sheet_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.visits", text=SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["header"] == "A4"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            'sheet = "Table_1"\n',
+            "",
+            (
+                "source.params: http_spreadsheet needs params.sheet and"
+                " params.header: the sheet a key's table is on"
+            ),
+            id="no sheet",
+        ),
+        pytest.param(
+            'header = "A4"\n',
+            'header = "A0"\n',
+            "source.params: 'A0' is not a cell",
+            id="a header that is no cell",
+        ),
+        pytest.param(
+            "header_row = true\n",
+            "",
+            "table: http_spreadsheet reads a table by the names in its header",
+            id="no header row",
+        ),
+        pytest.param(
+            "header_row = true\n",
+            "header_row = true\nquotes_empty_fields = true\n",
+            "table: http_spreadsheet reads a table by the names in its header",
+            id="quoted empty fields",
+        ),
+    ],
+)
+def test_a_table_on_a_sheet_needs_its_layout(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Refused as it loads, not when it builds after its fetch has run
+    assert old in SPREADSHEET
+    text = SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:
+    # Nothing reads a table from it
+    text = SPREADSHEET.replace('sheet = "Table_1"\n', "", 1).partition("[table]")[0]
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.table is None
 
 
 # A column a release added in 2022, beside MINIMAL's id
