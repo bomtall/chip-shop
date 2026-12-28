@@ -33,7 +33,14 @@ LEFT_OUT_OF_COLUMNS = frozenset({"bounds", "also_named"})
 # column was open, it nulls a column that key's file has, so the key must be
 # rebuilt, and refused, rather than keep values its declaration denies
 RANGE_ENDS = ("first_key", "last_key")
-LEFT_OUT_OF_SOURCE = frozenset({"max_shrink"})
+# What only paces, permits or refuses a fetch: whatever it lets through is
+# raw bytes, which a key's inputs hash already follows, so tuning one, such as
+# a source's interval, rebuilds no key. What chooses what is fetched, such as
+# the url or the names a listing's files have, stays in
+LEFT_OUT_OF_SOURCE = frozenset(
+    {"max_shrink", "interval", "terms", "obey_robots", "hosts"}
+)
+LEFT_OUT_OF_LISTING = frozenset({"media_type"})
 
 
 class DataIdParts(FrozenModel):
@@ -56,6 +63,7 @@ def config_hash(*, declaration: Declaration) -> str:
     exclude: IncEx = {
         **dict.fromkeys(LEFT_OUT, True),
         "source": set(LEFT_OUT_OF_SOURCE),
+        "keys": {"listing": set(LEFT_OUT_OF_LISTING)},
         "table": {
             **dict.fromkeys(LEFT_OUT_OF_TABLE, True),
             "columns": {"__all__": {*LEFT_OUT_OF_COLUMNS, *RANGE_ENDS}},

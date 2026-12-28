@@ -1,5 +1,7 @@
+import unicodedata
 from typing import TYPE_CHECKING
 
+from fryer.run.alert import check_name
 from fryer.run.output import (
     AgainstOutput,
     Built,
@@ -26,6 +28,11 @@ if TYPE_CHECKING:
 # holds them whole
 SHORT_HASH = 12
 GAP = "  "
+PLAN_HEADER = ("asset", "key", "state", "estimated bytes", "reason")
+# Unicode's control, format and line or paragraph separator categories: a
+# line break, an escape that drives a terminal, or a mark that reorders or
+# hides text
+CONTROL = frozenset({"Cc", "Cf", "Zl", "Zp"})
 
 
 def human(*, output: Output) -> str:
@@ -65,23 +72,27 @@ def _rollback(*, output: RollbackOutput) -> str:
 
 def _plan(*, output: PlanOutput) -> str:
     return f"planned at {timestamp(at=output.planned_at)}\n" + _table(
-        header=("asset", "key", "state", "estimated bytes", "reason"),
-        rows=[
-            (
-                each.asset,
-                each.key,
-                each.state,
-                "" if each.estimated_bytes is None else f"{each.estimated_bytes:,}",
-                each.reason,
-            )
-            for each in output.keys
-        ],
+        header=PLAN_HEADER, rows=plan_rows(output=output)
     )
+
+
+def plan_rows(*, output: PlanOutput) -> list[tuple[str, ...]]:
+    # One row per expected key, as fryer plan and the Plan page both show it
+    return [
+        (
+            each.asset,
+            each.key,
+            each.state,
+            "" if each.estimated_bytes is None else f"{each.estimated_bytes:,}",
+            each.reason,
+        )
+        for each in output.keys
+    ]
 
 
 def _against(*, output: AgainstOutput) -> str:
     text = (
-        f"{output.head[:SHORT_HASH]}{_uncommitted(dirty=output.dirty)}"
+        f"{output.head[:SHORT_HASH]}{uncommitted(dirty=output.dirty)}"
         f" against {output.against}"
         f" ({output.commit[:SHORT_HASH]})\n"
     )
@@ -113,9 +124,9 @@ def _verify(*, output: VerifyOutput) -> str:
     run = output.run
     # A dirty tree on either side means its commit is not all of its code
     text = _run_line(run=run) + (
-        f"built by {run.git_sha[:SHORT_HASH]}{_uncommitted(dirty=run.git_dirty)},"
+        f"built by {run.git_sha[:SHORT_HASH]}{uncommitted(dirty=run.git_dirty)},"
         f" image {_image(digest=run.image_digest)};"
-        f" rebuilt by {output.head[:SHORT_HASH]}{_uncommitted(dirty=output.dirty)},"
+        f" rebuilt by {output.head[:SHORT_HASH]}{uncommitted(dirty=output.dirty)},"
         f" image {_image(digest=output.image_digest)}\n"
     )
     # The environment hash covers Python packages alone, so another image is
@@ -144,7 +155,7 @@ def _verify(*, output: VerifyOutput) -> str:
     )
 
 
-def _uncommitted(*, dirty: bool) -> str:
+def uncommitted(*, dirty: bool) -> str:
     return ", with uncommitted changes" if dirty else ""
 
 
@@ -237,12 +248,7 @@ def _detail(*, result: KeyResult) -> str:
 
 
 def _checks(*, checks: Sequence[Check]) -> str:
-    return ", ".join(
-        str(check.validator)
-        if check.column_name is None
-        else f"{check.validator} on {check.column_name}"
-        for check in checks
-    )
+    return ", ".join(check_name(check=check) for check in checks)
 
 
 def timestamp(*, at: datetime) -> str:
@@ -253,11 +259,24 @@ def _table(*, header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     # Plain columns, padded to the widest cell; an empty table says so
     if not rows:
         return "none\n"
-    widths = [max(map(len, column)) for column in zip(header, *rows, strict=True)]
+    shown = [[_terminal(text=cell) for cell in row] for row in (header, *rows)]
+    widths = [max(map(len, column)) for column in zip(*shown, strict=True)]
     return "".join(
         GAP.join(
             cell.ljust(width) for cell, width in zip(row, widths, strict=True)
         ).rstrip()
         + "\n"
-        for row in (header, *rows)
+        for row in shown
+    )
+
+
+def _terminal(*, text: str) -> str:
+    # A cell can hold what a source answered, a column name or a parser's
+    # error, so a control character is written as its escape: a line break
+    # cannot split a row, nor an escape sequence drive the reader's terminal
+    return "".join(
+        each.encode("unicode_escape").decode("ascii")
+        if unicodedata.category(each) in CONTROL
+        else each
+        for each in text
     )

@@ -22,7 +22,7 @@ PER_PAGE_FIELD = "per_page"
 PAGING_FIELDS = frozenset({PER_PAGE_FIELD, "page", "offset"})
 
 
-def _is_word(text: str) -> bool:
+def _is_word(*, text: str) -> bool:
     # Lower-case ASCII letters, digits and underscores, starting with a letter
     return (
         text.isascii() and text.isidentifier() and text[:1].isalpha() and text.islower()
@@ -31,7 +31,7 @@ def _is_word(text: str) -> bool:
 
 def _name(value: str) -> str:
     namespace, _, asset = value.partition(".")
-    if not (_is_word(namespace) and _is_word(asset)):
+    if not (_is_word(text=namespace) and _is_word(text=asset)):
         msg = (
             f"{value!r} is not a name: a namespace and an asset, lower-case and"
             " joined by one dot, such as land_registry.price_paid"
@@ -47,7 +47,7 @@ def _readable(value: str) -> str:
 
 
 def _identifier(value: str) -> str:
-    if not _is_word(value):
+    if not _is_word(text=value):
         msg = (
             f"{value!r} is not a name: lower case letters, digits and underscores,"
             " starting with a letter"
@@ -64,8 +64,8 @@ def _build(value: str) -> str:
         colon
         and package == "fryer"
         and modules
-        and all(map(_is_word, modules))
-        and _is_word(function)
+        and all(_is_word(text=each) for each in modules)
+        and _is_word(text=function)
     ):
         msg = (
             f"{value!r} is not a build: a function in fryer, written module:function,"
@@ -278,11 +278,7 @@ class RangeKeys(FrozenModel):
 
     @model_validator(mode="after")
     def _start_fits_step(self) -> Self:
-        try:
-            first_day(step=self.step, key=self.start)
-        except ValueError as error:
-            msg = f"start {error}"
-            raise ValueError(msg) from error
+        _fits_step(field="start", step=self.step, key=self.start)
         return self
 
 
@@ -367,11 +363,7 @@ class DiscoveredKeys(FrozenModel):
     @model_validator(mode="after")
     def _start_fits_step(self) -> Self:
         if isinstance(self.listing, LOCATING):
-            try:
-                first_day(step=self.step, key=self.listing.start)
-            except ValueError as error:
-                msg = f"listing.start {error}"
-                raise ValueError(msg) from error
+            _fits_step(field="listing.start", step=self.step, key=self.listing.start)
         return self
 
 
@@ -417,15 +409,8 @@ class Source(FrozenModel):
 
     @model_validator(mode="after")
     def _url_on_declared_host(self) -> Self:
-        if self.url is None:
-            return self
-        parts = urlsplit(self.url)
-        if parts.scheme not in {"http", "https"}:
-            msg = f"url must be http or https, not {parts.scheme or 'missing'}"
-            raise ValueError(msg)
-        if parts.hostname not in self.hosts:
-            msg = f"url is on {parts.hostname}, which is not in hosts"
-            raise ValueError(msg)
+        if self.url is not None:
+            _refuse_off_hosts(field="url", url=self.url, hosts=self.hosts)
         return self
 
     @model_validator(mode="after")
@@ -678,13 +663,16 @@ class Declaration(FrozenModel):
 
 def _ends_fit_step(*, name: str, column: Column, step: Step) -> None:
     for field, key in (("first_key", column.first_key), ("last_key", column.last_key)):
-        if key is None:
-            continue
-        try:
-            first_day(step=step, key=key)
-        except ValueError as error:
-            msg = f"table.columns.{name}.{field} {error}"
-            raise ValueError(msg) from error
+        if key is not None:
+            _fits_step(field=f"table.columns.{name}.{field}", step=step, key=key)
+
+
+def _fits_step(*, field: str, step: Step, key: Key) -> None:
+    try:
+        first_day(step=step, key=key)
+    except ValueError as error:
+        msg = f"{field} {error}"
+        raise ValueError(msg) from error
 
 
 def _refuse_off_hosts(*, field: str, url: str, hosts: tuple[str, ...]) -> None:

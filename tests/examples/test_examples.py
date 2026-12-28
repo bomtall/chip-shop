@@ -7,10 +7,10 @@ from fryer.core.golden import GOLDEN
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from tests.examples.golden import (
+    AFTER_EVERY_KEY,
     ASSETS,
     DATASETS,
     EXAMPLES,
-    LISTED_AT,
     SOURCED,
     STALE,
     built,
@@ -50,7 +50,7 @@ def test_every_dataset_has_an_example() -> None:
 def test_each_fixture_key_is_a_key_of_its_asset(asset: str) -> None:
     listing = expected_keys(
         graph=load_graph(directory=DATASETS),
-        clock=FrozenClock(at=LISTED_AT),
+        clock=FrozenClock(at=AFTER_EVERY_KEY),
         discovered=offered(),
     )
 

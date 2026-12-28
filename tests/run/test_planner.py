@@ -230,9 +230,7 @@ def test_one_run_through_the_plan_leaves_nothing_for_the_next() -> None:
     first = _plan(years=YEARS, hashes=CHANGED, holdings=before, unoffered=frozenset())
     # The run builds what the plan says, to new content, and publishes it
     built = {
-        KeyRef(asset=each.asset, key=each.key)
-        for each in first.keys
-        if each.state != KeyState.CURRENT
+        KeyRef.of(item=each) for each in first.keys if each.state != KeyState.CURRENT
     }
     rebuilt = _holdings(years=YEARS, hashes=CHANGED, fetched="built", label="rebuilt")
     after = Holdings(
@@ -245,7 +243,7 @@ def test_one_run_through_the_plan_leaves_nothing_for_the_next() -> None:
             *(
                 version
                 for version in rebuilt.versions
-                if KeyRef(asset=version.asset, key=version.key) in built
+                if KeyRef.of(item=version) in built
             ),
         ),
         steps=(),
@@ -474,7 +472,7 @@ def test_a_new_key_pending_is_taken_up_once_its_asset_no_longer_moves() -> None:
     ref = KeyRef(asset=SALES, key="2025")
     withheld = tuple(
         version.model_copy(update={"status": VersionStatus.PENDING})
-        if KeyRef(asset=version.asset, key=version.key) == ref
+        if KeyRef.of(item=version) == ref
         else version
         for version in holdings.versions
     )

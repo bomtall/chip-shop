@@ -99,7 +99,7 @@ def judge_key(
     A failed check that a committed waiver excuses does not hold the key, so
     content built again as it was waived is released by the same waiver.
     """
-    ref = KeyRef(asset=subject.asset, key=subject.key)
+    ref = KeyRef.of(item=subject)
     checks = tuple(validator.check(subject=subject) for validator in validators)
     ruling = waive(ref=ref, content_hash=content, checks=checks, waivers=waivers)
     return Judgement(ref=ref, content_hash=content, checks=checks, waived=ruling.waived)

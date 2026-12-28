@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import RAW_PREFIX
-from fryer.run.logic import logic_changed
+from fryer.run.logic import moving_assets
 from fryer.run.order import WORKED
 from fryer.run.output import KeyState
 from fryer.store.interface import KeyRef
@@ -34,18 +34,19 @@ def refreshed(
     # promotion to judge; any other stale key is rebuilt unpublished, for
     # promotion to compare (fryer.run.awaiting).
     # plan is what fryer.run.planner made of the same expected keys and holdings
-    states = {KeyRef(asset=each.asset, key=each.key): each.state for each in plan.keys}
+    states = {KeyRef.of(item=each): each.state for each in plan.keys}
     found: set[KeyRef] = set()
+    # Built now, a key of an asset readers see any key of as built by other
+    # code, config or environment would be new logic beside the old, so none
+    # of its keys is refreshed, even one rebuilt to what readers see
+    moving = moving_assets(
+        expected=expected,
+        hashes=hashes,
+        snapshot=holdings.snapshot,
+        versions=holdings.versions,
+    )
     for asset, keys in expected.items():
-        # Built now, a key of an asset readers see any key of as built by other
-        # code, config or environment would be new logic beside the old, so
-        # none of its keys is refreshed, even one rebuilt to what readers see
-        changed = not asset.startswith(RAW_PREFIX) and logic_changed(
-            refs=[KeyRef(asset=asset, key=each.key) for each in keys],
-            hashes=hashes[asset],
-            snapshot=holdings.snapshot,
-            versions=holdings.versions,
-        )
+        changed = asset in moving
         for each in keys:
             ref = KeyRef(asset=asset, key=each.key)
             if asset.startswith(RAW_PREFIX):
@@ -54,11 +55,7 @@ def refreshed(
                 continue
             if changed or states[ref] not in _AGAIN or ref not in holdings.snapshot:
                 continue
-            reads = [
-                KeyRef(asset=read, key=key)
-                for read, read_keys in each.reads.items()
-                for key in read_keys
-            ]
+            reads = KeyRef.all_of(reads=each.reads)
             if all(
                 read in found
                 or states[read] not in WORKED

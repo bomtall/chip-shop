@@ -14,8 +14,13 @@ from fryer.run.output import Built
 from fryer.run.runner import run
 from fryer.store.disk import DiskStore
 from fryer.store.ledger_export import RunOutcome
-from tests.examples.corrupted import JUDGED_AT
-from tests.examples.golden import DATASETS, declared_source, fixtures, read_golden
+from tests.examples.golden import (
+    AFTER_EVERY_KEY,
+    DATASETS,
+    declared_source,
+    fixtures,
+    read_golden,
+)
 from tests.examples.test_ukhsa import HOSPITAL, KEYS
 from tests.fetch.local import Reply, Routes, Sleeper, at, mock_transport
 from tests.run.goldens import UNDECLARED
@@ -62,7 +67,7 @@ def _routes(*, revised: str | None = None) -> Routes:
 
 def _sleeper() -> Sleeper:
     # After every week of the fixtures, as a run is after the weeks it fetches
-    return Sleeper(clock=FrozenClock(at=JUDGED_AT))
+    return Sleeper(clock=FrozenClock(at=AFTER_EVERY_KEY))
 
 
 def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> RunOutput:

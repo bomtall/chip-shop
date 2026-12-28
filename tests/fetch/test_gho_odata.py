@@ -264,6 +264,15 @@ NOT_AN_ANSWER = "did not answer as the GHO's OData API does"
             id="dated otherwise",
         ),
         pytest.param(
+            _json(
+                body=_answer(
+                    records=[_record(place="QMA", dated="0001-01-01T00:00:00+01:00")]
+                )
+            ),
+            "holds a record dated '0001-01-01T00:00:00+01:00', out of the range",
+            id="dated before the calendar begins in UTC",
+        ),
+        pytest.param(
             _bytes(body=WHOLE.body.replace(b",", b",\n", 1)),
             f"{ANSWER} answered with a page over more than one line",
             id="over two lines",
@@ -318,7 +327,6 @@ def test_a_probe_asks_for_the_newest_date_alone_and_gives_it_in_utc() -> None:
     assert routes.places() == [ROBOTS, NEWEST]
     # Asked as the fetch records it, so a probe compares with the fetch's url
     assert probed.url == ANSWER
-    assert probed.final_url == NEWEST
     assert probed.etag is None
     assert probed.last_modified == LATER_UTC
     # The one record's size is not the answer's, so there is none to compare

@@ -13,6 +13,7 @@ ISO_DATETIME = "%Y-%m-%dT%H:%M:%S"
 # cleaning, since map gives text
 BOOLEANS = {"true": True, "false": False}
 DIGITS = list("0123456789")
+NON_ZERO = list("123456789")
 
 
 def cast_text(*, column: str, dtype: DType, time_format: str | None) -> pl.Expr:
@@ -49,15 +50,24 @@ def cast_text(*, column: str, dtype: DType, time_format: str | None) -> pl.Expr:
 
 
 def _float(*, column: str) -> pl.Expr:
-    # Polars reads a number too big for a float as infinity; only a spelling
-    # of infinity, which has no digits, may give one
+    # Polars reads a number too big for a float as infinity, and one too small
+    # as zero, so either would be a value the source did not write. Only a
+    # spelling of infinity, which has no digits, may give infinity, and only
+    # text with no digit but zero before its exponent may give zero
     text = pl.col(column)
     value = text.cast(pl.Float64, strict=True)
-    return _refuse(
+    mantissa = text.str.to_lowercase().str.split("e").list.first()
+    held = _refuse(
         column=column,
         where=value.is_infinite() & text.str.contains_any(DIGITS),
         why="is too big for a float",
         value=value,
+    )
+    return _refuse(
+        column=column,
+        where=(value == 0) & mantissa.str.contains_any(NON_ZERO),
+        why="is too small for a float",
+        value=held,
     )
 
 

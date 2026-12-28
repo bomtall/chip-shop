@@ -7,6 +7,7 @@ from fryer.core.declaration import AssetName, Identifier, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, Digest
 from fryer.core.load import describe_error
+from fryer.core.problems import listed
 from fryer.store.ledger_export import WaiverRow
 from fryer.validate.registry import RAW_VALIDATORS
 from fryer.validate.validator import ValidatorName
@@ -107,6 +108,5 @@ def load_waivers(*, path: Path) -> tuple[Waiver, ...]:
     try:
         return _Waivers.model_validate(data).waivers
     except ValidationError as error:
-        listed = "\n".join(f"  {describe_error(error=each)}" for each in error.errors())
-        msg = f"{path}:\n{listed}"
-        raise WaiverError(msg) from error
+        problems = [describe_error(error=each) for each in error.errors()]
+        raise WaiverError(listed(heading=str(path), problems=problems)) from error

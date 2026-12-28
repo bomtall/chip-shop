@@ -84,7 +84,6 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
         )
     return Probed(
         url=attachment.url,
-        final_url=attachment.url,
         etag=None,
         last_modified=None,
         size=attachment.size,

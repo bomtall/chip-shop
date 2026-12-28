@@ -149,6 +149,13 @@ def test_members_with_no_header_row_of_another_width_fail(
     assert check.measured == str(other)
 
 
+def test_a_member_with_a_field_longer_than_the_csv_modules_limit_passes() -> None:
+    # Long free text or a geometry; the build reads it, so it is no fault
+    rows = b"id,place\r\n1," + b"x" * 200_000 + b"\r\n"
+
+    assert _field_count(data=deflated(members={STREET: rows}), fields=None).passed
+
+
 def test_a_member_with_a_byte_order_mark_is_read_as_the_build_reads_it() -> None:
     check = _field_count(
         data=deflated(members={STREET: b"\xef\xbb\xbf" + ROWS}), fields=None

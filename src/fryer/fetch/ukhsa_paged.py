@@ -90,7 +90,7 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     del client
     _refuse_params(source=source)
     url = _asked(located=located).url
-    return Probed(url=url, final_url=url, etag=None, last_modified=None, size=None)
+    return Probed(url=url, etag=None, last_modified=None, size=None)
 
 
 def _refuse_params(*, source: Source) -> None:

@@ -1,10 +1,10 @@
-import csv
-import io
 import math
+from fractions import Fraction
 from typing import override
 
 from pydantic import Field
 
+from fryer.validate.csv_rows import NOT_CSV, rows_of_another_width
 from fryer.validate.raw import RawSubject, RawValidator
 from fryer.validate.validator import Check, ValidatorName, measured_text
 
@@ -63,7 +63,10 @@ class RawSizeChange(RawValidator):
             passed = True
             expected = "size judged once a previous fetch is published"
         else:
-            least = math.ceil(previous * (1 - self.max_shrink))
+            # As the decimal written, so a shrink of exactly max_shrink passes:
+            # in floats, 1 - 0.7 is a little over 0.3, and 0.3 of 10 rounds up
+            # to 4 bytes
+            least = math.ceil(previous * (1 - Fraction(str(self.max_shrink))))
             passed = subject.size >= least
             expected = (
                 f"at least {measured_text(value=least)} bytes, smaller by at most"
@@ -93,8 +96,9 @@ class RawFieldCount(RawValidator):
     @override
     def check(self, *, subject: RawSubject) -> Check:
         try:
-            other = self._other_rows(subject=subject)
-        except (UnicodeDecodeError, csv.Error) as error:
+            with subject.read() as stream:
+                other = rows_of_another_width(stream=stream, fields=self.fields)
+        except NOT_CSV as error:
             return self._judged(passed=False, measured=f"not readable as CSV: {error}")
         return self._judged(passed=other == 0, measured=measured_text(value=other))
 
@@ -110,13 +114,3 @@ class RawFieldCount(RawValidator):
                 else f"every row has {self.fields} fields"
             ),
         )
-
-    def _other_rows(self, *, subject: RawSubject) -> int:
-        # A row at a time, so a file larger than memory is judged; strict, so a
-        # quote left open is an error, not a field that runs to the end. A byte
-        # order mark is dropped, as the build drops it
-        with subject.read() as stream:
-            text = io.TextIOWrapper(stream, encoding="utf-8-sig", newline="")
-            rows = csv.reader(text, strict=True)
-            width = len(next(rows, [])) if self.fields is None else self.fields
-            return sum(len(row) != width for row in rows)

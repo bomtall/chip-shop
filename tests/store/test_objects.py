@@ -10,6 +10,7 @@ from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER
 from fryer.store.interface import StoreError
 from fryer.store.memory import MemoryStore
 from fryer.store.objects import DATA, ObjectStore
+from tests.store.files import names
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,10 +29,6 @@ SHUFFLED = _table(("c", 3, 0.125), ("b", 2, 0.5), ("a", 1, 0.25))
 
 def _put(*, store: ObjectStore, table: pl.LazyFrame) -> ContentHash:
     return store.put(table=table, primary_key=["id"], digits=DIGITS)
-
-
-def _names(*, directory: Path) -> list[str]:
-    return sorted(path.name for path in directory.iterdir())
 
 
 def _refusal(*, store: ObjectStore, table: pl.LazyFrame, primary_key: list[str]) -> str:
@@ -60,11 +57,11 @@ def test_a_key_written_twice_is_one_object_written_once(tmp_path: Path) -> None:
     second = _put(store=store, table=SHUFFLED)
 
     assert first == second
-    assert _names(directory=tmp_path / "open" / "objects") == [first]
+    assert names(directory=tmp_path / "open" / "objects") == [first]
     assert (tmp_path / "open" / "objects" / first / DATA).stat().st_ino == (
         written.st_ino
     )
-    assert _names(directory=tmp_path / "open" / "tmp") == []
+    assert names(directory=tmp_path / "open" / "tmp") == []
 
 
 def test_the_same_rows_in_any_order_are_written_as_the_same_bytes(
@@ -131,7 +128,7 @@ def test_different_rows_are_different_objects(tmp_path: Path) -> None:
     second = _put(store=store, table=_table(("a", 2, 0.25)))
 
     assert first != second
-    assert _names(directory=tmp_path / "open" / "objects") == sorted([first, second])
+    assert names(directory=tmp_path / "open" / "objects") == sorted([first, second])
 
 
 def test_an_object_cannot_be_written_to(tmp_path: Path) -> None:
@@ -162,7 +159,7 @@ def test_a_root_duckdb_would_read_as_a_pattern_is_refused(tmp_path: Path) -> Non
     problem = _refusal(store=store, table=SALES, primary_key=["id"])
 
     assert "its name holds one of *?[{" in problem
-    assert _names(directory=tmp_path / "open [1]" / "tmp") == []
+    assert names(directory=tmp_path / "open [1]" / "tmp") == []
 
 
 def test_an_unknown_object_is_refused(tmp_path: Path) -> None:
@@ -207,7 +204,7 @@ def test_a_primary_key_the_table_lacks_is_refused(tmp_path: Path) -> None:
     problem = _refusal(store=store, table=SALES, primary_key=["id", "day"])
 
     assert "the primary key names columns the table does not have: ['day']" in problem
-    assert _names(directory=tmp_path / "open" / "tmp") == []
+    assert names(directory=tmp_path / "open" / "tmp") == []
 
 
 def test_a_table_that_cannot_be_hashed_leaves_no_trace(tmp_path: Path) -> None:
@@ -217,5 +214,5 @@ def test_a_table_that_cannot_be_hashed_leaves_no_trace(tmp_path: Path) -> None:
     problem = _refusal(store=store, table=narrow, primary_key=["id"])
 
     assert "cannot be hashed: n is Int32" in problem
-    assert _names(directory=tmp_path / "open" / "objects") == []
-    assert _names(directory=tmp_path / "open" / "tmp") == []
+    assert names(directory=tmp_path / "open" / "objects") == []
+    assert names(directory=tmp_path / "open" / "tmp") == []

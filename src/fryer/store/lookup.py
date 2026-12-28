@@ -1,9 +1,10 @@
 from typing import TYPE_CHECKING
 
-from fryer.store.interface import StoreError
+from fryer.store.interface import StoreError, raw_has_no_table
 from fryer.store.joined import joined
 from fryer.store.manifests import Manifests
 from fryer.store.objects import ObjectStore
+from fryer.store.raw import RawStore
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -31,6 +32,10 @@ def scan_locations(
     if not found:
         msg = f"{asset} is published in none of the {len(trees)} locations"
         raise StoreError(msg)
+    # As DiskStore.scan refuses it: only what raw holds is raw, so an object
+    # gone since it was published is still reported missing
+    if any(RawStore(root=tree).holds(content=c) for tree, c in found.values()):
+        raise raw_has_no_table(asset=asset)
     scans = {
         key: ObjectStore(root=tree).scan(content=content)
         for key, (tree, content) in found.items()

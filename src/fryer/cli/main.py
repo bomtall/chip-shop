@@ -20,11 +20,13 @@ from fryer.cli.commands import (
 )
 from fryer.cli.machine import production_machine
 from fryer.cli.tables import human
+from fryer.core.code_hash import CodeHashError
 from fryer.core.data_id import DataIdError
 from fryer.core.declaration import AssetName
 from fryer.core.golden import GoldenError
 from fryer.core.graph import GraphError
 from fryer.core.ids import RunId
+from fryer.core.keys import KeysError
 from fryer.core.period import KeyFormatError
 from fryer.core.settings import SettingsError
 from fryer.run.budget import Budget
@@ -37,7 +39,7 @@ from fryer.run.runner import RunError
 from fryer.run.status import StatusError
 from fryer.run.verify import VerifyError
 from fryer.store.ledger import LedgerError
-from fryer.store.ledger_export import RunOutcome
+from fryer.store.ledger_export import LedgerExportError, RunOutcome
 from fryer.validate.waiver import WaiverError
 
 # What an --asset must be, read as a declaration reads its name
@@ -73,15 +75,19 @@ UI = "ui"
 # marimo's own, so a console started either way is at the same address
 PORT = 2718
 MAX_PORT = 65535
+MAX_MINUTES = timedelta.max // timedelta(minutes=1)
 # What stops a command before it does what was asked, said in one line, not a
 # traceback; anything else is a fault in fryer, and shows where
 REFUSALS = (
     CheckoutError,
+    CodeHashError,
     CommandError,
     DataIdError,
     GoldenError,
     GraphError,
+    KeysError,
     LedgerError,
+    LedgerExportError,
     LockError,
     RollbackError,
     RunError,
@@ -199,7 +205,9 @@ def _parser() -> argparse.ArgumentParser:
         help="return readers to the snapshot an earlier run published, and"
         " reject what that withdraws, so no run publishes it again until a fix",
     )
-    rolled.add_argument("to", metavar="RUN", help="the run whose snapshot to return to")
+    rolled.add_argument(
+        "to", metavar="RUN", type=RunId, help="the run whose snapshot to return to"
+    )
     ui = commands.add_parser(
         UI, help="serve the console on this machine alone, until stopped"
     )
@@ -228,7 +236,7 @@ def _budget_options(*, default: Budget) -> argparse.ArgumentParser:
     )
     budget.add_argument(
         "--max-minutes",
-        type=_whole,
+        type=_minutes,
         default=int(default.duration / timedelta(minutes=1)),
         help="the longest to take, as estimated (default %(default)s)",
     )
@@ -283,7 +291,7 @@ def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> O
     if command == Command.VERIFY:
         return verify_command(machine=machine, run=asked.run)
     if command == Command.ROLLBACK:
-        return rollback_command(machine=machine, to=RunId(asked.to))
+        return rollback_command(machine=machine, to=asked.to)
     return status_command(machine=machine)
 
 
@@ -345,6 +353,16 @@ def _whole(text: str) -> int:
         raise argparse.ArgumentTypeError(msg) from error
     if value < 0:
         msg = f"{text} is below zero"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
+def _minutes(text: str) -> int:
+    # More than a timedelta holds is refused as argparse refuses any other
+    # value, not left to fail later as a fault in fryer
+    value = _whole(text)
+    if value > MAX_MINUTES:
+        msg = f"{text} is more minutes than a budget can hold, {MAX_MINUTES:,}"
         raise argparse.ArgumentTypeError(msg)
     return value
 

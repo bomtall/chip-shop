@@ -90,10 +90,7 @@ def _write(*, table: pl.LazyFrame, primary_key: Sequence[str], path: Path) -> No
     # only the row groups that hold them
     schema = table.collect_schema()
     names = list(schema)
-    missing = [name for name in primary_key if name not in names]
-    if missing:
-        msg = f"the primary key names columns the table does not have: {missing}"
-        raise StoreError(msg)
+    refuse_missing_key(primary_key=primary_key, names=names)
     others = [name for name in names if name not in primary_key]
     # Synced as it closes, so the bytes are on disk before the file is read back
     table.sort([*primary_key, *others]).sink_parquet(
@@ -103,6 +100,13 @@ def _write(*, table: pl.LazyFrame, primary_key: Sequence[str], path: Path) -> No
         sync_on_close="all",
         metadata=geo_metadata(schema=schema),
     )
+
+
+def refuse_missing_key(*, primary_key: Sequence[str], names: Sequence[str]) -> None:
+    missing = [name for name in primary_key if name not in names]
+    if missing:
+        msg = f"the primary key names columns the table does not have: {missing}"
+        raise StoreError(msg)
 
 
 def _hashed(*, path: Path, digits: Mapping[str, int]) -> ContentHash:

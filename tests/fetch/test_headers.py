@@ -25,7 +25,9 @@ def test_a_last_modified_date_is_read_as_utc(value: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "value", [None, "", "yesterday"], ids=["none", "empty", "garbled"]
+    "value",
+    [None, "", "yesterday", "Fri, 31 Dec 9999 23:59:59 -0100"],
+    ids=["none", "empty", "garbled", "past the end of the calendar in UTC"],
 )
 def test_a_last_modified_that_cannot_be_read_is_none(value: str | None) -> None:
     assert last_modified(value=value) is None

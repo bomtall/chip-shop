@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -226,6 +227,21 @@ def test_a_negative_change_is_refused() -> None:
             high=1,
             change=Change.SHARE,
             max_change=-0.1,
+            minimum_baseline=1,
+        )
+
+    assert "max_change" in str(raised.value)
+
+
+def test_an_infinite_change_is_refused() -> None:
+    # A share of it of a centre of 0 is NaN, which would fail an unchanged value
+    with pytest.raises(ValidationError) as raised:
+        Mean(
+            column="price",
+            low=0,
+            high=1,
+            change=Change.SHARE,
+            max_change=math.inf,
             minimum_baseline=1,
         )
 

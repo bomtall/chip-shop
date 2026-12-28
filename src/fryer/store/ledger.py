@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.core.problems import listed
 from fryer.store.files import (
     READ_ONLY,
     READ_ONLY_FOLDER,
@@ -87,11 +88,7 @@ class Ledger:
     def record(self, *, rows: Sequence[Row]) -> None:
         # Checked whole before anything is written, and written in one
         # transaction, so a refused row records none of the others
-        stored = _stored(rows=rows)
-        with self._connected() as connection:
-            for table, values in stored.items():
-                connection.executemany(_insert(table=table), values)
-            connection.commit()
+        self._record_marked(rows=rows, marked={})
 
     def read[R: Row](self, *, row_type: type[R]) -> tuple[R, ...]:
         # In the order recorded, as the export holds them; what the planner
@@ -305,9 +302,8 @@ def _prepare(*, connection: sqlite3.Connection, database: Path) -> None:
         if name in found and found[name] != definition
     ]
     if problems:
-        listed = "\n".join(f"  {problem}" for problem in problems)
-        msg = f"{database} is not a ledger this code can write:\n{listed}"
-        raise LedgerError(msg)
+        heading = f"{database} is not a ledger this code can write"
+        raise LedgerError(listed(heading=heading, problems=problems))
 
 
 def _definition(*, table: Table) -> str:

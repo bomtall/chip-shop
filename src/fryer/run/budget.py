@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from fryer.run.awaiting import Awaiting
     from fryer.run.estimates import Cost
     from fryer.run.key_filter import KeyFilter
-    from fryer.run.output import PlannedKey
     from fryer.run.planner import Holdings
 
 
@@ -94,20 +93,16 @@ def budgeted(  # noqa: PLR0913 - as next_plan passes them on
         rebuilt=waits.rebuilt,
         withheld=waits.withheld,
         reads={
-            KeyRef(asset=asset, key=each.key): tuple(
-                KeyRef(asset=read, key=key)
-                for read, read_keys in each.reads.items()
-                for key in read_keys
-            )
+            KeyRef(asset=asset, key=each.key): KeyRef.all_of(reads=each.reads)
             for asset, keys in expected.items()
             for each in keys
         },
         pending=waits.pending,
         costs=estimate(
             refs=[
-                KeyRef(asset=each.asset, key=each.key)
+                KeyRef.of(item=each)
                 for each in plan.keys
-                if each.state in WORKED and _ref(key=each) not in alone
+                if each.state in WORKED and KeyRef.of(item=each) not in alone
             ],
             expected=expected,
             holdings=holdings,
@@ -127,12 +122,12 @@ def _left_alone(
     due = waiting(steps=holdings.steps, retries=RETRIES, now=plan.planned_at)
     alone: dict[KeyRef, LeftAlone] = {}
     for each in plan.keys:
-        ref = _ref(key=each)
+        ref = KeyRef.of(item=each)
         seen = ref in holdings.snapshot
         if ref in waits.behind:
             alone[ref] = LeftAlone(
                 why=f"left as readers see it, as it reads"
-                f" {_named(ref=waits.behind[ref])}, which waits for promotion",
+                f" {waits.behind[ref].named}, which waits for promotion",
                 seen=seen,
             )
         elif ref in waits.trusted:
@@ -184,7 +179,7 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
     # what that waits for, and nothing it would not use
     worked = [
         ref
-        for ref in (_ref(key=each) for each in plan.keys if each.state in WORKED)
+        for ref in (KeyRef.of(item=each) for each in plan.keys if each.state in WORKED)
         if ref not in alone
     ]
     needs = _needs(
@@ -209,8 +204,7 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
         if behind is not None:
             how = "reads" if behind in reads[ref] else "waits for"
             left[ref] = (
-                f"left for a later run, as it {how} {_named(ref=behind)},"
-                " which is left too"
+                f"left for a later run, as it {how} {behind.named}, which is left too"
             )
             _hold(bundle=bundle, held=held)
             continue
@@ -228,7 +222,7 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
     for ref in worked:
         if ref not in taken and ref not in left:
             left[ref] = (
-                f"left for a later run with {_named(ref=held[ref])}, which waits for it"
+                f"left for a later run with {held[ref].named}, which waits for it"
                 if ref in held
                 else "left out, as not asked for"
             )
@@ -250,9 +244,9 @@ def cut(  # noqa: PLR0913 - each is worked out apart, so each is tested apart
             planned_at=plan.planned_at,
             keys=tuple(
                 each.model_copy(
-                    update={"reason": f"{each.reason}; {told[_ref(key=each)]}"}
+                    update={"reason": f"{each.reason}; {told[KeyRef.of(item=each)]}"}
                 )
-                if _ref(key=each) in told
+                if KeyRef.of(item=each) in told
                 else each
                 for each in plan.keys
             ),
@@ -351,11 +345,3 @@ def _over(*, totals: _Totals, budget: Budget) -> BudgetLine | None:
     if totals.spend_gbp > budget.spend_gbp:
         return BudgetLine.SPEND
     return None
-
-
-def _ref(*, key: PlannedKey) -> KeyRef:
-    return KeyRef(asset=key.asset, key=key.key)
-
-
-def _named(*, ref: KeyRef) -> str:
-    return f"{ref.asset} {ref.key}"

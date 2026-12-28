@@ -91,7 +91,6 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     # Asked as the fetch is, whose record keeps the answer's url, not the probe's
     return Probed(
         url=f"{located.url}?{WHOLE}",
-        final_url=page.download.final_url,
         etag=None,
         last_modified=_dated(text=newest.value[0].date, url=url),
         size=None,
@@ -153,7 +152,12 @@ def _dated(*, text: object, url: str) -> datetime:
     if when is None or when.tzinfo is None:
         msg = f"{url} holds a record dated {text!r}, not a time with its offset"
         raise FetchError(msg)
-    return when.astimezone(UTC)
+    # One with an offset at the ends of the calendar has no time in UTC
+    try:
+        return when.astimezone(UTC)
+    except OverflowError as error:
+        msg = f"{url} holds a record dated {text!r}, out of the range of a time"
+        raise FetchError(msg) from error
 
 
 def _time(*, text: object) -> datetime | None:

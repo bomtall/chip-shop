@@ -2,7 +2,7 @@ import statistics
 from abc import abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING, Self, override
+from typing import TYPE_CHECKING, Annotated, Self, override
 
 from pydantic import Field, PositiveInt, model_validator
 
@@ -12,6 +12,12 @@ from fryer.validate.validator import Check, Subject, Validator, measured_text
 
 if TYPE_CHECKING:
     from fryer.validate.profile import ColumnProfile, Profile
+
+
+# A finite bound: a share of an infinite change of a centre of 0 is NaN, which
+# would fail even a value that has not changed. A check with no bound on the
+# change is one not declared
+MaxChange = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 class Change(StrEnum):
@@ -59,7 +65,7 @@ class Drift(Validator):
     high: float
     # The drift settings, given all together or all as None; required either
     # way, so a validator says which it is
-    max_change: float | None = Field(ge=0)
+    max_change: MaxChange | None
     change: Change | None
     minimum_baseline: PositiveInt | None
 

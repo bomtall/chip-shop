@@ -13,6 +13,7 @@ from fryer.core.period import Step, key_of, period_on
 from fryer.fetch.errors import FetchError
 from fryer.fetch.listing import offered as listing_offers
 from tests.examples.golden import (
+    AFTER_EVERY_KEY,
     DATASETS,
     EXAMPLES,
     LISTING,
@@ -23,7 +24,6 @@ from tests.examples.golden import (
     fixtures,
     offered,
 )
-from tests.examples.test_examples import LISTED_AT
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Key
@@ -129,7 +129,7 @@ def test_a_new_month_on_the_page_is_a_new_key_without_a_code_change() -> None:
 
     listing = expected_keys(
         graph=graph,
-        clock=FrozenClock(at=LISTED_AT),
+        clock=FrozenClock(at=AFTER_EVERY_KEY),
         discovered={
             **offered(),
             f"{RAW_PREFIX}{AE}": frozenset(_offers(asset=AE, text=later)),

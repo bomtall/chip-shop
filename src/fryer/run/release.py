@@ -40,7 +40,7 @@ def held_version(
             version
             for version in versions
             if version.run == attempt.run
-            and KeyRef(asset=version.asset, key=version.key) == ref
+            and KeyRef.of(item=version) == ref
             and version.status == VersionStatus.HELD
             and version.data_id == built
         ),
@@ -61,7 +61,7 @@ def stored_judgement(
     The ledger does not keep which keys made the baseline, so it is given as
     the key would be compared now, as a rebuild would be.
     """
-    ref = KeyRef(asset=version.asset, key=version.key)
+    ref = KeyRef.of(item=version)
     return StoredJudgement(
         ref=ref,
         content_hash=version.content_hash,
@@ -79,7 +79,7 @@ def stored_judgement(
             )
             for check in checks
             if check.run == version.run
-            and KeyRef(asset=check.asset, key=check.key) == ref
+            and KeyRef.of(item=check) == ref
             and check.content_hash == version.content_hash
         ),
     )

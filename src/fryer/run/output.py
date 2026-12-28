@@ -8,6 +8,7 @@ from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, DataId, RunId
+from fryer.store.interface import KeyRef
 from fryer.store.ledger_export import RunRow, StepOutcome
 from fryer.validate.validator import Check
 
@@ -318,8 +319,7 @@ class RollbackOutput(FrozenModel):
 def _ref(
     item: PlannedKey | Built | Held | Failed | Skipped | HeldKey | Withdrawn,
 ) -> str:
-    # As a person reads it in the message: land_registry.price_paid 2024
-    return f"{item.asset} {item.key}"
+    return KeyRef.of(item=item).named
 
 
 def _refuse_repeats(*, name: str, refs: Iterable[str]) -> None:

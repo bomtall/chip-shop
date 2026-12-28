@@ -10,7 +10,7 @@ from polars.testing import assert_frame_equal
 
 from fryer.clean.error import CleanError
 from fryer.clean.table import clean_table
-from fryer.core.code_hash import build_module, reached_code
+from fryer.core.code_hash import reached_code
 from fryer.core.declaration import Table
 
 if TYPE_CHECKING:
@@ -181,9 +181,7 @@ def test_the_text_a_source_writes_for_no_value_is_null_before_cleaning() -> None
 
 
 def test_the_code_hash_follows_the_config_driven_build_and_its_utilities() -> None:
-    module = build_module(root=SRC, build="fryer.clean.table:clean_table")
-
-    reached = reached_code(root=SRC, entries=(module,))
+    reached = reached_code(root=SRC, entries=(clean_table.__module__,))
 
     assert {
         "fryer.clean.cast",

@@ -41,18 +41,11 @@ from fryer.store.ledger_export import (
     scan_export,
     to_frame,
 )
+from tests.store.files import DiskFullError, RenameError, fail_to_rename
 from tests.store.sample_export import GIT_SHA, IMAGE, sample_rows, sample_tables
 
 FIRST, SECOND = RunId("20261011T020000Z-4f2a"), RunId("20261012T020000Z-9c1d")
 START = datetime(2026, 10, 11, 2, 0, 0, 123_456, tzinfo=UTC)
-
-
-class RenameError(OSError):
-    pass
-
-
-class DiskFullError(OSError):
-    pass
 
 
 def _ledger(*, tmp_path: Path) -> Ledger:
@@ -86,11 +79,6 @@ def _exported(*, tmp_path: Path) -> dict[Table, pl.DataFrame]:
 
 def _mode(*, path: Path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
-
-
-def _fail_to_rename(self: Path, target: Path) -> Path:
-    msg = f"cannot rename {self} to {target}"
-    raise RenameError(msg)
 
 
 def test_the_export_matches_the_schema_after_a_write(tmp_path: Path) -> None:
@@ -462,7 +450,7 @@ def test_a_failed_swap_exports_nothing(
     root = _root(tmp_path=tmp_path)
     ledger.export(root=root, run=FIRST)
     ledger.record(rows=[_run(run=SECOND)])
-    monkeypatch.setattr(Path, "replace", _fail_to_rename)
+    monkeypatch.setattr(Path, "replace", fail_to_rename)
 
     with pytest.raises(RenameError):
         ledger.export(root=root, run=SECOND)

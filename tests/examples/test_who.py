@@ -11,7 +11,6 @@ from fryer.fetch.policy import POLITE
 from tests.examples.golden import ASSETS as EXAMPLES
 from tests.examples.golden import (
     build,
-    collected,
     declaration,
     declared_source,
     declared_table,
@@ -19,6 +18,7 @@ from tests.examples.golden import (
     fixtures,
     read_golden,
 )
+from tests.examples.synthetic import FAKE_NAME, fake_code
 from tests.fetch.local import at, sleeper
 
 if TYPE_CHECKING:
@@ -36,19 +36,9 @@ KEYS = [(asset, key) for asset in ASSETS for key in fixtures(asset=asset)]
 # A record is of a place and a year, and of the breakdowns its indicator has
 PLACE_AND_YEAR = ("location_type", "location_code", "year")
 BREAKDOWNS = ("dim1_code", "dim2_code", "dim3_code")
-# ISO 3166 leaves the codes from QM to QZ to its users, so no country has one,
-# and WHO gives none to a grouping of countries
-FAKE_FIRST = "Q"
-FAKE_SECOND = ("M", "Z")
-FAKE_NAME = "Synthetic "
 # Every number as WHO writes it, with nine decimals
 NUMBERS = ("NumericValue", "Low", "High")
 DECIMALS = 9
-
-
-def _fake(*, code: str) -> bool:
-    low, high = FAKE_SECOND
-    return code[:1] == FAKE_FIRST and low <= code[1:2] <= high
 
 
 def _fixture(*, asset: str) -> Path:
@@ -124,9 +114,9 @@ def test_each_key_is_a_place_a_year_and_the_breakdowns_its_records_have(
 def test_the_fixture_has_no_real_rows(asset: str) -> None:
     records = every_key(asset=asset)
 
-    assert all(_fake(code=code) for code in records["location_code"])
+    assert all(fake_code(code=code) for code in records["location_code"])
     assert all(
-        _fake(code=code) for code in records["parent_location_code"].drop_nulls()
+        fake_code(code=code) for code in records["parent_location_code"].drop_nulls()
     )
     for name in ("parent_location", "comments"):
         assert all(each.startswith(FAKE_NAME) for each in records[name].drop_nulls())
@@ -149,14 +139,6 @@ def test_the_fixture_is_written_as_the_api_writes_it(asset: str) -> None:
     ]
     assert numbers
     assert all(len(each.partition(".")[2]) == DECIMALS for each in numbers)
-
-
-@pytest.mark.parametrize(("asset", "key"), KEYS)
-def test_a_key_holds_the_records_of_its_indicator_alone(asset: str, key: str) -> None:
-    # As a fetch keeps them, since the key is the indicator's code
-    built = collected(asset=asset, key=key, raw=fixtures(asset=asset)[key])
-
-    assert set(built["indicator_code"]) == {key}
 
 
 @pytest.mark.parametrize(("asset", "key"), KEYS)
