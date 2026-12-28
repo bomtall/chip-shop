@@ -32,6 +32,8 @@ from fryer.store.ledger_export import (
     VersionRow,
     VersionStatus,
 )
+from fryer.validate import formats as formats_module
+from fryer.validate.formats import Format
 from fryer.validate.validator import ValidatorName
 from tests.cli.commits import NO_COMMITS
 from tests.cli.fixture import Served
@@ -77,15 +79,24 @@ UNPLACED = (
     b'"QZ9 9ZZ","T","N","F","9","","NOWHERE ROAD","","EXAMPLETON",'
     b'"EXAMPLE DISTRICT","EXAMPLESHIRE","A","A"\n'
 )
-# The reconciliations of the totals, which a sale lost fails
-CONSERVED = (
-    '[[table.validators]]\nname = "rows_conserved"\n'
-    'params = { column = "sales", base = "land_registry.price_paid",'
-    ' max_change = 0.01, change = "share" }\n\n'
-    '[[table.validators]]\nname = "total_conserved"\n'
-    'params = { column = "total_price", base = "land_registry.price_paid",'
-    ' base_column = "price", max_change = 0.01, change = "share" }\n'
-)
+
+
+def _conserved(*, rows: float, total: float) -> str:
+    # The reconciliations of the totals, each with the share it lets change
+    return (
+        '[[table.validators]]\nname = "rows_conserved"\n'
+        'params = { column = "sales", base = "land_registry.price_paid",'
+        f' max_change = {rows}, change = "share" }}\n\n'
+        '[[table.validators]]\nname = "total_conserved"\n'
+        'params = { column = "total_price", base = "land_registry.price_paid",'
+        f' base_column = "price", max_change = {total}, change = "share" }}\n'
+    )
+
+
+# As declared, which a sale lost of 2024's fifteen fails: it is 6.7% of the
+# sales and 5.3% of their value. Loose lets either through, tight neither
+CONSERVED = _conserved(rows=0.01, total=0.02)
+LOOSE, TIGHT = 0.1, 0.01
 # Judged against the sales it read, and by no stored check
 NOT_MULTIPLIED = (
     '[[table.validators]]\nname = "rows_not_multiplied"\n'
@@ -665,12 +676,9 @@ def test_a_held_key_judged_again_by_its_rows_is_judged_against_its_inputs(
     machine = _first(tmp_path=tmp_path, by_lsoa=declared, sold=sold)
     # The totals no longer judged, and a validator of the rows not judged
     # before, so only judging the stored rows again can release the key
-    rejudged = machine.datasets.parent / "rejudged"
-    shutil.copytree(machine.datasets, rejudged)
-    (rejudged / f"{BY_LSOA}.toml").write_text(
-        declared.replace(CONSERVED, NOT_MULTIPLIED), encoding="utf-8"
+    tonight = _declaring(
+        machine=machine, by_lsoa=declared.replace(CONSERVED, NOT_MULTIPLIED)
     )
-    tonight = replace(machine, datasets=rejudged)
 
     released = _night(machine=tonight)
 
@@ -694,6 +702,153 @@ def test_a_held_key_judged_again_by_its_rows_is_judged_against_its_inputs(
     assert (multiplied.passed, multiplied.measured) == (True, "13")
     assert "at most 15 rows" in multiplied.expected
     assert "2024" in _resolved(tmp_path=tmp_path, asset=BY_LSOA)
+
+
+def _declaring(*, machine: Machine, by_lsoa: str) -> Machine:
+    # The same machine, with the areas declared otherwise since
+    datasets = machine.datasets.parent / "declared_since"
+    shutil.copytree(machine.datasets, datasets)
+    (datasets / f"{BY_LSOA}.toml").write_text(by_lsoa, encoding="utf-8")
+    return replace(machine, datasets=datasets)
+
+
+def _soon(*, machine: Machine) -> RunOutput:
+    # Within the backoff of a key held the night before, so only judging what
+    # was kept can release it: none is built again
+    machine.sleep(duration=timedelta(minutes=30))
+    return run_command(machine=machine, budget=ROOMY, asked=EVERY_KEY)
+
+
+def _held_areas(*, tmp_path: Path) -> dict[str, ContentHash]:
+    return {
+        version.key: version.content_hash
+        for version in _ledger(tmp_path=tmp_path).read(row_type=VersionRow)
+        if version.asset == BY_LSOA and version.status == VersionStatus.HELD
+    }
+
+
+def _run_rows(
+    *, tmp_path: Path, output: RunOutput
+) -> list[StepRow | VersionRow | CheckRow]:
+    # Every step, version and check the run recorded
+    ledger = _ledger(tmp_path=tmp_path)
+    return [
+        row
+        for row_type in (StepRow, VersionRow, CheckRow)
+        for row in ledger.read(row_type=row_type)
+        if row.run == output.run.run
+    ]
+
+
+def _released_unbuilt(*, tmp_path: Path, output: RunOutput) -> set[str]:
+    # The areas a run published with no build of them
+    assert not [
+        row
+        for row in _run_rows(tmp_path=tmp_path, output=output)
+        if isinstance(row, StepRow) and row.action == StepAction.BUILD
+    ]
+    assert not [result for result in output.results if isinstance(result, Held)]
+    return {key for asset, key in _built(output=output) if asset == BY_LSOA}
+
+
+@pytest.mark.parametrize(
+    ("held_by", "loosened", "measured"),
+    [
+        pytest.param(
+            _conserved(rows=TIGHT, total=LOOSE),
+            ValidatorName.ROWS_CONSERVED,
+            "14",
+            id="rows_conserved",
+        ),
+        pytest.param(
+            _conserved(rows=LOOSE, total=TIGHT),
+            ValidatorName.TOTAL_CONSERVED,
+            repr(sum(_prices(data=SOLD["2024"]))),
+            id="total_conserved",
+        ),
+    ],
+)
+def test_a_held_key_is_released_once_its_check_of_the_rows_is_loosened(
+    tmp_path: Path, held_by: str, loosened: ValidatorName, measured: str
+) -> None:
+    sold = {**SOLD, "2024": SOLD["2024"] + UNPLACED}
+    declared = _declared(name=BY_LSOA)
+    machine = _first(
+        tmp_path=tmp_path, by_lsoa=declared.replace(CONSERVED, held_by), sold=sold
+    )
+    assert set(_held_areas(tmp_path=tmp_path)) == {"2024"}
+    # Outside the data id, so the key is never built again for it
+    tonight = _declaring(
+        machine=machine,
+        by_lsoa=declared.replace(CONSERVED, _conserved(rows=LOOSE, total=LOOSE)),
+    )
+
+    released = _soon(machine=tonight)
+
+    assert _released_unbuilt(tmp_path=tmp_path, output=released) == {"2024"}
+    [check] = [
+        row
+        for row in _run_rows(tmp_path=tmp_path, output=released)
+        if isinstance(row, CheckRow) and row.validator == loosened
+    ]
+    # Measured against the sales it was built from, which a key judged with
+    # no inputs could not be
+    assert (check.passed, check.measured) == (True, measured)
+    assert _planned(machine=tonight)[BY_LSOA, "2024"] == KeyState.CURRENT
+
+
+def test_a_held_key_is_released_once_its_format_takes_a_shape_it_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Before Wales's areas were a shape of the code
+    shapes = vars(formats_module)["_SHAPES"]
+    monkeypatch.setitem(shapes, Format.LSOA_OR_DATA_ZONE, ("E01999999",))
+    machine = _first(tmp_path=tmp_path, by_lsoa=_declared(name=BY_LSOA), sold=SOLD)
+    held = _held_areas(tmp_path=tmp_path)
+    assert held
+    assert {
+        row.validator
+        for row in _ledger(tmp_path=tmp_path).read(row_type=CheckRow)
+        if not row.passed
+    } == {ValidatorName.TEXT_FORMAT}
+    monkeypatch.undo()
+
+    released = _soon(machine=machine)
+
+    assert _released_unbuilt(tmp_path=tmp_path, output=released) == set(held)
+    assert _resolved(tmp_path=tmp_path, asset=BY_LSOA) == dict(GOLDEN)
+    assert set(_planned(machine=machine).values()) == {KeyState.CURRENT}
+
+
+def test_a_key_still_held_once_its_rows_are_judged_again_records_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sold = {**SOLD, "2024": SOLD["2024"] + UNPLACED}
+    machine = _first(tmp_path=tmp_path, by_lsoa=_declared(name=BY_LSOA), sold=sold)
+    held = _held_areas(tmp_path=tmp_path)
+    planned = _planned(machine=machine)
+    scanned: list[ContentHash] = []
+    scan = DiskStore.scan_object
+
+    def counted(store: DiskStore, *, content: ContentHash) -> pl.LazyFrame:
+        scanned.append(content)
+        return scan(store, content=content)
+
+    monkeypatch.setattr(DiskStore, "scan_object", counted)
+
+    again = _soon(machine=machine)
+
+    # Its rows read once, as stored, and judged as they were
+    assert scanned.count(held["2024"]) == 1
+    assert again.results == ()
+    assert again.run.outcome == RunOutcome.HELD
+    # No validate step, version or check: the hold stays as it was recorded
+    assert all(
+        isinstance(row, StepRow) and row.action in {StepAction.PROBE, StepAction.PLAN}
+        for row in _run_rows(tmp_path=tmp_path, output=again)
+    )
+    assert _held_areas(tmp_path=tmp_path) == held
+    assert _planned(machine=machine) == planned
 
 
 def _killed(*_: object, **__: object) -> None:
