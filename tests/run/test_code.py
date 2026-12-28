@@ -359,3 +359,24 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not listed & set(reached.modules), build.__module__
         assert "fryer.fetch.govuk_attachment" not in reached.modules
+
+
+def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build() -> None:
+    # Their pages are a listing, which says where each key's file is, so the
+    # listing is in neither hash and a change to it rebuilds nothing
+    graph = load_graph(directory=DATASETS)
+    ae = "nhs_england.ae_attendances_and_emergency_admissions"
+
+    hashes = code_hashes(graph=graph, code=_code(source=SRC), assets=[f"raw.{ae}", ae])
+
+    assert hashes.fetches[f"raw.{ae}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    )
+    assert hashes.tables[ae].code_hash == (
+        reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
+    )
+    for entry in ("fryer.fetch.http_file", build_configured.__module__):
+        reached = reached_code(root=SRC, entries=(entry,)).modules
+        assert not {"fryer.fetch.wordpress_pages", "fryer.fetch.html_links"} & set(
+            reached
+        )
