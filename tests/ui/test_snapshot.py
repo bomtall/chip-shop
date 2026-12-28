@@ -6,6 +6,8 @@ import pytest
 from fryer.store.exported import NOTHING, exported
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.snapshot import newest_snapshot, published
+from tests.cli.fixture import SALES
+from tests.run.test_discovery import POSTCODES
 from tests.ui.house_prices_space import SOLD, house_prices_space
 
 if TYPE_CHECKING:
@@ -46,10 +48,7 @@ def test_an_asset_is_read_as_readers_see_it_with_what_it_was_built_from(
     # Every synthetic sale is placed, the additional ones too
     sold = sum(len(path.read_text().splitlines()) for path in SOLD.values())
     assert by_region.frame.select(pl.col("sales").sum()).collect().item() == sold
-    assert by_region.read == {
-        "land_registry.price_paid": tuple(SOLD),
-        "ons.postcode_directory": ("2026-11",),
-    }
+    assert by_region.read == {SALES: tuple(SOLD), POSTCODES: ("2026-11",)}
 
 
 def test_an_asset_the_snapshot_does_not_hold_is_not_read(space: Path) -> None:

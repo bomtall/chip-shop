@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from fryer.store.lookup import ACCESS_CLASS
 from fryer.ui.house_prices import BY_BAND, BY_REGION
-from tests.cli.fixture import LAND_REGISTRY, RANGE
+from tests.cli.fixture import LAND_REGISTRY, RANGE, SALES
 from tests.examples.golden import DATASETS, input_fixtures
 from tests.fetch.local import CSV, Reply, Routes
 from tests.ui.night import declare_placed, night_run, placed_replies, tagged
@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 
     from fryer.run.output import RunOutput
 
-SALES = "land_registry.price_paid"
 # The examples of both aggregates bring the same years of sales
 SOLD = input_fixtures(asset=BY_REGION, read=SALES)
 

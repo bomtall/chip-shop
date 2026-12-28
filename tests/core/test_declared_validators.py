@@ -3,8 +3,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import DeclaredValidator
+from fryer.core.graph import load_graph
 from fryer.core.load import DeclarationError, load_declaration
 from fryer.validate.attached import table_validators
+from fryer.validate.published import PublishedFigure
 from fryer.validate.reconciliation import LookupKeyUnique
 from tests.core.declarations import DATASETS, DERIVED, write_declaration
 
@@ -12,6 +14,16 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 NAME = "derived.sales_by_area"
+GRAPH = load_graph(directory=DATASETS)
+# Every figure a declaration cites, with the asset it is of, which only a
+# real build would otherwise judge, as no example holds a key one is of
+CITED = [
+    (asset, figure)
+    for asset, declared in GRAPH.declarations.items()
+    if declared.table is not None
+    for figure in table_validators(table=declared.table, keys=declared.keys)
+    if isinstance(figure, PublishedFigure)
+]
 LOOKUP = """
 [[table.validators]]
 name = "lookup_key_unique"
@@ -55,6 +67,36 @@ def test_a_declared_validator_is_attached_as_its_class_takes_it(
     assert attached[-1] == LookupKeyUnique(
         lookup="example.areas", columns=("postcode",)
     )
+
+
+def _labels(*, asset: str) -> dict[str, set[str]]:
+    # The labels of each mapped column of the asset and of every asset it
+    # reads, as price paid's property types are, by the column's name
+    labels: dict[str, set[str]] = {}
+    for each in (asset, *GRAPH.declarations[asset].reads):
+        table = GRAPH.declarations[each].table
+        for name, column in ({} if table is None else table.columns).items():
+            if column.map is not None:
+                labels.setdefault(name, set()).update(column.map.values())
+    return labels
+
+
+@pytest.mark.parametrize(
+    ("asset", "figure"), CITED, ids=[figure.label for _, figure in CITED]
+)
+def test_each_figure_cited_reads_declared_columns_and_known_labels(
+    asset: str, figure: PublishedFigure
+) -> None:
+    table = GRAPH.declarations[asset].table
+    assert table is not None
+    labels = _labels(asset=asset)
+
+    assert figure.read_columns() <= set(table.columns)
+    assert [
+        condition
+        for condition in figure.conditions()
+        if condition.value not in labels.get(condition.column, {condition.value})
+    ] == []
 
 
 def test_price_paid_by_area_declares_its_reconciliations() -> None:
