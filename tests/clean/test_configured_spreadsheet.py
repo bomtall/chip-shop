@@ -11,16 +11,18 @@ from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
-from fryer.core.workbook import WorkbookFormat
+from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
-from tests.core.declarations import SPREADSHEET
-from tests.core.workbooks import Sheet, Value, workbook
+from tests.core.declarations import SPREADSHEET, WIDE_SPREADSHEET
+from tests.core.workbooks import FORMATS, Sheet, Value, workbook
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-FORMATS = list(WorkbookFormat)
+    from fryer.core.workbook import WorkbookFormat
+
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
+WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 BUILT = pl.DataFrame(
     {
         "site": ["Fixtureland Museum", "Fixture-on-Sea Gallery", "Fixtureland Museum"],
@@ -36,11 +38,35 @@ BUILT = pl.DataFrame(
     },
 )
 
+# The homes, a row for each area and year, in the order the sheet reads:
+# every marker null and the empty cell no row
+HOMES = pl.DataFrame(
+    {
+        "area_code": ["E99000001"] * 3 + ["E99000002"] * 3 + ["E99000003"] * 2,
+        "area_name": ["Fixtureland"] * 3
+        + ["Fixture-on-Sea"] * 3
+        + ["Fixture Vale"] * 2,
+        "notes": ["[note 1]"] * 3 + [None] * 3 + ["[note 2]"] * 2,
+        "period": [2015, 2016, 2017, 2015, 2016, 2017, 2016, 2017],
+        "value": [1200, 1250, 1300, None, None, 655, None, None],
+    },
+    schema={
+        "area_code": pl.String,
+        "area_name": pl.String,
+        "notes": pl.String,
+        "period": pl.Int64,
+        "value": pl.Int64,
+    },
+)
 
-def _built(*, tmp_path: Path, data: bytes) -> pl.DataFrame:
+# A year a release adds after the homes' last
+ADDED_YEAR = 2018
+
+
+def _built(*, tmp_path: Path, data: bytes, declared: Declaration) -> pl.DataFrame:
     path = tmp_path / "raw"
     path.write_bytes(data)
-    source, table = DECLARED.source, DECLARED.table
+    source, table = declared.source, declared.table
     assert source is not None
     assert table is not None
     raw = RawKey(path=path, source=source, key="all", into=tmp_path)
@@ -75,7 +101,7 @@ def test_a_table_is_built_from_its_sheet_as_its_columns_declare(
     # Its markers made nulls, its text cast, its dates read as dates
     data = visits(form=form, cells=CELLS, merged=())
 
-    assert_frame_equal(_built(tmp_path=tmp_path, data=data), BUILT)
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=DECLARED), BUILT)
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -85,7 +111,11 @@ def test_columns_moved_are_read_by_their_names(
     # The site and month swapped, read by their names into the same table
     cells = _swapped(cells=CELLS, first=1, second=2)
 
-    built = _built(tmp_path=tmp_path, data=visits(form=form, cells=cells, merged=()))
+    built = _built(
+        tmp_path=tmp_path,
+        data=visits(form=form, cells=cells, merged=()),
+        declared=DECLARED,
+    )
 
     assert_frame_equal(built, BUILT)
 
@@ -129,7 +159,11 @@ def test_a_layout_changed_fails_the_build(
     tmp_path: Path, form: WorkbookFormat, cells: dict[str, Value], expected: str
 ) -> None:
     with pytest.raises(CleanError) as raised:
-        _built(tmp_path=tmp_path, data=visits(form=form, cells=cells, merged=()))
+        _built(
+            tmp_path=tmp_path,
+            data=visits(form=form, cells=cells, merged=()),
+            declared=DECLARED,
+        )
 
     assert expected in str(raised.value)
 
@@ -139,6 +173,72 @@ def test_a_sheet_renamed_fails_the_build(tmp_path: Path, form: WorkbookFormat) -
     data = workbook(form=form, sheets=[COVER, Sheet(name="Table 1", cells=CELLS)])
 
     with pytest.raises(CleanError) as raised:
-        _built(tmp_path=tmp_path, data=data)
+        _built(tmp_path=tmp_path, data=data, declared=DECLARED)
 
     assert "the workbook has no sheet Table_1, only Cover, Table 1" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_source_that_says_its_periods_are_not_columns_reads_as_before(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    old = 'header = "A4"\n'
+    assert old in SPREADSHEET
+    text = SPREADSHEET.replace(old, f"{old}period_columns = false\n", 1)
+    declared = Declaration.model_validate(tomllib.loads(text))
+    data = visits(form=form, cells=CELLS, merged=())
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), BUILT)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_table_of_period_columns_is_built_as_a_row_for_each_id_and_period(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its periods and values cast as declared, from headers written as
+    # numbers and as text alike
+    data = homes(form=form, columns=COLUMNS)
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_column_added_gives_new_rows_not_a_failure(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a release that adds a year, with no change to the declaration
+    added = Column(header=ADDED_YEAR, cells=(1350, 660, 95))
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, added, NOTES))
+
+    built = _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert_frame_equal(built.filter(pl.col("period") != ADDED_YEAR), HOMES)
+    assert built.filter(pl.col("period") == ADDED_YEAR).select(
+        "area_code", "value"
+    ).rows() == [
+        ("E99000001", 1350),
+        ("E99000002", 660),
+        ("E99000003", 95),
+    ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "columns",
+    [
+        pytest.param((CODES, *YEARS, NOTES), id="missing"),
+        pytest.param(
+            (CODES, Column(header="Area Name", cells=NAMES.cells), *YEARS, NOTES),
+            id="renamed",
+        ),
+    ],
+)
+def test_an_id_column_missing_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, columns: tuple[Column, ...]
+) -> None:
+    # As any declared column missing does, before a row is cast, though a
+    # header cell renamed is read as a period until then
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=homes(form=form, columns=columns), declared=WIDE)
+
+    assert "Area name not in the table, so cannot be renamed" in str(raised.value)
