@@ -50,6 +50,9 @@ class FetchPattern(StrEnum):
     # One workbook an ONS dataset's page links to, found through the page each
     # time, as each release names its file anew, and read as http_spreadsheet's
     ONS_DATASET = auto()
+    # One workbook a GOV.UK page attaches, found through the page as for
+    # govuk_attachment, and read as http_spreadsheet's is
+    GOVUK_SPREADSHEET = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -73,6 +76,7 @@ class LayoutReader(StrEnum):
 SPREADSHEET_PATTERNS: Mapping[FetchPattern, LayoutReader] = {
     FetchPattern.HTTP_SPREADSHEET: LayoutReader.BUILD,
     FetchPattern.ONS_DATASET: LayoutReader.FETCH,
+    FetchPattern.GOVUK_SPREADSHEET: LayoutReader.FETCH,
 }
 
 

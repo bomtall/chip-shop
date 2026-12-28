@@ -28,9 +28,31 @@ class Attachment:
 def fetch(
     *, client: HttpClient, source: Source, located: Located, into: Path
 ) -> Download:
+    return fetch_attached(
+        client=client,
+        source=source,
+        located=located,
+        wanted=wanted_of(source=source, model=Wanted),
+        into=into,
+    )
+
+
+def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
+    return probe_attached(
+        client=client,
+        source=source,
+        located=located,
+        wanted=wanted_of(source=source, model=Wanted),
+    )
+
+
+def fetch_attached(
+    *, client: HttpClient, source: Source, located: Located, wanted: Wanted, into: Path
+) -> Download:
     # The file the page attaches now, found through the page, then fetched as
-    # one file, so what is kept is the file and not the page
-    wanted = wanted_of(source=source, model=Wanted)
+    # one file, so what is kept is the file and not the page. Given what the
+    # source wants checked already, as each pattern that finds a file so
+    # checks its own params
     attachment = _attachment(
         client=client, source=source, located=located, wanted=wanted, into=into
     )
@@ -42,11 +64,12 @@ def fetch(
     )
 
 
-def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
+def probe_attached(
+    *, client: HttpClient, source: Source, located: Located, wanted: Wanted
+) -> Probed:
     # The page alone, which names the file it attaches now and its size. The
     # file is not asked after: its url is new for each upload, and its ETag is
     # when it was uploaded and its size, so a HEAD would say nothing more
-    wanted = wanted_of(source=source, model=Wanted)
     with tempfile.TemporaryDirectory() as folder:
         attachment = _attachment(
             client=client,

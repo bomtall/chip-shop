@@ -23,6 +23,7 @@ from tests.core.declarations import (
     DERIVED,
     DISCOVERED,
     FEED_ITEMS,
+    GOVUK_SPREADSHEET,
     MINIMAL,
     SPREADSHEET,
     WIDE_SPREADSHEET,
@@ -1162,6 +1163,8 @@ def _of_pattern(*, pattern: str, table: bool, old: str, new: str) -> str:
         # Its fetch finds its file by params that carry the layout, so one
         # without it would load and never fetch
         pytest.param("ons_dataset", False, id="ons_dataset, no table"),
+        pytest.param("govuk_spreadsheet", True, id="govuk_spreadsheet, a table"),
+        pytest.param("govuk_spreadsheet", False, id="govuk_spreadsheet, no table"),
     ],
 )
 def test_a_workbook_source_without_its_sheet_is_refused_naming_its_pattern(
@@ -1181,6 +1184,8 @@ def test_a_workbook_source_without_its_sheet_is_refused_naming_its_pattern(
         pytest.param("http_spreadsheet", True, id="http_spreadsheet, a table"),
         pytest.param("ons_dataset", True, id="ons_dataset, a table"),
         pytest.param("ons_dataset", False, id="ons_dataset, no table"),
+        pytest.param("govuk_spreadsheet", True, id="govuk_spreadsheet, a table"),
+        pytest.param("govuk_spreadsheet", False, id="govuk_spreadsheet, no table"),
     ],
 )
 def test_a_workbook_source_whose_header_is_no_cell_is_refused(
@@ -1192,31 +1197,48 @@ def test_a_workbook_source_whose_header_is_no_cell_is_refused(
     assert "source.params: 'A0' is not a cell" in _problems(path=path)
 
 
-def test_a_table_an_ons_dataset_page_links_to_needs_a_header_row(
-    tmp_path: Path,
+# The patterns whose fetch finds a workbook through a page, by params that
+# carry its layout
+FOUND = ["ons_dataset", "govuk_spreadsheet"]
+
+
+@pytest.mark.parametrize("pattern", FOUND)
+def test_a_table_a_page_leads_to_needs_a_header_row(
+    tmp_path: Path, pattern: str
 ) -> None:
     # Its build is http_spreadsheet's, so it is refused as that one's is,
     # naming its own pattern
-    text = _of_pattern(
-        pattern="ons_dataset", table=True, old="header_row = true\n", new=""
-    )
+    text = _of_pattern(pattern=pattern, table=True, old="header_row = true\n", new="")
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
 
-    assert "table: ons_dataset reads a table by the names in its header" in (
+    assert f"table: {pattern} reads a table by the names in its header" in (
         _problems(path=path)
     )
 
 
-def test_a_workbook_an_ons_page_links_to_kept_as_bytes_alone_loads_with_its_layout(
-    tmp_path: Path,
+@pytest.mark.parametrize("pattern", FOUND)
+def test_a_workbook_a_page_leads_to_kept_as_bytes_alone_loads_with_its_layout(
+    tmp_path: Path, pattern: str
 ) -> None:
-    text = _of_pattern(pattern="ons_dataset", table=False, old="", new="")
+    text = _of_pattern(pattern=pattern, table=False, old="", new="")
 
     declaration = load_declaration(
         path=write_declaration(directory=tmp_path, name="example.visits", text=text)
     )
 
     assert declaration.table is None
+
+
+def test_a_table_on_a_sheet_a_govuk_page_attaches_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.visits", text=GOVUK_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "govuk_spreadsheet"
+    assert declaration.source.params["filename_prefix"] == "visits_"
 
 
 def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:

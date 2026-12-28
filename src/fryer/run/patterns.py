@@ -15,6 +15,7 @@ from fryer.fetch import (
     arcgis_paged,
     gho_odata,
     govuk_attachment,
+    govuk_spreadsheet,
     http_file,
     http_zip,
     ons_dataset,
@@ -123,5 +124,12 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # and read as http_spreadsheet's is
     FetchPattern.ONS_DATASET: Pattern(
         fetch=ons_dataset.fetch, probe=ons_dataset.probe, build=build_spreadsheet
+    ),
+    # One workbook a page attaches, found and asked after as for
+    # govuk_attachment, and read as http_spreadsheet's is
+    FetchPattern.GOVUK_SPREADSHEET: Pattern(
+        fetch=govuk_spreadsheet.fetch,
+        probe=govuk_spreadsheet.probe,
+        build=build_spreadsheet,
     ),
 }

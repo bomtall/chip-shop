@@ -1,0 +1,216 @@
+name = "desnz.eu_diesel_prices_monthly"
+description = "The pump price of diesel, with its tax and duty, in each country of the European Union and in the United Kingdom each month since January 1999, in pence a litre, with the day the prices were taken and where the United Kingdom ranked, from the European Commission's weekly oil bulletin and, for the United Kingdom, the Department for Energy Security and Net Zero's own fuel surveys, as its comparisons of international road fuel prices give them, its table 5.2.1; one key holding the whole series as last revised."
+licence = "OGL-3.0, but the prices of the countries of the European Union are the European Commission's, from its Weekly Oil Bulletin, under CC-BY-4.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its prices for the countries of the European Union are from the European Commission's Weekly Oil Bulletin, © European Union, licensed under CC BY 4.0, and were converted to pence a litre at mid-month exchange rates by the Department."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/comparisons-of-international-road-fuel-prices"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/comparisons-of-international-road-fuel-prices"
+
+# The workbook's sheet 5.2.1 (incl tax) holds the table under its title and
+# four lines of notes, so a release that adds a note moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_511_and_521"
+filename_suffix = ".xlsx"
+sheet = "5.2.1 (incl tax)"
+header = "A6"
+
+# One key, all, as the sheet holds the whole series and each month's release
+# replaces it with one a month longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The workbook's other
+# sheets, diesel without tax and its tax, and premium unleaded petrol, are
+# not read: the petrol prices with tax give July to September 2026 the year
+# 2026.31818181818, shown as 2026, which a year of whole numbers refuses
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, one column a country, so a country that
+# joins the European Union adds a column and fails the build, to be declared
+# again
+header_row = true
+primary_key = ["month"]
+# Every month from the first to the last has prices
+suites = ["monthly_series"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The month's first day, an XLSX date shown as the month's name
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Month"
+
+# The day of the month the prices were taken, as 17th, empty before May 2004
+[table.columns.price_snapshot_day]
+dtype = "str"
+source_name = "Day in month of price snapshot"
+
+# Each country's price in pence a litre, empty before it joined, or before
+# 2004 for those that joined then, or where it was not reported. Each is
+# hashed to 15 significant digits, every digit a double holds for certain, so
+# it is kept as written. The first fourteen are the members before 2004
+
+[table.columns.austria]
+dtype = "f64"
+source_name = "Austria"
+digits = 15
+
+[table.columns.belgium]
+dtype = "f64"
+source_name = "Belgium"
+digits = 15
+
+[table.columns.denmark]
+dtype = "f64"
+source_name = "Denmark"
+digits = 15
+
+[table.columns.finland]
+dtype = "f64"
+source_name = "Finland"
+digits = 15
+
+[table.columns.france]
+dtype = "f64"
+source_name = "France"
+digits = 15
+
+[table.columns.germany]
+dtype = "f64"
+source_name = "Germany"
+digits = 15
+
+[table.columns.greece]
+dtype = "f64"
+source_name = "Greece"
+digits = 15
+
+[table.columns.ireland]
+dtype = "f64"
+source_name = "Ireland"
+digits = 15
+
+[table.columns.italy]
+dtype = "f64"
+source_name = "Italy"
+digits = 15
+
+[table.columns.luxembourg]
+dtype = "f64"
+source_name = "Luxembourg"
+digits = 15
+
+[table.columns.netherlands]
+dtype = "f64"
+source_name = "Netherlands"
+digits = 15
+
+[table.columns.portugal]
+dtype = "f64"
+source_name = "Portugal"
+digits = 15
+
+[table.columns.spain]
+dtype = "f64"
+source_name = "Spain"
+digits = 15
+
+[table.columns.sweden]
+dtype = "f64"
+source_name = "Sweden"
+digits = 15
+
+# Up to about 200p a litre, so a file in pounds a litre is caught
+[table.columns.united_kingdom]
+dtype = "f64"
+source_name = "United Kingdom [Note 1]"
+digits = 15
+bounds = { maximum = [100, 1_000] }
+
+[table.columns.bulgaria]
+dtype = "f64"
+source_name = "Bulgaria"
+digits = 15
+
+[table.columns.croatia]
+dtype = "f64"
+source_name = "Croatia"
+digits = 15
+
+[table.columns.cyprus]
+dtype = "f64"
+source_name = "Cyprus"
+digits = 15
+
+[table.columns.czechia]
+dtype = "f64"
+source_name = "Czechia"
+digits = 15
+
+[table.columns.estonia]
+dtype = "f64"
+source_name = "Estonia"
+digits = 15
+
+[table.columns.hungary]
+dtype = "f64"
+source_name = "Hungary"
+digits = 15
+
+[table.columns.latvia]
+dtype = "f64"
+source_name = "Latvia"
+digits = 15
+
+[table.columns.lithuania]
+dtype = "f64"
+source_name = "Lithuania"
+digits = 15
+
+[table.columns.malta]
+dtype = "f64"
+source_name = "Malta"
+digits = 15
+
+[table.columns.poland]
+dtype = "f64"
+source_name = "Poland"
+digits = 15
+
+[table.columns.romania]
+dtype = "f64"
+source_name = "Romania"
+digits = 15
+
+[table.columns.slovakia]
+dtype = "f64"
+source_name = "Slovakia"
+digits = 15
+
+[table.columns.slovenia]
+dtype = "f64"
+source_name = "Slovenia"
+digits = 15
+
+# Where the United Kingdom's price ranked, 1 the cheapest, among the fourteen
+# and among all members, the second empty before June 2004; formulas, read by
+# the values the file keeps
+
+[table.columns.uk_rank_in_eu14_plus_uk]
+dtype = "i64"
+source_name = "UK Rank in EU14 plus UK"
+
+[table.columns.uk_rank_in_eu27_plus_uk]
+dtype = "i64"
+source_name = "UK Rank in EU27 plus UK"

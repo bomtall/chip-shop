@@ -17,6 +17,7 @@ from fryer.core.code_hash import reached_code
 from fryer.core.data_id import DataIdParts, data_id
 from fryer.core.declaration import Declaration
 from fryer.core.graph import Graph, load_graph
+from fryer.fetch import govuk_spreadsheet
 from fryer.run.code import (
     Code,
     UnsupportedError,
@@ -24,6 +25,7 @@ from fryer.run.code import (
     source_of,
     table_of,
 )
+from fryer.run.patterns import PATTERNS
 from tests.core.declarations import DERIVED, MINIMAL, SPREADSHEET
 
 SRC = Path(__file__).parents[2] / "src"
@@ -378,6 +380,11 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
     # Patterns are listed apart from what any build reads, so adding one
     # changes the code hash of no dataset's table
     listed = {"fryer.core.fetch_pattern", "fryer.run.patterns"}
+    fetches = {
+        "fryer.fetch.govuk_attachment",
+        "fryer.fetch.ons_dataset",
+        "fryer.fetch.govuk_spreadsheet",
+    }
     for build in (
         build_configured,
         build_zipped,
@@ -391,9 +398,42 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not listed & set(reached.modules), build.__module__
-        assert not {"fryer.fetch.govuk_attachment", "fryer.fetch.ons_dataset"} & set(
-            reached.modules
-        )
+        assert not fetches & set(reached.modules), build.__module__
+
+
+def test_a_govuk_spreadsheet_is_hashed_by_its_own_fetch_and_the_workbook_reader() -> (
+    None
+):
+    graph = load_graph(directory=DATASETS)
+    prices = "desnz.petroleum_product_prices_monthly"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{prices}", prices]
+    )
+
+    # Found through its page as govuk_attachment finds its file, by the shared
+    # choice of a file by its name, then fetched as one file is
+    fetch = reached_code(root=SRC, entries=("fryer.fetch.govuk_spreadsheet",))
+    assert hashes.fetches[f"raw.{prices}"] == fetch.code_hash
+    assert {
+        "fryer.fetch.govuk_attachment",
+        "fryer.fetch.named_file",
+        "fryer.fetch.http_file",
+    } <= set(fetch.modules)
+    # Read as any workbook is, so the pattern gave no build a new data id
+    assert hashes.tables[prices].code_hash == (
+        reached_code(root=SRC, entries=(build_spreadsheet.__module__,)).code_hash
+    )
+
+
+def test_the_govuk_spreadsheet_fetch_is_reached_by_no_other_fetch() -> None:
+    # It reaches govuk_attachment, never the other way, so adding it gave no
+    # other fetch a new code hash
+    for pattern in PATTERNS.values():
+        if pattern.fetch is govuk_spreadsheet.fetch:
+            continue
+        reached = reached_code(root=SRC, entries=(pattern.fetch.__module__,))
+        assert govuk_spreadsheet.__name__ not in reached.modules, pattern
 
 
 def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build() -> None:
