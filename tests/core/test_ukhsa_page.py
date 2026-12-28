@@ -1,8 +1,7 @@
 import pytest
 
 from fryer.core.ukhsa_page import Links, PageError, check_links, read_page
-
-SERIES = "https://api.example.org/metrics/synthetic_rateByWeek"
+from tests.core.ukhsa_pages import SERIES
 
 
 def _link(*, query: str) -> str:

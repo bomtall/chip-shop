@@ -8,6 +8,15 @@ from fryer.fetch import ukhsa_paged
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.policy import POLITE
+from tests.core.ukhsa_pages import (
+    HOST,
+    METRIC,
+    PER_PAGE,
+    SERIES,
+    link,
+    links_of,
+    page_of,
+)
 from tests.fetch.local import Reply, Routes, at, mock_transport, sleeper
 
 if TYPE_CHECKING:
@@ -16,13 +25,11 @@ if TYPE_CHECKING:
 
     from fryer.store.fetch_record import Download
 
-HOST = "api.example.org"
 MIRROR = "mirror.example.org"
-METRIC = "synthetic_rateByWeek"
-# Small pages, so a few records make several
-PER_PAGE = 2
-SERIES = f"https://{HOST}/metrics/{METRIC}"
 ASKED = f"{SERIES}?format=json&page_size={PER_PAGE}"
+# What each page of three records says of itself
+FIRST_LINKS = links_of(page=1, pages=2, count=3)
+LAST_LINKS = links_of(page=2, pages=2, count=3)
 
 
 @pytest.fixture(autouse=True)
@@ -52,23 +59,6 @@ def _record(*, date: str, metric: str = METRIC) -> dict[str, object]:
     }
 
 
-def _link(*, page: int) -> str:
-    # As the API writes one, the first page by no number
-    named = "" if page == 1 else f"page={page}&"
-    return f"{SERIES}?format=json&{named}page_size={PER_PAGE}"
-
-
-def _said(
-    *, page: int, pages: int = 2, count: int = 3, **others: object
-) -> dict[str, object]:
-    return {
-        "count": count,
-        "next": _link(page=page + 1) if page < pages else None,
-        "previous": _link(page=page - 1) if page > 1 else None,
-        **others,
-    }
-
-
 def _bytes(*, body: bytes) -> Reply:
     return Reply(status=200, headers={"content-type": "application/json"}, body=body)
 
@@ -77,8 +67,8 @@ def _json(*, body: object) -> Reply:
     return _bytes(body=json.dumps(body, separators=(",", ":")).encode())
 
 
-def _page(*, said: dict[str, object], records: list[object]) -> Reply:
-    return _json(body={**said, "results": records})
+def _page(*, links: dict[str, object], records: list[object]) -> Reply:
+    return _json(body=page_of(links=links, records=records))
 
 
 def _at(*, page: int) -> str:
@@ -86,10 +76,10 @@ def _at(*, page: int) -> str:
 
 
 FIRST = _page(
-    said=_said(page=1),
+    links=FIRST_LINKS,
     records=[_record(date="2026-11-30"), _record(date="2026-12-07")],
 )
-LAST = _page(said=_said(page=2), records=[_record(date="2026-12-14")])
+LAST = _page(links=LAST_LINKS, records=[_record(date="2026-12-14")])
 
 
 def _three() -> Routes:
@@ -130,7 +120,7 @@ def test_every_page_is_kept_as_served_one_to_a_line(tmp_path: Path) -> None:
 
 def test_a_series_of_one_page_is_asked_for_once(tmp_path: Path) -> None:
     only = _page(
-        said=_said(page=1, pages=1, count=2),
+        links=links_of(page=1, pages=1, count=2),
         records=[_record(date="2026-11-30"), _record(date="2026-12-07")],
     )
     routes = Routes(replies={_at(page=1): [only]})
@@ -202,22 +192,30 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
             id="an empty array",
         ),
         pytest.param(
-            {_at(page=1): [_json(body=_said(page=1))]},
+            {_at(page=1): [_json(body=FIRST_LINKS)]},
             f"what {_at(page=1)} answered is not a page of the UKHSA's API",
             id="no records",
         ),
         pytest.param(
-            {_at(page=1): [_page(said=_said(page=1, detail="Invalid"), records=[])]},
+            {
+                _at(page=1): [
+                    _page(links={**FIRST_LINKS, "detail": "Invalid"}, records=[])
+                ]
+            },
             "answered does not say what page it is as the UKHSA's API does",
             id="a member more",
         ),
         pytest.param(
-            {_at(page=1): [_page(said={**_said(page=1), "count": "3"}, records=[])]},
+            {_at(page=1): [_page(links={**FIRST_LINKS, "count": "3"}, records=[])]},
             "answered does not say what page it is as the UKHSA's API does",
             id="a count as text",
         ),
         pytest.param(
-            {_at(page=1): [_page(said=_said(page=1, pages=1, count=0), records=[])]},
+            {
+                _at(page=1): [
+                    _page(links=links_of(page=1, pages=1, count=0), records=[])
+                ]
+            },
             f"{ASKED} holds no records",
             id="none, as for a metric it does not have",
         ),
@@ -226,7 +224,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
                 _at(page=1): [FIRST],
                 _at(page=2): [
                     _page(
-                        said=_said(page=2, count=4),
+                        links=links_of(page=2, pages=2, count=4),
                         records=[
                             _record(date="2026-12-14"),
                             _record(date="2026-12-21"),
@@ -241,7 +239,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
             {
                 _at(page=1): [
                     _page(
-                        said={**_said(page=1), "next": _link(page=3)},
+                        links={**FIRST_LINKS, "next": link(page=3)},
                         records=[
                             _record(date="2026-11-30"),
                             _record(date="2026-12-07"),
@@ -265,7 +263,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
         pytest.param(
             {
                 _at(page=1): [
-                    _page(said=_said(page=1), records=[_record(date="2026-11-30")])
+                    _page(links=FIRST_LINKS, records=[_record(date="2026-11-30")])
                 ]
             },
             "page=1 answered with 1 records, where 2 were due",
@@ -276,7 +274,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
                 _at(page=1): [FIRST],
                 _at(page=2): [
                     _page(
-                        said=_said(page=2),
+                        links=LAST_LINKS,
                         records=[
                             _record(date="2026-12-14"),
                             _record(date="2026-12-21"),
@@ -291,7 +289,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
             {
                 _at(page=1): [
                     _page(
-                        said=_said(page=1),
+                        links=FIRST_LINKS,
                         records=[
                             _record(date="2026-11-30"),
                             _record(date="2026-12-07", metric="other_rateByWeek"),
@@ -305,7 +303,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
         pytest.param(
             {
                 _at(page=1): [
-                    _page(said=_said(page=1), records=[_record(date="2026-11-30"), 3])
+                    _page(links=FIRST_LINKS, records=[_record(date="2026-11-30"), 3])
                 ]
             },
             f"page=1 holds 1 records not of the metric {METRIC}",
@@ -317,7 +315,7 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
                     _bytes(
                         body=json.dumps(
                             {
-                                **_said(page=1),
+                                **FIRST_LINKS,
                                 "results": [
                                     _record(date="2026-11-30"),
                                     _record(date="2026-12-07"),

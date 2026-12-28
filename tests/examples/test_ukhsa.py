@@ -8,6 +8,7 @@ from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import ukhsa_paged
 from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
+from tests.core.ukhsa_pages import lines
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -53,10 +54,7 @@ def _records(*, page: dict[str, object]) -> list[dict[str, object]]:
 
 def _built(*, tmp_path: Path, asset: str, key: str, pages: Sequence[object]) -> str:
     path = tmp_path / f"{key}.ndjson"
-    path.write_text(
-        "".join(json.dumps(page, separators=(",", ":")) + "\n" for page in pages),
-        encoding="utf-8",
-    )
+    path.write_bytes(lines(pages=pages))
     return build(asset=asset, key=key, raw=path, location=tmp_path / "store")
 
 
@@ -95,10 +93,10 @@ def test_the_fixture_has_no_real_rows(asset: str) -> None:
 def test_the_fixture_is_written_as_the_api_writes_it(asset: str, key: str) -> None:
     # One page, as a fetch of so few records keeps it, with nothing between
     # its parts, as the real pages were
-    text = fixtures(asset=asset)[key].read_text(encoding="utf-8")
-    page = json.loads(text)
+    written = fixtures(asset=asset)[key].read_bytes()
+    page = json.loads(written)
 
-    assert text == json.dumps(page, separators=(",", ":")) + "\n"
+    assert written == lines(pages=[page])
     assert list(page) == MEMBERS
     assert page["count"] == len(_records(page=page))
 
