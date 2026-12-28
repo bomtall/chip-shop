@@ -1,7 +1,7 @@
 import pytest
 
 from fryer.core.ukhsa_page import Links, PageError, check_links, read_page
-from tests.core.ukhsa_pages import SERIES
+from tests.core.ukhsa_pages import NOT_A_URL, SERIES
 
 
 def _link(*, query: str) -> str:
@@ -160,6 +160,13 @@ def test_the_only_page_links_to_none() -> None:
             2,
             "as its next page, which names no one page",
             id="a link naming a page by another digit",
+        ),
+        pytest.param(
+            _links(next_page=NOT_A_URL, previous=None),
+            1,
+            2,
+            f"links to {NOT_A_URL} as its next page, which is not a url",
+            id="a link that is not a url",
         ),
     ],
 )

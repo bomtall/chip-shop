@@ -11,6 +11,7 @@ from fryer.fetch.policy import POLITE
 from tests.core.ukhsa_pages import (
     HOST,
     METRIC,
+    NOT_A_URL,
     PER_PAGE,
     SERIES,
     link,
@@ -249,6 +250,22 @@ def test_a_source_without_a_url_is_refused(tmp_path: Path) -> None:
             },
             "answered links to page 3 as its next page, where it is page 1 of 2",
             id="a next that does not continue",
+        ),
+        pytest.param(
+            {
+                _at(page=1): [
+                    _page(
+                        links={**FIRST_LINKS, "next": NOT_A_URL},
+                        records=[
+                            _record(date="2026-11-30"),
+                            _record(date="2026-12-07"),
+                        ],
+                    )
+                ]
+            },
+            # A FetchError, which fails this key alone, not the run
+            f"answered links to {NOT_A_URL} as its next page, which is not a url",
+            id="a next that is not a url",
         ),
         pytest.param(
             {

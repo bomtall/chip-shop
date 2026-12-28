@@ -88,7 +88,14 @@ def _check_link(
 def _linked(*, link: str, name: str) -> int:
     # Only the page a link names is read: the API's cache keeps a page as it was
     # first asked for, so the rest of a link's query is not always the one asked
-    named = parse_qs(urlsplit(link).query).get(PAGE)
+    try:
+        query = urlsplit(link).query
+    except ValueError as error:
+        # A link the API sent can be malformed, and that is a refusal like any
+        # other, not an end to the run
+        msg = f"links to {link} as its {name} page, which is not a url"
+        raise PageError(msg) from error
+    named = parse_qs(query).get(PAGE)
     if named is None:
         return FIRST
     match named:

@@ -12,6 +12,8 @@ METRIC = "synthetic_rateByWeek"
 SERIES = f"https://{HOST}/metrics/{METRIC}"
 # Small pages, so a few records make several
 PER_PAGE = 2
+# A link no url can be read from, as its host opens a bracket it never closes
+NOT_A_URL = f"https://[{HOST}/m?page=2"
 
 
 def link(*, page: int) -> str:
