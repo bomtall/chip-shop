@@ -22,6 +22,7 @@ AREAS = {
     "bis.central_bank_policy_rates": ("ref_area",),
     "bis.central_bank_total_assets": ("ref_area", "currency"),
     "bis.commercial_property_prices": ("ref_area",),
+    "bis.consolidated_banking_statistics": ("l_rep_cty", "l_cp_country"),
     "bis.credit_to_gdp_gaps": ("borrowers_cty",),
     "bis.credit_to_the_non_financial_sector": ("borrowers_cty",),
     "bis.debt_service_ratios": ("borrowers_cty",),
@@ -29,6 +30,7 @@ AREAS = {
     "bis.effective_exchange_rates": ("ref_area",),
     "bis.exchange_traded_derivatives": ("issue_cur", "xd_exchange"),
     "bis.global_liquidity_indicators": ("curr_denom", "borrowers_cty"),
+    "bis.international_debt_securities": ("issuer_res", "issuer_nat", "issue_cur"),
     "bis.long_consumer_prices": ("ref_area",),
     "bis.otc_derivatives_outstanding": OTC_AREAS,
     "bis.otc_derivatives_turnover": OTC_AREAS,
@@ -39,6 +41,7 @@ AREAS = {
 # group row gives that its observations leave empty
 GROUPED = {
     "bis.commercial_property_prices": "unit_measure",
+    "bis.consolidated_banking_statistics": "availability",
     "bis.credit_to_the_non_financial_sector": "decimals",
     "bis.detailed_residential_property_prices": "unit_measure",
     "bis.effective_exchange_rates": "unit_measure",
@@ -58,9 +61,14 @@ PERIODS = {
     "monthly": "9999-99",
     "daily": "9999-99-99",
 }
-# The statuses of a value that does not exist, as on a day the markets close
+# The statuses of a value that does not exist, as on a day the markets close,
+# or that the source withholds
 MISSING = frozenset(
-    {"missing_value_data_cannot_exist", "missing_value_holiday_or_weekend"}
+    {
+        "missing_value_data_cannot_exist",
+        "missing_value_holiday_or_weekend",
+        "missing_value_suppressed",
+    }
 )
 
 

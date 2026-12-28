@@ -1,0 +1,197 @@
+name = "bis.consolidated_banking_statistics"
+description = "Internationally active banks' claims and other positions, consolidated by the economy of their headquarters, by reporting economy, type of bank, basis, position, instrument, maturity, kind of currency and counterparty sector and economy, quarterly, from the BIS's consolidated banking statistics, WS_CBS_PUB, one row per observation with its group's availability, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, consolidated banking statistics."
+
+[source]
+fetch = "sdmx_grouped_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: a row per observation, and a row per group of series, with no
+# frequency, period or value, holding the attributes, such as the
+# availability, that the group's observations leave empty. Each coded field
+# is written as its code and its label
+url = "https://data.bis.org/static/bulk/WS_CBS_PUB_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_CBS_PUB_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "l_measure", "l_rep_cty", "cbs_bank_type", "cbs_basis", "l_position", "l_instr", "rem_maturity", "curr_type_book", "l_cp_sector", "l_cp_country", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written. The build carries each group row's attributes onto the
+# group's observations and drops the group rows, so a row is an observation
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_CBS_PUB(1.0): Consolidated banking" = "bis_ws_cbs_pub_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+# A dimension: an amount outstanding, or a break in it
+[table.columns.l_measure]
+dtype = "str"
+source_name = "L_MEASURE:Measure"
+map = { "B: Break in stocks" = "break_in_stocks", "S: Amounts outstanding / Stocks" = "amounts_outstanding_stocks" }
+
+# The economy whose banks report, or all of them, an open list, kept as
+# written
+[table.columns.l_rep_cty]
+dtype = "str"
+source_name = "L_REP_CTY:Reporting country"
+
+# A dimension: which banks, by where they are headquartered. A sum written
+# after a label, as (=4B +4C + 4D +4E), says the label again, so is left out
+[table.columns.cbs_bank_type]
+dtype = "str"
+source_name = "CBS_BANK_TYPE:CBS bank type"
+map = { "4B: Domestic banks" = "domestic_banks", "4C: Inside-area foreign banks consolidated by their parent" = "inside_area_foreign_banks_consolidated_by_their_parent", "4M: All banks (=4B +4C + 4D +4E)" = "all_banks", "4N: All including 4C banks, excl. domestic positions (=4O + 4C)" = "all_including_4c_banks_excl_domestic_positions", "4O: All excluding 4C banks, excl. domestic positions (= 4R + 4Q +4V)" = "all_excluding_4c_banks_excl_domestic_positions", "4R: Domestic banks(4B), excl. domestic positions" = "domestic_banks_excl_domestic_positions" }
+
+# A dimension: claims on the counterparty itself, or on whoever bears the
+# risk in the end
+[table.columns.cbs_basis]
+dtype = "str"
+source_name = "CBS_BASIS:CBS reporting basis"
+map = { "F: Immediate counterparty basis" = "immediate_counterparty_basis", "O: Outward risk transfers" = "outward_risk_transfers", "Q: Net risk transfers (Inward-Outward)" = "net_risk_transfers_inward_outward", "U: Guarantor basis" = "guarantor_basis" }
+
+# A dimension: the claim, liability or commitment
+[table.columns.l_position]
+dtype = "str"
+source_name = "L_POSITION:Balance sheet position"
+map = { "B: Local claims" = "local_claims", "C: Total claims" = "total_claims", "D: Cross-border claims" = "cross_border_claims", "F: Total assets (financial and non-financial)" = "total_assets_financial_and_non_financial", "I: International claims" = "international_claims", "K: Capital / equity" = "capital_equity", "L: Total liabilities" = "total_liabilities", "M: Local liabilities" = "local_liabilities", "W: Guarantees extended" = "guarantees_extended", "X: Credit commitments" = "credit_commitments" }
+
+# A dimension: the kind of instrument
+[table.columns.l_instr]
+dtype = "str"
+source_name = "L_INSTR:Type of instruments"
+map = { "A: All instruments" = "all_instruments", "D: Debt securities" = "debt_securities", "G: Loans and deposits" = "loans_and_deposits", "V: Derivatives" = "derivatives" }
+
+# A dimension: how long the claims have left to run
+[table.columns.rem_maturity]
+dtype = "str"
+source_name = "REM_MATURITY:Remaining maturity"
+map = { "A: Total (all maturities)" = "total_all_maturities", "M: Over 1 year and up to and including 2 years" = "over_1_year_and_up_to_and_including_2_years", "N: Over 2 years" = "over_2_years", "U: Up to and including 1 year" = "up_to_and_including_1_year" }
+
+# A dimension: every currency, or the local currency where the claim is
+# booked, a kind of currency, not one
+[table.columns.curr_type_book]
+dtype = "str"
+source_name = "CURR_TYPE_BOOK:Currency type of booking location"
+map = { "LC1: Local currency" = "local_currency", "TO1: All currencies" = "all_currencies" }
+
+# A dimension: the counterparty's sector
+[table.columns.l_cp_sector]
+dtype = "str"
+source_name = "L_CP_SECTOR:Counterparty sector"
+map = { "A: All sectors" = "all_sectors", "B: Banks, total" = "banks_total", "C: Non-financial corporations" = "non_financial_corporations", "F: Non-bank financial institutions" = "non_bank_financial_institutions", "H: Households and NPISHs" = "households_and_npishs", "O: Official sector" = "official_sector", "R: Non-bank private sector" = "non_bank_private_sector", "S: Non-financial private sector" = "non_financial_private_sector" }
+
+# The counterparty's economy, or a group of them, an open list, kept as
+# written
+[table.columns.l_cp_country]
+dtype = "str"
+source_name = "L_CP_COUNTRY:Counterparty country"
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of US dollars, as unit_measure and unit_mult say. NaN where the
+# status says the value cannot exist or is suppressed. The source writes at
+# most 12 significant digits, which 15 hold exactly. The bounds hold every
+# value since 1983, the falls of breaks in stocks and net risk transfers below
+# nought included, and catch the values written a hundredfold either way
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-1e8, 0], maximum = [1e7, 1e10], median = [10, 1500] }
+
+# The decimals a value is shown to, which says nothing of what it means.
+# Written on the group row and on each observation alike, as the build
+# requires of a field both give
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "USD: US dollar" = "us_dollar" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "6: Millions" = "millions" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period", "V: Other" = "other" }
+
+# Who may see the series
+[table.columns.org_visibility]
+dtype = "str"
+source_name = "ORG_VISIBILITY:Organisation visibility"
+map = { "E: Public" = "public" }
+
+# Given by the group row alone
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "K: Free, last value not to be published prior to embargo date" = "free_last_value_not_to_be_published_prior_to_embargo_date" }
+
+[table.columns.title_grp]
+dtype = "str"
+source_name = "TITLE_GRP:Title"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "B: Break" = "break", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist", "Q: Missing value; suppressed" = "missing_value_suppressed" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15
