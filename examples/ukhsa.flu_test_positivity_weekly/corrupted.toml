@@ -1,0 +1,19 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every UKHSA
+# metric shares are shown in ukhsa.flu_hospital_admission_rate_weekly
+
+# The checks
+
+[[variants]]
+name = "every_positivity_as_a_share"
+key = "influenza_testing_positivityByWeek"
+# A hundredth of each, as a share of one rather than per cent
+caught_by = [{ validator = "maximum", column_name = "metric_value" }]
+
+[[variants]]
+name = "a_positivity_over_a_hundred"
+key = "influenza_testing_positivityByWeek"
+caught_by = [{ validator = "maximum", column_name = "metric_value" }]

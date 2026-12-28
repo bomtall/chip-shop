@@ -1,0 +1,199 @@
+name = "bis.otc_derivatives_outstanding"
+description = "Over-the-counter derivatives outstanding: notional amounts, market values, credit exposure and how concentrated the market is, by risk, instrument, counterparty, currency, maturity and rating, half-yearly, from the BIS's OTC derivatives outstanding data set, WS_OTC_DERIV2, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, OTC derivatives outstanding."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_OTC_DERIV2_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_OTC_DERIV2_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "der_type", "der_instr", "der_risk", "der_rep_cty", "der_sector_cpy", "der_cpc", "der_sector_udl", "der_curr_leg1", "der_curr_leg2", "der_issue_mat", "der_rating", "der_ex_method", "der_basis", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_OTC_DERIV2(1.0): OTC derivatives outstanding" = "bis_ws_otc_deriv2_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "H: Half-yearly" = "half_yearly" }
+
+# A dimension: what is measured: an amount, or a Herfindahl index of how
+# concentrated the market is
+[table.columns.der_type]
+dtype = "str"
+source_name = "DER_TYPE:Measure"
+map = { "A: Outstanding - notional amounts" = "outstanding_notional_amounts", "B: Gross positive market values" = "gross_positive_market_values", "C: Gross negative market values" = "gross_negative_market_values", "D: Outstanding - gross market values" = "outstanding_gross_market_values", "E: Gross positive credit exposure" = "gross_positive_credit_exposure", "F: Gross negative credit exposure" = "gross_negative_credit_exposure", "H: Outstanding - gross credit exposure" = "outstanding_gross_credit_exposure", "Q: Herfindahl index" = "herfindahl_index", "S: Notional amounts - bought" = "notional_amounts_bought", "T: Notional amounts - sold" = "notional_amounts_sold" }
+
+# A dimension: the kind of contract
+[table.columns.der_instr]
+dtype = "str"
+source_name = "DER_INSTR:Instrument"
+map = { "A: Total (all instruments)" = "total_all_instruments", "C: Forwards and swaps" = "forwards_and_swaps", "D: Outright forwards and FX swaps" = "outright_forwards_and_fx_swaps", "I: Currency swaps" = "currency_swaps", "L: Forward rate agreements and IR swaps" = "forward_rate_agreements_and_ir_swaps", "M: Forward rate agreements" = "forward_rate_agreements", "N: Interest rate swaps" = "interest_rate_swaps", "R: Options" = "options", "S: Options sold" = "options_sold", "T: Options bought" = "options_bought", "U: Credit default swaps" = "credit_default_swaps", "V: Single-name" = "single_name", "W: Multi-name" = "multi_name", "X: Index products" = "index_products", "Z: Other instruments" = "other_instruments" }
+
+# A dimension: the risk the contracts are on
+[table.columns.der_risk]
+dtype = "str"
+source_name = "DER_RISK:Risk category"
+map = { "A: Total (all risk categories)" = "total_all_risk_categories", "B: Foreign exchange" = "foreign_exchange", "C: Foreign exchange including gold" = "foreign_exchange_including_gold", "D: Interest rate" = "interest_rate", "E: Equity" = "equity", "J: Commodities" = "commodities", "L: Gold" = "gold", "M: Other precious metals" = "other_precious_metals", "Q: Other commodities" = "other_commodities", "T: Credit Derivatives" = "credit_derivatives", "U: Other derivatives" = "other_derivatives" }
+
+# The economies that report, an open list, kept as written
+[table.columns.der_rep_cty]
+dtype = "str"
+source_name = "DER_REP_CTY:Reporting country"
+
+# A dimension: the counterparty's sector
+[table.columns.der_sector_cpy]
+dtype = "str"
+source_name = "DER_SECTOR_CPY:Counterparty sector"
+map = { "A: Total (all counterparties)" = "total_all_counterparties", "B: Reporting dealers" = "reporting_dealers", "C: Other financial institutions" = "other_financial_institutions", "K: Central Counterparties" = "central_counterparties", "L: Banks and securities firms" = "banks_and_securities_firms", "M: Insurance and financial guaranty firms" = "insurance_and_financial_guaranty_firms", "N: SPVs, SPCs or SPEs" = "spvs_spcs_or_spes", "O: Hedge funds" = "hedge_funds", "P: Other residual financial institutions" = "other_residual_financial_institutions", "U: Non-financial customers" = "non_financial_customers", "Z: Non-reporters" = "non_reporters" }
+
+# The counterparty's economy, an open list, kept as written
+[table.columns.der_cpc]
+dtype = "str"
+source_name = "DER_CPC:Counterparty country"
+
+# A dimension: the sector of the risk a contract is on
+[table.columns.der_sector_udl]
+dtype = "str"
+source_name = "DER_SECTOR_UDL:Underlying risk sector"
+map = { "A: Total (all sectors)" = "total_all_sectors", "B: Sovereigns" = "sovereigns", "C: Non-sovereigns" = "non_sovereigns", "F: Financial firms" = "financial_firms", "G: Non-financial firms" = "non_financial_firms", "J: Portfolio or structured" = "portfolio_or_structured", "K: Securitised products" = "securitised_products", "L: ABS & MBS" = "abs_and_mbs", "M: Other" = "other", "N: Multiple Sectors" = "multiple_sectors" }
+
+# The currency of each leg of a contract, an open list, kept as written
+[table.columns.der_curr_leg1]
+dtype = "str"
+source_name = "DER_CURR_LEG1:Currency leg 1"
+
+[table.columns.der_curr_leg2]
+dtype = "str"
+source_name = "DER_CURR_LEG2:Currency leg 2"
+
+# A dimension: how long the contracts have left to run
+[table.columns.der_issue_mat]
+dtype = "str"
+source_name = "DER_ISSUE_MAT:Maturity"
+map = { "A: Total (all maturities)" = "total_all_maturities", "D: Over 1 year and up to 5 years" = "over_1_year_and_up_to_5_years", "F: Over 5 years" = "over_5_years", "U: Up to and including 1 year" = "up_to_and_including_1_year" }
+
+# A dimension: the rating of the risk a contract is on
+[table.columns.der_rating]
+dtype = "str"
+source_name = "DER_RATING:Rating (outstanding) or settlement (FX turnover)"
+map = { "A: Total (all ratings)" = "total_all_ratings", "B: Investment grade" = "investment_grade", "D: AAA / AA" = "aaa_aa", "F: A / BBB" = "a_bbb", "H: Below investment grade" = "below_investment_grade", "Z: Non-rated" = "non_rated" }
+
+# A dimension: how the contracts were made, every way here
+[table.columns.der_ex_method]
+dtype = "str"
+source_name = "DER_EX_METHOD:Execution method"
+map = { "3: Total (all methods)" = "total_all_methods" }
+
+# A dimension: gross, or net of contracts between reporting dealers
+[table.columns.der_basis]
+dtype = "str"
+source_name = "DER_BASIS:Basis"
+map = { "A: Gross - gross" = "gross_gross", "C: Net - net" = "net_net" }
+
+# As the source writes it, as 2024-S1, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of US dollars, as unit_measure and unit_mult say, but for the
+# Herfindahl index der_type names, which runs to 10,000 whatever the unit
+# says. A few notional amounts net of contracts between dealers are below
+# nought. NaN where the status says no value can exist. The source writes at
+# most 12 significant digits, and 15 hold any it might exactly. The bounds
+# hold every value since 1998 and catch the values written a hundredfold
+# either way
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-1e7, 0], maximum = [1e8, 5e10], median = [1e4, 1e6] }
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "USD: US dollar" = "us_dollar" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "6: Millions" = "millions" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+# Who may see the series
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "K: Free, last value not to be published prior to embargo date" = "free_last_value_not_to_be_published_prior_to_embargo_date" }
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period", "S: Summed through period" = "summed_through_period" }
+
+[table.columns.title_ts]
+dtype = "str"
+source_name = "TITLE_TS:Title (tseries level)"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

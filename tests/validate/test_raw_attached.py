@@ -134,6 +134,21 @@ def test_code_point_open_is_judged_by_the_width_its_columns_declare() -> None:
     )
 
 
+def test_a_zip_of_groups_and_observations_is_judged_as_any_zip_by_its_header() -> None:
+    # Its group rows leave fields empty but write every one, so each row is as
+    # wide as the header
+    members = Members(prefix="WS_EER_csv_flat", suffix=".csv")
+
+    assert raw_validators(
+        declaration=declaration(asset="bis.effective_exchange_rates"), key="all"
+    ) == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=members),
+        RawZipFieldCount(members=members, fields=None),
+    )
+
+
 def test_a_zip_no_table_is_read_from_is_judged_whole_but_not_as_csv() -> None:
     declared = Declaration.model_validate({**SOURCE, "source": ZIPPED})
 
@@ -191,6 +206,15 @@ def test_a_govuk_attachment_no_table_is_read_from_is_judged_by_size_alone() -> N
     declared = Declaration.model_validate({**SOURCE, "source": source})
 
     assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
+def test_pages_of_ukhsa_records_are_judged_as_no_error_page() -> None:
+    # As pages of features are, since the fetch checked each as it kept it, and
+    # the build checks them again as it reads them
+    assert raw_validators(
+        declaration=declaration(asset="ukhsa.flu_test_positivity_weekly"),
+        key="influenza_testing_positivityByWeek",
+    ) == (*EVERY, RawNotHtml())
 
 
 def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone() -> (

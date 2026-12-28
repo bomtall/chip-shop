@@ -1,0 +1,158 @@
+name = "bis.global_liquidity_indicators"
+description = "Global liquidity indicators: credit to borrowers by currency, across borders and in foreign currencies, as amounts, shares of GDP and changes on a year before, quarterly, from the BIS's global liquidity indicators data set, WS_GLI, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, global liquidity indicators."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_GLI_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_GLI_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "curr_denom", "borrowers_cty", "borrowers_sector", "lenders_sector", "l_pos_type", "l_instr", "unit_measure", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_GLI(1.0): Global liquidity indicators" = "bis_ws_gli_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+# A dimension: the currency the credit is in, or every currency, an open list,
+# as the economies are
+[table.columns.curr_denom]
+dtype = "str"
+source_name = "CURR_DENOM:Currency of denomination"
+
+[table.columns.borrowers_cty]
+dtype = "str"
+source_name = "BORROWERS_CTY:Borrowers' country"
+
+# A dimension: the sector that borrows
+[table.columns.borrowers_sector]
+dtype = "str"
+source_name = "BORROWERS_SECTOR:Borrowers' sector"
+map = { "A: All sectors" = "all_sectors", "B: Banks, total" = "banks_total", "G: General government" = "general_government", "N: Non-banks, total" = "non_banks_total", "P: Non-financial sectors" = "non_financial_sectors", "S: Non-financial private sector" = "non_financial_private_sector" }
+
+# A dimension: every lender, or banks alone
+[table.columns.lenders_sector]
+dtype = "str"
+source_name = "LENDERS_SECTOR:Lending sector"
+map = { "A: All sectors" = "all_sectors", "B: Banks, total" = "banks_total" }
+
+# A dimension: cross-border credit, local credit, or both
+[table.columns.l_pos_type]
+dtype = "str"
+source_name = "L_POS_TYPE:Position type"
+map = { "A: All" = "all", "I: Cross-border & Local in FCY" = "cross_border_and_local_in_fcy", "N: Cross-border" = "cross_border", "R: Local" = "local" }
+
+# A dimension: loans, debt securities, or both
+[table.columns.l_instr]
+dtype = "str"
+source_name = "L_INSTR:Type of instruments"
+map = { "A: All instruments" = "all_instruments", "B: Credit (loans & debt securities)" = "credit_loans_and_debt_securities", "D: Debt securities" = "debt_securities", "G: Loans and deposits" = "loans_and_deposits" }
+
+# A dimension: an amount in a currency, a share of GDP, or a change on a year
+# before
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "770: Percentage of GDP" = "percentage_of_gdp", "771: Year-on-year changes, in per cent" = "year_on_year_changes_in_per_cent", "EUR: Euro" = "euro", "JPY: Yen" = "yen", "USD: US dollar" = "us_dollar" }
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of a currency, per cent of GDP, or a change on a year before in per
+# cent, as unit_measure and unit_mult say, so the unit varies from series to
+# series, and a bound is of the whole column, as a declaration has no way to
+# bound one unit's values alone. NaN where the status says no value can exist.
+# The source writes at most 13 significant digits, which 15 hold exactly. The
+# bounds hold every value since 1999. The floor is a fall of all a stock was,
+# the least a change can be, as no amount or share is below nought; the
+# ceiling and the median are of the units together, and catch the column
+# written a hundredfold either way, though not one unit's series alone
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-100, 0], maximum = [1e8, 1e11], median = [3, 200] }
+
+[table.columns.title]
+dtype = "str"
+source_name = "TITLE:Title"
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "0: Units" = "units", "6: Millions" = "millions" }
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+
+# Who may see the series
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "A: All users" = "all_users" }
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
