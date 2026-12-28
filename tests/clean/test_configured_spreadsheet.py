@@ -11,16 +11,16 @@ from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
-from fryer.core.workbook import WorkbookFormat
 from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import SPREADSHEET, WIDE_SPREADSHEET
-from tests.core.workbooks import Sheet, Value, workbook
+from tests.core.workbooks import FORMATS, Sheet, Value, workbook
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-FORMATS = list(WorkbookFormat)
+    from fryer.core.workbook import WorkbookFormat
+
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 BUILT = pl.DataFrame(

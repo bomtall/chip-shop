@@ -9,7 +9,6 @@ from fryer.clean.sheet_periods import period_rows
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import SheetLayout
-from fryer.core.workbook import WorkbookFormat
 from tests.clean.homes import (
     CODES,
     COLUMNS,
@@ -23,14 +22,14 @@ from tests.clean.homes import (
     homes,
 )
 from tests.core.declarations import WIDE_SPREADSHEET
+from tests.core.workbooks import FORMATS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
     from fryer.core.declaration import Table
-
-FORMATS = list(WorkbookFormat)
+    from fryer.core.workbook import WorkbookFormat
 
 
 def _table(*, text: str) -> Table:
@@ -149,3 +148,48 @@ def test_two_period_columns_of_one_name_fail_the_build(
         )
 
     assert "the table's header names more than one column 2017" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize("header", ["period", "value"])
+def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, header: str
+) -> None:
+    # As a table already long would, declared as a table of periods
+    named = Column(header=header, cells=(1, 2, 3))
+
+    with pytest.raises(CleanError) as raised:
+        _rows(
+            tmp_path=tmp_path,
+            form=form,
+            columns=(CODES, NAMES, named, NOTES),
+            table=_table(text=WIDE_SPREADSHEET),
+        )
+
+    assert (
+        f"the table's header has a period {header}, a name the reader gives a column"
+        " it adds"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_table_whose_period_cells_are_all_empty_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its rows hold their ids alone, so it would build to no rows at all, as a
+    # release whose values are left out would
+    empty = tuple(
+        Column(header=year.header, cells=(None,) * len(year.cells)) for year in YEARS
+    )
+
+    with pytest.raises(CleanError) as raised:
+        _rows(
+            tmp_path=tmp_path,
+            form=form,
+            columns=(CODES, NAMES, *empty, NOTES),
+            table=_table(text=WIDE_SPREADSHEET),
+        )
+
+    assert "the table has no rows: every one of its period cells is empty" in str(
+        raised.value
+    )
