@@ -1,12 +1,11 @@
 import json
-import time
-from datetime import date
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 from fryer.core.declaration import ITEM_FIELD
 from fryer.core.period import first_day, key_of, period_on
 from fryer.fetch.errors import FetchError
+from fryer.fetch.released import released_on
 
 if TYPE_CHECKING:
     from fryer.core.declaration import ItemListing, Key
@@ -27,7 +26,7 @@ def items_offered(*, text: str, listing: ItemListing, step: Step) -> dict[Key, s
         name, item_id = item.get("name"), item.get("id")
         if not (isinstance(name, str) and isinstance(item_id, str) and item_id):
             continue
-        released = _released(name=name, names=listing.names)
+        released = released_on(name=name, names=listing.names)
         if released is None or released < oldest:
             continue
         key = key_of(step=step, period=period_on(step=step, day=released))
@@ -55,16 +54,3 @@ def _results(*, text: str, url: str) -> list[dict[str, object]]:
         msg = f"{url} answered with no list of results"
         raise FetchError(msg)
     return [item for item in results if isinstance(item, dict)]
-
-
-def _released(*, name: str, names: tuple[str, ...]) -> date | None:
-    # The day a file's name says it was released on, by the first format it
-    # fits. Parsed as a struct, not a datetime, as it has no time of day, and
-    # month names in English, as Python reads them unless a locale is set
-    for each in names:
-        try:
-            parsed = time.strptime(name, each)
-        except ValueError:
-            continue
-        return date(parsed.tm_year, parsed.tm_mon, parsed.tm_mday)
-    return None

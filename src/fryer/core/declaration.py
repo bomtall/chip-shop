@@ -1,7 +1,7 @@
 from datetime import timedelta
 from enum import StrEnum, auto
 from typing import Annotated, Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -15,6 +15,11 @@ RAW_PREFIX = "raw."
 KEY_FIELD = "{key}"
 # Where an item's id goes in the url of an ArcGIS item's file
 ITEM_FIELD = "{item}"
+# Where WordPress's REST API is asked how many pages to answer with. A listing
+# of pages asks for the most it gives itself, from the first page, so its url
+# names none of the fields that page an answer
+PER_PAGE_FIELD = "per_page"
+PAGING_FIELDS = frozenset({PER_PAGE_FIELD, "page", "offset"})
 
 
 def _is_word(*, text: str) -> bool:
@@ -304,7 +309,48 @@ class ItemListing(FrozenModel):
     start: Key
 
 
-Listing = Annotated[LinkListing | ItemListing, Field(discriminator="kind")]
+def _unpaged(url: str) -> str:
+    # Asked for a later page, or for fewer to a page, WordPress answers with
+    # fewer than the most it gives and leaves pages out, which would read as
+    # every page
+    query = parse_qs(urlsplit(url).query, keep_blank_values=True)
+    paged = sorted(PAGING_FIELDS.intersection(query))
+    if paged:
+        msg = (
+            f"the url pages its answer with {', '.join(paged)}, which a listing of"
+            " pages leaves out, as it asks for every page at once itself"
+        )
+        raise ValueError(msg)
+    return url
+
+
+class PageListing(FrozenModel):
+    # A WordPress site's pages, as its REST API answers for them in JSON, each
+    # with the html of its content, which links to the files: a link is a
+    # key's file when its text names the key's period, so a new release is
+    # found as a new link, on a page listed already or on a new one. A file's
+    # url names no key, so each key's url is the one its link gives
+    kind: Literal["wordpress_pages"]
+    url: Annotated[str, AfterValidator(_unpaged)]
+    media_type: str = Field(min_length=1)
+    # How a file's link starts, in strftime codes, such as Monthly A&E %B %Y;
+    # what follows, such as the file's type and size, is passed over
+    names: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+    # How a file's url ends, such as .csv, so a spreadsheet of the same period
+    # is passed over
+    suffix: str = Field(min_length=1)
+    # The oldest key offered, as a source may lay out its older releases
+    # otherwise than its table reads them. Every key from it to the newest
+    # must be listed, so a file named otherwise fails the listing
+    start: Key
+
+
+Listing = Annotated[
+    LinkListing | ItemListing | PageListing, Field(discriminator="kind")
+]
+# The listings that give each key its file's url, as no key gives its place,
+# each read from the oldest release it offers, its start
+LOCATING = (ItemListing, PageListing)
 
 
 class DiscoveredKeys(FrozenModel):
@@ -316,7 +362,7 @@ class DiscoveredKeys(FrozenModel):
 
     @model_validator(mode="after")
     def _start_fits_step(self) -> Self:
-        if isinstance(self.listing, ItemListing):
+        if isinstance(self.listing, LOCATING):
             _fits_step(field="listing.start", step=self.step, key=self.listing.start)
         return self
 
@@ -602,6 +648,9 @@ class Declaration(FrozenModel):
         if isinstance(listing, ItemListing):
             _items_located(listing=listing, source=self.source)
             return self
+        if isinstance(listing, PageListing):
+            _refuse_second_place(source=self.source, listing="pages", place="link")
+            return self
         url = self.source.url or ""
         if url.count(KEY_FIELD) != 1 or url.endswith(KEY_FIELD):
             msg = (
@@ -636,15 +685,19 @@ def _refuse_off_hosts(*, field: str, url: str, hosts: tuple[str, ...]) -> None:
         raise ValueError(msg)
 
 
-def _items_located(*, listing: ItemListing, source: Source) -> None:
-    # Each key's file is where its item is, so a url of the source's own would
-    # name a second place for it
+def _refuse_second_place(*, source: Source, listing: str, place: str) -> None:
+    # Each key's file is where its listing says, so a url of the source's own
+    # would name a second place for it
     if source.url is not None:
         msg = (
-            "a listing of items gives each key its item's url, so the source"
+            f"a listing of {listing} gives each key its {place}'s url, so the source"
             " declares no url"
         )
         raise ValueError(msg)
+
+
+def _items_located(*, listing: ItemListing, source: Source) -> None:
+    _refuse_second_place(source=source, listing="items", place="item")
     _refuse_off_hosts(
         field="keys.listing.file_url", url=listing.file_url, hosts=source.hosts
     )
