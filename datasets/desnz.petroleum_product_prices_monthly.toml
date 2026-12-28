@@ -1,0 +1,123 @@
+name = "desnz.petroleum_product_prices_monthly"
+description = "The typical retail price of each petroleum product in the United Kingdom each month since January 1989, in pence a litre: four star and lead replacement petrol, super and premium unleaded petrol, diesel, burning oil and gas oil, with an index of the price of the crude oil refineries acquire and the gap between the petrol and the diesel price, from the Department for Energy Security and Net Zero's road fuel and petroleum product prices, its table 4.1.1; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/oil-and-petroleum-products-monthly-statistics"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/oil-and-petroleum-products-monthly-statistics"
+
+# The workbook's sheet 4.1.1 holds the table under its title and four lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_411_413"
+filename_suffix = ".xlsx"
+sheet = "4.1.1"
+header = "A5"
+
+# One key, all, as the sheet holds the whole series and each month's release
+# replaces it with one a month longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The workbook's other
+# sheets, quarterly, annual and January prices and prices without VAT and
+# duty, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, each cell's line breaks made spaces
+header_row = true
+primary_key = ["month"]
+# Every month from the first to the last has a price
+suites = ["monthly_series"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The month's first day, an XLSX date shown as the month's name
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Month"
+
+# Each price in pence a litre, empty for a month a product was not priced, as
+# four star petrol after 2003. A revised price is marked by its cell's number
+# format alone, so it reads as the number. Each is hashed to 15 significant
+# digits, every digit a double holds for certain, so it is kept as written
+
+[table.columns.four_star_pence_per_litre]
+dtype = "f64"
+source_name = "Motor spirit: 4 star / LRP (Pence per litre) [Note 1]"
+digits = 15
+
+[table.columns.super_unleaded_pence_per_litre]
+dtype = "f64"
+source_name = "Motor spirit: Super unleaded (Pence per litre) [Note 1]"
+digits = 15
+
+# Prices have run from about 36p to 190p a litre, so a file in pounds a litre
+# is caught
+[table.columns.premium_unleaded_pence_per_litre]
+dtype = "f64"
+source_name = "Motor spirit: Premium unleaded / ULSP (Pence per litre) [Note 1, 2]"
+digits = 15
+bounds = { maximum = [100, 1_000] }
+
+[table.columns.diesel_pence_per_litre]
+dtype = "f64"
+source_name = "Derv: Diesel / ULSD (Pence per litre) [Note 1, 2]"
+digits = 15
+bounds = { maximum = [100, 1_000] }
+
+[table.columns.burning_oil_pence_per_litre]
+dtype = "f64"
+source_name = "Standard grade burning oil (Pence per litre) [Note 1]"
+digits = 15
+
+[table.columns.gas_oil_pence_per_litre]
+dtype = "f64"
+source_name = "Gas oil (Pence per litre) [Note 1, 3]"
+digits = 15
+
+# The price of crude oil, 2025 being 100; a release that rebases it renames
+# the column, so fails the build. Empty for the latest month until it is known
+[table.columns.crude_oil_index]
+dtype = "f64"
+source_name = "Crude oil acquired by refineries 2025 = 100 [Note 4]"
+digits = 15
+
+# Premium unleaded's price less diesel's, below nothing where diesel cost more
+[table.columns.petrol_less_diesel_pence_per_litre]
+dtype = "f64"
+source_name = "ULSP to ULSD Differential (Pence per litre)"
+digits = 15
+
+# The index on the bases it had before, each for the years it was published
+
+[table.columns.crude_oil_index_2010]
+dtype = "f64"
+source_name = "Historic Indices: Crude oil acquired by refineries 2010 = 100"
+digits = 15
+
+[table.columns.crude_oil_index_2005]
+dtype = "f64"
+source_name = "Historic Indices: Crude oil acquired by refineries 2005 = 100"
+digits = 15
+
+[table.columns.crude_oil_index_2000]
+dtype = "f64"
+source_name = "Historic Indices: Crude oil acquired by refineries 2000 = 100"
+digits = 15
+
+[table.columns.crude_oil_index_1995]
+dtype = "f64"
+source_name = "Historic Indices: Crude oil acquired by refineries 1995 = 100"
+digits = 15

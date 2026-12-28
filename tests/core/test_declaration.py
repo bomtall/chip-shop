@@ -23,6 +23,7 @@ from tests.core.declarations import (
     DERIVED,
     DISCOVERED,
     FEED_ITEMS,
+    GOVUK_SPREADSHEET,
     MINIMAL,
     SPREADSHEET,
     derived,
@@ -1075,6 +1076,55 @@ def test_a_table_on_a_sheet_needs_its_layout(
     # Refused as it loads, not when it builds after its fetch has run
     assert old in SPREADSHEET
     text = SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_table_on_a_sheet_a_govuk_page_attaches_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.visits", text=GOVUK_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "govuk_spreadsheet"
+    assert declaration.source.params["filename_prefix"] == "visits_"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            'header = "A4"\n',
+            "",
+            (
+                "source.params: http_spreadsheet needs params.sheet and"
+                " params.header: the sheet a key's table is on"
+            ),
+            id="no header",
+        ),
+        pytest.param(
+            'header = "A4"\n',
+            'header = "4A"\n',
+            "source.params: '4A' is not a cell",
+            id="a header that is no cell",
+        ),
+        pytest.param(
+            "header_row = true\n",
+            "",
+            "table: govuk_spreadsheet reads a table by the names in its header",
+            id="no header row",
+        ),
+    ],
+)
+def test_a_table_on_a_sheet_a_govuk_page_attaches_needs_its_layout(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Its layout is read as http_spreadsheet's is, so it is checked alike
+    assert old in GOVUK_SPREADSHEET
+    text = GOVUK_SPREADSHEET.replace(old, new, 1)
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
 
     assert expected in _problems(path=path)

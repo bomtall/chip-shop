@@ -1,0 +1,134 @@
+name = "desnz.consumer_fuel_price_indices_monthly"
+description = "The fuel components of the consumer prices index in the United Kingdom each month since January 1990, 2025 being 100: solid fuels, gas, electricity, liquid fuels, domestic fuels together, and motor fuel and oil, beside all items, each in current prices and in real terms, deflated by the GDP deflator, which is given too, from the Department for Energy Security and Net Zero's domestic energy price indices, its table 2.1.3; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its indices are the Office for National Statistics's consumer prices index."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/monthly-domestic-energy-price-statistics"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/monthly-domestic-energy-price-statistics"
+
+# The workbook's sheet 2.1.3 holds the table under its title and six lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_211_213"
+filename_suffix = ".xlsx"
+sheet = "2.1.3"
+header = "A8"
+
+# One key, all, as the sheet holds the whole series and each month's release
+# replaces it with one a month longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The workbook's other
+# sheets, the quarterly and annual indices, those without tax and the average
+# prices of coal and heating oils, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, each cell's spaces at either end dropped
+# and two together made one
+header_row = true
+primary_key = ["year", "month"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Written as the month's name, as January, and kept as its number, as 01, so
+# the months sort in order and a month named otherwise fails the build
+[table.columns.month]
+dtype = "str"
+source_name = "Month"
+map = { January = "01", February = "02", March = "03", April = "04", May = "05", June = "06", July = "07", August = "08", September = "09", October = "10", November = "11", December = "12" }
+
+# Each index, 2025 being 100: a release that rebases them renames the columns
+# of all items, so fails the build. Hashed to 15 significant digits, every
+# digit a double holds for certain, so each is kept as written
+
+[table.columns.current_solid_fuels]
+dtype = "f64"
+source_name = "Current price indices: Solid fuels"
+digits = 15
+
+[table.columns.current_gas]
+dtype = "f64"
+source_name = "Current price indices: Gas"
+digits = 15
+
+[table.columns.current_electricity]
+dtype = "f64"
+source_name = "Current price indices: Electricity"
+digits = 15
+
+[table.columns.current_liquid_fuels]
+dtype = "f64"
+source_name = "Current price indices: Liquid fuels"
+digits = 15
+
+[table.columns.current_domestic_fuels]
+dtype = "f64"
+source_name = "Current price indices: Domestic fuels [Note 1]"
+digits = 15
+
+[table.columns.current_motor_fuel_and_oil]
+dtype = "f64"
+source_name = "Current price indices: Motor fuel & oil [Note 2]"
+digits = 15
+
+# All items has reached about 105, so a file of indices with 1 for 100 is
+# caught
+[table.columns.current_all_items]
+dtype = "f64"
+source_name = "Current price indices: All Items CPI 2025=100"
+digits = 15
+bounds = { maximum = [60, 500] }
+
+# In real terms, empty for the latest months, whose GDP deflator is not yet
+# published
+
+[table.columns.real_solid_fuels]
+dtype = "f64"
+source_name = "Real price indices: Solid fuels [Note 3]"
+digits = 15
+
+[table.columns.real_gas]
+dtype = "f64"
+source_name = "Real price indices: Gas [Note 3]"
+digits = 15
+
+[table.columns.real_electricity]
+dtype = "f64"
+source_name = "Real price indices: Electricity [Note 3]"
+digits = 15
+
+[table.columns.real_liquid_fuels]
+dtype = "f64"
+source_name = "Real price indices: Liquid fuels [Note 3]"
+digits = 15
+
+[table.columns.real_domestic_fuels]
+dtype = "f64"
+source_name = "Real price indices: Domestic fuels [Note 1, 3]"
+digits = 15
+
+[table.columns.real_motor_fuel_and_oil]
+dtype = "f64"
+source_name = "Real price indices: Motor fuel & oil [Note 2, 3]"
+digits = 15
+
+[table.columns.real_all_items]
+dtype = "f64"
+source_name = "Real price indices: All Items CPI 2025=100 [Note 3]"
+digits = 15
+
+[table.columns.gdp_deflator]
+dtype = "f64"
+source_name = "GDP Deflator 2025=100 [Note 3]"
+digits = 15

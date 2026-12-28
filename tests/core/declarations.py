@@ -147,6 +147,18 @@ nulls = [".."]
 digits = 15
 """
 
+# The same table on a sheet of a workbook a GOV.UK page attaches, found by how
+# its filename starts and ends
+GOVUK_SPREADSHEET = SPREADSHEET.replace(
+    'fetch = "http_spreadsheet"\nurl = "https://data.example.org/visits-{key}.ods"\n',
+    'fetch = "govuk_spreadsheet"\nurl = "https://data.example.org/api/content/visits"\n',
+    1,
+).replace(
+    "[source.params]\n",
+    '[source.params]\nfilename_prefix = "visits_"\nfilename_suffix = ".ods"\n',
+    1,
+)
+
 # Keys a page of links lists, at MINIMAL's url with each key in it
 DISCOVERED = """\
 kind = "discovered"

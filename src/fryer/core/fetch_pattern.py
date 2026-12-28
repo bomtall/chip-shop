@@ -37,11 +37,19 @@ class FetchPattern(StrEnum):
     # One workbook, XLSX or ODS, from whose sheet the build reads the table
     # its source says is there
     HTTP_SPREADSHEET = auto()
+    # One workbook a GOV.UK page attaches, found through the page as for
+    # govuk_attachment, and read as http_spreadsheet's is
+    GOVUK_SPREADSHEET = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
 FEATURE_PATTERNS = frozenset({FetchPattern.ARCGIS_PAGED})
+# The patterns that fetch a workbook, from whose sheet the config-driven build
+# reads the table where its source's params say it is
+SPREADSHEET_PATTERNS = frozenset(
+    {FetchPattern.HTTP_SPREADSHEET, FetchPattern.GOVUK_SPREADSHEET}
+)
 
 
 def pattern_problems(*, declaration: Declaration) -> list[str]:
@@ -65,7 +73,7 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
             f" have no geometry column, as {', '.join(shapes)} is"
         )
         return [msg]
-    if source.fetch == FetchPattern.HTTP_SPREADSHEET:
+    if source.fetch in SPREADSHEET_PATTERNS:
         return _spreadsheet_problems(source=source, table=table)
     return []
 
@@ -79,7 +87,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         return [f"source.params: {error}"]
     if not table.header_row or table.quotes_empty_fields:
         msg = (
-            "table: http_spreadsheet reads a table by the names in its header, so"
+            f"table: {source.fetch} reads a table by the names in its header, so"
             " header_row is true, and quotes_empty_fields, which is for CSV, false"
         )
         return [msg]

@@ -248,6 +248,22 @@ def test_a_workbook_no_table_is_read_from_is_judged_by_size_alone() -> None:
     assert raw_validators(declaration=declared, key="all") == EVERY
 
 
+def test_a_workbook_a_govuk_page_attaches_is_judged_as_holding_its_sheet() -> None:
+    # The workbook the page attaches, not the page, as http_spreadsheet's is
+    # judged
+    assert raw_validators(
+        declaration=declaration(asset="desnz.petroleum_product_prices_monthly"),
+        key="all",
+    ) == (*EVERY, RawNotHtml(), RawWorkbook(sheet="4.1.1"))
+
+
+def test_a_govuk_spreadsheet_no_table_is_read_from_is_judged_by_size_alone() -> None:
+    source = {**FETCH, "fetch": "govuk_spreadsheet"}
+    declared = Declaration.model_validate({**SOURCE, "source": source})
+
+    assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
 def test_bytes_no_table_is_read_from_are_judged_by_size_alone() -> None:
     declared = Declaration.model_validate(SOURCE)
 

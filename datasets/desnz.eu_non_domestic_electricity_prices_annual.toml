@@ -1,0 +1,231 @@
+name = "desnz.eu_non_domestic_electricity_prices_annual"
+description = "The price businesses and other non-domestic consumers paid for electricity in each country of the European Union and in the United Kingdom each year since 2008, in pence a kWh with its taxes and levies but not VAT or other taxes they can recover, by how much a consumer uses, small, medium, large or very large, with the median of the fourteen countries that were members before 2004 and the United Kingdom, and of all members and the United Kingdom, and how the United Kingdom compares with each, from the Department for Energy Security and Net Zero's international non-domestic energy prices, its annual prices with tax; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its prices for the countries of the European Union are derived from Eurostat's data on electricity prices, © European Union."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/international-non-domestic-energy-prices"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/international-non-domestic-energy-prices"
+
+# The workbook's sheet Annual incl tax holds the table under its title and
+# ten lines of notes, so a release that adds a note moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_541"
+filename_suffix = ".xlsx"
+sheet = "Annual incl tax"
+header = "A12"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The prices without
+# tax and the prices of each half year by size, on the workbook's other
+# sheets, and the gas prices of the page's other workbook, table_581, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, one column a country, so a country that
+# joins the European Union adds a column and fails the build, to be declared
+# again
+header_row = true
+primary_key = ["customer_size", "year"]
+
+# Small for a consumer using 20 to 499 MWh a year, medium for 2,000 to 19,999,
+# large for 20,000 to 69,999 and very large for 70,000 to 150,000, kept in
+# lower case, so a size added fails the build
+[table.columns.customer_size]
+dtype = "str"
+source_name = "Customer size"
+map = { "Small" = "small", "Medium" = "medium", "Large" = "large", "Very Large" = "very_large" }
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Each country's price in pence a kWh, the average of its two half years, not
+# weighted. Each is hashed to 15 significant digits, every digit a double
+# holds for certain, so it is kept as written. The first fourteen are the
+# members before 2004, then the United Kingdom, and how it compares with them
+
+[table.columns.austria]
+dtype = "f64"
+source_name = "Austria"
+digits = 15
+
+[table.columns.belgium]
+dtype = "f64"
+source_name = "Belgium"
+digits = 15
+
+[table.columns.denmark]
+dtype = "f64"
+source_name = "Denmark"
+digits = 15
+
+[table.columns.finland]
+dtype = "f64"
+source_name = "Finland"
+digits = 15
+
+[table.columns.france]
+dtype = "f64"
+source_name = "France"
+digits = 15
+
+[table.columns.germany]
+dtype = "f64"
+source_name = "Germany"
+digits = 15
+
+[table.columns.greece]
+dtype = "f64"
+source_name = "Greece"
+digits = 15
+
+[table.columns.ireland]
+dtype = "f64"
+source_name = "Ireland"
+digits = 15
+
+[table.columns.italy]
+dtype = "f64"
+source_name = "Italy"
+digits = 15
+
+[table.columns.luxembourg]
+dtype = "f64"
+source_name = "Luxembourg"
+digits = 15
+
+[table.columns.netherlands]
+dtype = "f64"
+source_name = "Netherlands"
+digits = 15
+
+[table.columns.portugal]
+dtype = "f64"
+source_name = "Portugal"
+digits = 15
+
+[table.columns.spain]
+dtype = "f64"
+source_name = "Spain"
+digits = 15
+
+[table.columns.sweden]
+dtype = "f64"
+source_name = "Sweden"
+digits = 15
+
+# Up to about 33p a kWh, so a file in pounds a kWh is caught
+[table.columns.united_kingdom]
+dtype = "f64"
+source_name = "UK"
+digits = 15
+bounds = { maximum = [15, 500] }
+
+[table.columns.eu14_plus_uk_median]
+dtype = "f64"
+source_name = "EU 14 plus UK median [Note 1]"
+digits = 15
+
+# How far the United Kingdom's price is above the median, in per cent, below
+# nothing where it is below it
+[table.columns.uk_above_eu14_plus_uk_median_percent]
+dtype = "f64"
+source_name = "UK relative to EU 14 plus UK median (%)"
+digits = 15
+
+# Where the United Kingdom's price ranks, 1 the cheapest
+[table.columns.uk_rank_in_eu14_plus_uk]
+dtype = "i64"
+source_name = "UK relative to EU 14 plus UK rank [Note 2]"
+
+# The members since 2004, and how the United Kingdom compares with them all
+
+[table.columns.bulgaria]
+dtype = "f64"
+source_name = "Bulgaria"
+digits = 15
+
+[table.columns.croatia]
+dtype = "f64"
+source_name = "Croatia"
+digits = 15
+
+[table.columns.cyprus]
+dtype = "f64"
+source_name = "Cyprus"
+digits = 15
+
+[table.columns.czechia]
+dtype = "f64"
+source_name = "Czechia"
+digits = 15
+
+[table.columns.estonia]
+dtype = "f64"
+source_name = "Estonia"
+digits = 15
+
+[table.columns.hungary]
+dtype = "f64"
+source_name = "Hungary"
+digits = 15
+
+[table.columns.latvia]
+dtype = "f64"
+source_name = "Latvia"
+digits = 15
+
+[table.columns.lithuania]
+dtype = "f64"
+source_name = "Lithuania"
+digits = 15
+
+[table.columns.malta]
+dtype = "f64"
+source_name = "Malta"
+digits = 15
+
+[table.columns.poland]
+dtype = "f64"
+source_name = "Poland"
+digits = 15
+
+[table.columns.romania]
+dtype = "f64"
+source_name = "Romania"
+digits = 15
+
+[table.columns.slovakia]
+dtype = "f64"
+source_name = "Slovakia"
+digits = 15
+
+[table.columns.slovenia]
+dtype = "f64"
+source_name = "Slovenia"
+digits = 15
+
+[table.columns.eu27_plus_uk_median]
+dtype = "f64"
+source_name = "EU 27 plus UK median [Note 1]"
+digits = 15
+
+[table.columns.uk_above_eu27_plus_uk_median_percent]
+dtype = "f64"
+source_name = "UK relative to EU 27 plus UK median (%)"
+digits = 15
+
+[table.columns.uk_rank_in_eu27_plus_uk]
+dtype = "i64"
+source_name = "UK relative to EU 27 plus UK rank [Note 2]"
