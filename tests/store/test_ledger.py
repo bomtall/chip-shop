@@ -675,6 +675,48 @@ def test_only_a_pending_version_is_published_and_a_refusal_records_nothing(
     assert ledger.read(row_type=SnapshotEntryRow) == ()
 
 
+def test_a_rollback_rejects_what_it_withdrew_whatever_its_status(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    first, second = _pending()
+    aliased = first.model_copy(update={"status": VersionStatus.ALIASED})
+    held = second.model_copy(update={"status": VersionStatus.HELD})
+    third = second.model_copy(update={"run": "sample-run-3"})
+    ledger.record(rows=[aliased, held, third])
+    entry = SnapshotEntryRow(
+        run=third.run, asset=third.asset, key=third.key, content_hash=third.content_hash
+    )
+
+    ledger.record_rolled_back(rows=[entry], published=[third], rejected=[aliased, held])
+
+    assert ledger.read(row_type=VersionRow) == (
+        first.model_copy(update={"status": VersionStatus.REJECTED}),
+        second.model_copy(update={"status": VersionStatus.REJECTED}),
+        third.model_copy(update={"status": VersionStatus.PUBLISHED}),
+    )
+    assert ledger.read(row_type=SnapshotEntryRow) == (entry,)
+
+
+def test_a_rejection_of_a_version_changed_since_it_was_read_records_nothing(
+    tmp_path: Path,
+) -> None:
+    ledger = _ledger(tmp_path=tmp_path)
+    first, _ = _pending()
+    ledger.record(rows=[first])
+    published = first.model_copy(update={"status": VersionStatus.PUBLISHED})
+    entry = SnapshotEntryRow(
+        run=first.run, asset=first.asset, key=first.key, content_hash=first.content_hash
+    )
+
+    with pytest.raises(LedgerError) as raised:
+        ledger.record_rolled_back(rows=[entry], published=[], rejected=[published])
+
+    assert "is not recorded as published, so cannot be rejected" in str(raised.value)
+    assert ledger.read(row_type=VersionRow) == (first,)
+    assert ledger.read(row_type=SnapshotEntryRow) == ()
+
+
 def _promote_step(*, run: RunId) -> StepRow:
     return StepRow(
         run=run,

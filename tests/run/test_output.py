@@ -14,6 +14,7 @@ from fryer.run.output import (
     Output,
     PlannedKey,
     PlanOutput,
+    Reproduced,
     RunOutput,
     StatusOutput,
     output_json,
@@ -29,6 +30,7 @@ from tests.run.sample_output import (
     sample_plan,
     sample_run,
     sample_status,
+    sample_verify,
 )
 from tests.store.sample_export import SALES
 
@@ -96,6 +98,18 @@ def test_the_plan_example_shows_every_state() -> None:
 
 def test_the_run_example_shows_every_outcome() -> None:
     assert {result.outcome for result in sample_run().results} == set(StepOutcome)
+
+
+def test_the_verify_example_shows_every_outcome() -> None:
+    assert {key.outcome for key in sample_verify().keys} == set(Reproduced)
+
+
+def test_a_verify_reproduces_only_when_every_key_matched() -> None:
+    sample = sample_verify()
+    matched = sample.model_copy(update={"keys": sample.keys[:1]})
+
+    assert matched.reproduced()
+    assert not sample.reproduced()
 
 
 def test_each_outcome_has_one_result_class() -> None:

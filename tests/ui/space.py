@@ -1,35 +1,86 @@
+import html
+import importlib.util
 import os
 import socket
+import sys
 import time
 from contextlib import contextmanager
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 import httpx
 
 from fryer.cli.checkout import CONSOLE
-from fryer.cli.commands import GRAPH_PAGE
 from fryer.cli.console import HOST, Console, start_console
 from fryer.store.ledger import Ledger
 from fryer.store.lookup import ACCESS_CLASS
 from tests.store.sample_export import SECOND, sample_rows
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Sequence
     from pathlib import Path
+
+    import marimo as mo
+    import pytest
+
+    from fryer.core.ids import RunId
+    from fryer.store.ledger_export import Row
 
 # A server starts in a few seconds; a page that takes far longer is broken
 TRIES, PAUSE = 300, 0.1
+
+
+class Page(StrEnum):
+    # The console's pages, each a marimo app in its folder, which fryer ui
+    # serves whole, so only the tests name them
+    GRAPH = "graph.py"
+    VALIDATION = "validation.py"
+    PLAN = "plan.py"
+    RUNS = "runs.py"
+    SOURCES = "sources.py"
+    PROMOTION = "promotion.py"
+    VERSION = "version.py"
+    LOOKUP = "lookup.py"
 
 
 def sample_space(*, folder: Path) -> Path:
     # The sample export, as the second of its runs exported it; the tree a
     # console page is given
     rows = sample_rows()
+    return exported_space(
+        folder=folder,
+        rows=[row for table in rows.values() for row in table],
+        run=SECOND,
+    )
+
+
+def exported_space(*, folder: Path, rows: Sequence[Row], run: RunId) -> Path:
+    # A ledger holding rows, exported as run exports it
     ledger = Ledger(folder=folder / "ledger")
-    ledger.record(rows=[row for table in rows.values() for row in table])
+    ledger.record(rows=rows)
     root = folder / "space" / ACCESS_CLASS
-    ledger.export(root=root, run=SECOND)
+    ledger.export(root=root, run=run)
     return root
+
+
+def read(*, drawn: mo.Html) -> str:
+    # As a person reads it, each character reference read back
+    return html.unescape(drawn.text)
+
+
+def page_text(*, page: Page, root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    # The page's app as marimo runs it, with the arguments fryer ui gives it;
+    # what it shows is its last cell's output, as a person reads it
+    monkeypatch.setattr(sys, "argv", [page, "--root", str(root)])
+    spec = importlib.util.spec_from_file_location(
+        page.removesuffix(".py"), CONSOLE / page
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    outputs, _ = module.app.run()
+    return read(drawn=outputs[-1])
 
 
 def free_port() -> int:
@@ -39,11 +90,16 @@ def free_port() -> int:
 
 
 def sample_console(*, folder: Path) -> Console:
-    # marimo writes its config, logs and state where the XDG folders say,
-    # so a test keeps them in its own folder
+    return console_of(folder=folder, root=sample_space(folder=folder))
+
+
+def console_of(*, folder: Path, root: Path) -> Console:
+    # Every page, as fryer ui serves them, over root. marimo writes its
+    # config, logs and state where the XDG folders say, so a test keeps them
+    # in its own folder
     return Console(
-        page=CONSOLE / GRAPH_PAGE,
-        root=sample_space(folder=folder),
+        pages=CONSOLE,
+        root=root,
         port=free_port(),
         environ={
             **os.environ,
@@ -56,6 +112,11 @@ def sample_console(*, folder: Path) -> Console:
 
 def address(*, console: Console) -> str:
     return f"http://{HOST}:{console.port}/"
+
+
+def page_address(*, served: str, page: Page) -> str:
+    # As marimo's home page links each page of the folder it serves
+    return f"{served}?file={page}"
 
 
 def wait_until_served(*, console: Console) -> None:
