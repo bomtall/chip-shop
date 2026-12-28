@@ -1,4 +1,6 @@
 import json
+from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -7,6 +9,7 @@ from fryer.core.clock import FrozenClock
 from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
+from fryer.core.period import Step, key_of, period_on
 from fryer.fetch.errors import FetchError
 from fryer.fetch.listing import offered as listing_offers
 from tests.examples.golden import (
@@ -48,9 +51,18 @@ def _offers(*, asset: str, text: str) -> dict[Key, str]:
     return listing_offers(text=text, source=declared.source, keys=declared.keys)
 
 
-def _months(*, first: tuple[int, int], last: tuple[int, int]) -> set[str]:
-    start, end = 12 * first[0] + first[1] - 1, 12 * last[0] + last[1] - 1
-    return {f"{each // 12:04d}-{each % 12 + 1:02d}" for each in range(start, end + 1)}
+@dataclass(frozen=True, kw_only=True)
+class _Month:
+    year: int
+    month: int
+
+    def period(self) -> int:
+        return period_on(step=Step.MONTH, day=date(self.year, self.month, 1))
+
+
+def _months(*, first: _Month, last: _Month) -> set[str]:
+    periods = range(first.period(), last.period() + 1)
+    return {key_of(step=Step.MONTH, period=period) for period in periods}
 
 
 @pytest.mark.parametrize("asset", ASSETS)
@@ -95,7 +107,9 @@ def test_each_year_of_cancelled_operations_is_the_financial_year_it_starts() -> 
 def test_the_ae_listing_offers_every_month_from_its_start() -> None:
     # Not the months before October 2024, the spreadsheets of the same months,
     # the commentaries or the weekly files of another year
-    assert offered()[f"{RAW_PREFIX}{AE}"] == _months(first=(2024, 10), last=(2026, 11))
+    assert offered()[f"{RAW_PREFIX}{AE}"] == _months(
+        first=_Month(year=2024, month=10), last=_Month(year=2026, month=11)
+    )
 
 
 def test_the_cancelled_operations_listing_offers_each_year_from_its_start() -> None:
