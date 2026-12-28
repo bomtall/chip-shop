@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 from fryer.core.sheet_layout import LayoutError, layout_of
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fryer.core.declaration import Declaration, Source, Table
 
 # Kept out of fryer.core.declaration, which every build reaches, so a new
@@ -37,6 +39,9 @@ class FetchPattern(StrEnum):
     # One workbook, XLSX or ODS, from whose sheet the build reads the table
     # its source says is there
     HTTP_SPREADSHEET = auto()
+    # One workbook an ONS dataset's page links to, found through the page each
+    # time, as each release names its file anew, and read as http_spreadsheet's
+    ONS_DATASET = auto()
     # One workbook a GOV.UK page attaches, found through the page as for
     # govuk_attachment, and read as http_spreadsheet's is
     GOVUK_SPREADSHEET = auto()
@@ -45,11 +50,26 @@ class FetchPattern(StrEnum):
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
 FEATURE_PATTERNS = frozenset({FetchPattern.ARCGIS_PAGED})
-# The patterns that fetch a workbook, from whose sheet the config-driven build
-# reads the table where its source's params say it is
-SPREADSHEET_PATTERNS = frozenset(
-    {FetchPattern.HTTP_SPREADSHEET, FetchPattern.GOVUK_SPREADSHEET}
-)
+
+
+class LayoutReader(StrEnum):
+    # What reads a spreadsheet pattern's layout: its build alone, so a source
+    # whose workbook no table is read from may leave it out, or its fetch too,
+    # which finds its file by params that carry the layout, and refuses a
+    # source without it
+    BUILD = auto()
+    FETCH = auto()
+
+
+# The patterns whose build reads a table from a workbook's sheet, where its
+# source's layout says, each with what reads that layout. Said here, as which
+# params a pattern's fetch reads is the fetch's own, which nothing in
+# fryer.core imports; a test holds each to its fetch
+SPREADSHEET_PATTERNS: Mapping[FetchPattern, LayoutReader] = {
+    FetchPattern.HTTP_SPREADSHEET: LayoutReader.BUILD,
+    FetchPattern.ONS_DATASET: LayoutReader.FETCH,
+    FetchPattern.GOVUK_SPREADSHEET: LayoutReader.FETCH,
+}
 
 
 def pattern_problems(*, declaration: Declaration) -> list[str]:
@@ -57,8 +77,12 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source, table = declaration.source, declaration.table
-    if source is None or table is None or declaration.build is not None:
+    if source is None:
         return []
+    if table is None or declaration.build is not None:
+        # No table is read, but a fetch that reads the layout still needs it
+        fetched = SPREADSHEET_PATTERNS.get(source.fetch) == LayoutReader.FETCH
+        return _layout_problems(source=source) if fetched else []
     shapes = table.shapes()
     features = source.fetch in FEATURE_PATTERNS
     if features and not shapes:
@@ -81,14 +105,21 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
 def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
     # The config-driven build finds the table where the source's layout says,
     # and reads it by the names in its header, as no setting for CSV says
-    try:
-        layout_of(source=source)
-    except LayoutError as error:
-        return [f"source.params: {error}"]
+    problems = _layout_problems(source=source)
+    if problems:
+        return problems
     if not table.header_row or table.quotes_empty_fields:
         msg = (
             f"table: {source.fetch} reads a table by the names in its header, so"
             " header_row is true, and quotes_empty_fields, which is for CSV, false"
         )
         return [msg]
+    return []
+
+
+def _layout_problems(*, source: Source) -> list[str]:
+    try:
+        layout_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
     return []

@@ -3,12 +3,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pydantic import Field, ValidationError
-
-from fryer.core.frozen import FrozenModel
 from fryer.fetch.errors import FetchError
-from fryer.fetch.http_file import MEDIA_TYPE
 from fryer.fetch.json_pages import json_page
+from fryer.fetch.named_file import Wanted, chosen, wanted_of
 from fryer.fetch.probed import Probed
 
 if TYPE_CHECKING:
@@ -16,30 +13,6 @@ if TYPE_CHECKING:
     from fryer.fetch.client import HttpClient
     from fryer.fetch.located import Located
     from fryer.store.fetch_record import Download
-
-# The parameters this pattern reads beside http_file's media_type: how the
-# filename of the attachment a key reads starts and ends, as a release writes
-# its period between them, as in elec_region_stacked_2005-2025.csv
-FILENAME_PREFIX = "filename_prefix"
-FILENAME_SUFFIX = "filename_suffix"
-
-
-class Wanted(FrozenModel):
-    # What a source says of the attachment its key reads, its params and no
-    # others, so a param the pattern does not read is not taken as read: the
-    # type the file is served as, so an error page is refused, and how its
-    # filename starts and ends, which stay as each release names the file anew
-    media_type: str = Field(alias=MEDIA_TYPE, min_length=1, strict=True)
-    prefix: str = Field(alias=FILENAME_PREFIX, min_length=1, strict=True)
-    suffix: str = Field(alias=FILENAME_SUFFIX, min_length=1, strict=True)
-
-    def fits(self, *, filename: str) -> bool:
-        # Long enough for both, so neither is read from the other's letters
-        return (
-            len(filename) >= len(self.prefix) + len(self.suffix)
-            and filename.startswith(self.prefix)
-            and filename.endswith(self.suffix)
-        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -55,9 +28,31 @@ class Attachment:
 def fetch(
     *, client: HttpClient, source: Source, located: Located, into: Path
 ) -> Download:
+    return fetch_attached(
+        client=client,
+        source=source,
+        located=located,
+        wanted=wanted_of(source=source, model=Wanted),
+        into=into,
+    )
+
+
+def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
+    return probe_attached(
+        client=client,
+        source=source,
+        located=located,
+        wanted=wanted_of(source=source, model=Wanted),
+    )
+
+
+def fetch_attached(
+    *, client: HttpClient, source: Source, located: Located, wanted: Wanted, into: Path
+) -> Download:
     # The file the page attaches now, found through the page, then fetched as
-    # one file, so what is kept is the file and not the page
-    wanted = _wanted(source=source)
+    # one file, so what is kept is the file and not the page. Given what the
+    # source wants checked already, as each pattern that finds a file so
+    # checks its own params
     attachment = _attachment(
         client=client, source=source, located=located, wanted=wanted, into=into
     )
@@ -69,11 +64,12 @@ def fetch(
     )
 
 
-def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
+def probe_attached(
+    *, client: HttpClient, source: Source, located: Located, wanted: Wanted
+) -> Probed:
     # The page alone, which names the file it attaches now and its size. The
     # file is not asked after: its url is new for each upload, and its ETag is
     # when it was uploaded and its size, so a HEAD would say nothing more
-    wanted = _wanted(source=source)
     with tempfile.TemporaryDirectory() as folder:
         attachment = _attachment(
             client=client,
@@ -90,48 +86,16 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
     )
 
 
-def _wanted(*, source: Source) -> Wanted:
-    # Before a byte is fetched, so a source that does not say which file it
-    # reads asks nothing of the page
-    try:
-        return Wanted.model_validate(source.params)
-    except ValidationError as error:
-        msg = (
-            f"govuk_attachment needs params.{MEDIA_TYPE}, params.{FILENAME_PREFIX}"
-            f" and params.{FILENAME_SUFFIX}, each text, and no others: the type its"
-            f" file is served as, and how the file's name starts and ends: {error}"
-        )
-        raise FetchError(msg) from error
-
-
 def _attachment(
     *, client: HttpClient, source: Source, located: Located, wanted: Wanted, into: Path
 ) -> Attachment:
     page = json_page(client=client, source=source, url=located.url, into=into)
-    attached = _attachments(parsed=page.parsed, url=located.url)
-    fitting = [each for each in attached if wanted.fits(filename=each.filename)]
-    match fitting:
-        case [one]:
-            return one
-        case []:
-            # Each file named, so a release that names its file anew can be
-            # declared without asking the page by hand
-            msg = (
-                f"{located.url} attaches no file named"
-                f" {wanted.prefix}...{wanted.suffix}; the files it attaches:"
-                f" {_names(attachments=attached)}"
-            )
-        case _:
-            msg = (
-                f"{located.url} attaches {len(fitting)} files named"
-                f" {wanted.prefix}...{wanted.suffix}, so which one a key reads is"
-                f" not known: {_names(attachments=fitting)}"
-            )
-    raise FetchError(msg)
-
-
-def _names(*, attachments: list[Attachment]) -> str:
-    return ", ".join(each.filename for each in attachments) or "none"
+    return chosen(
+        offered=_attachments(parsed=page.parsed, url=located.url),
+        wanted=wanted,
+        holder=located.url,
+        verb="attaches",
+    )
 
 
 def _attachments(*, parsed: object, url: str) -> list[Attachment]:

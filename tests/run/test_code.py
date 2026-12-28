@@ -364,7 +364,11 @@ def test_a_govuk_attachment_is_hashed_by_its_own_fetch_and_the_file_reader() -> 
     # Found through its page, then fetched as one file is
     fetch = reached_code(root=SRC, entries=("fryer.fetch.govuk_attachment",))
     assert hashes.fetches[f"raw.{gas}"] == fetch.code_hash
-    assert {"fryer.fetch.json_pages", "fryer.fetch.http_file"} <= set(fetch.modules)
+    assert {
+        "fryer.fetch.json_pages",
+        "fryer.fetch.http_file",
+        "fryer.fetch.named_file",
+    } <= set(fetch.modules)
     # Read as any file of text is, so the pattern gave no build a new data id
     assert hashes.tables[gas].code_hash == hashes.tables[SALES].code_hash
     assert hashes.tables[gas].code_hash == (
@@ -376,7 +380,11 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
     # Patterns are listed apart from what any build reads, so adding one
     # changes the code hash of no dataset's table
     listed = {"fryer.core.fetch_pattern", "fryer.run.patterns"}
-    fetches = {"fryer.fetch.govuk_attachment", "fryer.fetch.govuk_spreadsheet"}
+    fetches = {
+        "fryer.fetch.govuk_attachment",
+        "fryer.fetch.ons_dataset",
+        "fryer.fetch.govuk_spreadsheet",
+    }
     for build in (
         build_configured,
         build_zipped,
@@ -403,22 +411,24 @@ def test_a_govuk_spreadsheet_is_hashed_by_its_own_fetch_and_the_workbook_reader(
         graph=graph, code=_code(source=SRC), assets=[f"raw.{prices}", prices]
     )
 
-    # Found through its page by govuk_attachment's finder, then fetched as one
-    # file is
+    # Found through its page as govuk_attachment finds its file, by the shared
+    # choice of a file by its name, then fetched as one file is
     fetch = reached_code(root=SRC, entries=("fryer.fetch.govuk_spreadsheet",))
     assert hashes.fetches[f"raw.{prices}"] == fetch.code_hash
-    assert {"fryer.fetch.govuk_attachment", "fryer.fetch.http_file"} <= set(
-        fetch.modules
-    )
+    assert {
+        "fryer.fetch.govuk_attachment",
+        "fryer.fetch.named_file",
+        "fryer.fetch.http_file",
+    } <= set(fetch.modules)
     # Read as any workbook is, so the pattern gave no build a new data id
     assert hashes.tables[prices].code_hash == (
         reached_code(root=SRC, entries=(build_spreadsheet.__module__,)).code_hash
     )
 
 
-def test_the_spreadsheet_fetch_is_reached_by_no_other_fetch() -> None:
-    # So adding it gave no other fetch a new code hash, and none of their
-    # kept downloads is fetched again
+def test_the_govuk_spreadsheet_fetch_is_reached_by_no_other_fetch() -> None:
+    # It reaches govuk_attachment, never the other way, so adding it gave no
+    # other fetch a new code hash
     for pattern in PATTERNS.values():
         if pattern.fetch is govuk_spreadsheet.fetch:
             continue
@@ -546,6 +556,38 @@ def test_a_spreadsheet_is_hashed_by_the_file_fetch_and_its_own_reader(
         for module in reader.modules
         if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
     ]
+
+
+def test_an_ons_dataset_is_hashed_by_its_own_fetch_and_the_spreadsheet_reader(
+    tmp_path: Path,
+) -> None:
+    flights = "ons.uk_flights"
+    visits = "example.visits"
+    folder = tmp_path / "datasets"
+    shutil.copytree(DATASETS, folder)
+    (folder / f"{visits}.toml").write_text(SPREADSHEET, encoding="utf-8")
+
+    hashes = code_hashes(
+        graph=load_graph(directory=folder),
+        code=_code(source=SRC),
+        assets=[f"raw.{flights}", flights, visits],
+    )
+
+    # Found through its page, then fetched as one file is
+    fetch = reached_code(root=SRC, entries=("fryer.fetch.ons_dataset",))
+    assert hashes.fetches[f"raw.{flights}"] == fetch.code_hash
+    assert {
+        "fryer.fetch.html_links",
+        "fryer.fetch.named_file",
+        "fryer.fetch.read_page",
+    } <= set(fetch.modules)
+    # Sharing how a file is chosen by its name, not the GOV.UK pattern
+    assert "fryer.fetch.govuk_attachment" not in fetch.modules
+    # Read as any workbook is, so the pattern gave no build a new data id
+    assert hashes.tables[flights].code_hash == hashes.tables[visits].code_hash
+    assert hashes.tables[flights].code_hash == (
+        reached_code(root=SRC, entries=(build_spreadsheet.__module__,)).code_hash
+    )
 
 
 def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:

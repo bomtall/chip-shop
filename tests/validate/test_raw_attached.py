@@ -248,6 +248,20 @@ def test_a_workbook_no_table_is_read_from_is_judged_by_size_alone() -> None:
     assert raw_validators(declaration=declared, key="all") == EVERY
 
 
+def test_a_workbook_an_ons_page_links_to_is_judged_as_holding_its_sheet() -> None:
+    # The workbook the page links to, not the page, as http_spreadsheet's is
+    assert raw_validators(
+        declaration=declaration(asset="ons.uk_flights"), key="all"
+    ) == (*EVERY, RawNotHtml(), RawWorkbook(sheet="1.Daily Flights"))
+
+
+def test_an_ons_dataset_no_table_is_read_from_is_judged_by_size_alone() -> None:
+    source = {**FETCH, "fetch": "ons_dataset"}
+    declared = Declaration.model_validate({**SOURCE, "source": source})
+
+    assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
 def test_a_workbook_a_govuk_page_attaches_is_judged_as_holding_its_sheet() -> None:
     # The workbook the page attaches, not the page, as http_spreadsheet's is
     # judged

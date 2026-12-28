@@ -18,6 +18,7 @@ from fryer.fetch import (
     govuk_spreadsheet,
     http_file,
     http_zip,
+    ons_dataset,
     ukhsa_paged,
     world_bank_paged,
 )
@@ -117,6 +118,12 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # table is read from the sheet and header cell its source names
     FetchPattern.HTTP_SPREADSHEET: Pattern(
         fetch=http_file.fetch, probe=http_file.probe, build=build_spreadsheet
+    ),
+    # One workbook an ONS dataset's page links to, found through the page,
+    # asked after by the url the page gives it and the ETag a HEAD of it gives,
+    # and read as http_spreadsheet's is
+    FetchPattern.ONS_DATASET: Pattern(
+        fetch=ons_dataset.fetch, probe=ons_dataset.probe, build=build_spreadsheet
     ),
     # One workbook a page attaches, found and asked after as for
     # govuk_attachment, and read as http_spreadsheet's is

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>23</v></c></row>
+<row r="2"><c r="A2" t="s"><v>24</v></c></row>
+<row r="3"><c r="A3" t="s"><v>25</v></c></row>
+<row r="4"><c r="A4" t="s"><v>26</v></c></row>
+<row r="5"><c r="A5" t="s"><v>27</v></c><c r="B5" t="s"><v>28</v></c><c r="C5" t="s"><v>29</v></c><c r="D5" t="s"><v>30</v></c></row>
+<row r="6"><c r="A6" s="1"><v>44227</v></c><c r="B6"><v>93.412731600000001</v></c><c r="C6"><v>97.003551200000004</v></c><c r="D6"><v>66.201479300000003</v></c></row>
+<row r="7"><c r="A7" s="1"><v>44234</v></c><c r="B7"><v>98.224071499999994</v></c><c r="C7"><v>95.7216004</v></c><c r="D7"><v>68.055391700000001</v></c></row>
+<row r="8"><c r="A8" s="1"><v>44241</v></c><c r="B8"><v>101.69043379999999</v></c><c r="C8"><v>94.881030699999997</v></c><c r="D8"><v>70.912840599999996</v></c></row>
+<row r="9"><c r="A9" s="1"><v>44248</v></c><c r="B9"><v>104.9055261</v></c><c r="C9"><v>96.247991600000006</v></c><c r="D9"><v>73.440126500000005</v></c></row>
+<row r="10"><c r="A10" s="1"><v>44255</v></c><c r="B10"><v>110.3318402</v></c><c r="C10"><v>92.503884099999993</v></c><c r="D10" t="s"><v>31</v></c></row>
+<row r="11"><c r="A11" s="1"><v>44262</v></c><c r="B11"><v>96.846101899999994</v></c><c r="C11"><v>98.110245699999993</v></c><c r="D11" t="s"><v>31</v></c></row>
+<row r="12"><c r="A12" s="1"><v>46376</v></c><c r="B12"><v>99.099999999999994</v></c><c r="C12"><v>97.200000000000003</v></c><c r="D12" t="s"><v>31</v></c></row>
+</sheetData>
+</worksheet>

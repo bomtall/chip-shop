@@ -128,6 +128,8 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.SDMX_GROUPED_ZIP: _zip,
     FetchPattern.UKHSA_PAGED: _pages,
     FetchPattern.HTTP_SPREADSHEET: _workbook,
+    # The workbook a page links to, read as http_spreadsheet's is
+    FetchPattern.ONS_DATASET: _workbook,
     # The workbook a page attaches, read as http_spreadsheet's is
     FetchPattern.GOVUK_SPREADSHEET: _workbook,
 }
