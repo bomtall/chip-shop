@@ -1,15 +1,11 @@
-import importlib.util
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
-from fryer.cli.checkout import CONSOLE
-from fryer.cli.commands import GRAPH_PAGE
 from fryer.ui.graph_page import graph_page, label, mermaid
 from fryer.ui.root import ConsoleArgumentError, console_root
 from tests.store.sample_export import SECOND
-from tests.ui.space import sample_space
+from tests.ui.space import Page, page_text, read, sample_space
 from tests.ui.test_data_graph import GRAPH, RAW_HASH, SALES_HASH
 
 if TYPE_CHECKING:
@@ -26,7 +22,7 @@ def test_each_node_is_drawn_with_its_name_and_short_hash() -> None:
 
 
 def test_the_page_shows_every_asset_by_name_and_full_hash(tmp_path: Path) -> None:
-    text = graph_page(root=sample_space(folder=tmp_path)).text
+    text = read(drawn=graph_page(root=sample_space(folder=tmp_path)))
 
     assert SECOND in text
     for node in GRAPH.nodes:
@@ -35,7 +31,7 @@ def test_the_page_shows_every_asset_by_name_and_full_hash(tmp_path: Path) -> Non
 
 
 def test_the_page_of_a_space_never_published_in_says_so(tmp_path: Path) -> None:
-    text = graph_page(root=tmp_path / "open").text
+    text = read(drawn=graph_page(root=tmp_path / "open"))
 
     assert "No run has published a snapshot yet" in text
 
@@ -43,18 +39,10 @@ def test_the_page_of_a_space_never_published_in_says_so(tmp_path: Path) -> None:
 def test_the_console_page_shows_the_graph_of_the_tree_it_is_given(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The app as marimo runs it, with the arguments fryer ui gives it
-    root = sample_space(folder=tmp_path)
-    monkeypatch.setattr(sys, "argv", [GRAPH_PAGE, "--root", str(root)])
-    spec = importlib.util.spec_from_file_location("graph", CONSOLE / GRAPH_PAGE)
-    assert spec is not None
-    assert spec.loader is not None
-    page = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(page)
+    text = page_text(
+        page=Page.GRAPH, root=sample_space(folder=tmp_path), monkeypatch=monkeypatch
+    )
 
-    outputs, _ = page.app.run()
-
-    text = outputs[-1].text
     for node in GRAPH.nodes:
         assert label(node=node) in text
 

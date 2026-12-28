@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from fryer.core.frozen import FrozenModel
 from fryer.store.ledger_export import (
     CheckRow,
+    FetchRow,
     InputRow,
     LedgerExportError,
     Row,
@@ -30,6 +31,7 @@ class Exported(FrozenModel):
     steps: tuple[StepRow, ...]
     versions: tuple[VersionRow, ...]
     inputs: tuple[InputRow, ...]
+    fetches: tuple[FetchRow, ...]
     snapshot_entries: tuple[SnapshotEntryRow, ...]
     checks: tuple[CheckRow, ...]
     waivers: tuple[WaiverRow, ...]
@@ -40,6 +42,7 @@ NOTHING = Exported(
     steps=(),
     versions=(),
     inputs=(),
+    fetches=(),
     snapshot_entries=(),
     checks=(),
     waivers=(),
@@ -60,6 +63,7 @@ def exported(*, root: Path) -> Exported:
         steps=_rows(frames=frames, table=Table.STEPS, row_type=StepRow),
         versions=_rows(frames=frames, table=Table.VERSIONS, row_type=VersionRow),
         inputs=_rows(frames=frames, table=Table.INPUTS, row_type=InputRow),
+        fetches=_rows(frames=frames, table=Table.FETCHES, row_type=FetchRow),
         snapshot_entries=_rows(
             frames=frames, table=Table.SNAPSHOT_ENTRIES, row_type=SnapshotEntryRow
         ),

@@ -44,6 +44,17 @@ class DiskStore:
         return self._objects.put(table=table, primary_key=primary_key, digits=digits)
 
     def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None:
+        self._refuse_unpublishable(run=run, pointers=pointers)
+        self._manifests.publish(run=run, pointers=pointers)
+
+    def roll_back(self, *, run: RunId, to: RunId) -> None:
+        # Readers see the snapshot an earlier run published, as of this run
+        self._refuse_unpublishable(run=run, pointers=self.snapshot(at=to))
+        self._manifests.roll_back(run=run, to=to)
+
+    def _refuse_unpublishable(
+        self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]
+    ) -> None:
         if self._manifests.published(run=run):
             msg = f"run {run} has already published"
             raise StoreError(msg)
@@ -55,7 +66,6 @@ class DiskStore:
                 f"cannot publish objects the store does not hold: {', '.join(unknown)}"
             )
             raise StoreError(msg)
-        self._manifests.publish(run=run, pointers=pointers)
 
     def resolve(
         self, *, asset: AssetName, at: RunId | None = None
