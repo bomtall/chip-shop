@@ -1080,6 +1080,35 @@ def test_a_table_on_a_sheet_needs_its_layout(
     assert expected in _problems(path=path)
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            'header = "A4"\n',
+            'header = "A0"\n',
+            "source.params: 'A0' is not a cell",
+            id="a header that is no cell",
+        ),
+        pytest.param(
+            "header_row = true\n",
+            "",
+            "table: ons_dataset reads a table by the names in its header",
+            id="no header row",
+        ),
+    ],
+)
+def test_a_table_an_ons_dataset_page_links_to_needs_its_layout_too(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Its build is http_spreadsheet's, so it is refused as that one's is
+    text = SPREADSHEET.replace(
+        'fetch = "http_spreadsheet"', 'fetch = "ons_dataset"', 1
+    ).replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert expected in _problems(path=path)
+
+
 def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:
     # Nothing reads a table from it
     text = SPREADSHEET.replace('sheet = "Table_1"\n', "", 1).partition("[table]")[0]

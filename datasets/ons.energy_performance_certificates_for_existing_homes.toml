@@ -1,0 +1,95 @@
+name = "ons.energy_performance_certificates_for_existing_homes"
+description = "The number of Energy Performance Certificates lodged each week since March 2019 for homes already built, in England and Wales, in each and in each region of England, from the Ministry of Housing, Communities and Local Government's register in the ONS's real-time indicators, official statistics in development, not seasonally adjusted; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from the Ministry of Housing, Communities and Local Government's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is an edition of its own, named for its day, holding one file
+# named for that day too, so the file is found by how its name starts and ends,
+# in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/energyperformancebuildingcertificatesepc"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/energyperformancebuildingcertificatesepc"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "epcsdataset"
+filename_suffix = ".xlsx"
+# Its weekly table of homes already built, headed in row 5 below its title, its
+# notes' sentence and two links; the workbook's other seven tables, of new
+# homes and by month, are not read
+sheet = "1.Weekly Existing NSA"
+header = "A5"
+
+# One key, all, as each week's file holds the whole series, from 2019: the
+# probe finds the new file by its url, and the key is fetched and built again
+# whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["week_ending"]
+
+# The Sunday a week ends on, written as text, the day without a nought before
+# it, as 3 Mar 2019. No suite judges the gaps, as none is weekly
+[table.columns.week_ending]
+dtype = "date"
+kind = "event_date"
+source_name = "Week ending"
+time_format = "%-d %b %Y"
+
+# Each a count of certificates. England and Wales's weeks have run from about
+# 3,800 to 97,000, in the week ending 15 June 2025, when assessors lodged what
+# they held before a new schema, so a file in thousands is caught
+[table.columns.england_and_wales]
+dtype = "i64"
+source_name = "England and Wales"
+bounds = { minimum = [0, 20_000], maximum = [20_000, 1_000_000] }
+
+[table.columns.england]
+dtype = "i64"
+source_name = "England"
+
+[table.columns.wales]
+dtype = "i64"
+source_name = "Wales"
+
+[table.columns.east_of_england]
+dtype = "i64"
+source_name = "East of England"
+
+[table.columns.east_midlands]
+dtype = "i64"
+source_name = "East Midlands"
+
+[table.columns.london]
+dtype = "i64"
+source_name = "London"
+
+[table.columns.north_east]
+dtype = "i64"
+source_name = "North East"
+
+[table.columns.north_west]
+dtype = "i64"
+source_name = "North West"
+
+[table.columns.south_east]
+dtype = "i64"
+source_name = "South East"
+
+[table.columns.south_west]
+dtype = "i64"
+source_name = "South West"
+
+[table.columns.west_midlands]
+dtype = "i64"
+source_name = "West Midlands"
+
+[table.columns.yorkshire_and_the_humber]
+dtype = "i64"
+source_name = "Yorkshire and the Humber"

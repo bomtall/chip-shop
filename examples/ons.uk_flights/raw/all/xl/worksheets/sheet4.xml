@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>24</v></c></row>
+<row r="2"><c r="A2" t="s"><v>25</v></c></row>
+<row r="3"><c r="A3" t="s"><v>26</v></c></row>
+<row r="4"><c r="A4" t="s"><v>27</v></c></row>
+<row r="5"><c r="A5" t="s"><v>28</v></c><c r="B5" t="s"><v>29</v></c><c r="C5" t="s"><v>30</v></c><c r="D5" t="s"><v>31</v></c><c r="E5" t="s"><v>32</v></c></row>
+<row r="6"><c r="A6" s="1"><v>43467</v></c><c r="B6"><v>4986</v></c><c r="C6" t="s"><v>33</v></c><c r="D6"><v>5802</v></c><c r="E6"><v>5795</v></c></row>
+<row r="7"><c r="A7" s="1"><v>43468</v></c><c r="B7"><v>5312</v></c><c r="C7" t="s"><v>33</v></c><c r="D7"><v>5754</v></c><c r="E7"><v>5771</v></c></row>
+<row r="8"><c r="A8" s="1"><v>43469</v></c><c r="B8"><v>5420</v></c><c r="C8" t="s"><v>33</v></c><c r="D8"><v>5690</v></c><c r="E8"><v>5748</v></c></row>
+<row r="9"><c r="A9" s="1"><v>43470</v></c><c r="B9"><v>4701</v></c><c r="C9" t="s"><v>33</v></c><c r="D9"><v>5711</v></c><c r="E9"><v>5729</v></c></row>
+<row r="10"><c r="A10" s="1"><v>43471</v></c><c r="B10"><v>4415</v></c><c r="C10" t="s"><v>33</v></c><c r="D10"><v>5698</v></c><c r="E10"><v>5712</v></c></row>
+<row r="11"><c r="A11" s="1"><v>43472</v></c><c r="B11"><v>5233</v></c><c r="C11" t="s"><v>33</v></c><c r="D11"><v>5731</v></c><c r="E11"><v>5698</v></c></row>
+<row r="12"><c r="A12" s="1"><v>43473</v></c><c r="B12"><v>5508</v></c><c r="C12"><v>5082</v></c><c r="D12"><v>5705</v></c><c r="E12"><v>5682</v></c></row>
+<row r="13"><c r="A13" s="1"><v>43474</v></c><c r="B13"><v>1873</v></c><c r="C13"><v>4637</v></c><c r="D13"><v>2390</v></c><c r="E13"><v>5667</v></c></row>
+<row r="14"><c r="A14" s="1"><v>43475</v></c><c r="B14"><v>5361</v></c><c r="C14"><v>4644</v></c><c r="D14"><v>5688</v></c><c r="E14"><v>5650</v></c></row>
+</sheetData>
+</worksheet>
