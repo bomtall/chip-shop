@@ -1,7 +1,7 @@
 import pytest
 
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
-from tests.core.workbooks import Sheet, workbook, zipped
+from tests.core.workbooks import FORMATS, Sheet, workbook, zipped
 
 SHEETS = [
     Sheet(name="Cover", cells={"A1": "Synthetic"}),
@@ -9,7 +9,7 @@ SHEETS = [
 ]
 
 
-@pytest.mark.parametrize("form", list(WorkbookFormat))
+@pytest.mark.parametrize("form", FORMATS)
 def test_an_xlsx_or_ods_workbook_opens_as_what_it_is(form: WorkbookFormat) -> None:
     opened = open_workbook(data=workbook(form=form, sheets=SHEETS))
 

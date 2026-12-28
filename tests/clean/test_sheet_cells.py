@@ -9,9 +9,16 @@ from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import SheetCells, number_text, sheet_cells
 from fryer.core.sheet_layout import cell_at
 from fryer.core.workbook import WorkbookFormat, open_workbook
-from tests.core.workbooks import Duration, Error, Formula, Sheet, Value, workbook
+from tests.core.workbooks import (
+    FORMATS,
+    Duration,
+    Error,
+    Formula,
+    Sheet,
+    Value,
+    workbook,
+)
 
-FORMATS = list(WorkbookFormat)
 SHEET = "Table 1"
 AFTERNOON = datetime(2024, 1, 31, 12, 30, 5)  # noqa: DTZ001 - a sheet's time has no zone
 MIDNIGHT = datetime(2024, 1, 31)  # noqa: DTZ001 - a sheet's time has no zone
