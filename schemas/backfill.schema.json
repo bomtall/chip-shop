@@ -286,7 +286,9 @@
         "rows_not_lost",
         "lookup_key_unique",
         "total_conserved",
-        "rows_conserved"
+        "rows_conserved",
+        "published_share",
+        "published_median"
       ],
       "title": "ValidatorName",
       "type": "string"

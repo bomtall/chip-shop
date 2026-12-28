@@ -1,0 +1,80 @@
+name = "derived.price_paid_by_region"
+description = "Sales of residential property in England and Wales counted and totalled per region of England, and Wales, per month of sale, property type, newly built or not, tenure and price paid category, each placed by its postcode in the newest ONS Postcode Directory, one key per year of sale."
+licence = "OGL-3.0"
+attribution = "Contains HM Land Registry data © Crown copyright and database right. This data is licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.house_prices:by_region"
+
+# Each year of sales by the newest directory, as derived.price_paid_by_lsoa
+# reads them
+[reads]
+"land_registry.price_paid" = "same"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["region_code", "month", "property_type", "old_new", "tenure_duration", "transaction_type"]
+
+# A region of England, or Wales, by its GSS code, and Scotland for the few
+# sales on the border the directory places there
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The first day of the month of sale
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+# The labels of land_registry.price_paid, which judges them
+[table.columns.property_type]
+dtype = "str"
+
+[table.columns.old_new]
+dtype = "str"
+
+[table.columns.tenure_duration]
+dtype = "str"
+
+[table.columns.transaction_type]
+dtype = "str"
+
+[table.columns.sales]
+dtype = "i64"
+
+[table.columns.total_price]
+dtype = "i64"
+kind = "money_gbp"
+
+# A postcode the directory holds twice places a sale twice, which a count per
+# region hides
+[[table.validators]]
+name = "lookup_key_unique"
+params = { lookup = "ons.postcode_directory", columns = ["postcode"] }
+
+# A sale lost to a postcode the directory lacks, or one with no grid
+# reference and so in no region, moves the count and the total away from the
+# sales they count. On the real data, 1995 to 2026, at most 0.54% of a year's
+# sales and 1.18% of its value were lost, as for derived.price_paid_by_lsoa,
+# since the same postcodes are placed in no area, so these leave room for
+# that and still catch the losses doubling
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "sales", base = "land_registry.price_paid", max_change = 0.01, change = "share" }
+
+[[table.validators]]
+name = "total_conserved"
+params = { column = "total_price", base = "land_registry.price_paid", base_column = "price", max_change = 0.02, change = "share" }
+
+# The government's leasehold figures, from Land Registry's registrations of
+# every category, so none is left out here. Each is a whole number of per
+# cent, so a share half a point either side of it rounds to it. On the real
+# data the new houses of 2016 sold leasehold were 14.98%, and the new builds
+# of 1995, 22.82%. Its figure for the new builds of 2016, 46%, is left out:
+# 47.56% of them are leasehold now, as Land Registry has registered more of
+# 2016's new builds since
+[[table.validators]]
+name = "published_share"
+params = { key = "2016", label = "The share of new houses sold leasehold in 2016", column = "sales", where = ["old_new=new", "property_type=detached", "property_type=semi_detached", "property_type=terraced"], part = ["tenure_duration=leasehold"], published = 0.15, max_change = 0.005, change = "amount", source = "https://assets.publishing.service.gov.uk/media/5a820e6640f0b62305b923df/Tackling_Unfair_Practices_-_gov_response.pdf", quote = "Fifteen per cent of new build houses were sold as leasehold in 2016 compared to seven per cent in 1995." }
+
+[[table.validators]]
+name = "published_share"
+params = { key = "1995", label = "The share of new builds registered leasehold in 1995", column = "sales", where = ["old_new=new"], part = ["tenure_duration=leasehold"], published = 0.23, max_change = 0.005, change = "amount", source = "https://assets.publishing.service.gov.uk/media/5a820e6640f0b62305b923df/Tackling_Unfair_Practices_-_gov_response.pdf", quote = "Almost half (46 per cent) of new build registrations were leasehold in 2016, compared to 23 per cent in 1995." }

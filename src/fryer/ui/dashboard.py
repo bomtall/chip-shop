@@ -1,0 +1,171 @@
+import html
+from functools import partial
+from typing import TYPE_CHECKING, Protocol
+
+import marimo as mo
+
+from fryer.cli.tables import timestamp
+from fryer.ui.charts import Unit
+from fryer.ui.html import code, html_table, shown
+from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.validate.drift import Change
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    import polars as pl
+
+    from fryer.core.declaration import Declaration, Key
+    from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
+
+# What every subject dashboard shows of where its figures come from, so each
+# says its version as the plan asks of every page: the snapshot, when what it
+# reads last changed, what that was built from, and its licence and
+# attribution; and the figures it is checked against
+
+
+class Params(Protocol):
+    # The page's address's query, as mo.query_params gives it, so a view can
+    # be bookmarked or sent
+
+    def get(self, key: str, /) -> str | list[str] | None: ...
+
+    def set(self, key: str, value: str, /) -> None: ...
+
+
+def picker(
+    *, label: str, options: Mapping[str, str], params: Params, name: str
+) -> mo.ui.dropdown:
+    # Options by the text shown, each giving the value kept in the address;
+    # the address's value is picked first, or else the first option
+    asked = params.get(name)
+    chosen = [shown for shown, value in options.items() if value == asked]
+    return mo.ui.dropdown(
+        options=dict(options),
+        value=(chosen or list(options))[0],
+        label=label,
+        on_change=partial(params.set, name),
+    )
+
+
+def version_text(
+    *,
+    snapshot: Snapshot,
+    freshness: Sequence[AssetFreshness],
+    published: Sequence[Published],
+) -> str:
+    fresh = {each.asset: each for each in freshness}
+    lines = [
+        (
+            f"From the snapshot of run {code(text=snapshot.run.run)}, which"
+            f" started {timestamp(at=snapshot.run.started_at)}."
+        )
+    ]
+    for each in published:
+        changed = fresh[each.asset]
+        built = " and ".join(
+            f"{code(text=asset)} {shown(text=keys_text(keys=keys))}"
+            for asset, keys in each.read.items()
+        )
+        lines.append(
+            f"{code(text=each.asset)}: {shown(text=keys_text(keys=tuple(each.keys)))},"
+            f" last changed {timestamp(at=changed.changed_at)}, built from {built}."
+        )
+    return " ".join(lines)
+
+
+def keys_text(*, keys: Sequence[Key]) -> str:
+    # Keys sort in time order, so a run of them is said by its ends
+    ordered = sorted(keys)
+    if len(ordered) == 1:
+        return f"key {ordered[0]}"
+    return f"{len(ordered)} keys, {ordered[0]} to {ordered[-1]}"
+
+
+def licence_text(*, declarations: Sequence[Declaration]) -> str:
+    # Each licence and attribution said once, however many assets share it
+    said = dict.fromkeys(
+        (declaration.licence, declaration.attribution) for declaration in declarations
+    )
+    return "\n\n".join(
+        f"Licence: {shown(text=licence)}. {shown(text=attribution)}"
+        for licence, attribution in said
+    )
+
+
+def compared_table(*, compared: Sequence[Compared]) -> str:
+    rows = [
+        (
+            each.figure.label,
+            f"{each.figure.key} of {each.asset}",
+            figure_text(value=each.figure.published),
+            "—" if each.measured is None else figure_text(value=each.measured),
+            _allowed(compared=each),
+            each.outcome,
+        )
+        for each in compared
+    ]
+    return html_table(
+        header=("Figure", "Key", "Published", "From the data", "Allowed", "Result"),
+        rows=rows,
+    )
+
+
+def _allowed(*, compared: Compared) -> str:
+    figure = compared.figure
+    if figure.change is Change.SHARE:
+        return f"within {percent(value=figure.max_change)} of it"
+    return f"within {figure_text(value=figure.max_change)}"
+
+
+def quotes_text(*, compared: Sequence[Compared]) -> str:
+    # Each source once, with its own words, as the declarations quote it
+    said = dict.fromkeys((each.figure.source, each.figure.quote) for each in compared)
+    return "\n\n".join(
+        f'<blockquote>{shown(text=quote)}<br><a href="{html.escape(source)}">'
+        f"{shown(text=source)}</a></blockquote>"
+        for source, quote in said
+    )
+
+
+def table_view(
+    *, frame: pl.DataFrame, title: str, units: Mapping[str, Unit]
+) -> mo.Html:
+    # The numbers a chart draws, folded away, for a reader its colours fail:
+    # each column of a measure written as its unit says, the rest as they are
+    rows = [
+        tuple(
+            str(value)
+            if column not in units
+            else _written(value=value, unit=units[column])
+            for column, value in zip(frame.columns, row, strict=True)
+        )
+        for row in frame.iter_rows()
+    ]
+    return mo.accordion({title: mo.Html(html_table(header=frame.columns, rows=rows))})
+
+
+def _written(*, value: float, unit: Unit) -> str:
+    if unit is Unit.POUNDS:
+        return pounds(value=value)
+    if unit is Unit.SHARE:
+        return percent(value=value)
+    return whole(value=int(value))
+
+
+def checked_section(*, compared: Sequence[Compared]) -> str:
+    return "\n\n".join(
+        [
+            "## Checked against published work",
+            (
+                "Each figure here was published by an official source, and is"
+                " worked out again from the key it is of as each run judges the"
+                " key: one outside what is allowed holds the key back, so"
+                " readers keep the version before it."
+            ),
+            compared_table(compared=compared),
+            quotes_text(compared=compared),
+        ]
+    )

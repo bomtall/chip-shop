@@ -1,0 +1,69 @@
+name = "derived.price_paid_by_band"
+description = "Sales of residential property in England and Wales counted per region of England, and Wales, price paid category and £1,000 band of price, each placed by its postcode in the newest ONS Postcode Directory, one key per year of sale."
+licence = "OGL-3.0"
+attribution = "Contains HM Land Registry data © Crown copyright and database right. This data is licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.house_prices:by_band"
+
+# Each year of sales by the newest directory, as derived.price_paid_by_lsoa
+# reads them
+[reads]
+"land_registry.price_paid" = "same"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["year", "region_code", "transaction_type", "band_top"]
+
+# The year of sale, the key's, which the rows of several keys are told apart by
+[table.columns.year]
+dtype = "i64"
+
+# A region of England, or Wales, by its GSS code, and Scotland for the few
+# sales on the border the directory places there
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The label of land_registry.price_paid, which judges it
+[table.columns.transaction_type]
+dtype = "str"
+
+# The highest price in the band, which holds the prices above the band below
+# it up to and including this, as stamp duty's thresholds do
+[table.columns.band_top]
+dtype = "i64"
+kind = "money_gbp"
+
+[table.columns.sales]
+dtype = "i64"
+
+# A postcode the directory holds twice places a sale twice, which a count per
+# band hides
+[[table.validators]]
+name = "lookup_key_unique"
+params = { lookup = "ons.postcode_directory", columns = ["postcode"] }
+
+# The sales placed in no region, as derived.price_paid_by_region counts them:
+# on the real data, 1995 to 2026, at most 0.54% of a year's
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "sales", base = "land_registry.price_paid", max_change = 0.01, change = "share" }
+
+# The ONS's median prices, of standard sales alone, as it leaves out the
+# additional category. Each band's top is at most £999 above the middle sale,
+# under 0.35% of these medians. On the real data the band holding the middle
+# sale tops at £287,000 in 2023 and £291,000 in 2024 in England and Wales,
+# 0.17% above each, and at £530,000 in London in 2024, as published; 2025,
+# £300,000 against £295,000, is left out, as more of its sales have been
+# registered since. Within 0.5%, which still catches the additional category
+# counted in, as that moves 2024's median to £280,000, 3.6% below
+[[table.validators]]
+name = "published_median"
+params = { key = "2023", label = "The median price paid in England and Wales in 2023, in Table 1a's row England and Wales, column Year ending Dec 2023", column = "band_top", weight = "sales", where = ["transaction_type=standard_price_paid_entry"], published = 286500, max_change = 0.005, change = "share", source = "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/housing/datasets/medianhousepricesforadministrativegeographies/yearendingmarch2026/medianpricepaidforadministrativegeographies.xlsx", quote = "Table 1a - Median price paid by region and country, year ending December 1995 to year ending March 2026" }
+
+[[table.validators]]
+name = "published_median"
+params = { key = "2024", label = "The median price paid in England and Wales in 2024, in Table 1a's row England and Wales, column Year ending Dec 2024", column = "band_top", weight = "sales", where = ["transaction_type=standard_price_paid_entry"], published = 290500, max_change = 0.005, change = "share", source = "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/housing/datasets/medianhousepricesforadministrativegeographies/yearendingmarch2026/medianpricepaidforadministrativegeographies.xlsx", quote = "Table 1a - Median price paid by region and country, year ending December 1995 to year ending March 2026" }
+
+[[table.validators]]
+name = "published_median"
+params = { key = "2024", label = "The median price paid in London in 2024, in Table 1a's row London, column Year ending Dec 2024", column = "band_top", weight = "sales", where = ["region_code=E12000007", "transaction_type=standard_price_paid_entry"], published = 530000, max_change = 0.005, change = "share", source = "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/housing/datasets/medianhousepricesforadministrativegeographies/yearendingmarch2026/medianpricepaidforadministrativegeographies.xlsx", quote = "Table 1a - Median price paid by region and country, year ending December 1995 to year ending March 2026" }

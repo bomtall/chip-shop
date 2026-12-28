@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **16.0**, waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 16.1a, 16.2a, 16.3a, 16.4b and 16.5a to 16.5g are merged.
+Current step: **12.4**, waiting for review, then the 12.5 batch, stacked on 12.4. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 16.0, 16.1a, 16.2a, 16.3a, 16.4b and 16.5a to 16.5g are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -199,13 +199,19 @@ Independent of phases 2 to 9. Needs only phase 1.
 
 ## Phase 12: Explore and dashboards
 
+Decided 2026-12-28: the subject dashboards start now, ahead of phases 10 and 11 and of steps 12.1 to 12.3. Step 12.4 first, then 12.5a to 12.5e as one batch stacked on it, each its own branch, built from the chart components and the published-figure checks 12.4 settles.
+
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☐ | 12.1 | The large-data components in `fryer.ui` | Each handles the full price paid data |
 | ☐ | 12.2 | The Explore page, generated per asset | Any asset can be filtered, charted and paged |
 | ☐ | 12.3 | The Asset page completed | Keys by state, history, profile over time |
-| ☐ | 12.4 | The first aggregate asset and the first subject dashboard | The dashboard reads the aggregate, not the base table |
-| ☐ | 12.5 | Further subject dashboards | One per dataset worth one |
+| ◐ | 12.4 | The first aggregate assets and the first subject dashboard, house prices: sales counted per region and price band, checked against figures the ONS and the government published, and shown with altair charts in the console | The dashboard reads the aggregates, not the base table |
+| ☐ | 12.5a | The crime dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5b | The road collisions dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5c | The schools dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5e | The world dashboard and its aggregates | As 12.4 |
 
 ## Phase 13: Hardening
 
@@ -246,7 +252,7 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ◐ | 16.0 | Spreadsheets read: XLSX and ODS through fastexcel, a table found by its declared sheet and header cell, and the `http_spreadsheet` pattern | Tables read from XLSX and ODS fixtures are cleaned as their columns declare, and a renamed sheet, a moved table or an error cell fails loudly |
+| ☑ | 16.0 | Spreadsheets read: XLSX and ODS through fastexcel, a table found by its declared sheet and header cell, and the `http_spreadsheet` pattern | Tables read from XLSX and ODS fixtures are cleaned as their columns declare, and a renamed sheet, a moved table or an error cell fails loudly |
 | ☑ | 16.1a | The ONS time series datasets (`catalogue/uk.csv`, source `ons`), each one wide CSV, through the `ons_time_series` pattern | As 16.1b, a new release being found by its ETag |
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
 | ☑ | 16.2a | GOV.UK statistical data sets published as CSV (`govuk`), each found on its page through the Content API by the `govuk_attachment` pattern: DESNZ's stacked electricity and gas consumption by region and by strategic authority, Defra's straights feed prices and its wholesale fruit and vegetable prices | As 16.1b, a new release being found by its attachment's new url |

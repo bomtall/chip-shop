@@ -21,6 +21,7 @@ from fryer.validate.distribution import (
 )
 from fryer.validate.formats import TextFormat
 from fryer.validate.primary_key import PrimaryKeyNotNull, PrimaryKeyUnique
+from fryer.validate.published import PublishedMedian, PublishedShare
 from fryer.validate.raw_checks import (
     RawFieldCount,
     RawNotEmpty,
@@ -87,6 +88,8 @@ VALIDATORS: Mapping[ValidatorName, type[Validator]] = {
         LookupKeyUnique,
         TotalConserved,
         RowsConserved,
+        PublishedShare,
+        PublishedMedian,
     )
 }
 

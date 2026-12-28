@@ -1,0 +1,159 @@
+import marimo as mo
+import polars as pl
+import pytest
+
+from fryer.core.ids import ContentHash
+from fryer.run.output import AssetFreshness
+from fryer.ui.charts import Unit
+from fryer.ui.dashboard import (
+    compared_table,
+    keys_text,
+    licence_text,
+    picker,
+    quotes_text,
+    table_view,
+    version_text,
+)
+from fryer.ui.house_prices import BY_BAND, BY_REGION
+from fryer.ui.published import Compared, Outcome
+from fryer.ui.snapshot import Published
+from fryer.ui.written import figure_text, percent, pounds, whole
+from tests.examples.golden import declaration
+from tests.store.sample_export import sample_time, synthetic_hash
+from tests.ui.space import read
+from tests.ui.test_compared import FIGURES, SNAPSHOT
+
+CONTENT = ContentHash(synthetic_hash(label="regions 2024"))
+
+
+class Address(dict[str, str]):
+    # A page's query, as mo.query_params keeps it
+    def set(self, key: str, value: str, /) -> None:
+        self[key] = value
+
+
+@pytest.mark.parametrize(("asked", "picked"), [({"region": "Q2"}, "Q2"), ({}, "Q1")])
+def test_a_picker_starts_at_the_address_s_choice_or_else_the_first(
+    asked: dict[str, str], picked: str
+) -> None:
+    chosen = picker(
+        label="Region",
+        options={"First": "Q1", "Second": "Q2"},
+        params=Address(asked),
+        name="region",
+    )
+
+    assert chosen.value == picked
+
+
+def test_a_picker_ignores_a_choice_it_does_not_offer() -> None:
+    chosen = picker(
+        label="Region",
+        options={"First": "Q1"},
+        params=Address({"region": "Q9"}),
+        name="region",
+    )
+
+    assert chosen.value == "Q1"
+
+
+@pytest.mark.parametrize(
+    ("keys", "said"),
+    [(("2026-11",), "key 2026-11"), (("2022", "2021", "2023"), "3 keys, 2021 to 2023")],
+)
+def test_keys_are_said_by_their_ends(keys: tuple[str, ...], said: str) -> None:
+    assert keys_text(keys=keys) == said
+
+
+def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> None:
+    published = Published(
+        asset=BY_REGION,
+        keys={"2024": CONTENT},
+        frame=pl.LazyFrame(),
+        read={"land_registry.price_paid": ("2024",)},
+    )
+    fresh = AssetFreshness(
+        asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)
+    )
+
+    text = read(
+        drawn=mo.md(
+            version_text(snapshot=SNAPSHOT, freshness=[fresh], published=[published])
+        )
+    )
+
+    assert "From the snapshot of run <code>sample-run-3</code>, which started" in text
+    assert (
+        f"<code>{BY_REGION}</code>: key 2024, last changed 2026-11-03T02:08:00Z,"
+        " built from <code>land_registry.price_paid</code> key 2024." in text
+    )
+
+
+def test_a_licence_shared_by_two_assets_is_said_once() -> None:
+    declared = [declaration(asset=asset) for asset in (BY_REGION, BY_BAND)]
+
+    text = licence_text(declarations=declared)
+
+    assert text.count("Licence: OGL") == 1
+
+
+def test_each_figure_is_set_against_what_its_check_measured() -> None:
+    asset, figure = FIGURES[0]
+    rows = [
+        Compared(asset=asset, figure=figure, outcome=Outcome.WITHIN, measured=0.1498),
+        Compared(
+            asset=asset,
+            figure=FIGURES[-1][1],
+            outcome=Outcome.NOT_PUBLISHED,
+            measured=None,
+        ),
+    ]
+
+    table = compared_table(compared=rows)
+
+    assert "<td>0.15</td><td>0.1498</td><td>within 0.005</td><td>within</td>" in read(
+        drawn=mo.md(table)
+    )
+    assert "<td>530,000</td><td>—</td><td>within 0.5% of it</td>" in read(
+        drawn=mo.md(table)
+    )
+
+
+def test_each_source_is_quoted_once_with_its_address() -> None:
+    rows = [
+        Compared(
+            asset=asset, figure=figure, outcome=Outcome.NOT_PUBLISHED, measured=None
+        )
+        for asset, figure in FIGURES
+    ]
+
+    quoted = quotes_text(compared=rows)
+
+    sources = {figure.source for _, figure in FIGURES}
+    quotes = {figure.quote for _, figure in FIGURES}
+    assert quoted.count("<blockquote>") == len(quotes)
+    assert all(f'<a href="{source}">' in quoted for source in sources)
+
+
+def test_a_table_view_writes_each_measure_by_its_unit() -> None:
+    frame = pl.DataFrame(
+        {"band": ["£1 to £1,000"], "sales": [1200], "share": [0.25], "mean": [1500.5]}
+    )
+
+    drawn = table_view(
+        frame=frame,
+        title="The numbers",
+        units={"sales": Unit.COUNT, "share": Unit.SHARE, "mean": Unit.POUNDS},
+    )
+
+    text = read(drawn=drawn)
+    assert "The numbers" in text
+    assert "<td>£1 to £1,000</td><td>1,200</td><td>25.0%</td><td>£1,500</td>" in text
+
+
+def test_numbers_are_written_as_people_read_them() -> None:
+    assert pounds(value=290_500.4) == "£290,500"
+    assert whole(value=1_234_567) == "1,234,567"
+    assert percent(value=0.0732) == "7.3%"
+    assert figure_text(value=290_500.0) == "290,500"
+    assert figure_text(value=0.149779) == "0.1498"

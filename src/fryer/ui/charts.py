@@ -1,0 +1,286 @@
+from dataclasses import dataclass
+from enum import StrEnum, auto
+from typing import TYPE_CHECKING
+
+import altair as alt
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    import polars as pl
+
+# The look every dashboard's charts share. Text is in the inks, never in a
+# series' colour, which a reader with weak colour vision may not tell apart
+SURFACE = "#ffffff"
+INK = "#191919"
+INK_2 = "#666666"
+GRID = "#e7e7e7"
+AXIS = "#c2c2c2"
+FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+# The slots a chart's series take, in this order and never cycled: a series
+# beyond the last folds into Other, so a colour always means one thing
+CATEGORICAL = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac")
+OTHER = "Other"
+# One hue, light to dark, for a magnitude, as an area shaded by its count
+SEQUENTIAL = ("#dceafb", "#a9cbf4", "#6fa6ea", "#257de0", "#1b5fae", "#123f75")
+# Two hues either side of a grey that means no change, as a rise and a fall
+DIVERGING = (
+    "#123f75",
+    "#257de0",
+    "#a9cbf4",
+    "#efefef",
+    "#f9c3a3",
+    "#f47230",
+    "#9c3f0c",
+)
+# How long a chart is drawn, in pixels; it is as wide as the page
+HEIGHT = 260
+
+
+class ChartError(Exception):
+    pass
+
+
+class Unit(StrEnum):
+    # What a measure counts, which says how its axis and tooltip write it
+    POUNDS = auto()
+    COUNT = auto()
+    SHARE = auto()
+
+
+# d3's formats, with the pound as the currency the chart's locale gives
+_AXIS_FORMAT: Mapping[Unit, str] = {
+    Unit.POUNDS: "$~s",
+    Unit.COUNT: "~s",
+    Unit.SHARE: ".0%",
+}
+_TOOLTIP_FORMAT: Mapping[Unit, str] = {
+    Unit.POUNDS: "$,.0f",
+    Unit.COUNT: ",.0f",
+    Unit.SHARE: ".1%",
+}
+# Months are shown as people write them
+MONTH_FORMAT = "%B %Y"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Measure:
+    # A column a chart plots, and how it is written
+    column: str
+    title: str
+    unit: Unit
+
+
+@dataclass(frozen=True, kw_only=True)
+class Titled:
+    title: str
+    subtitle: str
+
+
+def styled(*, chart: alt.TopLevelMixin) -> alt.TopLevelMixin:
+    # Configured in the chart itself rather than by a theme altair keeps for
+    # the whole process, so a chart looks the same wherever it is drawn
+    return chart.configure(
+        background=SURFACE,
+        font=FONT,
+        padding=8,
+        locale={
+            "number": {
+                "decimal": ".",
+                "thousands": ",",
+                "grouping": [3],
+                "currency": ["£", ""],
+            }
+        },
+        view={"stroke": None},
+        axis={
+            "gridColor": GRID,
+            "domainColor": AXIS,
+            "tickColor": AXIS,
+            "labelColor": INK_2,
+            "titleColor": INK_2,
+            "titleFontWeight": "normal",
+            "labelFontSize": 11,
+            "titleFontSize": 11,
+        },
+        axisX={"grid": False},
+        legend={
+            "orient": "top",
+            "labelColor": INK_2,
+            "titleColor": INK_2,
+            "labelFontSize": 11,
+        },
+        title={
+            "anchor": "start",
+            "color": INK,
+            "subtitleColor": INK_2,
+            "fontSize": 14,
+            "fontWeight": 600,
+            "subtitleFontSize": 12,
+            "offset": 12,
+        },
+        line={"strokeWidth": 2, "strokeCap": "round", "strokeJoin": "round"},
+        bar={"cornerRadiusEnd": 4},
+    )
+
+
+def series_scale(*, series: Sequence[str]) -> alt.Scale:
+    # Every series the chart could show, in a fixed order, so one a filter
+    # leaves out does not repaint the rest
+    if len(series) > len(CATEGORICAL):
+        msg = (
+            f"{len(series)} series, but a chart has {len(CATEGORICAL)} colours:"
+            f" fold the rest into {OTHER} first"
+        )
+        raise ChartError(msg)
+    return alt.Scale(domain=list(series), range=list(CATEGORICAL[: len(series)]))
+
+
+def axis_of(*, measure: Measure) -> alt.Axis:
+    return alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=6)
+
+
+def tooltip_of(*, measure: Measure) -> alt.Tooltip:
+    return alt.Tooltip(
+        f"{measure.column}:Q", title=measure.title, format=_TOOLTIP_FORMAT[measure.unit]
+    )
+
+
+def monthly_lines(
+    *,
+    frame: pl.DataFrame,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw one line per series by month, on one axis, from frame's columns.
+
+    frame has month, series and the measure's column. A tooltip lists every
+    series at the month the pointer is nearest, so no line has to be hit.
+    """
+    nearest = alt.selection_point(
+        nearest=True,
+        on="pointermove",
+        fields=["month"],
+        empty=False,
+        clear="pointerout",
+    )
+    month = alt.X("month:T", title=None)
+    lines = alt.Chart(frame, mark=alt.MarkDef(type="line")).encode(
+        x=month,
+        y=_y(measure=measure),
+        color=_colour(series=series),
+        tooltip=[
+            alt.Tooltip("month:T", title="Month", format=MONTH_FORMAT),
+            alt.Tooltip("series:N", title="Series"),
+            tooltip_of(measure=measure),
+        ],
+    )
+    # One rule a month across every series, wide and unseen, which the
+    # pointer finds the nearest of
+    hit = (
+        alt.Chart(frame, mark=alt.MarkDef(type="rule", strokeWidth=8, opacity=0))
+        .transform_pivot("series", value=measure.column, groupby=["month"])
+        .encode(
+            x=month,
+            tooltip=[
+                alt.Tooltip("month:T", title="Month", format=MONTH_FORMAT),
+                *(
+                    tooltip_of(
+                        measure=Measure(column=name, title=name, unit=measure.unit)
+                    )
+                    for name in series
+                ),
+            ],
+        )
+        .add_params(nearest)
+    )
+    rule = (
+        alt.Chart(frame, mark=alt.MarkDef(type="rule", color=AXIS, strokeWidth=1))
+        .encode(x=month)
+        .transform_filter(nearest)
+    )
+    return _framed(chart=alt.LayerChart(layer=[lines, rule, hit]), titled=titled)
+
+
+def yearly_lines(
+    *,
+    frame: pl.DataFrame,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    # A point a year, each marked, with a tooltip of its own
+    mark = alt.MarkDef(type="line", point=alt.OverlayMarkDef(filled=True, size=64))
+    chart = alt.Chart(frame, mark=mark).encode(
+        # A number, so a long run of years is labelled every few, not each
+        x=alt.X(
+            "year:Q",
+            title=None,
+            scale=alt.Scale(zero=False, nice=False),
+            axis=alt.Axis(format="d", tickMinStep=1),
+        ),
+        y=_y(measure=measure),
+        color=_colour(series=series),
+        tooltip=[
+            alt.Tooltip("year:Q", title="Year", format="d"),
+            alt.Tooltip("series:N", title="Series"),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return _framed(chart=chart, titled=titled)
+
+
+def band_bars(
+    *, frame: pl.DataFrame, measure: Measure, counted: Measure, titled: Titled
+) -> alt.TopLevelMixin:
+    """Draw a bar per price band, from its bottom to its top, as a histogram.
+
+    frame has band_bottom, band_top, the band's label as band, and the
+    columns of the measure drawn and of what it counts.
+    """
+    # Square ended, as the bars of a histogram touch
+    mark = alt.MarkDef(type="bar", color=CATEGORICAL[0], cornerRadiusEnd=0)
+    chart = alt.Chart(frame, mark=mark).encode(
+        x=alt.X(
+            "band_bottom:Q",
+            bin="binned",
+            title="Price paid",
+            axis=alt.Axis(format=_AXIS_FORMAT[Unit.POUNDS]),
+        ),
+        x2="band_top:Q",
+        y=_y(measure=measure),
+        tooltip=[
+            alt.Tooltip("band:N", title="Price band"),
+            tooltip_of(measure=counted),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return _framed(chart=chart, titled=titled)
+
+
+def _y(*, measure: Measure) -> alt.Y:
+    return alt.Y(
+        f"{measure.column}:Q", title=measure.title, axis=axis_of(measure=measure)
+    )
+
+
+def _colour(*, series: Sequence[str]) -> alt.Color:
+    # A legend names the series once there are two
+    return alt.Color(
+        "series:N",
+        scale=series_scale(series=series),
+        sort=list(series),
+        title=None,
+        legend=alt.Legend() if len(series) > 1 else None,
+    )
+
+
+def _framed(*, chart: alt.Chart | alt.LayerChart, titled: Titled) -> alt.TopLevelMixin:
+    return styled(
+        chart=chart.properties(
+            title=alt.Title(titled.title, subtitle=titled.subtitle),
+            height=HEIGHT,
+            width="container",
+        )
+    )

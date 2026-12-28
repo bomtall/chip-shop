@@ -7,6 +7,7 @@ import time
 from contextlib import contextmanager
 from enum import StrEnum
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 import httpx
 
@@ -41,6 +42,8 @@ class Page(StrEnum):
     PROMOTION = "promotion.py"
     VERSION = "version.py"
     LOOKUP = "lookup.py"
+    # The subject dashboards, in a folder of their own within the console's
+    HOUSE_PRICES = "dashboards/house_prices.py"
 
 
 def sample_space(*, folder: Path) -> Path:
@@ -73,7 +76,7 @@ def page_text(*, page: Page, root: Path, monkeypatch: pytest.MonkeyPatch) -> str
     # what it shows is its last cell's output, as a person reads it
     monkeypatch.setattr(sys, "argv", [page, "--root", str(root)])
     spec = importlib.util.spec_from_file_location(
-        page.removesuffix(".py"), CONSOLE / page
+        page.removesuffix(".py").replace("/", "."), CONSOLE / page
     )
     assert spec is not None
     assert spec.loader is not None
@@ -115,8 +118,9 @@ def address(*, console: Console) -> str:
 
 
 def page_address(*, served: str, page: Page) -> str:
-    # As marimo's home page links each page of the folder it serves
-    return f"{served}?file={page}"
+    # As marimo's home page links each page of the folder it serves, the
+    # slash before a page in a folder within it escaped
+    return f"{served}?file={quote(page, safe='')}"
 
 
 def wait_until_served(*, console: Console) -> None:

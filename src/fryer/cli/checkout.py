@@ -31,7 +31,8 @@ DATASETS = CHECKOUT / "datasets"
 WAIVERS = CHECKOUT / "waivers.toml"
 # What decides a commit's data ids: its source, its declarations and its lock
 TREE = ("src", "datasets", "pyproject.toml", "uv.lock")
-# The marimo apps, one per console page
+# The marimo apps, one per console page, the subject dashboards in a folder
+# within it, all served together
 CONSOLE = CHECKOUT / "console"
 
 

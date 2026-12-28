@@ -69,6 +69,8 @@ READS: Mapping[ValidatorName, Reads] = {
     ValidatorName.LOOKUP_KEY_UNIQUE: Reads.DATA,
     ValidatorName.TOTAL_CONSERVED: Reads.DATA,
     ValidatorName.ROWS_CONSERVED: Reads.DATA,
+    ValidatorName.PUBLISHED_SHARE: Reads.DATA,
+    ValidatorName.PUBLISHED_MEDIAN: Reads.DATA,
 }
 
 
