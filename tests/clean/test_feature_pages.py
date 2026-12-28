@@ -248,6 +248,21 @@ def test_pages_without_features_fail_the_build(tmp_path: Path) -> None:
     assert "the pages hold no features" in str(raised.value)
 
 
+def test_features_without_properties_are_rows_of_their_shapes(
+    tmp_path: Path,
+) -> None:
+    bare = [
+        {"type": "Feature", "geometry": geometry, "properties": {}}
+        for geometry in (POINT, OTHER_POINT)
+    ]
+
+    read = _read(tmp_path=tmp_path, pages=[_page(*bare)])
+
+    assert read.to_dict(as_series=False) == {
+        "geometry": [wkb_of(geometry=POINT), wkb_of(geometry=OTHER_POINT)]
+    }
+
+
 def test_a_property_named_as_the_geometry_column_fails_the_build(
     tmp_path: Path,
 ) -> None:

@@ -19,12 +19,14 @@ class TextColumns:
     # and every other must have them, so one that adds or drops a field is
     # refused rather than read with nulls. A row and its fields are named as
     # the source's are, a record's fields or a feature's properties, in what
-    # is refused
+    # is refused. The rows are counted apart from the columns, so rows with no
+    # fields still make a frame of that many rows
 
     def __init__(self, *, row: str, fields: str) -> None:
         self._row = row
         self._fields = fields
         self._columns: dict[str, list[str | None]] | None = None
+        self._rows = 0
 
     def add(self, *, values: dict[str, str | None]) -> None:
         if self._columns is None:
@@ -36,13 +38,15 @@ class TextColumns:
             raise CleanError(msg)
         for name, value in values.items():
             self._columns[name].append(value)
+        self._rows += 1
 
     def frame(self) -> pl.DataFrame:
         if self._columns is None:
             msg = f"the pages hold no {self._row}s"
             raise CleanError(msg)
-        return pl.DataFrame(
-            self._columns, schema=dict.fromkeys(self._columns, pl.String)
+        return pl.DataFrame(height=self._rows).with_columns(
+            pl.Series(name, values, dtype=pl.String)
+            for name, values in self._columns.items()
         )
 
 

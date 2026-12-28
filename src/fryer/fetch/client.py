@@ -187,8 +187,9 @@ class HttpClient:
                     response.close()
                 return
             response.close()
-            hop = redirected(url=hop, location=response.headers["location"])
-        msg = f"{hop} was reached after more than {MOST_REDIRECTS} redirects"
+            hop = redirected(url=hop, location=response.headers["location"], asked=url)
+        shown = recorded(url=hop, asked=url)
+        msg = f"{shown} was reached after more than {MOST_REDIRECTS} redirects"
         raise FetchError(msg)
 
     def _send(
@@ -197,7 +198,7 @@ class HttpClient:
         # url is this hop, of a request for asked. A hop followed is named in
         # a failure only as recorded() shows it, as a link signed for a while
         # carries its credential in its query
-        host = declared_host(url=url, hosts=source.hosts)
+        host = declared_host(url=url, asked=asked, hosts=source.hosts)
         shown = recorded(url=url, asked=asked)
         interval = self._policy.interval
         if obey_robots:

@@ -112,3 +112,37 @@ def test_a_robots_txt_is_read_no_further_than_its_largest() -> None:
         pytest.fail("read past the largest")
 
     assert text_of(chunks=chunks()) == kept.decode()
+
+
+# Past the digits Python converts, then a request rate, which the parser
+# reads as numbers too
+@pytest.mark.parametrize(
+    "line", ["Crawl-delay: " + "9" * 5000, "Request-rate: " + "9" * 5000 + "/1"]
+)
+def test_a_delay_too_long_to_read_is_given_up_on(line: str) -> None:
+    with pytest.raises(FetchError) as raised:
+        Robots(status=200, text=f"User-agent: *\n{line}\n")
+
+    assert "robots.txt asks for a delay too long to read as a number" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("end", [b"\r", b"\r\n"])
+def test_a_robots_txt_is_cut_on_any_line_end(end: bytes) -> None:
+    kept = b"User-agent: *" + end + b"Disallow: /" + end
+    padding = b"#" * LARGEST + end
+
+    text = text_of(chunks=(kept, padding))
+
+    assert text == kept.decode()
+    assert not Robots(status=200, text=text).allows(url=FILE)
+
+
+def test_a_robots_txt_with_no_line_end_within_its_largest_is_refused() -> None:
+    with pytest.raises(FetchError) as raised:
+        text_of(chunks=(b"#" * LARGEST, b"#\nUser-agent: *\nDisallow: /\n"))
+
+    assert f"robots.txt has no line end in its first {LARGEST} bytes" in str(
+        raised.value
+    )

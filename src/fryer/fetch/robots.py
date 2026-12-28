@@ -27,7 +27,14 @@ class Robots:
 
     def __init__(self, *, status: int, text: str) -> None:
         self._parser = RobotFileParser()
-        self._parser.parse(_rules(status=status, text=text))
+        # The parser reads a crawl delay or request rate with int(), which
+        # refuses one of more digits than Python converts. Such a delay is
+        # longer than any run waits, so it is refused as a long one is
+        try:
+            self._parser.parse(_rules(status=status, text=text))
+        except ValueError as error:
+            msg = "robots.txt asks for a delay too long to read as a number"
+            raise FetchError(msg) from error
 
     def allows(self, *, url: str) -> bool:
         return self._parser.can_fetch(AGENT, url)
@@ -62,12 +69,19 @@ def _rules(*, status: int, text: str) -> tuple[str, ...]:
 
 
 def text_of(*, chunks: Iterable[bytes]) -> str:
-    # The lines that end within the first LARGEST bytes. A line cut through is
-    # left out, as half a rule may allow what the whole one does not
+    # The lines that end within the first LARGEST bytes, a line ending in CR,
+    # LF or both, as RFC 9309 and the parser have it. A line cut through is
+    # left out, as half a rule may allow what the whole one does not. With no
+    # line end that far, there is no whole line to keep, and keeping none
+    # would allow everything the rules past it may refuse, so it is refused
     kept = bytearray()
     for chunk in chunks:
         kept += chunk
         if len(kept) > LARGEST:
-            del kept[kept.rfind(b"\n", 0, LARGEST) + 1 :]
+            end = max(kept.rfind(b"\n", 0, LARGEST), kept.rfind(b"\r", 0, LARGEST))
+            if end < 0:
+                msg = f"robots.txt has no line end in its first {LARGEST} bytes"
+                raise FetchError(msg)
+            del kept[end + 1 :]
             break
     return kept.decode("utf-8", errors="replace")

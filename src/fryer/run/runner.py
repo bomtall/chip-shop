@@ -434,6 +434,7 @@ class _Run:
             fetches=self._fetches,
             checks=self._checks,
             entries=self.ledger.read(row_type=SnapshotEntryRow),
+            steps=self.ledger.read(row_type=StepRow),
         )
         # A run with no raw readers see asked nothing, so says nothing of it
         if probes.heads or probes.stale:

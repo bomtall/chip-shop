@@ -141,7 +141,14 @@ def test_a_source_that_changed_or_cannot_tell_is_stale(
     probed: Probed, why: str
 ) -> None:
     assert (
-        stale_reason(probed=probed, fetches=[FETCHED], held=OLD, checks=[], entries=[])
+        stale_reason(
+            probed=probed,
+            fetches=[FETCHED],
+            held=OLD,
+            checks=[],
+            entries=[],
+            rollbacks=frozenset(),
+        )
         == why
     )
     assert not unchanged(probed=probed, fetch=FETCHED)
@@ -158,23 +165,40 @@ def test_a_source_that_changed_or_cannot_tell_is_stale(
 )
 def test_a_source_as_last_fetched_is_not_stale(probed: Probed) -> None:
     assert (
-        stale_reason(probed=probed, fetches=[FETCHED], held=OLD, checks=[], entries=[])
+        stale_reason(
+            probed=probed,
+            fetches=[FETCHED],
+            held=OLD,
+            checks=[],
+            entries=[],
+            rollbacks=frozenset(),
+        )
         is None
     )
     assert unchanged(probed=probed, fetch=FETCHED)
 
 
 def test_a_key_with_no_fetch_on_record_is_stale() -> None:
-    assert stale_reason(probed=SAME, fetches=[], held=OLD, checks=[], entries=[]) == (
-        "no fetch of it is on record to compare the source with"
-    )
+    assert stale_reason(
+        probed=SAME,
+        fetches=[],
+        held=OLD,
+        checks=[],
+        entries=[],
+        rollbacks=frozenset(),
+    ) == ("no fetch of it is on record to compare the source with")
 
 
 def test_it_is_compared_with_the_newest_fetch() -> None:
     older = FETCHED.model_copy(update={"etag": '"v0"'})
 
     assert stale_reason(
-        probed=SAME, fetches=[older, FETCHED], held=OLD, checks=[], entries=[]
+        probed=SAME,
+        fetches=[older, FETCHED],
+        held=OLD,
+        checks=[],
+        entries=[],
+        rollbacks=frozenset(),
     ) is (None)
 
 
@@ -187,9 +211,29 @@ def test_a_fetch_a_killed_run_left_unpublished_is_stale_to_be_taken_up() -> None
         held=OLD,
         checks=[_check(fetch=newer, passed=True)],
         entries=[_entry(run=FIRST, content=OLD)],
+        rollbacks=frozenset(),
     )
 
     assert why == f"fetched again by run {SECOND}, which did not publish it"
+
+
+def test_content_a_newer_fetch_replaced_was_not_withdrawn_by_a_rollback() -> None:
+    # Published, replaced by what the source sent next, then sent again and
+    # left unpublished: no rollback ran, so none is named
+    first = _fetch(run=FIRST, content=NEW)
+    second = _fetch(run=SECOND, content=OLD)
+    third = _fetch(run=THIRD, content=NEW)
+
+    why = stale_reason(
+        probed=SAME,
+        fetches=[first, second, third],
+        held=OLD,
+        checks=[_check(fetch=third, passed=True)],
+        entries=[_entry(run=FIRST, content=NEW), _entry(run=SECOND, content=OLD)],
+        rollbacks=frozenset(),
+    )
+
+    assert why == f"fetched again by run {THIRD}, which did not publish it"
 
 
 def test_a_fetch_a_rollback_withdrew_is_stale_to_be_taken_up_and_says_so() -> None:
@@ -208,6 +252,7 @@ def test_a_fetch_a_rollback_withdrew_is_stale_to_be_taken_up_and_says_so() -> No
             _entry(run=FOURTH, content=NEW),
             _entry(run=FIFTH, content=OLD),
         ],
+        rollbacks=frozenset({THIRD, FIFTH}),
     )
 
     assert why == (
@@ -226,6 +271,7 @@ def test_a_held_download_the_source_still_offers_is_not_fetched_again() -> None:
         held=OLD,
         checks=[_check(fetch=newer, passed=False)],
         entries=[],
+        rollbacks=frozenset(),
     )
 
     assert why is None
@@ -263,6 +309,7 @@ def _probe_held(
             fetches=(FETCHED,),
             checks=(),
             entries=(),
+            steps=(),
         )
 
 
