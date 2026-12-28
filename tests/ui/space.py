@@ -97,11 +97,16 @@ def sample_console(*, folder: Path) -> Console:
 
 
 def console_of(*, folder: Path, root: Path) -> Console:
-    # Every page, as fryer ui serves them, over root. marimo writes its
-    # config, logs and state where the XDG folders say, so a test keeps them
-    # in its own folder
+    # Every page, as fryer ui serves them, over root
+    return pages_console(folder=folder, pages=CONSOLE, root=root)
+
+
+def pages_console(*, folder: Path, pages: Path, root: Path) -> Console:
+    # The pages of a folder, served as fryer ui serves the console's. marimo
+    # writes its config, logs and state where the XDG folders say, so a test
+    # keeps them in its own folder
     return Console(
-        pages=CONSOLE,
+        pages=pages,
         root=root,
         port=free_port(),
         environ={
@@ -117,7 +122,7 @@ def address(*, console: Console) -> str:
     return f"http://{HOST}:{console.port}/"
 
 
-def page_address(*, served: str, page: Page) -> str:
+def page_address(*, served: str, page: str) -> str:
     # As marimo's home page links each page of the folder it serves, the
     # slash before a page in a folder within it escaped
     return f"{served}?file={quote(page, safe='')}"

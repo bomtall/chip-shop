@@ -51,11 +51,13 @@ class Unit(StrEnum):
     SHARE = auto()
 
 
-# d3's formats, with the pound as the currency the chart's locale gives
+# d3's formats, with the pound as the currency the chart's locale gives. A
+# share gives no precision, so Vega takes it from the step between ticks, and
+# 0.5%, 1% and 1.5% are never all written 1%, nor 0.05% and 0.1% both 0.1%
 _AXIS_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$~s",
     Unit.COUNT: "~s",
-    Unit.SHARE: ".0%",
+    Unit.SHARE: "~%",
 }
 _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$,.0f",

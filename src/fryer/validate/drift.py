@@ -27,11 +27,16 @@ class Change(StrEnum):
     AMOUNT = auto()
 
 
+def allowed_change(*, centre: float, change: Change, max_change: float) -> float:
+    # The most a value may be either side of centre
+    return max_change * abs(centre) if change is Change.SHARE else max_change
+
+
 def within_change(
     *, value: float, centre: float, change: Change, max_change: float
 ) -> bool:
     # Both ends included
-    allowed = max_change * abs(centre) if change is Change.SHARE else max_change
+    allowed = allowed_change(centre=centre, change=change, max_change=max_change)
     return abs(value - centre) <= allowed
 
 

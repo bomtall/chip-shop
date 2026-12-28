@@ -87,9 +87,7 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
         else declarations
         | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
     )
-    held = by_band.frame.select(
-        pl.col("year").unique().implode(), pl.col("region_code").unique().implode()
-    ).collect()
+    years = by_band.frame.select(pl.col("year").unique()).collect()["year"]
     return HousePrices(
         snapshot=snapshot,
         by_region=by_region,
@@ -97,8 +95,10 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
         declarations=tuple(shown.values()),
         freshness=freshness(exported=found),
         compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
-        regions=prices.region_choices(regions=held["region_code"][0]),
-        years=_years(years=held["year"][0], published_in=snapshot.run.started_at.year),
+        regions=prices.region_choices(
+            regions=prices.held_regions(by_band=by_band.frame)
+        ),
+        years=_years(years=years),
         outlines=outlines,
         areas=None
         if outlines is None
@@ -106,11 +106,10 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
     )
 
 
-def _years(*, years: Iterable[int], published_in: int) -> tuple[str, ...]:
-    # The year summed up first, then the years before it, newest first
-    summed = prices.summary_year(years=years, published_in=published_in)
-    rest = sorted((year for year in years if year != summed), reverse=True)
-    return tuple(str(year) for year in (summed, *rest))
+def _years(*, years: Iterable[int]) -> tuple[str, ...]:
+    # Newest first, so the page opens on the newest year, which its text
+    # says holds only the sales registered so far
+    return tuple(str(year) for year in sorted(years, reverse=True))
 
 
 def region_picker(
@@ -191,11 +190,18 @@ def year_text(*, numbers: prices.YearInNumbers | None, named: str, year: int) ->
     heading = f"## {shown(text=named)} in {year}\n\n"
     if numbers is None:
         return f"{heading}No standard sale of {year} is published here."
+    sales = whole(value=numbers.sales)
+    registered = (
+        f"{year} is the newest year here, which holds only the sales registered"
+        f" so far: {sales} standard sales."
+        if numbers.so_far
+        else f"{sales} standard sales were registered."
+    )
     return (
-        heading + f"{whole(value=numbers.sales)} standard sales were registered. The"
-        f" middle one was in the price band up to {pounds(value=numbers.median)},"
-        f" {_against(numbers=numbers)}. Their mean price was"
-        f" {pounds(value=numbers.mean)}, and {percent(value=numbers.new_share)}"
+        heading + f"{registered} The middle one was in the price band up to"
+        f" {pounds(value=numbers.median)}, {_against(numbers=numbers)}. Their"
+        f" mean price was {pounds(value=numbers.mean)}, and"
+        f" {percent(value=numbers.new_share)}"
         f" of them were new builds. {whole(value=numbers.additional)} more were"
         " additional sales, as repossessions and sales to companies are, which"
         " no figure here counts."
@@ -206,27 +212,33 @@ def _against(*, numbers: prices.YearInNumbers) -> str:
     before, year = numbers.median_before, numbers.year
     if before is None:
         return f"in the first year of sales here, {year}"
+    # The newest year's change is of the sales registered so far
+    so_far = " so far" if numbers.so_far else ""
     if before == numbers.median:
-        return f"as in {year - 1}"
+        return f"as in {year - 1}{so_far}"
     rise = numbers.median / before - 1
     moved = "above" if rise > 0 else "below"
-    return f"{percent(value=abs(rise))} {moved} {year - 1}'s"
+    return f"{percent(value=abs(rise))} {moved} {year - 1}'s{so_far}"
 
 
 def _across_regions(*, house: HousePrices, year: int) -> list[object]:
     medians = prices.regional_medians(by_band=house.by_band.frame, year=year)
-    table = table_view(
-        frame=medians.select("region", "median"),
-        title=f"Median price by region in {year}",
-        units={"median": Unit.POUNDS},
-    )
+    outside = prices.outside_sales(by_band=house.by_band.frame, year=year)
+    tabled = [
+        table_view(
+            frame=medians.select("region", "median"),
+            title=f"Median price by region in {year}",
+            units={"median": Unit.POUNDS},
+        ),
+        *([mo.md(outside_text(sales=outside))] if outside else []),
+    ]
     if house.areas is None:
         return [
             mo.md(
                 f"No map of the regions is drawn, as the snapshot holds no"
                 f" {REGIONS} {OUTLINES} to outline them."
             ),
-            table,
+            *tabled,
         ]
     return [
         area_map(
@@ -241,8 +253,16 @@ def _across_regions(*, house: HousePrices, year: int) -> list[object]:
                 ),
             ),
         ),
-        table,
+        *tabled,
     ]
+
+
+def outside_text(*, sales: int) -> str:
+    return (
+        f"{whole(value=sales)} standard sales the postcode directory places outside"
+        " England and Wales count in England and Wales's figures, but in no"
+        " region's."
+    )
 
 
 def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
@@ -253,7 +273,7 @@ def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
     return [
         monthly_lines(
             frame=sales,
-            series=list(prices.PROPERTY_TYPES.values()),
+            series=prices.property_series(sales=sales),
             measure=Measure(column="sales", title="Sales", unit=Unit.COUNT),
             titled=Titled(
                 title="Sales each month",
@@ -287,13 +307,14 @@ def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
         ),
         yearly_lines(
             frame=medians,
-            series=medians["series"].unique(maintain_order=True).to_list(),
+            series=prices.yearly_series(region=region),
             measure=Measure(column="median", title="Median price", unit=Unit.POUNDS),
             titled=Titled(
                 title="Median price each year",
                 subtitle=(
                     f"The top of the {pounds(value=BAND)} band holding the middle"
-                    " standard sale"
+                    " standard sale; the newest year holds only the sales"
+                    " registered so far"
                 ),
             ),
         ),

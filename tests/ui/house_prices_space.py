@@ -12,12 +12,12 @@ from fryer.store.lookup import ACCESS_CLASS
 from fryer.ui.areas import REGIONS
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from tests.cli.commits import NO_COMMITS
-from tests.cli.fixture import CODE, LAND_REGISTRY, RANGE, WAIVERS, Served
+from tests.cli.fixture import CODE, LAND_REGISTRY, RANGE, SALES, WAIVERS, Served
 from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures, input_fixtures
 from tests.examples.zipped import zip_folder
 from tests.fetch.local import CSV, Reply, Routes, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
-from tests.run.test_discovery import RELEASES, SEARCH
+from tests.run.test_discovery import POSTCODES, RELEASES, SEARCH
 from tests.run.test_runner import ROOMY
 from tests.run.test_runner_features import LAYER, PUBLISHED
 
@@ -27,9 +27,6 @@ if TYPE_CHECKING:
     from fryer.run.output import RunOutput
 
 GEOJSON = "application/json; charset=utf-8"
-
-SALES = "land_registry.price_paid"
-POSTCODES = "ons.postcode_directory"
 # The examples of both aggregates bring the same years of sales
 SOLD = input_fixtures(asset=BY_REGION, read=SALES)
 OUTLINED = fixtures(asset=REGIONS)

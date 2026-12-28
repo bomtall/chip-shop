@@ -3,11 +3,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.run.code import derived_build
+from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.validate.attached import table_validators
 from fryer.validate.kinds import identifier_columns
 from fryer.validate.profiler import profile_data
 from fryer.validate.published import PublishedFigure
 from fryer.validate.validator import Baseline, Subject, ValidatorName
+from tests.cli.fixture import SALES
 from tests.examples.corrupted import Found, judged
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
@@ -18,15 +20,12 @@ from tests.examples.golden import (
     fixtures,
     input_fixtures,
 )
+from tests.run.test_discovery import POSTCODES
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-BY_REGION = "derived.price_paid_by_region"
-BY_BAND = "derived.price_paid_by_band"
 ASSETS = (BY_REGION, BY_BAND)
-SALES = "land_registry.price_paid"
-POSTCODES = "ons.postcode_directory"
 KEYS = [(asset, key) for asset in ASSETS for key in derived_keys(asset=asset)]
 CONSERVED = frozenset({ValidatorName.ROWS_CONSERVED, ValidatorName.TOTAL_CONSERVED})
 INPUT_KEYS = [
