@@ -1,0 +1,14 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every World
+# Bank indicator shares are shown in world_bank.population
+
+# The checks
+
+[[variants]]
+name = "every_research_spending_as_a_share"
+key = "GB.XPD.RSDV.GD.ZS"
+# A hundredth of each, as a share of one rather than per cent
+caught_by = [{ validator = "median", column_name = "value" }]

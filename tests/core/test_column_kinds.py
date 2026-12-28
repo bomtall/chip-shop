@@ -159,8 +159,8 @@ def test_every_problem_is_listed_at_once(tmp_path: Path) -> None:
     problems = _load(tmp_path=tmp_path, text=text).splitlines()
 
     kinds = (
-        "identifier, money_gbp, event_date, postcode, lsoa_code, gss_code,"
-        " latitude, longitude, easting"
+        "identifier, money_gbp, event_date, postcode, lsoa_code,"
+        " lsoa_or_data_zone, gss_code, latitude, longitude, easting"
     )
     suites = "daily_series, monthly_series, yearly_series"
     assert problems[1:] == [

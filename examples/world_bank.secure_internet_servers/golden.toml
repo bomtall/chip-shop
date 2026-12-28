@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"IT.NET.SECR.P6" = "3631b6938c0da43af6d24509b8c4411723eea79bb4aefdcc5294bab91af0dd24"

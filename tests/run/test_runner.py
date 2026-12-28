@@ -1953,6 +1953,30 @@ def test_a_waiver_of_other_content_releases_nothing(tmp_path: Path) -> None:
     ]
 
 
+def test_a_key_held_by_its_profile_alone_is_not_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    sleep = sleeper()
+    held = _held_refund(tmp_path=tmp_path, graph=graph, sleep=sleep)
+    assert [check.validator for check in held.failed_checks] == [
+        ValidatorName.VALUE_RANGE
+    ]
+    # Were any stored rows read, the run would end
+    monkeypatch.setattr(DiskStore, "scan_object", _refuse)
+
+    again = _run(
+        tmp_path=tmp_path, graph=graph, routes=_with_2024(data=_refund()), sleep=sleep
+    )
+
+    assert again.results == ()
+    assert again.run.outcome == RunOutcome.HELD
+    assert _steps(tmp_path=tmp_path, run=again.run.run) == [
+        StepAction.PROBE,
+        StepAction.PLAN,
+    ]
+
+
 def _one_more(*, name: ValidatorName, monkeypatch: pytest.MonkeyPatch) -> None:
     # One more of a validator that reads the rows, so a stored check of it
     # cannot be matched to what it judged
@@ -2033,6 +2057,35 @@ def test_a_key_judged_again_by_its_stored_rows_and_still_failing_is_held_again(
         for version in _ledger(tmp_path=tmp_path).read(row_type=VersionRow)
         if version.key == "2024"
     ] == [VersionStatus.HELD, VersionStatus.HELD]
+
+
+def test_a_key_still_held_by_its_rows_on_a_later_day_records_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _graph(tmp_path=tmp_path, keys=tuple(FIXTURES))
+    corrupted = FIXTURES["2024"].parents[1] / "corrupted"
+    twice = corrupted / "a_transaction_id_used_twice.csv"
+    routes = _with_2024(data=twice.read_bytes())
+    sleep = sleeper()
+    # Late in the day, so the next run, within the hour's backoff, is on the
+    # next, and the day in not_in_the_future's rule has changed
+    sleep.clock.advance(by=timedelta(hours=21, minutes=40))
+    _held(output=_run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep))
+    sleep.clock.advance(by=timedelta(minutes=40))
+    _no_rebuild(monkeypatch=monkeypatch)
+
+    again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert again.run.outcome == RunOutcome.HELD
+    assert _steps(tmp_path=tmp_path, run=again.run.run) == [
+        StepAction.PROBE,
+        StepAction.PLAN,
+    ]
+    assert [
+        version.status
+        for version in _ledger(tmp_path=tmp_path).read(row_type=VersionRow)
+        if version.key == "2024"
+    ] == [VersionStatus.HELD]
 
 
 def test_content_built_again_as_it_was_waived_is_released_as_it_is_built(

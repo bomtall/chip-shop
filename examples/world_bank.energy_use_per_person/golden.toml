@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"EG.USE.PCAP.KG.OE" = "743b1648ff6718db4f8b6fdfd8a5f88a302307e971a5e6b3c5744c51b77bc2fe"

@@ -10,6 +10,7 @@ from fryer.fetch.policy import POLITE
 from tests.examples.golden import ASSETS as EXAMPLES
 from tests.examples.golden import (
     build,
+    declaration,
     declared_source,
     every_key,
     fixtures,
@@ -24,6 +25,51 @@ if TYPE_CHECKING:
 ASSETS = [asset for asset in EXAMPLES if asset.startswith("world_bank.")]
 # Each indicator's one key, its id
 KEYS = [(asset, key) for asset in ASSETS for key in fixtures(asset=asset)]
+POPULATION = "world_bank.population"
+# What a declaration says of its own indicator: its name, what it is and who
+# to credit, its key, and its value's type, digits and bounds
+OWN = {
+    "name": True,
+    "description": True,
+    "attribution": True,
+    "keys": {"values"},
+    "table": {"columns": {"value": {"dtype", "digits", "bounds"}}},
+}
+
+
+def _fields(*, dumped: dict[str, object], prefix: str) -> dict[str, object]:
+    # Each field by its dotted path, so a failed comparison names the one that
+    # differs, such as table.columns.unit.dtype, not the whole table
+    fields: dict[str, object] = {}
+    for name, value in dumped.items():
+        if isinstance(value, dict):
+            fields |= _fields(dumped=value, prefix=f"{prefix}{name}.")
+        else:
+            fields[f"{prefix}{name}"] = value
+    return fields
+
+
+def _shared(*, asset: str) -> dict[str, object]:
+    return _fields(dumped=declaration(asset=asset).model_dump(exclude=OWN), prefix="")
+
+
+@pytest.mark.parametrize("asset", [asset for asset in ASSETS if asset != POPULATION])
+def test_each_declares_the_same_source_and_table_but_for_its_own_indicator(
+    asset: str,
+) -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # its pattern; so a change to one is made to every one. A case for each
+    # copy, so a failure names the copy that drifted
+    assert _shared(asset=asset) == _shared(asset=POPULATION)
+
+
+@pytest.mark.parametrize(("asset", "key"), KEYS)
+def test_each_says_and_credits_the_indicator_it_holds(asset: str, key: str) -> None:
+    # So a copy made from another indicator's declaration names its own
+    declared = declaration(asset=asset)
+
+    assert f"the World Bank's indicator {key}," in declared.description
+    assert declared.attribution.endswith(f" ({key}).")
 
 
 @pytest.mark.parametrize("asset", ASSETS)
