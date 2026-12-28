@@ -33,7 +33,7 @@ Tests marked `browser` draw the console's pages in headless Chromium. CI install
 
 ## Rules that are never broken
 
-1. **Never commit to `main`, push to `main`, force-push, or merge a pull request.** A person merges, after the other owner has approved.
+1. **Never commit to `main`, push to `main` or force-push. Merge a pull request only as [Merging a pull request](#merging-a-pull-request) says.** Otherwise a person merges, after the other owner has approved.
 2. **Commit and push only a step branch, and only once the gate passes; never open a pull request unless asked.** Say what changed, give the link to open the pull request, and stop for review there.
 3. **This repo is public.** Never add real usernames, hostnames, IP or e-mail addresses, keys, tokens, passwords, paths containing a person's name, or rows of real data. Use placeholders and synthetic data.
 4. **The checkout may be on the production server.** Never use `sudo`. Never run anything in `machine-setup/`. Never write outside the repo, `/tmp/`, and these under `~/`: `~/.cache/uv`, `~/.cache/pre-commit` and `~/.local/share/uv` (uv's and pre-commit's downloads), and `~/.claude` (an agent's own memory and sessions). Never touch the data directories or start a long-running service. A container can act as root on the host, so mount nothing into one except this repo, read-only.
@@ -62,3 +62,18 @@ Tests marked `browser` draw the console's pages in headless Chromium. CI install
 3. Update the status marks in [STEPS.md](STEPS.md).
 4. Commit, and push the step branch.
 5. Say what changed and where a reviewer should look, with the link to open the pull request. Then stop.
+
+## Merging a pull request
+
+An agent may merge a pull request once a person has asked for it, or for its batch, to be merged, and all of these hold:
+
+1. **Another agent has reviewed it.** That agent must not be the one that wrote the change. It starts fresh, either as a new session or as a subagent given the pull request alone, not the author's account of it. It reads the whole diff against these rules and the step in [STEPS.md](STEPS.md), and posts its findings on the pull request as a comment. The agents share one GitHub account, which cannot approve its own pull request, so the comment is the review.
+2. **Each finding is settled.** Either it is fixed on the branch, pushed and checked again by the reviewer, or a comment says why it stands.
+3. **The branch has the newest `main` merged in, and CI passes on its last commit,** so what CI checked is what lands.
+4. **It is merged with `gh pr merge <number> --merge`,** a merge commit like the others, never with `--admin` and never past a failing or missing check.
+
+A person still merges, after the other owner has approved, a pull request that:
+
+- changes these rules or what enforces them: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/` or `.pre-commit-config.yaml`;
+- changes `machine-setup/`;
+- adds or upgrades a dependency.

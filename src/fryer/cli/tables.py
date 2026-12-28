@@ -3,18 +3,22 @@ from typing import TYPE_CHECKING
 from fryer.run.output import (
     AgainstOutput,
     Built,
+    Differed,
     Expected,
     Failed,
     Held,
+    Matched,
     PlanOutput,
+    RollbackOutput,
     RunOutput,
+    VerifyOutput,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
-    from fryer.run.output import KeyResult, Output, StatusOutput
+    from fryer.run.output import KeyResult, Output, StatusOutput, VerifiedKey
     from fryer.store.ledger_export import RunRow
     from fryer.validate.validator import Check
 
@@ -32,11 +36,35 @@ def human(*, output: Output) -> str:
         return _run(output=output)
     if isinstance(output, AgainstOutput):
         return _against(output=output)
+    if isinstance(output, VerifyOutput):
+        return _verify(output=output)
+    if isinstance(output, RollbackOutput):
+        return _rollback(output=output)
     return _status(output=output)
 
 
+def _rollback(*, output: RollbackOutput) -> str:
+    return (
+        _run_line(run=output.run)
+        + f"readers see what run {output.to} published\n"
+        + _table(
+            header=("asset", "key", "withdrawn", "restored", "rejected"),
+            rows=[
+                (
+                    each.asset,
+                    each.key,
+                    each.withdrawn[:SHORT_HASH],
+                    "" if each.restored is None else each.restored[:SHORT_HASH],
+                    "yes" if each.rejected else "no",
+                )
+                for each in output.withdrawn
+            ],
+        )
+    )
+
+
 def _plan(*, output: PlanOutput) -> str:
-    return f"planned at {_time(at=output.planned_at)}\n" + _table(
+    return f"planned at {timestamp(at=output.planned_at)}\n" + _table(
         header=("asset", "key", "state", "estimated bytes", "reason"),
         rows=[
             (
@@ -52,9 +80,9 @@ def _plan(*, output: PlanOutput) -> str:
 
 
 def _against(*, output: AgainstOutput) -> str:
-    dirty = ", with uncommitted changes" if output.dirty else ""
     text = (
-        f"{output.head[:SHORT_HASH]}{dirty} against {output.against}"
+        f"{output.head[:SHORT_HASH]}{_uncommitted(dirty=output.dirty)}"
+        f" against {output.against}"
         f" ({output.commit[:SHORT_HASH]})\n"
     )
     if output.hashing_changed:
@@ -81,6 +109,66 @@ def _against(*, output: AgainstOutput) -> str:
     return text + f"{unchanged} of {len(output.assets)} assets unchanged\n"
 
 
+def _verify(*, output: VerifyOutput) -> str:
+    run = output.run
+    # A dirty tree on either side means its commit is not all of its code
+    text = _run_line(run=run) + (
+        f"built by {run.git_sha[:SHORT_HASH]}{_uncommitted(dirty=run.git_dirty)},"
+        f" image {_image(digest=run.image_digest)};"
+        f" rebuilt by {output.head[:SHORT_HASH]}{_uncommitted(dirty=output.dirty)},"
+        f" image {_image(digest=output.image_digest)}\n"
+    )
+    # The environment hash covers Python packages alone, so another image is
+    # said apart: its system libraries may build other content
+    if output.image_digest != run.image_digest:
+        text += "another image, whose system libraries may build other content\n"
+    if not output.keys:
+        return f"{text}nothing built\n"
+    matched = sum(isinstance(each, Matched) for each in output.keys)
+    return (
+        text
+        + _table(
+            header=("asset", "key", "outcome", "changed since", "detail"),
+            rows=[
+                (
+                    each.asset,
+                    each.key,
+                    each.outcome,
+                    ", ".join(each.changed),
+                    _verified(key=each),
+                )
+                for each in output.keys
+            ],
+        )
+        + f"{matched} of {len(output.keys)} keys rebuilt to the content recorded\n"
+    )
+
+
+def _uncommitted(*, dirty: bool) -> str:
+    return ", with uncommitted changes" if dirty else ""
+
+
+def _verified(*, key: VerifiedKey) -> str:
+    if isinstance(key, Matched):
+        return key.recorded[:SHORT_HASH]
+    if isinstance(key, Differed):
+        # Perhaps expected where its logic changed since; not where it did not
+        why = (
+            "perhaps as expected, as its logic changed since"
+            if key.changed
+            else "by the same logic"
+        )
+        return (
+            f"recorded {key.recorded[:SHORT_HASH]}, rebuilt"
+            f" {key.rebuilt[:SHORT_HASH]} {why}"
+        )
+    return key.error
+
+
+def _image(*, digest: str | None) -> str:
+    return "none" if digest is None else digest
+
+
 def _run(*, output: RunOutput) -> str:
     head = _run_line(run=output.run)
     if not output.results:
@@ -95,7 +183,7 @@ def _run(*, output: RunOutput) -> str:
 
 
 def _status(*, output: StatusOutput) -> str:
-    text = f"checked at {_time(at=output.checked_at)}\n"
+    text = f"checked at {timestamp(at=output.checked_at)}\n"
     text += (
         "no run yet\n" if output.last_run is None else _run_line(run=output.last_run)
     )
@@ -122,7 +210,7 @@ def _status(*, output: StatusOutput) -> str:
         + _table(
             header=("asset", "newest key", "changed at"),
             rows=[
-                (each.asset, each.newest_key, _time(at=each.changed_at))
+                (each.asset, each.newest_key, timestamp(at=each.changed_at))
                 for each in output.freshness
             ],
         )
@@ -130,10 +218,11 @@ def _status(*, output: StatusOutput) -> str:
 
 
 def _run_line(*, run: RunRow) -> str:
-    ended = "not ended" if run.ended_at is None else f"ended {_time(at=run.ended_at)}"
-    return (
-        f"run {run.run}: {run.outcome}, started {_time(at=run.started_at)}, {ended}\n"
+    started = timestamp(at=run.started_at)
+    ended = (
+        "not ended" if run.ended_at is None else f"ended {timestamp(at=run.ended_at)}"
     )
+    return f"run {run.run}: {run.outcome}, started {started}, {ended}\n"
 
 
 def _detail(*, result: KeyResult) -> str:
@@ -156,7 +245,7 @@ def _checks(*, checks: Sequence[Check]) -> str:
     )
 
 
-def _time(*, at: datetime) -> str:
+def timestamp(*, at: datetime) -> str:
     return f"{at:%Y-%m-%dT%H:%M:%SZ}"
 
 

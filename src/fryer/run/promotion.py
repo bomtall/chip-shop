@@ -48,6 +48,10 @@ class Ready(FrozenModel):
     # Keys readers see that its proof level left unrebuilt (fryer.run.proof),
     # aliased with no rebuild when every key rebuilt comes out as readers see it
     trusted: tuple[Key, ...]
+    # Keys readers see whose data id now a rollback rejected, so never rebuilt
+    # until a fix: they are not waited for, as nothing would come, but the
+    # asset cannot promote without them
+    withdrawn: tuple[Key, ...]
 
 
 class Promotion(FrozenModel):
@@ -98,9 +102,17 @@ def ready(  # noqa: PLR0913 - what the ledger holds, and what proof trusts
         left = tuple(ref.key for ref in refs if ref in trusted)
         if asset.startswith(RAW_PREFIX) or not (mine or left):
             continue
+        withdrawn = tuple(
+            ref.key
+            for ref in refs
+            if ref in snapshot
+            and ref.key not in mine
+            and _rejected(ref=ref, versions=versions, now=current.get(ref))
+        )
         if not all(
             ref.key in mine
             or ref in trusted
+            or ref.key in withdrawn
             or _holds(ref=ref, versions=versions, snapshot=snapshot, current=current)
             for ref in refs
             if ref in snapshot
@@ -125,6 +137,7 @@ def ready(  # noqa: PLR0913 - what the ledger holds, and what proof trusts
                     )
                 ),
                 trusted=left,
+                withdrawn=withdrawn,
             )
         )
     return tuple(found)
@@ -137,14 +150,20 @@ def decided(*, ready: Ready, undeclared: str | None) -> Promotion:
     fryer.run.declared gives it of the keys that differ.
     """
     differ = [each for each in ready.rebuilt if not each.comparison.identical()]
-    # A key its proof level left unrebuilt is of the old logic still, so the
-    # asset cannot promote without it; a declared change is rebuilt in full
-    why = (
-        f"the change is not declared: {undeclared}"
-        if undeclared is not None
-        else f"its proof level left {len(ready.trusted)} of its keys unrebuilt"
-    )
-    if differ and (undeclared is not None or ready.trusted):
+    # A key its proof level left unrebuilt, or whose rebuild a rollback
+    # withdrew, is of the old logic still, so the asset cannot promote without
+    # it; a declared change is rebuilt in full. A rollback is the person's own
+    # word against this logic, so it is said first
+    if ready.withdrawn:
+        why = (
+            f"a rollback withdrew what {len(ready.withdrawn)} of its keys build"
+            " to now; waiting for a fix"
+        )
+    elif undeclared is not None:
+        why = f"the change is not declared: {undeclared}"
+    else:
+        why = f"its proof level left {len(ready.trusted)} of its keys unrebuilt"
+    if differ and (ready.withdrawn or undeclared is not None or ready.trusted):
         first = differ[0].comparison
         return Promotion(
             asset=ready.asset,
@@ -177,13 +196,20 @@ def held_assets(*, steps: Iterable[StepRow]) -> dict[AssetName, StepRow]:
     # The asset holds that stand: each asset whose last promotion step held it.
     # A run records one for every asset it decides, and ends a hold whose asset
     # no longer waits for promotion, so a hold stands only while it is true
+    return {
+        asset: step
+        for asset, step in last_promotions(steps=steps).items()
+        if step.outcome == StepOutcome.HELD
+    }
+
+
+def last_promotions(*, steps: Iterable[StepRow]) -> dict[AssetName, StepRow]:
+    # Each asset's last promotion step, which says how it stands
     last: dict[AssetName, StepRow] = {}
     for step in steps:
         if step.action == StepAction.PROMOTE and step.asset is not None:
             last[step.asset] = step
-    return {
-        asset: step for asset, step in last.items() if step.outcome == StepOutcome.HELD
-    }
+    return last
 
 
 def _holds(
@@ -198,6 +224,18 @@ def _holds(
         KeyRef(asset=version.asset, key=version.key) == ref
         and version.data_id == current.get(ref)
         and version.content_hash == snapshot[ref]
+        for version in versions
+    )
+
+
+def _rejected(
+    *, ref: KeyRef, versions: Sequence[VersionRow], now: DataId | None
+) -> bool:
+    # Built as now it would come out as a rollback withdrew (fryer.run.withdrawn)
+    return any(
+        KeyRef(asset=version.asset, key=version.key) == ref
+        and version.status == VersionStatus.REJECTED
+        and version.data_id == now
         for version in versions
     )
 

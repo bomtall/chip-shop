@@ -1,0 +1,21 @@
+{
+  "run": {
+    "run": "sample-rollback",
+    "started_at": "2026-11-02T02:30:00Z",
+    "ended_at": "2026-11-02T02:31:00Z",
+    "git_sha": "9505cacb7c710ed17125fcc6cb3669e8ddca6c8c",
+    "git_dirty": false,
+    "image_digest": "sha256:6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d",
+    "outcome": "succeeded"
+  },
+  "to": "sample-run-1",
+  "withdrawn": [
+    {
+      "asset": "land_registry.price_paid",
+      "key": "2025",
+      "withdrawn": "4e4bfc9a9f8551444c03c373d200cc6373ad701baa77f6d6234dc33ace4bd829",
+      "restored": null,
+      "rejected": true
+    }
+  ]
+}
