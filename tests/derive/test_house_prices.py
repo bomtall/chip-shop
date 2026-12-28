@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 
 from fryer.derive.house_prices import by_band, by_region
+from fryer.ui.house_prices import BY_BAND, BY_REGION, STANDARD
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
@@ -19,7 +20,6 @@ REGIONS: Mapping[str, tuple[str | None, str]] = {
     "Q1 1AA": ("W99999999", WALES),
     "QA9 9ZZ": (None, ENGLAND),
 }
-STANDARD = "standard_price_paid_entry"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -215,10 +215,7 @@ def test_bands_are_counted_per_region_and_category() -> None:
 
 @pytest.mark.parametrize(
     ("asset", "build"),
-    [
-        ("derived.price_paid_by_region", by_region),
-        ("derived.price_paid_by_band", by_band),
-    ],
+    [(BY_REGION, by_region), (BY_BAND, by_band)],
 )
 def test_the_build_makes_the_columns_its_declaration_lists(
     asset: str, build: Build

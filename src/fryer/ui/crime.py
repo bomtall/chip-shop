@@ -277,6 +277,16 @@ def regional_counts(
     )
 
 
+def months_published(*, by_region: pl.LazyFrame, year: int) -> int:
+    # The months of the year police.uk has published, of any force
+    return (
+        by_region.filter(pl.col("month").dt.year() == year)
+        .select(pl.col("month").n_unique())
+        .collect()
+        .item()
+    )
+
+
 def force_counts(
     *,
     by_region: pl.LazyFrame,

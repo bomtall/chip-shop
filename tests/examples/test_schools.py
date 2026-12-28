@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.run.code import derived_build
+from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     FIGURES,
@@ -19,17 +20,14 @@ from tests.examples.golden import (
     input_fixtures,
 )
 from tests.examples.test_school_performance import FAKE_NAME, FAKE_URNS
+from tests.run.test_discovery import POSTCODES
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import polars as pl
 
-PERCENTILES = "derived.key_stage_4_percentiles"
-BY_AREA = "derived.key_stage_4_percentiles_by_area"
 ASSETS = (PERCENTILES, BY_AREA)
-RESULTS = "dfe.key_stage_4_school_performance"
-POSTCODES = "ons.postcode_directory"
 KEYS = [(asset, key) for asset in ASSETS for key in derived_keys(asset=asset)]
 INPUT_KEYS = [
     (asset, read, key)

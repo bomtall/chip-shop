@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 # only when the school does better or worse than the others
 PERCENTILES = "derived.key_stage_4_percentiles"
 BY_AREA = "derived.key_stage_4_percentiles_by_area"
+# The performance tables both are built from
+RESULTS = "dfe.key_stage_4_school_performance"
 MEASURE_NAMES: Mapping[Headline, str] = {
     Headline.ATTAINMENT8: "Attainment 8",
     Headline.PROGRESS8: "Progress 8",

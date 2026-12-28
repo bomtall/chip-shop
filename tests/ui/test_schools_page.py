@@ -8,7 +8,7 @@ from fryer.cli.checkout import DATASETS
 from fryer.derive.schools import Headline, Sector, percentile_of
 from fryer.ui.areas import OUTLINES, REGIONS
 from fryer.ui.published import Outcome
-from fryer.ui.schools import BY_AREA, PERCENTILES, SchoolInYear
+from fryer.ui.schools import BY_AREA, PERCENTILES, SchoolInYear, year_label
 from fryer.ui.schools_page import (
     TITLE,
     Picked,
@@ -25,12 +25,14 @@ from fryer.ui.schools_page import (
     year_picker,
 )
 from tests.ui.schools_space import schools_space
-from tests.ui.space import Page, page_text, read, sample_space
+from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
 from tests.ui.test_schools import AREAS, NEWEST, SCHOOLS
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import marimo as mo
 
 # The example's council, the one the directory example places in a region
 COUNCIL = "E10999001"
@@ -51,15 +53,17 @@ def view(space: Path) -> Schools:
 
 
 def _page(*, view: Schools, asked: Address) -> str:
+    return read(drawn=_drawn(view=view, asked=asked))
+
+
+def _drawn(*, view: Schools, asked: Address) -> mo.Html:
     council = council_picker(view=view, params=asked)
-    return read(
-        drawn=schools_page(
-            view=view,
-            measure=measure_picker(view=view, params=asked),
-            year=year_picker(view=view, params=asked),
-            council=council,
-            school=school_picker(view=view, council=council, params=asked),
-        )
+    return schools_page(
+        view=view,
+        measure=measure_picker(view=view, params=asked),
+        year=year_picker(view=view, params=asked),
+        council=council,
+        school=school_picker(view=view, council=council, params=asked),
     )
 
 
@@ -145,6 +149,11 @@ def test_the_page_follows_the_school_picked_from_the_aggregates(
     # The example is made to give the published figures, its one key the
     # real data's
     assert page.count(f"<td>{Outcome.WITHIN}</td>") == len(view.compared)
+    # A score as declared, and a share of pupils as one, each with its range
+    assert "<td>46.2</td>" in page
+    assert "<td>45.2 to 47.2</td>" in page
+    assert "<td>46.30%</td>" in page
+    assert "<td>45.30% to 47.30%</td>" in page
     assert "Licence: OGL-3.0." in page
 
 
@@ -268,3 +277,20 @@ def test_years_with_every_measure_need_no_word_on_what_they_lack(
 
     assert "is published for" not in text
     assert "Progress measures will not be published" not in text
+
+
+@pytest.mark.parametrize(("year", "provisional"), [("2026", True), ("2025", False)])
+def test_a_year_of_provisional_figures_says_so_wherever_it_is_drawn(
+    view: Schools, year: str, *, provisional: bool
+) -> None:
+    drawn = _drawn(view=view, asked=Address(year=year))
+
+    said = ", by the provisional figures, to be revised"
+    assert (f"schools were ranked on Attainment 8{said}." in read(drawn=drawn)) is (
+        provisional
+    )
+    label = year_label(year=int(year))
+    subtitle = chart_specs(drawn=drawn)[f"Attainment 8 by region in {label}"]["title"][
+        "subtitle"
+    ]
+    assert subtitle.endswith(said) is provisional

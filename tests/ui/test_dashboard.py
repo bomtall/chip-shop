@@ -4,6 +4,7 @@ import pytest
 
 from fryer.core.ids import ContentHash
 from fryer.run.output import AssetFreshness
+from fryer.store.exported import NOTHING
 from fryer.ui.charts import Unit
 from fryer.ui.dashboard import (
     compared_table,
@@ -15,13 +16,22 @@ from fryer.ui.dashboard import (
     version_text,
 )
 from fryer.ui.house_prices import BY_BAND, BY_REGION
-from fryer.ui.published import Compared, Outcome
+from fryer.ui.published import Compared, Outcome, compared
 from fryer.ui.snapshot import Published
-from fryer.ui.written import decimal, figure_text, percent, pounds, times, whole
+from fryer.ui.written import (
+    decimal,
+    figure_text,
+    fine_percent,
+    percent,
+    pounds,
+    times,
+    whole,
+)
+from tests.cli.fixture import SALES
 from tests.examples.golden import declaration
 from tests.store.sample_export import sample_time, synthetic_hash
 from tests.ui.space import read
-from tests.ui.test_compared import FIGURES, SNAPSHOT
+from tests.ui.test_compared import DECLARATIONS, FIGURES, SNAPSHOT
 
 CONTENT = ContentHash(synthetic_hash(label="regions 2024"))
 
@@ -70,7 +80,7 @@ def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> N
         asset=BY_REGION,
         keys={"2024": CONTENT},
         frame=pl.LazyFrame(),
-        read={"land_registry.price_paid": ("2024",)},
+        read={SALES: ("2024",)},
     )
     fresh = AssetFreshness(
         asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)
@@ -85,7 +95,7 @@ def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> N
     assert "From the snapshot of run <code>sample-run-3</code>, which started" in text
     assert (
         f"<code>{BY_REGION}</code>: key 2024, last changed 2026-11-03T02:08:00Z,"
-        " built from <code>land_registry.price_paid</code> key 2024." in text
+        f" built from <code>{SALES}</code> key 2024." in text
     )
 
 
@@ -97,35 +107,54 @@ def test_a_licence_shared_by_two_assets_is_said_once() -> None:
     assert text.count("Licence: OGL") == 1
 
 
-def test_each_figure_is_set_against_what_its_check_measured() -> None:
-    asset, figure = FIGURES[0]
+def test_each_figure_is_set_against_what_its_check_measured_in_its_unit() -> None:
+    # The share of 2016 is allowed half a point either side, London's median
+    # of 2024 half a per cent of it
+    (asset, share), (_, median) = FIGURES[0], FIGURES[-1]
     rows = [
-        Compared(asset=asset, figure=figure, outcome=Outcome.WITHIN, measured=0.1498),
         Compared(
             asset=asset,
-            figure=FIGURES[-1][1],
+            figure=share,
+            outcome=Outcome.WITHIN,
+            measured=0.1498,
+            unit=Unit.SHARE,
+        ),
+        # Just outside, which a tenth of a point would write as the top
+        Compared(
+            asset=asset,
+            figure=share,
+            outcome=Outcome.OUTSIDE,
+            measured=0.1552,
+            unit=Unit.SHARE,
+        ),
+        Compared(
+            asset=asset,
+            figure=median,
             outcome=Outcome.NOT_PUBLISHED,
             measured=None,
+            unit=Unit.POUNDS,
+        ),
+        Compared(
+            asset=asset,
+            figure=median,
+            outcome=Outcome.WITHIN,
+            measured=530_000.0,
+            unit=None,
         ),
     ]
 
-    table = compared_table(compared=rows)
+    table = read(drawn=mo.md(compared_table(compared=rows)))
 
-    assert "<td>0.15</td><td>0.1498</td><td>within 0.005</td><td>within</td>" in read(
-        drawn=mo.md(table)
-    )
-    assert "<td>530,000</td><td>—</td><td>within 0.5% of it</td>" in read(
-        drawn=mo.md(table)
-    )
+    allowed = "<td>14.50% to 15.50%</td>"
+    assert f"<td>15.00%</td><td>14.98%</td>{allowed}<td>within</td>" in table
+    assert f"<td>15.00%</td><td>15.52%</td>{allowed}<td>outside</td>" in table
+    assert "<td>£530,000</td><td>—</td><td>£527,350 to £532,650</td>" in table
+    # A number of no unit as the declaration writes it
+    assert "<td>530,000</td><td>530,000</td><td>527,350 to 532,650</td>" in table
 
 
 def test_each_source_is_quoted_once_with_its_address() -> None:
-    rows = [
-        Compared(
-            asset=asset, figure=figure, outcome=Outcome.NOT_PUBLISHED, measured=None
-        )
-        for asset, figure in FIGURES
-    ]
+    rows = compared(exported=NOTHING, snapshot=SNAPSHOT, declarations=DECLARATIONS)
 
     quoted = quotes_text(compared=rows)
 
@@ -155,8 +184,11 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert pounds(value=290_500.4) == "£290,500"
     assert whole(value=1_234_567) == "1,234,567"
     assert percent(value=0.0732) == "7.3%"
+    assert fine_percent(value=0.1552) == "15.52%"
     assert figure_text(value=290_500.0) == "290,500"
     assert figure_text(value=0.149779) == "0.1498"
+    # Never in powers of ten, as four significant digits would write it
+    assert figure_text(value=104_153.742) == "104,154"
     assert times(value=2.8134) == "2.8 times"
 
 
@@ -164,7 +196,7 @@ def test_a_table_view_writes_a_rate_and_a_decimal() -> None:
     frame = pl.DataFrame({"rate": [0.036], "points": [3.704]})
 
     drawn = table_view(
-        frame=frame, title="Rates", units={"rate": Unit.RATE, "points": Unit.DECIMAL}
+        frame=frame, title="Rates", units={"rate": Unit.SHARE, "points": Unit.DECIMAL}
     )
 
     assert "<td>3.6%</td><td>3.7</td>" in read(drawn=drawn)

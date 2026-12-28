@@ -101,8 +101,8 @@ def test_a_share_is_of_the_rows_where_matches() -> None:
         passed=True,
         measured="0.5",
         expected=(
-            "The share of new homes sold leasehold: within 0.01 of 0.5, as"
-            f" published at {SOURCE}"
+            "The share of new homes sold leasehold: changed by at most 0.01 from"
+            f" 0.5, as published at {SOURCE}"
         ),
     )
 
@@ -124,7 +124,8 @@ def test_a_total_is_of_the_rows_where_matches() -> None:
         passed=True,
         measured="4.0",
         expected=(
-            f"The new sales in Q12000001: within 0.0 of 4.0, as published at {SOURCE}"
+            "The new sales in Q12000001: changed by at most 0.0 from 4.0, as"
+            f" published at {SOURCE}"
         ),
     )
 
@@ -141,7 +142,7 @@ def test_a_median_is_where_the_weights_reach_half_their_total() -> None:
 
     assert checked.passed
     assert checked.measured == "250000.0"
-    assert "within 0.005 of 250000.0, as a share of it" in checked.expected
+    assert "changed by at most 0.005 of 250000.0" in checked.expected
 
 
 def test_an_even_count_gives_the_lower_of_the_two_middle_values() -> None:
@@ -183,6 +184,7 @@ def test_a_condition_compares_a_date_as_its_first_day_is_written() -> None:
     "validator",
     [
         _share(where=("region=Q12000001",)),
+        _share(part=("tenure=leasehold",)),
         _share(column="old_new"),
         _median(weight="tenure_duration"),
         _median(column="price"),
@@ -195,6 +197,11 @@ def test_a_missing_or_text_column_measures_nothing_and_fails(
     checked = _checked(validator=validator)
 
     assert (checked.passed, checked.measured) == (False, None)
+
+
+def test_a_figure_reads_the_columns_of_every_condition_and_what_it_counts() -> None:
+    assert _share().read_columns() == {"old_new", "tenure_duration", "sales"}
+    assert _median().read_columns() == {"band_top", "sales"}
 
 
 @pytest.mark.parametrize(
@@ -305,8 +312,8 @@ def test_a_mean_counts_each_row_as_often_as_its_weight() -> None:
         passed=True,
         measured="231250.0",
         expected=(
-            "The mean price in Q12000001: within 0.01 of 230000.0, as a share of"
-            f" it, as published at {SOURCE}"
+            "The mean price in Q12000001: changed by at most 0.01 of 230000.0, as"
+            f" published at {SOURCE}"
         ),
     )
 
@@ -393,8 +400,8 @@ def test_a_value_is_of_the_one_row_where_matches() -> None:
         passed=True,
         measured="2.0",
         expected=(
-            "The sales of new leasehold homes in Q12000002 in February: within 0.5"
-            f" of 2.0, as published at {SOURCE}"
+            "The sales of new leasehold homes in Q12000002 in February: changed by"
+            f" at most 0.5 from 2.0, as published at {SOURCE}"
         ),
     )
 
