@@ -64,6 +64,13 @@ build_error = "conversion from `str` to `date` failed in column 'date'"
 # The checks
 
 [[variants]]
+name = "a_week_twice"
+key = "influenza_healthcare_hospitalAdmissionRateByWeek"
+# All ages' record of a week again, with another value, as the ICU and HDU
+# series has one, and the count raised to hold it, so the pages are whole
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
 name = "a_week_without_a_date"
 key = "influenza_healthcare_hospitalAdmissionRateByWeek"
 caught_by = [
