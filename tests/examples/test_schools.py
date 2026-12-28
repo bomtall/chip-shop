@@ -3,16 +3,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.run.code import derived_build
-from fryer.validate.attached import table_validators
-from fryer.validate.kinds import identifier_columns
-from fryer.validate.profiler import profile_data
-from fryer.validate.published import PublishedFigure
-from fryer.validate.validator import Baseline, Subject
 from tests.examples.corrupted import Found, judged
+from tests.examples.derived_checks import (
+    FIGURES,
+    derived_checks,
+    figure_keys,
+    measured_nothing,
+)
 from tests.examples.golden import (
-    AFTER_EVERY_KEY,
     declaration,
-    declared_table,
     derived_inputs,
     derived_keys,
     fixtures,
@@ -82,13 +81,7 @@ def test_the_published_figures_are_judged_in_the_example_s_one_key() -> None:
     # The results are keyed by the data set's version, and the example's
     # one key is the real data's, so its synthetic schools are made to give
     # each figure, which then shows the check at work in the console
-    table = declared_table(asset=PERCENTILES)
-
-    keys = {
-        validator.key
-        for validator in table_validators(table=table, keys=None)
-        if isinstance(validator, PublishedFigure)
-    }
+    keys = figure_keys(asset=PERCENTILES)
 
     assert keys == set(derived_keys(asset=PERCENTILES))
 
@@ -97,30 +90,10 @@ def test_the_published_figures_are_judged_in_the_example_s_one_key() -> None:
 def test_each_key_of_the_example_passes_every_check_against_its_inputs(
     tmp_path: Path, asset: str, key: str
 ) -> None:
-    table = declared_table(asset=asset)
-    inputs = derived_inputs(asset=asset, key=key, location=tmp_path)
-    data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
-    subject = Subject(
-        asset=asset,
-        key=key,
-        data=data,
-        inputs=inputs,
-        profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
-        baseline=Baseline(previous=None, neighbours=()),
-        judged_at=AFTER_EVERY_KEY,
-    )
-    validators = table_validators(table=table, keys=None)
-
-    checks = [validator.check(subject=subject) for validator in validators]
+    checks = derived_checks(asset=asset, key=key, location=tmp_path)
 
     assert [check for check in checks if not check.passed] == []
-    # Every published figure measured something, so none passed by being of
-    # another key
-    assert all(
-        check.measured is not None
-        for validator, check in zip(validators, checks, strict=True)
-        if isinstance(validator, PublishedFigure)
-    )
+    assert measured_nothing(checks=checks, of=FIGURES) == []
 
 
 def _built(*, asset: str, key: str, location: Path) -> pl.LazyFrame:

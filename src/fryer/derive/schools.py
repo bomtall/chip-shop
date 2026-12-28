@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from fryer.derive.house_prices import PSEUDO_SUFFIX
+from fryer.derive.regions import PSEUDO_SUFFIX
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

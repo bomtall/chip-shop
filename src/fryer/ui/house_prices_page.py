@@ -33,7 +33,6 @@ from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
 from fryer.ui.written import percent, pounds, whole
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from pathlib import Path
 
     from fryer.core.declaration import Declaration
@@ -98,19 +97,14 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
         freshness=freshness(exported=found),
         compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
         regions=prices.region_choices(regions=held["region_code"][0]),
-        years=_years(years=held["year"][0], published_in=snapshot.run.started_at.year),
+        years=prices.year_options(
+            years=held["year"][0], published_in=snapshot.run.started_at.year
+        ),
         outlines=outlines,
         areas=None
         if outlines is None
         else areas_of(root=root, boundaries=outlines, key=OUTLINES),
     )
-
-
-def _years(*, years: Iterable[int], published_in: int) -> tuple[str, ...]:
-    # The year summed up first, then the years before it, newest first
-    summed = prices.summary_year(years=years, published_in=published_in)
-    rest = sorted((year for year in years if year != summed), reverse=True)
-    return tuple(str(year) for year in (summed, *rest))
 
 
 def region_picker(

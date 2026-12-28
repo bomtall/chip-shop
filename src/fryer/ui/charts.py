@@ -3,11 +3,10 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 import altair as alt
+import polars as pl
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-
-    import polars as pl
 
     from fryer.ui.areas import Area
 
@@ -36,9 +35,12 @@ DIVERGING = (
     "#9c3f0c",
 )
 # How long a chart is drawn, in pixels; it is as wide as the page. A map is
-# longer, as England is
+# longer, as England is, and a chart of bars across grows by a row a bar
 HEIGHT = 260
 MAP_HEIGHT = 420
+BAR_ROW = 22
+# The entries a row of a legend holds where it wraps
+LEGEND_COLUMNS = 3
 
 
 class ChartError(Exception):
@@ -65,6 +67,10 @@ _TOOLTIP_FORMAT: Mapping[Unit, str] = {
 }
 # Months are shown as people write them
 MONTH_FORMAT = "%B %Y"
+# About how many ticks a measure's axis is labelled at
+TICKS = 6
+# A line with each of its points marked, large enough to point at
+_MARKED = alt.MarkDef(type="line", point=alt.OverlayMarkDef(filled=True, size=64))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -73,6 +79,14 @@ class Measure:
     column: str
     title: str
     unit: Unit
+
+
+@dataclass(frozen=True, kw_only=True)
+class Categories:
+    # What a chart's categories are, as its axis names them, as the hour of
+    # the day or the speed limit, and their order
+    title: str
+    order: tuple[str, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -141,7 +155,7 @@ def series_scale(*, series: Sequence[str]) -> alt.Scale:
 
 
 def axis_of(*, measure: Measure) -> alt.Axis:
-    return alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=6)
+    return alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=TICKS)
 
 
 def tooltip_of(*, measure: Measure) -> alt.Tooltip:
@@ -181,17 +195,24 @@ def monthly_lines(
         ],
     )
     # One rule a month across every series, wide and unseen, which the
-    # pointer finds the nearest of
+    # pointer finds the nearest of. Each series pivots into a column named by
+    # its place, as a name holding a quote or a dot is not a field Vega reads
+    places = {name: f"series_{place}" for place, name in enumerate(series)}
     hit = (
-        alt.Chart(frame, mark=alt.MarkDef(type="rule", strokeWidth=8, opacity=0))
-        .transform_pivot("series", value=measure.column, groupby=["month"])
+        alt.Chart(
+            frame.with_columns(place=pl.col("series").replace_strict(places)),
+            mark=alt.MarkDef(type="rule", strokeWidth=8, opacity=0),
+        )
+        .transform_pivot("place", value=measure.column, groupby=["month"])
         .encode(
             x=month,
             tooltip=[
                 alt.Tooltip("month:T", title="Month", format=MONTH_FORMAT),
                 *(
                     tooltip_of(
-                        measure=Measure(column=name, title=name, unit=measure.unit)
+                        measure=Measure(
+                            column=places[name], title=name, unit=measure.unit
+                        )
                     )
                     for name in series
                 ),
@@ -215,8 +236,7 @@ def yearly_lines(
     titled: Titled,
 ) -> alt.TopLevelMixin:
     # A point a year, each marked, with a tooltip of its own
-    mark = alt.MarkDef(type="line", point=alt.OverlayMarkDef(filled=True, size=64))
-    chart = alt.Chart(frame, mark=mark).encode(
+    chart = alt.Chart(frame, mark=_MARKED).encode(
         # A number, so a long run of years is labelled every few, not each
         x=alt.X(
             "year:Q",
@@ -228,6 +248,38 @@ def yearly_lines(
         color=_colour(series=series),
         tooltip=[
             alt.Tooltip("year:Q", title="Year", format="d"),
+            alt.Tooltip("series:N", title="Series"),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return _framed(chart=chart, titled=titled)
+
+
+def ordered_lines(
+    *,
+    frame: pl.DataFrame,
+    categories: Categories,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw one line per series across categories in order, each point marked.
+
+    frame has category, one of the categories, series and the measure's column.
+    """
+    across = categories.title
+    category = alt.X(
+        "category:O",
+        sort=list(categories.order),
+        title=across,
+        axis=alt.Axis(labelAngle=0),
+    )
+    chart = alt.Chart(frame, mark=_MARKED).encode(
+        x=category,
+        y=_y(measure=measure),
+        color=_colour(series=series),
+        tooltip=[
+            alt.Tooltip("category:O", title=across),
             alt.Tooltip("series:N", title="Series"),
             tooltip_of(measure=measure),
         ],
@@ -261,6 +313,49 @@ def band_bars(
         ],
     )
     return _framed(chart=chart, titled=titled)
+
+
+def category_bars(
+    *,
+    frame: pl.DataFrame,
+    category: str,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw a bar across for each category, in frame's order, stacked by series.
+
+    frame has category, series and the measure's column; category names what
+    the categories are. A bar below zero is drawn left of the axis.
+    """
+    # Square ended when stacked, as a segment's end meets the next one's,
+    # rounded as every bar is otherwise; a series named only where there are two
+    stacked = len(series) > 1
+    mark = alt.MarkDef(type="bar", cornerRadiusEnd=0 if stacked else alt.Undefined)
+    # Wrapped, as the categories' labels leave a stack's legend less room
+    colour = _colour(series=series)
+    chart = alt.Chart(frame, mark=mark).encode(
+        y=alt.Y(
+            "category:N",
+            title=None,
+            sort=frame["category"].unique(maintain_order=True).to_list(),
+            axis=alt.Axis(labelLimit=240),
+        ),
+        x=_x(measure=measure),
+        color=colour.legend(columns=LEGEND_COLUMNS) if stacked else colour,
+        tooltip=[
+            alt.Tooltip("category:N", title=category),
+            *([alt.Tooltip("series:N", title="Series")] if stacked else []),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return styled(
+        chart=chart.properties(
+            title=alt.Title(titled.title, subtitle=titled.subtitle),
+            height=alt.Step(BAR_ROW),
+            width="container",
+        )
+    )
 
 
 def area_map(
@@ -330,6 +425,15 @@ def _feature(*, area: Area, column: str, value: float | None) -> dict[str, objec
 def _y(*, measure: Measure) -> alt.Y:
     return alt.Y(
         f"{measure.column}:Q", title=measure.title, axis=axis_of(measure=measure)
+    )
+
+
+def _x(*, measure: Measure) -> alt.X:
+    # Gridded, as a time axis across is not, so a bar's length can be read
+    return alt.X(
+        f"{measure.column}:Q",
+        title=measure.title,
+        axis=alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=TICKS, grid=True),
     )
 
 

@@ -17,7 +17,7 @@ from fryer.ui.dashboard import (
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Compared, Outcome
 from fryer.ui.snapshot import Published
-from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.ui.written import figure_text, percent, pounds, times, whole
 from tests.examples.golden import declaration
 from tests.store.sample_export import sample_time, synthetic_hash
 from tests.ui.space import read
@@ -157,3 +157,4 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert percent(value=0.0732) == "7.3%"
     assert figure_text(value=290_500.0) == "290,500"
     assert figure_text(value=0.149779) == "0.1498"
+    assert times(value=2.8134) == "2.8 times"

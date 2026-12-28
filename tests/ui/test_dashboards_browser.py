@@ -3,9 +3,10 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 
+from fryer.ui import collisions_page, schools_page
 from fryer.ui.house_prices_page import TITLE
 from fryer.ui.published import Outcome
-from fryer.ui.schools_page import TITLE as SCHOOLS_TITLE
+from tests.ui.collisions_space import HAPPENED, collisions_space
 from tests.ui.house_prices_space import SOLD, house_prices_space
 from tests.ui.schools_space import schools_space
 from tests.ui.space import Page, console_of, page_address
@@ -20,6 +21,11 @@ if TYPE_CHECKING:
 # The charts the page draws, each by Vega in a frame of its own: the map of
 # the regions, three over time and one of the year's prices
 CHARTS = 5
+# The collisions page's: the map, two over time and three of circumstances
+COLLISION_CHARTS = 6
+# The schools page's: the school's percentile each year, and the map of the
+# regions
+SCHOOL_CHARTS = 2
 
 
 @pytest.fixture
@@ -71,9 +77,52 @@ def test_a_region_picked_is_drawn_and_kept_in_the_address_in_a_browser(
     page.wait_for_url("**region=W92000004**", timeout=DRAWN_MS)
 
 
-# The schools dashboard's charts: the school's percentile each year, and the
-# map of the regions
-SCHOOL_CHARTS = 2
+@pytest.fixture
+def roads(tmp_path: Path) -> Generator[tuple[str, BrowserPage]]:
+    served = console_of(folder=tmp_path, root=collisions_space(folder=tmp_path))
+    with opened(console=served) as each:
+        yield each
+
+
+@pytest.mark.browser
+def test_the_collisions_dashboard_draws_its_charts_in_a_browser(
+    roads: tuple[str, BrowserPage],
+) -> None:
+    address, page = roads
+    page.goto(page_address(served=address, page=Page.COLLISIONS))
+
+    expect(
+        page.get_by_role("heading", name=collisions_page.TITLE.removeprefix("# "))
+    ).to_be_visible(timeout=DRAWN_MS)
+    expect(
+        page.get_by_role("heading", name=f"Great Britain in {max(HAPPENED)}")
+    ).to_be_visible(timeout=DRAWN_MS)
+    expect(page.locator(".vega-embed")).to_have_count(
+        COLLISION_CHARTS, timeout=DRAWN_MS
+    )
+    expect(
+        page.get_by_text(f"Fatal or serious share by region in {max(HAPPENED)}")
+    ).to_be_visible(timeout=DRAWN_MS)
+    expect(page.get_by_role("cell", name=Outcome.NOT_PUBLISHED).first).to_be_visible(
+        timeout=DRAWN_MS
+    )
+
+
+@pytest.mark.browser
+def test_a_collisions_region_picked_is_drawn_and_kept_in_the_address_in_a_browser(
+    roads: tuple[str, BrowserPage],
+) -> None:
+    address, page = roads
+    page.goto(page_address(served=address, page=Page.COLLISIONS))
+    region = page.get_by_role("combobox").first
+    expect(region).to_be_visible(timeout=DRAWN_MS)
+
+    region.select_option("Scotland")
+
+    expect(
+        page.get_by_role("heading", name=f"Scotland in {max(HAPPENED)}", exact=True)
+    ).to_be_visible(timeout=DRAWN_MS)
+    page.wait_for_url("**region=S92000003**", timeout=DRAWN_MS)
 
 
 @pytest.fixture
@@ -91,7 +140,7 @@ def test_the_schools_dashboard_draws_its_charts_in_a_browser(
     page.goto(page_address(served=address, page=Page.SCHOOLS))
 
     expect(
-        page.get_by_role("heading", name=SCHOOLS_TITLE.removeprefix("# "))
+        page.get_by_role("heading", name=schools_page.TITLE.removeprefix("# "))
     ).to_be_visible(timeout=DRAWN_MS)
     expect(
         page.get_by_role("heading", name="Example School 101 in 2025/26")
