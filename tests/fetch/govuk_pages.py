@@ -1,6 +1,7 @@
 import json
 from typing import TYPE_CHECKING
 
+from tests.clean.visits import MEDIA_TYPES
 from tests.fetch.local import CSV, Reply
 
 if TYPE_CHECKING:
@@ -18,6 +19,14 @@ def attachment(*, filename: str, url: str, size: int) -> dict[str, object]:
         "id": "9605847",
         "title": "Synthetic use by region, 2005 to 2025",
         "url": url,
+    }
+
+
+def workbook(*, filename: str, url: str, size: int) -> dict[str, object]:
+    # As the Content API describes an XLSX workbook a page attaches
+    return {
+        **attachment(filename=filename, url=url, size=size),
+        "content_type": MEDIA_TYPES["xlsx"],
     }
 
 

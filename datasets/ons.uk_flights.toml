@@ -1,0 +1,70 @@
+name = "ons.uk_flights"
+description = "The number of flights to, from and within the UK each day since January 2019, flown under instrument flight rules, overflights excluded, with its seven-day rolling average, seasonally adjusted and trend, from EUROCONTROL's data in the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from EUROCONTROL's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is a file named for its day in the edition current, beside a
+# frozen edition of 9 February 2023, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/dailyukflights"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/dailyukflights"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "dailyukflightsdataset"
+filename_suffix = ".xlsx"
+# Its daily table, headed in row 5 below its title, its notes' sentence and two
+# links; the workbook's monthly table is the daily one summed and adjusted
+sheet = "1.Daily Flights"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2019, and each release
+# replaces it with one a week longer: the probe finds the new file by its url,
+# and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["date"]
+# A count every day from the first to the last; a day the source has not got is
+# filled in by the ONS, which its file marks only in blue
+suites = ["daily_series"]
+
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+
+# Days have run from about 340, in April 2020, to 7,100, so a file in thousands
+# is caught
+[table.columns.flights]
+dtype = "i64"
+source_name = "Number of flights (non-seasonally adjusted)"
+bounds = { minimum = [0, 2_000], maximum = [3_000, 30_000] }
+
+# Each written as a whole number, and [x] for the first six days of the
+# average, which have no seven before them; each a mean or an estimate, so
+# read as a float, as a release may write one with a fraction, as the monthly
+# table does. Hashed to 15 significant digits, every digit a double holds for
+# certain, so each is kept as written
+[table.columns.flights_seven_day_average]
+dtype = "f64"
+source_name = "Number of flights (seven-day rolling average)"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.flights_seasonally_adjusted]
+dtype = "f64"
+source_name = "Number of flights (seasonally adjusted)"
+digits = 15
+
+[table.columns.flights_trend]
+dtype = "f64"
+source_name = "Number of flights (trend)"
+digits = 15

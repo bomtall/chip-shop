@@ -5,6 +5,7 @@ from fryer.core.period import KeyFormatError, first_day
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
+from fryer.fetch.read_page import page_text
 from fryer.fetch.wordpress_pages import files_offered, pages_asked
 
 if TYPE_CHECKING:
@@ -26,19 +27,13 @@ def discover(
     nothing.
     """
     listing = keys.listing
-    download = client.download(
-        url=_asked(listing=listing),
+    text = page_text(
+        client=client,
         source=source,
+        url=_asked(listing=listing),
         media_types=frozenset({listing.media_type}),
         into=into,
     )
-    try:
-        text = download.path.read_bytes().decode("utf-8")
-    except UnicodeDecodeError as error:
-        msg = f"{listing.url} is not text in UTF-8: {error}"
-        raise FetchError(msg) from error
-    finally:
-        download.path.unlink()
     return offered(text=text, source=source, keys=keys)
 
 

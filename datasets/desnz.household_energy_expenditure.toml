@@ -1,0 +1,90 @@
+name = "desnz.household_energy_expenditure"
+description = "What households in the United Kingdom spent on energy each year since 1970, in millions of pounds at the prices of the day: on solid fuels, gas, electricity and liquid fuels, on all fuel and power, on vehicle fuels and lubricants and on energy products together, beside all they spent, from the Office for National Statistics's consumer trends, as the Department for Energy Security and Net Zero's annual domestic energy bills give them, its table 2.6.1; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are the Office for National Statistics's Consumer Trends."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/annual-domestic-energy-price-statistics"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/annual-domestic-energy-price-statistics"
+
+# The workbook's sheet 2.6.1 holds the table under its title and five lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_261"
+filename_suffix = ".xlsx"
+sheet = "2.6.1"
+header = "A7"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The same spending at
+# 2025's prices, on the workbook's next sheet, and the page's eleven other
+# workbooks of bills and prices, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, each cell's line breaks made spaces and its
+# spaces at either end dropped, as after Year
+header_row = true
+primary_key = ["year"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Millions of pounds, written as whole numbers; each is hashed to 15
+# significant digits, every digit a double holds for certain, so a release
+# that writes fractions keeps them as written
+
+[table.columns.solid_fuels_gbp_million]
+dtype = "f64"
+source_name = "Solid Fuels (£ million)"
+digits = 15
+
+[table.columns.gas_gbp_million]
+dtype = "f64"
+source_name = "Gas (£ million)"
+digits = 15
+
+[table.columns.electricity_gbp_million]
+dtype = "f64"
+source_name = "Electricity (£ million)"
+digits = 15
+
+# Fuel and heating oils
+[table.columns.liquid_fuels_gbp_million]
+dtype = "f64"
+source_name = "Liquid Fuels (£ million) [Note 1]"
+digits = 15
+
+[table.columns.all_fuel_and_power_gbp_million]
+dtype = "f64"
+source_name = "All fuel and power (£ million)"
+digits = 15
+
+[table.columns.vehicle_fuels_and_lubricants_gbp_million]
+dtype = "f64"
+source_name = "Vehicle Fuels and Lubricants (£ million)"
+digits = 15
+
+[table.columns.total_energy_products_gbp_million]
+dtype = "f64"
+source_name = "Total energy products (£ million)"
+digits = 15
+
+# All households spent about £1.8 trillion in 2025, the most yet, so a file
+# in billions or in thousands of pounds is caught
+[table.columns.total_consumers_expenditure_gbp_million]
+dtype = "f64"
+source_name = "Total consumers expenditure (£ million)"
+digits = 15
+bounds = { maximum = [500_000, 10_000_000] }

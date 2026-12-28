@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="156" uniqueCount="156">
+<si><t>Title:</t></si>
+<si><t>Referral to Treatment (RTT) Waiting Times</t></si>
+<si><t>Summary:</t></si>
+<si><t>Monthly Referral to Treatment (RTT) waiting times for completed non-admitted pathways.</t></si>
+<si><t>Period:</t></si>
+<si><t>October 2026</t></si>
+<si><t>Source:</t></si>
+<si><t>NHS England: monthly RTT data collection</t></si>
+<si><t>Basis:</t></si>
+<si><t>Provider</t></si>
+<si><t>Published:</t></si>
+<si><t>10th December 2026</t></si>
+<si><t>Revised:</t></si>
+<si><t>N/A</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Provider Level Data</t></si>
+<si><t>The number of completed pathways by week since referral</t></si>
+<si><t>Region Code</t></si>
+<si><t>Provider Code</t></si>
+<si><t>Provider Name</t></si>
+<si><t>Treatment Function Code</t></si>
+<si><t>Treatment Function</t></si>
+<si><t>&gt;0-1</t></si>
+<si><t>&gt;1-2</t></si>
+<si><t>&gt;2-3</t></si>
+<si><t>&gt;3-4</t></si>
+<si><t>&gt;4-5</t></si>
+<si><t>&gt;5-6</t></si>
+<si><t>&gt;6-7</t></si>
+<si><t>&gt;7-8</t></si>
+<si><t>&gt;8-9</t></si>
+<si><t>&gt;9-10</t></si>
+<si><t>&gt;10-11</t></si>
+<si><t>&gt;11-12</t></si>
+<si><t>&gt;12-13</t></si>
+<si><t>&gt;13-14</t></si>
+<si><t>&gt;14-15</t></si>
+<si><t>&gt;15-16</t></si>
+<si><t>&gt;16-17</t></si>
+<si><t>&gt;17-18</t></si>
+<si><t>&gt;18-19</t></si>
+<si><t>&gt;19-20</t></si>
+<si><t>&gt;20-21</t></si>
+<si><t>&gt;21-22</t></si>
+<si><t>&gt;22-23</t></si>
+<si><t>&gt;23-24</t></si>
+<si><t>&gt;24-25</t></si>
+<si><t>&gt;25-26</t></si>
+<si><t>&gt;26-27</t></si>
+<si><t>&gt;27-28</t></si>
+<si><t>&gt;28-29</t></si>
+<si><t>&gt;29-30</t></si>
+<si><t>&gt;30-31</t></si>
+<si><t>&gt;31-32</t></si>
+<si><t>&gt;32-33</t></si>
+<si><t>&gt;33-34</t></si>
+<si><t>&gt;34-35</t></si>
+<si><t>&gt;35-36</t></si>
+<si><t>&gt;36-37</t></si>
+<si><t>&gt;37-38</t></si>
+<si><t>&gt;38-39</t></si>
+<si><t>&gt;39-40</t></si>
+<si><t>&gt;40-41</t></si>
+<si><t>&gt;41-42</t></si>
+<si><t>&gt;42-43</t></si>
+<si><t>&gt;43-44</t></si>
+<si><t>&gt;44-45</t></si>
+<si><t>&gt;45-46</t></si>
+<si><t>&gt;46-47</t></si>
+<si><t>&gt;47-48</t></si>
+<si><t>&gt;48-49</t></si>
+<si><t>&gt;49-50</t></si>
+<si><t>&gt;50-51</t></si>
+<si><t>&gt;51-52</t></si>
+<si><t>&gt;52-53</t></si>
+<si><t>&gt;53-54</t></si>
+<si><t>&gt;54-55</t></si>
+<si><t>&gt;55-56</t></si>
+<si><t>&gt;56-57</t></si>
+<si><t>&gt;57-58</t></si>
+<si><t>&gt;58-59</t></si>
+<si><t>&gt;59-60</t></si>
+<si><t>&gt;60-61</t></si>
+<si><t>&gt;61-62</t></si>
+<si><t>&gt;62-63</t></si>
+<si><t>&gt;63-64</t></si>
+<si><t>&gt;64-65</t></si>
+<si><t>&gt;65-66</t></si>
+<si><t>&gt;66-67</t></si>
+<si><t>&gt;67-68</t></si>
+<si><t>&gt;68-69</t></si>
+<si><t>&gt;69-70</t></si>
+<si><t>&gt;70-71</t></si>
+<si><t>&gt;71-72</t></si>
+<si><t>&gt;72-73</t></si>
+<si><t>&gt;73-74</t></si>
+<si><t>&gt;74-75</t></si>
+<si><t>&gt;75-76</t></si>
+<si><t>&gt;76-77</t></si>
+<si><t>&gt;77-78</t></si>
+<si><t>&gt;78-79</t></si>
+<si><t>&gt;79-80</t></si>
+<si><t>&gt;80-81</t></si>
+<si><t>&gt;81-82</t></si>
+<si><t>&gt;82-83</t></si>
+<si><t>&gt;83-84</t></si>
+<si><t>&gt;84-85</t></si>
+<si><t>&gt;85-86</t></si>
+<si><t>&gt;86-87</t></si>
+<si><t>&gt;87-88</t></si>
+<si><t>&gt;88-89</t></si>
+<si><t>&gt;89-90</t></si>
+<si><t>&gt;90-91</t></si>
+<si><t>&gt;91-92</t></si>
+<si><t>&gt;92-93</t></si>
+<si><t>&gt;93-94</t></si>
+<si><t>&gt;94-95</t></si>
+<si><t>&gt;95-96</t></si>
+<si><t>&gt;96-97</t></si>
+<si><t>&gt;97-98</t></si>
+<si><t>&gt;98-99</t></si>
+<si><t>&gt;99-100</t></si>
+<si><t>&gt;100-101</t></si>
+<si><t>&gt;101-102</t></si>
+<si><t>&gt;102-103</t></si>
+<si><t>&gt;103-104</t></si>
+<si><t>104 plus</t></si>
+<si><t>Patients with unknown clock start date</t></si>
+<si><t>Total number of completed pathways (all)</t></si>
+<si><t>Total number of completed pathways (with a known clock start)</t></si>
+<si><t>Average (median) waiting time (in weeks)</t></si>
+<si><t>95th percentile waiting time (in weeks)</t></si>
+<si><t>Total 52 plus weeks</t></si>
+<si><t>Total 78 plus weeks</t></si>
+<si><t>Total 65 plus weeks</t></si>
+<si><t>0Y1</t></si>
+<si><t>0A1</t></si>
+<si><t>FIXTURE NORTH HOSPITALS NHS FOUNDATION TRUST</t></si>
+<si><t>C_100</t></si>
+<si><t>General Surgery Service</t></si>
+<si><t>C_110</t></si>
+<si><t>Trauma and Orthopaedic Service</t></si>
+<si><t>X02</t></si>
+<si><t>Other - Medical Services</t></si>
+<si><t>-</t></si>
+<si><t>C_999</t></si>
+<si><t>Total</t></si>
+<si><t>0Y2</t></si>
+<si><t>0B2</t></si>
+<si><t>FIXTURE SOUTH COMMUNITY HEALTHCARE NHS TRUST</t></si>
+<si><t>Independent Sector Provider</t></si>
+<si><t>0Z9</t></si>
+<si><t>FIXTURE INDEPENDENT CLINIC LIMITED</t></si>
+</sst>

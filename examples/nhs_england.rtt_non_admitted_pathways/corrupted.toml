@@ -1,0 +1,66 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-10"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-10"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_independent_sectors_sheet_alone"
+key = "2026-10"
+# A workbook of IS Provider, without the sheet of the other providers
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_column_with_no_name"
+key = "2026-10"
+# The last column's header cell left blank, its counts still below it
+build_error = "column DO holds values in the table's rows, below DO14, a blank cell of its header"
+
+[[variants]]
+name = "a_count_with_a_fraction"
+key = "2026-10"
+build_error = "conversion from `str` to `i64` failed in column 'weeks_2_to_3'"
+
+# The table
+
+[[variants]]
+name = "a_provider_listed_twice"
+key = "2026-10"
+# A treatment function of a provider given twice
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2026-10"
+caught_by = [{ validator = "minimum", column_name = "total_pathways" }]
+
+[[variants]]
+name = "a_row_of_every_providers_total"
+key = "2026-10"
+# A row of every provider's total together, coded -
+caught_by = [{ validator = "maximum", column_name = "total_pathways" }]

@@ -1,0 +1,29 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_count_held_back"
+key = "all"
+# [x] for Wales's week ending 17 March 2019, which a count does not take
+build_error = "conversion from `str` to `i64` failed in column 'wales'"
+
+[[variants]]
+name = "a_region_marked_as_without_seasonality"
+key = "all"
+# North East [*], as the seasonally adjusted tables head a series with no
+# evidence of seasonality
+build_error = "North East not in the table"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Written as whole thousands, which an i64 column reads
+caught_by = [{ validator = "maximum", column_name = "england_and_wales" }]

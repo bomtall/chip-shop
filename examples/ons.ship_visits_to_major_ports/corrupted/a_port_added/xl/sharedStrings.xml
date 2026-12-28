@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="53" uniqueCount="53">
+<si><t xml:space="preserve">Synthetic Weekly Shipping Indicators</t></si>
+<si><t xml:space="preserve">This workbook contains seven data tables.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Data coverage: Jan 2019 - Feb 2019</t></si>
+<si><t xml:space="preserve">Date of publication: 17 December 2026</t></si>
+<si><t xml:space="preserve">Date of next publication: to be confirmed</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">1.Weekly All Visits NSA</t></si>
+<si><t xml:space="preserve">Synthetic weekly number of ship visits</t></si>
+<si><t xml:space="preserve">2.Weekly All Unique Ships NSA</t></si>
+<si><t xml:space="preserve">Synthetic weekly number of unique ship visits</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Applies to</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">Some shorthand is used in this workbook, [x] = Data are unavailable.</t></si>
+<si><t xml:space="preserve">All data tables</t></si>
+<si><t xml:space="preserve">Table 1: Synthetic weekly number of ship visits to major UK ports, non-seasonally adjusted</t></si>
+<si><t xml:space="preserve">This worksheet contains one table. Freeze panes is turned On.</t></si>
+<si><t xml:space="preserve">To turn off freeze panes select the 'View' ribbon then 'Freeze Panes' then 'Unfreeze Panes' or use [Alt,W,F,F]</t></si>
+<si><t xml:space="preserve">Back to Notes</t></si>
+<si><t xml:space="preserve">Back to Contents</t></si>
+<si><t xml:space="preserve">Week </t></si>
+<si><t xml:space="preserve">Week ending</t></si>
+<si><t xml:space="preserve">All of UK</t></si>
+<si><t xml:space="preserve">Grimsby</t></si>
+<si><t xml:space="preserve">London</t></si>
+<si><t xml:space="preserve">Southampton</t></si>
+<si><t xml:space="preserve">Liverpool</t></si>
+<si><t xml:space="preserve">Milford Haven</t></si>
+<si><t xml:space="preserve">Felixstowe</t></si>
+<si><t xml:space="preserve">Teesport</t></si>
+<si><t xml:space="preserve">Forth</t></si>
+<si><t xml:space="preserve">Dover</t></si>
+<si><t xml:space="preserve">Belfast</t></si>
+<si><t xml:space="preserve">Holyhead</t></si>
+<si><t xml:space="preserve">Larne</t></si>
+<si><t xml:space="preserve">Warrenpoint</t></si>
+<si><t xml:space="preserve">Portsmouth</t></si>
+<si><t xml:space="preserve">Tyne</t></si>
+<si><t xml:space="preserve">Hull</t></si>
+<si><t xml:space="preserve">06 January 2019</t></si>
+<si><t xml:space="preserve">13 January 2019</t></si>
+<si><t xml:space="preserve">20 January 2019</t></si>
+<si><t xml:space="preserve">27 January 2019</t></si>
+<si><t xml:space="preserve">03 February 2019</t></si>
+<si><t xml:space="preserve">10 February 2019</t></si>
+<si><t xml:space="preserve">Table 2: Synthetic weekly number of unique ship visits to major UK ports, non-seasonally adjusted</t></si>
+<si><t xml:space="preserve">Synthetic Haven</t></si>
+</sst>

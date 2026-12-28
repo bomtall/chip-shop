@@ -1,0 +1,85 @@
+name = "ons.potential_redundancies"
+description = "The redundancies employers in Great Britain proposed each week since April 2019 on the HR1 forms they give the Insolvency Service, of 20 or more people, and the number of employers proposing them, with their four-week rolling averages, as counts and as indices of 100 for the 2023 average, from the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from the Insolvency Service's HR1 forms, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is a file named for its day in the edition current, beside a
+# frozen 2023 edition, so the file is found by how its name starts and ends, in
+# the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/advancednotificationofpotentialredundancies"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/advancednotificationofpotentialredundancies"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "hr1redundanciesdataset"
+filename_suffix = ".xlsx"
+# Its weekly table, headed in row 5 below its title, its notes' sentence and
+# two links; the workbook's monthly table counts the same forms by month
+sheet = "1.Redundancies and Employers"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2019, and each release
+# replaces it with one a week longer: the probe finds the new file by its url,
+# and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["week_ending"]
+
+# The Sunday a week ends on. No suite judges the gaps, as none is weekly
+[table.columns.week_ending]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+
+# A count of people, and [x] for a week held back, as the week ending 14 April
+# 2019 is so no employer can be told from it, or [c], which the notes say marks
+# a confidential one. Weeks have run from about 340 to 49,000, so a file in
+# thousands is caught
+[table.columns.potential_redundancies]
+dtype = "i64"
+source_name = "Potential redundancies"
+nulls = ["[x]", "[c]"]
+bounds = { minimum = [0, 2_000], maximum = [5_000, 500_000] }
+
+# Weeks have run from 5 to about 370
+[table.columns.employers_proposing_redundancies]
+dtype = "i64"
+source_name = "Employers proposing redundancies"
+nulls = ["[x]", "[c]"]
+bounds = { minimum = [0, 50], maximum = [100, 5_000] }
+
+# The averages and indices, each [x] for the first weeks, which have no four
+# before them, or held back, and a mean, so a fraction, kept as Excel works it
+# out, to as many as 16 digits, and hashed to 15, every digit a double holds
+# for certain
+[table.columns.potential_redundancies_four_week_average]
+dtype = "f64"
+source_name = "Potential redundancies, 4-week rolling average"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.potential_redundancies_four_week_average_index]
+dtype = "f64"
+source_name = "Potential redundancies, 4-week rolling average (indexed: 100 = 2023 average)"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.employers_four_week_average]
+dtype = "f64"
+source_name = "Employers proposing redundancies, 4-week rolling average"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.employers_four_week_average_index]
+dtype = "f64"
+source_name = "Employers proposing redundancies, 4-week rolling average (indexed: 100 = 2023 average)"
+digits = 15
+nulls = ["[x]", "[c]"]

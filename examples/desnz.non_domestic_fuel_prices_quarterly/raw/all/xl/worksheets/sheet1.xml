@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>Contents</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>Tables</t></is></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>Table 3.4.1 Synthetic prices excluding the levy</t></is></c></row>
+<row r="4"><c r="A4" t="inlineStr"><is><t>Table 3.4.2 Synthetic prices including the levy</t></is></c></row>
+<row r="5"><c r="A5" t="inlineStr"><is><t>Notes</t></is></c></row>
+</sheetData>
+</worksheet>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="54" uniqueCount="54">
+<si><t xml:space="preserve">Synthetic Rightmove Housing Market Insights</t></si>
+<si><t xml:space="preserve">This workbook contains six data tables.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Data coverage: Jan 2023 - Feb 2023</t></si>
+<si><t xml:space="preserve">Date of publication: 17 December 2026</t></si>
+<si><t xml:space="preserve">Date of next publication: to be confirmed</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">1.Weekly New Listings NSA</t></si>
+<si><t xml:space="preserve">Synthetic weekly new rental and sales listings</t></si>
+<si><t xml:space="preserve">2.Weekly Time on Market NSA</t></si>
+<si><t xml:space="preserve">Synthetic weekly average number of days on market</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Applies to</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">Some shorthand is used in this workbook, [x] = Data are unavailable.</t></si>
+<si><t xml:space="preserve">All data tables.</t></si>
+<si><t xml:space="preserve">2</t></si>
+<si><t xml:space="preserve">Data are provided as four-week rolling averages up to and including the given date.</t></si>
+<si><t xml:space="preserve">Tables 1 and 2.</t></si>
+<si><t xml:space="preserve">Table 1: Synthetic weekly new rental and sales listings, by country and English region, Great Britain, index: 100 = 2023 average, four-week rolling average, non-seasonally adjusted </t></si>
+<si><t xml:space="preserve">This worksheet contains one table. See Notes worksheet for notes related to this table.</t></si>
+<si><t xml:space="preserve">Back to Notes</t></si>
+<si><t xml:space="preserve">Back to Contents</t></si>
+<si><t xml:space="preserve">Week Ending</t></si>
+<si><t xml:space="preserve">Great Britain Rentals</t></si>
+<si><t xml:space="preserve">Scotland Rentals</t></si>
+<si><t xml:space="preserve">Wales Rentals</t></si>
+<si><t xml:space="preserve">East Midlands Rentals</t></si>
+<si><t xml:space="preserve">East of England Rentals</t></si>
+<si><t xml:space="preserve">London Rentals</t></si>
+<si><t xml:space="preserve">North East Rentals</t></si>
+<si><t xml:space="preserve">North West Rentals</t></si>
+<si><t xml:space="preserve">South East Rentals</t></si>
+<si><t xml:space="preserve">South West Rentals</t></si>
+<si><t xml:space="preserve">West Midlands Rentals</t></si>
+<si><t xml:space="preserve">Yorkshire and The Humber Rentals</t></si>
+<si><t xml:space="preserve">Great Britain Sales</t></si>
+<si><t xml:space="preserve">Scotland Sales</t></si>
+<si><t xml:space="preserve">Wales Sales</t></si>
+<si><t xml:space="preserve">East Midlands Sales</t></si>
+<si><t xml:space="preserve">East of England Sales</t></si>
+<si><t xml:space="preserve">London Sales</t></si>
+<si><t xml:space="preserve">North East Sales</t></si>
+<si><t xml:space="preserve">North West Sales</t></si>
+<si><t xml:space="preserve">South East Sales</t></si>
+<si><t xml:space="preserve">South West Sales</t></si>
+<si><t xml:space="preserve">West Midlands Sales</t></si>
+<si><t xml:space="preserve">Yorkshire and The Humber Sales</t></si>
+<si><t xml:space="preserve">Table 2: Synthetic weekly average number of days on market, sales, by country and English region, Great Britain</t></si>
+</sst>
