@@ -49,6 +49,24 @@ rm -rf "$UV_TMP"
 
 sudo ln -sf /usr/bin/python3 /usr/bin/python
 
+# GitHub's CLI from its own apt repository, as Ubuntu's lags by years. The
+# repository's signing key is installed only if it matches this checksum, so a
+# rotated key stops the setup for someone to check, as a new uv does. It holds
+# the key from 2026-04-07, fingerprint 7F38 BBB5 9D06 4DBC B3D8 4D72 5612 B364 6231 3325
+GH_KEYRING="/etc/apt/keyrings/githubcli-archive-keyring.gpg"
+GH_KEYRING_SHA256="6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b"
+GH_TMP="$(mktemp -d)" || die "could not make a temporary directory for the GitHub CLI key"
+curl -fsSL -o "$GH_TMP/keyring.gpg" https://cli.github.com/packages/githubcli-archive-keyring.gpg || die "could not download the GitHub CLI key"
+echo "${GH_KEYRING_SHA256}  ${GH_TMP}/keyring.gpg" | sha256sum -c - || die "the GitHub CLI key does not match its checksum"
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo install -m 644 "$GH_TMP/keyring.gpg" "$GH_KEYRING" || die "could not install the GitHub CLI key"
+rm -rf "$GH_TMP"
+echo "deb [arch=$(dpkg --print-architecture) signed-by=${GH_KEYRING}] https://cli.github.com/packages stable main" | \
+  sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+sudo apt-get update
+sudo apt-get install gh
+# Each account logs in itself, so a token is never shared: gh auth login
+
 # Add Docker's official GPG key:
 sudo apt-get install ca-certificates curl
 sudo install -m 0755 -d /etc/apt/keyrings

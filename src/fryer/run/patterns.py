@@ -7,11 +7,13 @@ from fryer.clean.configured_gho import build_gho
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
+from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import (
     arcgis_paged,
     gho_odata,
+    govuk_attachment,
     http_file,
     http_zip,
     ukhsa_paged,
@@ -91,6 +93,18 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # is by, asked after by the newest time a record is dated
     FetchPattern.GHO_ODATA: Pattern(
         fetch=gho_odata.fetch, probe=gho_odata.probe, build=build_gho
+    ),
+    # One file of text a page attaches, found through the page, asked after by
+    # the url and size the page gives it, and read as http_file's is
+    FetchPattern.GOVUK_ATTACHMENT: Pattern(
+        fetch=govuk_attachment.fetch,
+        probe=govuk_attachment.probe,
+        build=build_configured,
+    ),
+    # One zip, fetched and asked after as for http_zip, whose rows are a group
+    # of series's as well as each observation's
+    FetchPattern.SDMX_GROUPED_ZIP: Pattern(
+        fetch=http_zip.fetch, probe=http_file.probe, build=build_sdmx_grouped
     ),
     # Pages of JSON records, each of a metric's week, which say nothing of when
     # they were revised, so a probe asks nothing and a run fetches them again

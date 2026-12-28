@@ -1,15 +1,16 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import KEY_FIELD, ItemListing
+from fryer.core.declaration import KEY_FIELD, ItemListing, PageListing
 from fryer.core.period import KeyFormatError, first_day
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
+from fryer.fetch.wordpress_pages import files_offered, pages_asked
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fryer.core.declaration import DiscoveredKeys, Key, Source
+    from fryer.core.declaration import DiscoveredKeys, Key, Listing, Source
     from fryer.core.period import Step
     from fryer.fetch.client import HttpClient
 
@@ -26,7 +27,7 @@ def discover(
     """
     listing = keys.listing
     download = client.download(
-        url=listing.url,
+        url=_asked(listing=listing),
         source=source,
         media_types=frozenset({listing.media_type}),
         into=into,
@@ -41,6 +42,13 @@ def discover(
     return offered(text=text, source=source, keys=keys)
 
 
+def _asked(*, listing: Listing) -> str:
+    # A listing of pages asks for as many as WordPress gives itself
+    if isinstance(listing, PageListing):
+        return pages_asked(listing=listing)
+    return listing.url
+
+
 def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str]:
     # What a listing's text offers, each key with its file's url
     listing = keys.listing
@@ -48,6 +56,12 @@ def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str
         found = items_offered(text=text, listing=listing, step=keys.step)
         if not found:
             msg = f"{listing.url} lists no item named as a {keys.step} release"
+            raise FetchError(msg)
+        return found
+    if isinstance(listing, PageListing):
+        found = files_offered(text=text, listing=listing, step=keys.step)
+        if not found:
+            msg = f"{listing.url} links to no file named as a {keys.step} key"
             raise FetchError(msg)
         return found
     if source.url is None:

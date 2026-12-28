@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 POSTCODES = TextFormat(column="postcode", format=Format.POSTCODE)
 LSOA_CODES = TextFormat(column="lsoa_code", format=Format.LSOA_CODE)
 GSS_CODES = TextFormat(column="lsoa_code", format=Format.GSS_CODE)
+AREAS = TextFormat(column="lsoa_code", format=Format.LSOA_OR_DATA_ZONE)
 
 
 def _check(*, validator: TextFormat, values: Sequence[str | None]) -> Check:
@@ -98,10 +99,23 @@ def test_an_english_or_welsh_lsoa_code_fits(code: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "code", ["S01000001", "E02000001", "E0100001", "E010000011", "E0100000A"]
+    "code",
+    ["S01000001", "E02000001", "E0100001", "E010000011", "E0100000A"],
 )
 def test_any_other_lsoa_code_fails(code: str) -> None:
     check = _check(validator=LSOA_CODES, values=["E01000002", code, "W01000003"])
+
+    assert check.measured == "1"
+
+
+@pytest.mark.parametrize("code", ["E01000001", "W01999999", "S01019652"])
+def test_an_lsoa_code_or_a_scottish_data_zone_fits(code: str) -> None:
+    assert _check(validator=AREAS, values=["E01000002", code, "W01000003"]).passed
+
+
+@pytest.mark.parametrize("code", ["N01000001", "S02000001", "E02000001", "S0100001"])
+def test_any_other_area_than_an_lsoa_or_data_zone_fails(code: str) -> None:
+    check = _check(validator=AREAS, values=["E01000002", code, "W01000003"])
 
     assert check.measured == "1"
 

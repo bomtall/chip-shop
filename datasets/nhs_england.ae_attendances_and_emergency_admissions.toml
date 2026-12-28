@@ -1,0 +1,139 @@
+name = "nhs_england.ae_attendances_and_emergency_admissions"
+description = "Attendances at A&E departments in England, those over four hours, waits from a decision to admit, and emergency admissions, by provider, from NHS England's monthly A&E statistics, one key per month."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, A&E Attendances and Emergency Admissions. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each month's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+[keys]
+kind = "discovered"
+step = "month"
+# The pages under A&E Attendances and Emergency Admissions, one a financial
+# year, from the statistics site's REST API, every one in one answer: a month
+# is added each month, to the year's page, and a revised month's file
+# replaces its link, so the key moves to the new file. A month's file is its
+# link of Monthly A&E and the month to a CSV; the spreadsheet of the same
+# month is passed over. The start is the month after September 2024, whose
+# file has six columns more, five unnamed
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39152&_fields=link,content", media_type = "application/json", names = ["Monthly A&E %B %Y"], suffix = ".csv", start = "2024-10" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# One row a provider, and one of England's totals, whose code, name and
+# region are TOTAL
+primary_key = ["org_code"]
+
+# In the order of the source's columns. Counts of attendances, by the type of
+# department: type 1 a consultant-led department with full resuscitation, type
+# 2 a single-specialty one, and other A&E departments the rest, such as urgent
+# treatment centres. Booked appointments are attendances booked in advance,
+# counted apart since 2020
+
+# The month as the source names it, as MSitAE-NOVEMBER-2026, or TOTAL
+[table.columns.period]
+dtype = "str"
+source_name = "Period"
+
+# The provider's ODS code, three to six letters and digits
+[table.columns.org_code]
+dtype = "str"
+source_name = "Org Code"
+
+# The NHS England region the provider is in, as the source names it
+[table.columns.parent_org]
+dtype = "str"
+source_name = "Parent Org"
+
+[table.columns.org_name]
+dtype = "str"
+source_name = "Org name"
+
+# England's total, on its row, was from 1.24 to 1.52 million in each month
+# from October 2024 to November 2026, so the bounds catch a month counted in
+# thousands, or a count below nought
+[table.columns.attendances_type_1]
+dtype = "i64"
+source_name = "A&E attendances Type 1"
+bounds = { minimum = [0, 1000], maximum = [500000, 5000000] }
+
+[table.columns.attendances_type_2]
+dtype = "i64"
+source_name = "A&E attendances Type 2"
+
+[table.columns.attendances_other_department]
+dtype = "i64"
+source_name = "A&E attendances Other A&E Department"
+
+[table.columns.booked_attendances_type_1]
+dtype = "i64"
+source_name = "A&E attendances Booked Appointments Type 1"
+
+[table.columns.booked_attendances_type_2]
+dtype = "i64"
+source_name = "A&E attendances Booked Appointments Type 2"
+
+[table.columns.booked_attendances_other_department]
+dtype = "i64"
+source_name = "A&E attendances Booked Appointments Other Department"
+
+# Attendances that ended more than four hours after arrival
+[table.columns.over_4_hours_type_1]
+dtype = "i64"
+source_name = "Attendances over 4hrs Type 1"
+
+[table.columns.over_4_hours_type_2]
+dtype = "i64"
+source_name = "Attendances over 4hrs Type 2"
+
+[table.columns.over_4_hours_other_department]
+dtype = "i64"
+source_name = "Attendances over 4hrs Other Department"
+
+[table.columns.booked_over_4_hours_type_1]
+dtype = "i64"
+source_name = "Attendances over 4hrs Booked Appointments Type 1"
+
+[table.columns.booked_over_4_hours_type_2]
+dtype = "i64"
+source_name = "Attendances over 4hrs Booked Appointments Type 2"
+
+[table.columns.booked_over_4_hours_other_department]
+dtype = "i64"
+source_name = "Attendances over 4hrs Booked Appointments Other Department"
+
+# Patients admitted from A&E, by how long they waited from the decision to
+# admit them; the source's header writes hs for hrs
+[table.columns.waited_4_to_12_hours_to_admission]
+dtype = "i64"
+source_name = "Patients who have waited 4-12 hs from DTA to admission"
+
+[table.columns.waited_over_12_hours_to_admission]
+dtype = "i64"
+source_name = "Patients who have waited 12+ hrs from DTA to admission"
+
+# England's total was from 356,000 to 416,000 a month in that time
+[table.columns.emergency_admissions_type_1]
+dtype = "i64"
+source_name = "Emergency admissions via A&E - Type 1"
+bounds = { minimum = [0, 1000], maximum = [100000, 1000000] }
+
+[table.columns.emergency_admissions_type_2]
+dtype = "i64"
+source_name = "Emergency admissions via A&E - Type 2"
+
+[table.columns.emergency_admissions_other_department]
+dtype = "i64"
+source_name = "Emergency admissions via A&E - Other A&E department"
+
+# Emergency admissions that did not come through A&E
+[table.columns.other_emergency_admissions]
+dtype = "i64"
+source_name = "Other emergency admissions"

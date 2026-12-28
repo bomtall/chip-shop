@@ -13,7 +13,14 @@ from fryer.store.ledger_export import (
     StepOutcome,
     StepRow,
 )
-from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures, read_golden
+from tests.examples.golden import (
+    DATASETS,
+    EXAMPLES,
+    LISTING,
+    build,
+    fixtures,
+    read_golden,
+)
 from tests.examples.zipped import zip_folder
 from tests.fetch.local import (
     CSV,
@@ -34,6 +41,8 @@ RAW = f"raw.{COLLISIONS}"
 PAGE = "https://www.gov.uk/api/content/government/statistical-data-sets/road-safety-open-data"
 DATA = "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-{key}.csv"
 JSON = "application/json"
+# How NHS England serves a file of text
+OCTETS = "application/octet-stream"
 LISTED = (EXAMPLES / COLLISIONS / LISTING).read_bytes()
 FIXTURES = fixtures(asset=COLLISIONS)
 
@@ -257,4 +266,78 @@ def test_a_key_is_fetched_from_the_url_its_listing_gave_and_asked_after_there(
     assert asked[0].at == SEARCH
     assert {(seen.method, seen.at) for seen in asked[1:]} == {
         ("HEAD", url) for url in RELEASES.values()
+    }
+
+
+OPERATIONS = "nhs_england.cancelled_elective_operations"
+RAW_OPERATIONS = f"raw.{OPERATIONS}"
+# As asked, with as many pages as WordPress gives at once, which the declared
+# url leaves out
+PAGES = (
+    "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39673"
+    "&_fields=link,content&per_page=100"
+)
+UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
+EXTRACTS = {
+    "2024": f"{UPLOADS}/2025/05/QMCO-Annual-CSV-Q4-2024-25-fixture.csv",
+    "2025": f"{UPLOADS}/2026/05/QMCO-Annual-CSV-Q4-2025-26-fixture.csv",
+    "2026": f"{UPLOADS}/2026/11/QMCO-Annual-CSV-Q2-2026-27-fixture.csv",
+}
+# 2026-27's file after its third quarter, uploaded under a new name, its link
+# replacing the old
+THIRD_QUARTER = f"{UPLOADS}/2027/02/QMCO-Annual-CSV-Q3-2026-27-fixture.csv"
+DECEMBER = (
+    '"2026 - 27","DECEMBER","0Y1","FIXTURE NORTH COMMISSIONING REGION","0A1",'
+    '"FIXTURE GENERAL HOSPITALS NHS FOUNDATION TRUST",531,102\r\n'
+)
+
+
+def _extract(*, data: bytes, etag: str) -> Reply:
+    return Reply(status=200, headers={"content-type": OCTETS, "etag": etag}, body=data)
+
+
+def test_pages_give_each_key_its_file_and_a_new_file_is_taken_up(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, asset=OPERATIONS)
+    listed = (EXAMPLES / OPERATIONS / LISTING).read_bytes()
+    assert EXTRACTS["2026"].encode() in listed
+    moved = listed.replace(EXTRACTS["2026"].encode(), THIRD_QUARTER.encode(), 1)
+    files = {key: path.read_bytes() for key, path in fixtures(asset=OPERATIONS).items()}
+    later = files["2026"] + DECEMBER.encode()
+    routes = Routes(
+        replies={
+            PAGES: [_page(body=listed), _page(body=moved)],
+            **{
+                EXTRACTS[key]: [_extract(data=data, etag=f'"{key}"')]
+                for key, data in files.items()
+            },
+            THIRD_QUARTER: [_extract(data=later, etag='"2026-q3"')],
+        }
+    )
+    sleep = sleeper()
+
+    first = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert first.run.outcome == second.run.outcome == RunOutcome.SUCCEEDED
+    assert set(_built(output=first)) == {
+        (asset, key) for asset in (RAW_OPERATIONS, OPERATIONS) for key in EXTRACTS
+    }
+    # The year whose file moved alone, fetched where its link now goes, with
+    # no change to code or config; the years unchanged are only asked after
+    assert set(_built(output=second)) == {
+        (RAW_OPERATIONS, "2026"),
+        (OPERATIONS, "2026"),
+    }
+    fetched = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
+    assert [(each.key, each.url) for each in fetched][-1] == ("2026", THIRD_QUARTER)
+    path = tmp_path / "third_quarter.csv"
+    path.write_bytes(later)
+    published = dict(_store(tmp_path=tmp_path).resolve(asset=OPERATIONS))
+    assert published == {
+        **read_golden(asset=OPERATIONS).content,
+        "2026": build(
+            asset=OPERATIONS, key="2026", raw=path, location=tmp_path / "built"
+        ),
     }

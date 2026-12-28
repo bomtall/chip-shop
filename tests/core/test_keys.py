@@ -36,6 +36,8 @@ STATIC = 'kind = "static"\nvalues = ["2021", "2011"]'
 NONE_OFFERED = {
     "raw.dft.road_collisions": frozenset[str](),
     "raw.ons.postcode_directory": frozenset[str](),
+    "raw.nhs_england.ae_attendances_and_emergency_admissions": frozenset[str](),
+    "raw.nhs_england.cancelled_elective_operations": frozenset[str](),
 }
 
 
