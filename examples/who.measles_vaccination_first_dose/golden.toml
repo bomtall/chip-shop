@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"WHS8_110" = "e2df5c49b81cc8c834b3eb47c9940c4f05058a72197f425a99b21f985b739295"
