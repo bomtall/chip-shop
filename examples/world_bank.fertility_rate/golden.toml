@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"SP.DYN.TFRT.IN" = "8c8c3d160615aef572688f2bd20dccd930edd5ba65d52a635cee415561a811ee"

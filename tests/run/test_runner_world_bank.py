@@ -24,7 +24,11 @@ if TYPE_CHECKING:
     from fryer.core.graph import Graph
     from fryer.run.output import RunOutput
 
-INDICATORS = dict(KEYS)
+# 16.5a's three, as tests.examples.test_world_bank holds every World Bank
+# declaration alike but for its own indicator, so a run of these shows how
+# each runs; a name that is not an example fails at once
+RUN = ("world_bank.gdp_growth", "world_bank.life_expectancy", "world_bank.population")
+INDICATORS = {asset: dict(KEYS)[asset] for asset in RUN}
 ASKED = "https://api.worldbank.org/v2/country/all/indicator/{key}?format=json"
 LATER = "2026-12-17"
 
