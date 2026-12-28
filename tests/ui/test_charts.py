@@ -105,8 +105,8 @@ def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> N
         "price",
     ]
     # The pointer's month lists every series, the one it is nearest drawn
-    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
-        "month",
+    assert [each["title"] for each in hit["encoding"]["tooltip"]] == [
+        "Month",
         "Flats",
         "Houses",
     ]
@@ -116,6 +116,29 @@ def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> N
     assert nearest["select"]["nearest"]
     assert rule["transform"] == [{"filter": {"param": nearest["name"], "empty": False}}]
     assert spec["title"] == {"text": "A chart", "subtitle": "Of synthetic numbers"}
+
+
+def test_a_series_named_with_a_quote_or_a_dot_is_read_by_its_place() -> None:
+    names = {"Flats": "Women's pay", "Houses": "St. Albans"}
+    spec = monthly_lines(
+        frame=MONTHLY.with_columns(pl.col("series").replace_strict(names)),
+        series=list(names.values()),
+        measure=PRICE,
+        titled=TITLED,
+    ).to_dict()
+
+    hit = _layers(spec=spec)[2]
+    [pivot] = hit["transform"]
+    assert pivot["pivot"] == "place"
+    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
+        "month",
+        "series_0",
+        "series_1",
+    ]
+    assert [each["title"] for each in hit["encoding"]["tooltip"][1:]] == [
+        "Women's pay",
+        "St. Albans",
+    ]
 
 
 def test_one_series_needs_no_legend() -> None:

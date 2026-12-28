@@ -3,11 +3,10 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 import altair as alt
+import polars as pl
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-
-    import polars as pl
 
     from fryer.ui.areas import Area
 
@@ -181,17 +180,24 @@ def monthly_lines(
         ],
     )
     # One rule a month across every series, wide and unseen, which the
-    # pointer finds the nearest of
+    # pointer finds the nearest of. Each series pivots into a column named by
+    # its place, as a name holding a quote or a dot is not a field Vega reads
+    places = {name: f"series_{place}" for place, name in enumerate(series)}
     hit = (
-        alt.Chart(frame, mark=alt.MarkDef(type="rule", strokeWidth=8, opacity=0))
-        .transform_pivot("series", value=measure.column, groupby=["month"])
+        alt.Chart(
+            frame.with_columns(place=pl.col("series").replace_strict(places)),
+            mark=alt.MarkDef(type="rule", strokeWidth=8, opacity=0),
+        )
+        .transform_pivot("place", value=measure.column, groupby=["month"])
         .encode(
             x=month,
             tooltip=[
                 alt.Tooltip("month:T", title="Month", format=MONTH_FORMAT),
                 *(
                     tooltip_of(
-                        measure=Measure(column=name, title=name, unit=measure.unit)
+                        measure=Measure(
+                            column=places[name], title=name, unit=measure.unit
+                        )
                     )
                     for name in series
                 ),
