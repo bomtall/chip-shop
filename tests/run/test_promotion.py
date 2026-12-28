@@ -124,6 +124,7 @@ def test_rebuilds_all_the_same_alias_whatever_was_declared() -> None:
         rebuilt=(Rebuild(version=SAME_2024, comparison=_compared(version=SAME_2024)),),
         new=(NEW_2025,),
         trusted=(),
+        withdrawn=(),
     )
 
     promotion = decided(ready=same, undeclared="its golden is unchanged")
@@ -180,3 +181,35 @@ def test_a_key_rebuilt_to_other_content_holds_keys_left_unrebuilt() -> None:
         "1 of 1 keys rebuilt differ from what readers see, and its proof level"
         " left 1 of its keys unrebuilt; 2013: 2 more rows"
     )
+
+
+# 2024 built as now comes out as a rollback withdrew, so it is never rebuilt
+WITHDRAWN_2024 = _pending(
+    key="2024", content=synthetic_content(label="withdrawn 2024")
+).model_copy(update={"status": VersionStatus.REJECTED})
+
+
+def test_a_key_a_rollback_withdrew_is_not_waited_for_but_holds_its_asset() -> None:
+    (found,) = _ready(versions=(CHANGED_2013, WITHDRAWN_2024))
+
+    # Even were its change declared, the withdrawn key is of the old logic
+    promotion = decided(ready=found, undeclared=None)
+
+    assert found.withdrawn == ("2024",)
+    assert promotion.move == Move.HOLD
+    assert promotion.pointers == {}
+    assert promotion.held_because == (
+        "1 of 1 keys rebuilt differ from what readers see, and a rollback withdrew"
+        " what 1 of its keys build to now; waiting for a fix; 2013: 2 more rows"
+    )
+
+
+def test_rebuilds_the_same_beside_a_withdrawn_key_alias() -> None:
+    same_2013 = _pending(key="2013", content=SEEN[KeyRef(asset=SALES, key="2013")])
+    (found,) = _ready(versions=(same_2013, WITHDRAWN_2024))
+
+    promotion = decided(ready=found, undeclared=None)
+
+    # Readers see nothing change, so nothing of what was withdrawn comes back
+    assert promotion.move == Move.ALIAS
+    assert promotion.aliased == (same_2013,)

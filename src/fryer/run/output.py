@@ -7,7 +7,7 @@ from pydantic import AfterValidator, Field, model_validator
 from fryer.core.clock import UtcDatetime
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
-from fryer.core.ids import ContentHash, RunId
+from fryer.core.ids import ContentHash, DataId, RunId
 from fryer.store.ledger_export import RunRow, StepOutcome
 from fryer.validate.validator import Check
 
@@ -226,7 +226,98 @@ class AgainstOutput(FrozenModel):
         return self
 
 
-def _ref(item: PlannedKey | Built | Held | Failed | Skipped | HeldKey) -> str:
+class Reproduced(StrEnum):
+    # What fryer verify found of a key a run recorded, rebuilt now from the
+    # inputs the run recorded
+    MATCHED = auto()
+    DIFFERED = auto()
+    # Not rebuilt: its build fails now, or its asset is no longer declared
+    UNBUILT = auto()
+
+
+class Matched(FrozenModel):
+    asset: AssetName
+    key: Key
+    outcome: Literal[Reproduced.MATCHED]
+    # The data id and content the run recorded; a run may build a key twice
+    data_id: DataId
+    recorded: ContentHash
+    # The parts of the data id that differ now from the run's
+    changed: tuple[LogicPart, ...]
+
+
+class Differed(FrozenModel):
+    asset: AssetName
+    key: Key
+    outcome: Literal[Reproduced.DIFFERED]
+    data_id: DataId
+    recorded: ContentHash
+    # Where none, the same logic built other content from the same inputs
+    changed: tuple[LogicPart, ...]
+    rebuilt: ContentHash
+
+
+class Unbuilt(FrozenModel):
+    asset: AssetName
+    key: Key
+    outcome: Literal[Reproduced.UNBUILT]
+    data_id: DataId
+    recorded: ContentHash
+    changed: tuple[LogicPart, ...]
+    # As shown to a person
+    error: str = Field(min_length=1)
+
+
+# One class per outcome, so the schema says which fields go with which
+VerifiedKey = Annotated[Matched | Differed | Unbuilt, Field(discriminator="outcome")]
+
+
+class VerifyOutput(FrozenModel):
+    # What `fryer verify <run>` prints: each version the run recorded, rebuilt
+    # by the code now, in a store never published, against what it recorded
+    verified_at: UtcDatetime
+    # The run as recorded, with the commit and image it was built by
+    run: RunRow
+    # What rebuilt it: a commit or image other than the run's may build other
+    # content, which changed says of the Python code, config and packages
+    head: str = Field(min_length=1)
+    dirty: bool
+    image_digest: str | None
+    # In the order the run recorded them; empty where it built nothing
+    keys: tuple[VerifiedKey, ...]
+
+    def reproduced(self) -> bool:
+        return all(each.outcome == Reproduced.MATCHED for each in self.keys)
+
+
+class Withdrawn(FrozenModel):
+    # A key whose content a rollback took from readers
+    asset: AssetName
+    key: Key
+    withdrawn: ContentHash
+    # What readers see of it again; None where the earlier snapshot had no such key
+    restored: ContentHash | None
+    # Its versions are marked rejected, so no run publishes it again until its
+    # data id changes; raw has none, and is taken up again as its source offers it
+    rejected: bool
+
+
+class RollbackOutput(FrozenModel):
+    # The rollback's own run, which published the earlier snapshot as its own
+    run: RunRow
+    # The run whose snapshot readers see again
+    to: RunId
+    withdrawn: tuple[Withdrawn, ...]
+
+    @model_validator(mode="after")
+    def _each_key_once(self) -> Self:
+        _refuse_repeats(name="withdrawn", refs=map(_ref, self.withdrawn))
+        return self
+
+
+def _ref(
+    item: PlannedKey | Built | Held | Failed | Skipped | HeldKey | Withdrawn,
+) -> str:
     # As a person reads it in the message: land_registry.price_paid 2024
     return f"{item.asset} {item.key}"
 
@@ -238,7 +329,14 @@ def _refuse_repeats(*, name: str, refs: Iterable[str]) -> None:
         raise ValueError(msg)
 
 
-Output = PlanOutput | RunOutput | StatusOutput | AgainstOutput
+Output = (
+    PlanOutput
+    | RunOutput
+    | StatusOutput
+    | AgainstOutput
+    | VerifyOutput
+    | RollbackOutput
+)
 
 
 class Command(StrEnum):
@@ -249,6 +347,8 @@ class Command(StrEnum):
     BACKFILL = auto()
     # fryer plan --against, which prints its own output, not a plan
     PLAN_AGAINST = auto()
+    VERIFY = auto()
+    ROLLBACK = auto()
 
 
 OUTPUTS: Mapping[Command, type[Output]] = {
@@ -258,6 +358,8 @@ OUTPUTS: Mapping[Command, type[Output]] = {
     # A run of the keys asked for, so it says what it did as a run does
     Command.BACKFILL: RunOutput,
     Command.PLAN_AGAINST: AgainstOutput,
+    Command.VERIFY: VerifyOutput,
+    Command.ROLLBACK: RollbackOutput,
 }
 
 

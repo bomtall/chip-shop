@@ -1,4 +1,5 @@
 import json
+import shutil
 import sys
 from dataclasses import replace
 from functools import partial
@@ -19,6 +20,7 @@ from fryer.store.ledger_export import (
     current_export,
 )
 from fryer.store.lookup import ACCESS_CLASS
+from fryer.store.manifests import CURRENT, MANIFESTS
 from tests.cli.fixture import (
     CSV,
     FIXTURES,
@@ -92,6 +94,21 @@ def test_plan_changes_nothing(tmp_path: Path) -> None:
     assert done.out.startswith("planned at 2026-11-01T02:00:00Z\nasset")
     assert "land_registry.price_paid      2013  missing" in done.out
     assert not (tmp_path / "space").exists()
+
+
+def test_plan_judges_what_readers_see_by_the_ledger_export_alone(
+    tmp_path: Path,
+) -> None:
+    # As the console must, so fryer plan and the Plan page show one plan: with
+    # the store's snapshots gone, the export still says every key is current
+    machine = _machine(tmp_path=tmp_path, routes=served_fixture())
+    said(argv=["run"], machine=machine)
+    shutil.rmtree(tmp_path / "space" / ACCESS_CLASS / MANIFESTS)
+    (tmp_path / "space" / ACCESS_CLASS / CURRENT).unlink()
+
+    after = _plan(machine=machine, options=[])
+
+    assert {each.state for each in after.keys} == {"current"}
 
 
 def test_a_run_with_a_failed_key_exits_non_zero(tmp_path: Path) -> None:
@@ -638,7 +655,7 @@ def test_an_export_written_before_a_list_grew_is_read_as_today(
 
 def test_each_exit_status_is_its_own() -> None:
     # A scheduler reads these; 1 is Python's for a fault, 2 argparse's
-    assert [int(each) for each in ExitStatus] == [0, 3, 4, 5]
+    assert [int(each) for each in ExitStatus] == [0, 3, 4, 5, 6]
 
 
 def test_status_in_a_space_never_run_in(tmp_path: Path) -> None:

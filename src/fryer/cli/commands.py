@@ -1,3 +1,5 @@
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fryer.cli.console import Console
@@ -12,26 +14,30 @@ from fryer.run.discovery import discovered_keys
 from fryer.run.next_plan import next_plan
 from fryer.run.planner import Holdings
 from fryer.run.proof import proofs
+from fryer.run.rollback import rollback
 from fryer.run.runner import run
-from fryer.run.status import status
+from fryer.run.status import seen_snapshot, status
+from fryer.run.verify import verify
+from fryer.store.disk import DiskStore
 from fryer.store.exported import exported
 from fryer.store.lookup import ACCESS_CLASS
-from fryer.store.manifests import Manifests
 from fryer.validate.waiver import load_waivers
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from fryer.cli.machine import Machine
     from fryer.core.graph import Graph
+    from fryer.core.ids import RunId
     from fryer.core.settings import Settings
-    from fryer.run.budget import Budget
+    from fryer.run.budget import Budget, Plan
     from fryer.run.key_filter import KeyFilter
-    from fryer.run.output import AgainstOutput, PlanOutput, RunOutput, StatusOutput
-
-
-# The data graph, the console's one page so far
-GRAPH_PAGE = "graph.py"
+    from fryer.run.output import (
+        AgainstOutput,
+        PlanOutput,
+        RollbackOutput,
+        RunOutput,
+        StatusOutput,
+        VerifyOutput,
+    )
 
 
 class CommandError(Exception):
@@ -39,13 +45,18 @@ class CommandError(Exception):
 
 
 def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanOutput:
-    # Changes nothing: judged as a reader judges, from what readers see and
-    # the ledger's newest export, so it does not see what a run killed part
-    # way saved, which the next run takes up
     root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
+    return planned(machine=machine, root=root, budget=budget, asked=asked).output
+
+
+def planned(*, machine: Machine, root: Path, budget: Budget, asked: KeyFilter) -> Plan:
+    # Changes nothing: judged from the ledger's newest export alone, as the
+    # console judges, so fryer plan and the Plan page show one plan. It does
+    # not see what a run killed part way saved, which the next run takes up
     graph = load_graph(directory=machine.datasets)
     _refuse_unknown(asked=asked, graph=graph)
-    snapshot = Manifests(root=root).snapshot(at=None)
+    known = exported(root=root)
+    snapshot = seen_snapshot(exported=known)
     # Without asking the sources, so a source that lists its keys is planned
     # with the keys readers see, and a release it has just added is not shown
     expected = expected_keys(
@@ -53,14 +64,13 @@ def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanO
         clock=machine.clock,
         discovered=discovered_keys(graph=graph, listed=(), snapshot=snapshot),
     )
-    known = exported(root=root)
     hashes = code_hashes(graph=graph, code=machine.code(), assets=expected)
     return next_plan(
         planned_at=machine.clock.now(),
         expected=expected,
         hashes=hashes,
         holdings=Holdings(
-            snapshot=dict(snapshot),
+            snapshot=snapshot,
             versions=known.versions,
             steps=known.steps,
         ),
@@ -79,7 +89,7 @@ def plan_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> PlanO
             runs=known.runs,
             goldens=machine.goldens,
         ),
-    ).output
+    )
 
 
 def against_command(*, machine: Machine, ref: str) -> AgainstOutput:
@@ -134,18 +144,46 @@ def run_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> RunOut
         )
 
 
+def rollback_command(*, machine: Machine, to: RunId) -> RollbackOutput:
+    # The space a run writes to, under the same lock, so no run is mid-publish
+    return rollback(
+        settings=_settings(machine=machine),
+        clock=machine.clock,
+        code=machine.code(),
+        to=to,
+    )
+
+
 def status_command(*, machine: Machine) -> StatusOutput:
     root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
     return status(checked_at=machine.clock.now(), exported=exported(root=root))
 
 
+def verify_command(*, machine: Machine, run: RunId) -> VerifyOutput:
+    # Reads the space a run writes to, and writes nothing to it: each key is
+    # rebuilt into a temporary store of its own, never published, so readers
+    # see nothing of it, and a run may go on meanwhile
+    space = _space(settings=_settings(machine=machine))
+    with tempfile.TemporaryDirectory() as scratch:
+        return verify(
+            run=run,
+            exported=exported(root=space / ACCESS_CLASS),
+            store=DiskStore(location=space),
+            graph=load_graph(directory=machine.datasets),
+            code=machine.code(),
+            scratch=Path(scratch),
+            verified_at=machine.clock.now(),
+        )
+
+
 def ui_command(*, machine: Machine, port: int) -> int:
     # The space status reads, and through the same ledger export, so the
-    # console shows what status says
+    # console shows what status says. Every page in the folder, which marimo
+    # lists to choose from, so a new page needs no list of them
     root = _space(settings=_settings(machine=machine)) / ACCESS_CLASS
     return machine.serve(
         console=Console(
-            page=machine.console / GRAPH_PAGE,
+            pages=machine.console,
             root=root,
             port=port,
             environ=dict(machine.environ),

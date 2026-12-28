@@ -1,4 +1,6 @@
+import json
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -12,11 +14,12 @@ from tests.cli.fixture import (
     SALES,
     fixture_machine,
     in_space,
+    revised_fixture,
     said,
     served_fixture,
 )
 from tests.examples.golden import DATASETS
-from tests.fetch.local import sleeper
+from tests.fetch.local import mock_transport, sleeper
 from tests.run.goldens import FixedGoldens
 from tests.store.sample_export import synthetic_hash
 
@@ -25,9 +28,12 @@ if TYPE_CHECKING:
 
 GOLDEN = Path(__file__).parent / "golden"
 # Against the fixture served as the source serves it, in a new space: the plan
-# before the first run, that run, and the status after it; and, in a space of
-# its own, a backfill of one table key, which fetches its raw and nothing else
+# before the first run, that run, the status after it and that run verified;
+# and, in a space of its own, a backfill of one table key, which fetches its
+# raw and nothing else
 ORDER = (Command.PLAN, Command.RUN, Command.STATUS)
+# The first run's id, its random part fixed
+FIRST_RUN = "20261101T020000Z-0000"
 BACKFILL = (Command.BACKFILL, "--asset", SALES, "--from", "2013", "--to", "2013")
 # Against main, where sales listed every year and its 2024 built to another
 # hash, the regions were as now, the street crime was declared and the
@@ -55,13 +61,37 @@ def golden_texts(*, folder: Path) -> dict[Command, str]:
         machine = _machine(folder=folder)
         for command in ORDER:
             texts[command] = _printed(argv=[command], machine=machine)
+        texts[Command.VERIFY] = _printed(
+            argv=[Command.VERIFY, FIRST_RUN], machine=machine
+        )
         texts[Command.BACKFILL] = _printed(
             argv=list(BACKFILL), machine=_machine(folder=apart)
         )
+        texts[Command.ROLLBACK] = rolled_back(folder=folder / Command.ROLLBACK)
     texts[Command.PLAN_AGAINST] = _printed(
         argv=list(AGAINST), machine=against_machine(folder=folder / "against")
     )
     return texts
+
+
+def rolled_back(*, folder: Path) -> str:
+    # In a space of its own: the fixture published, then 2024 revised at the
+    # source and published the next night, then that night rolled back
+    folder.mkdir()
+    sleep = sleeper()
+    machine = fixture_machine(
+        folder=folder,
+        environ=in_space(folder=folder),
+        sleep=sleep,
+        routes=served_fixture(),
+    )
+    first = json.loads(_printed(argv=[Command.RUN], machine=machine))
+    sleep.clock.advance(by=timedelta(days=1))
+    revised = revised_fixture()
+    machine = replace(machine, transport=lambda: mock_transport(routes=revised))
+    _printed(argv=[Command.RUN], machine=machine)
+    sleep.clock.advance(by=timedelta(hours=1))
+    return _printed(argv=[Command.ROLLBACK, first["run"]["run"]], machine=machine)
 
 
 def against_machine(*, folder: Path) -> Machine:

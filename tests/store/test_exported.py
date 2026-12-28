@@ -25,6 +25,7 @@ def test_a_reader_gets_the_rows_of_the_newest_export_in_recorded_order(
     assert list(read.steps) == rows[Table.STEPS]
     assert list(read.versions) == rows[Table.VERSIONS]
     assert list(read.inputs) == rows[Table.INPUTS]
+    assert list(read.fetches) == rows[Table.FETCHES]
     assert list(read.snapshot_entries) == rows[Table.SNAPSHOT_ENTRIES]
     assert list(read.checks) == rows[Table.CHECKS]
 
