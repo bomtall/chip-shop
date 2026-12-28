@@ -3,18 +3,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.keys import ALL_KEY
-from fryer.run.code import derived_build
-from fryer.validate.attached import table_validators
-from fryer.validate.kinds import identifier_columns
-from fryer.validate.profiler import profile_data
-from fryer.validate.published import PublishedFigure
-from fryer.validate.validator import Baseline, Subject
 from tests.examples.corrupted import Found, judged
+from tests.examples.derived_checks import (
+    FIGURES,
+    derived_checks,
+    derived_subject,
+    measured_nothing,
+)
 from tests.examples.golden import (
-    AFTER_EVERY_KEY,
     declaration,
-    declared_table,
-    derived_inputs,
     derived_keys,
     fixtures,
     input_fixtures,
@@ -70,28 +67,12 @@ def test_the_example_passes_every_check_against_its_inputs(
     # A key of all holds every year, so the example's one key is the key a
     # published figure is of: its own inputs hold the row each figure is of,
     # at the figure published, so the check is shown reading the row it names
-    table = declared_table(asset=asset)
-    inputs = derived_inputs(asset=asset, key=ALL_KEY, location=tmp_path)
-    data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
-    subject = Subject(
-        asset=asset,
-        key=ALL_KEY,
-        data=data,
-        inputs=inputs,
-        profile=profile_data(data=data, identifiers=identifier_columns(table=table)),
-        baseline=Baseline(previous=None, neighbours=()),
-        judged_at=AFTER_EVERY_KEY,
+    checks = derived_checks(
+        subject=derived_subject(asset=asset, key=ALL_KEY, location=tmp_path)
     )
-    validators = table_validators(table=table, keys=None)
-
-    checks = [validator.check(subject=subject) for validator in validators]
 
     assert [check for check in checks if not check.passed] == []
-    assert all(
-        check.measured is not None
-        for validator, check in zip(validators, checks, strict=True)
-        if isinstance(validator, PublishedFigure)
-    )
+    assert measured_nothing(checks=checks, of=FIGURES) == []
 
 
 @pytest.mark.parametrize(

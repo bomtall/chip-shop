@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **12.4**, waiting for review, then the 12.5 batch, stacked on 12.4. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 16.0, 16.1a, 16.2a, 16.3a, 16.4b and 16.5a to 16.5g are merged.
+Current step: **12.4**, waiting for review, and 12.5a to 12.5e stacked on it in that order, each on the one before, each waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 16.0, 16.1a, 16.2a, 16.3a, 16.4b and 16.5a to 16.5g are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -207,10 +207,10 @@ Decided 2026-12-28: the subject dashboards start now, ahead of phases 10 and 11 
 | ☐ | 12.2 | The Explore page, generated per asset | Any asset can be filtered, charted and paged |
 | ☐ | 12.3 | The Asset page completed | Keys by state, history, profile over time |
 | ◐ | 12.4 | The first aggregate assets and the first subject dashboard, house prices: sales counted per region and price band, checked against figures the ONS and the government published, and shown with altair charts in the console | The dashboard reads the aggregates, not the base table |
-| ☐ | 12.5a | The crime dashboard and its aggregates | As 12.4 |
-| ☐ | 12.5b | The road collisions dashboard and its aggregates | As 12.4 |
-| ☐ | 12.5c | The schools dashboard and its aggregates | As 12.4 |
-| ☐ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
+| ◐ | 12.5a | The crime dashboard and its aggregates | As 12.4 |
+| ◐ | 12.5b | The road collisions dashboard and its aggregates | As 12.4 |
+| ◐ | 12.5c | The schools dashboard and its aggregates: each school's percentile within its year on the headline key stage 4 measures, with its council's and region's medians, checked against the DfE's national figures | As 12.4 |
+| ◐ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
 | ◐ | 12.5e | The world dashboard and its aggregates | As 12.4 |
 
 ## Phase 13: Hardening

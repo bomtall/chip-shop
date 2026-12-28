@@ -1,0 +1,74 @@
+name = "derived.street_crime_by_region"
+description = "Crimes and anti-social behaviour reported to the police in England and Wales counted per month, region of England, and Wales, police force and crime type, each placed by its LSOA in the newest ONS Postcode Directory, one key per year."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.crime:by_region"
+
+# Each year's months by the newest directory, as derived.price_paid_by_region
+# places each year of sales
+[reads]
+"police.street_crime" = "rollup"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["month", "region_code", "reported_by", "crime_type"]
+
+# The month the crime was recorded in, as its first day
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+# A region of England, or Wales, by its GSS code
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The labels of police.street_crime, which judges them: the force that
+# recorded the crime, and its type
+[table.columns.reported_by]
+dtype = "str"
+
+[table.columns.crime_type]
+dtype = "str"
+
+[table.columns.crimes]
+dtype = "i64"
+
+# A crime with no LSOA is in no region: every one in Northern Ireland, which
+# has no LSOAs, and the few with no location. On the real data, November 2025
+# to October 2026, 3.44% of 2025's rows and 3.77% of 2026's were, at most
+# 3.96% of a month's, Northern Ireland's 2.39% of every row among them, so
+# this leaves room for that and still catches the areas of a force the size
+# of Thames Valley Police's, 3.4% of the rows, lost
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "crimes", base = "police.street_crime", max_change = 0.06, change = "share" }
+
+# The Home Office's counts of the crimes each force recorded in a quarter, by
+# offence, for the two forces police.uk holds most of. Shoplifting and theft
+# from the person are each one offence code, 46 and 39, as police.uk's types
+# of the same names are, so each is counted alike. police.uk gives each month
+# as first published and the Home Office its revised count, so they differ a
+# little: on the real data, the Metropolitan Police's months of 2026 came
+# within 3.3% of both quarters of shoplifting, theft from the person and
+# bicycle theft, and West Midlands Police's within 1.1% of its shoplifting
+# and bicycle theft; these three within 1.6%, 17,969, 25,977 and 7,792. A
+# quarter missing a month of the force reads a third low, as Sussex Police's
+# January to March 2026 does, police.uk lacking its January, so within 5%.
+# West Midlands' theft from the person, a few hundred a quarter, is left out,
+# as police.uk counted 5% and 41% more than the Home Office. ONS's monthly
+# counts for England and Wales are left out too: police.uk holds nothing of
+# Greater Manchester Police since July 2019 nor of British Transport Police
+# since January 2025, and lacks some forces' months, so its months of 2026 of
+# these three types were 84% to 94% of them
+[[table.validators]]
+name = "published_total"
+params = { key = "2026", label = "Theft from the person the Metropolitan Police recorded in January to March 2026, in sheet 2025_26's rows of quarter 4, offence code 39", column = "crimes", where = ["reported_by=metropolitan_police_service", "crime_type=theft_from_the_person", "month=2026-01-01", "month=2026-02-01", "month=2026-03-01"], published = 18011, max_change = 0.05, change = "share", source = "https://assets.publishing.service.gov.uk/media/6ad234c767af5c09d047971d/prc-pfa-mar2013-onwards-tables-221026.ods", quote = "Police recorded crime Police Force Area Open Data tables, from year ending March 2013 to year ending June 2026" }
+
+[[table.validators]]
+name = "published_total"
+params = { key = "2026", label = "Shoplifting the Metropolitan Police recorded in April to June 2026, in sheet 2026_27's rows of quarter 1, offence code 46", column = "crimes", where = ["reported_by=metropolitan_police_service", "crime_type=shoplifting", "month=2026-04-01", "month=2026-05-01", "month=2026-06-01"], published = 26381, max_change = 0.05, change = "share", source = "https://assets.publishing.service.gov.uk/media/6ad234c767af5c09d047971d/prc-pfa-mar2013-onwards-tables-221026.ods", quote = "Police recorded crime Police Force Area Open Data tables, from year ending March 2013 to year ending June 2026" }
+
+[[table.validators]]
+name = "published_total"
+params = { key = "2026", label = "Shoplifting West Midlands Police recorded in January to March 2026, in sheet 2025_26's rows of quarter 4, offence code 46", column = "crimes", where = ["reported_by=west_midlands_police", "crime_type=shoplifting", "month=2026-01-01", "month=2026-02-01", "month=2026-03-01"], published = 7794, max_change = 0.05, change = "share", source = "https://assets.publishing.service.gov.uk/media/6ad234c767af5c09d047971d/prc-pfa-mar2013-onwards-tables-221026.ods", quote = "Police recorded crime Police Force Area Open Data tables, from year ending March 2013 to year ending June 2026" }

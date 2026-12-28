@@ -44,6 +44,10 @@ class Page(StrEnum):
     LOOKUP = "lookup.py"
     # The subject dashboards, in a folder of their own within the console's
     HOUSE_PRICES = "dashboards/house_prices.py"
+    CRIME = "dashboards/crime.py"
+    COLLISIONS = "dashboards/collisions.py"
+    SCHOOLS = "dashboards/schools.py"
+    UK_ECONOMY = "dashboards/uk_economy.py"
     WORLD = "dashboards/world.py"
     MONEY = "dashboards/money.py"
 

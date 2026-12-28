@@ -1,3 +1,5 @@
+from datetime import date
+
 import marimo as mo
 import polars as pl
 import pytest
@@ -17,7 +19,15 @@ from fryer.ui.dashboard import (
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Compared, Outcome
 from fryer.ui.snapshot import Published
-from fryer.ui.written import figure_text, percent, pounds, tenths, whole
+from fryer.ui.written import (
+    figure_text,
+    month_text,
+    percent,
+    pounds,
+    tenths,
+    times,
+    whole,
+)
 from tests.examples.golden import declaration
 from tests.store.sample_export import sample_time, synthetic_hash
 from tests.ui.space import read
@@ -172,3 +182,15 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert tenths(value=1_234.56) == "1,234.6"
     assert figure_text(value=290_500.0) == "290,500"
     assert figure_text(value=0.149779) == "0.1498"
+    assert times(value=2.8134) == "2.8 times"
+    assert month_text(month=date(2026, 11, 1)) == "November 2026"
+
+
+def test_a_table_view_writes_a_rate_and_tenths() -> None:
+    frame = pl.DataFrame({"rate": [0.036], "points": [3.704]})
+
+    drawn = table_view(
+        frame=frame, title="Rates", units={"rate": Unit.RATE, "points": Unit.TENTHS}
+    )
+
+    assert "<td>3.6%</td><td>3.7</td>" in read(drawn=drawn)

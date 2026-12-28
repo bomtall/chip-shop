@@ -156,7 +156,7 @@ def table_view(
 def _written(*, value: float, unit: Unit) -> str:
     if unit is Unit.POUNDS:
         return pounds(value=value)
-    if unit is Unit.SHARE:
+    if unit in {Unit.SHARE, Unit.RATE}:
         return percent(value=value)
     if unit is Unit.TENTHS:
         return tenths(value=value)

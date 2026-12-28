@@ -1,27 +1,18 @@
-import hashlib
 import json
 import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fryer.cli.checkout import CONSOLE
-from fryer.cli.commands import run_command
-from fryer.cli.machine import Machine
 from fryer.fetch.gho_odata import NEWEST, WHOLE
 from fryer.fetch.located import key_url
 from fryer.fetch.world_bank_paged import PER_PAGE, PROBED
-from fryer.run.key_filter import EVERY_KEY
-from fryer.store.lookup import ACCESS_CLASS
 from fryer.ui.money import EUROPE, PROPERTY, RATES
 from fryer.ui.world import DEVELOPMENT, EMISSIONS, HEALTH
-from tests.cli.commits import NO_COMMITS
-from tests.cli.fixture import CODE, WAIVERS, Served
-from tests.examples.golden import DATASETS, declaration, declared_source, input_fixtures
+from tests.examples.golden import declaration, declared_source, input_fixtures
 from tests.examples.zipped import zip_folder
-from tests.fetch.local import Reply, Routes, mock_transport, sleeper
-from tests.run.goldens import UNDECLARED
-from tests.run.test_runner import ROOMY
+from tests.fetch.local import START, Reply
+from tests.ui.dashboard_space import copied, dashboard_space, tagged
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -52,31 +43,13 @@ def _space(*, folder: Path, panels: Iterable[AssetName]) -> Path:
     inputs = {
         read: asset for asset in panels for read in declaration(asset=asset).reads
     }
-    sleep = sleeper()
     datasets = folder / "datasets"
     datasets.mkdir()
-    for asset in (*panels, *inputs):
-        name = f"{asset}.toml"
-        (datasets / name).write_bytes((DATASETS / name).read_bytes())
+    copied(folder=datasets, assets=(*panels, *inputs))
     replies: dict[str, list[Reply]] = {}
     for read, asset in inputs.items():
         replies |= _served(read=read, asset=asset, folder=folder)
-    machine = Machine(
-        environ={"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")},
-        user="someone",
-        clock=sleep.clock,
-        sleep=sleep,
-        transport=lambda: mock_transport(routes=Routes(replies=replies)),
-        datasets=datasets,
-        waivers=WAIVERS,
-        code=lambda: CODE,
-        goldens=UNDECLARED,
-        commits=NO_COMMITS,
-        console=CONSOLE,
-        serve=Served(),
-    )
-    run_command(machine=machine, budget=ROOMY, asked=EVERY_KEY)
-    return folder / "space" / ACCESS_CLASS
+    return dashboard_space(folder=folder, datasets=datasets, replies=replies, at=START)
 
 
 def _served(
@@ -95,11 +68,11 @@ def _served(
             with tempfile.TemporaryDirectory(dir=folder) as work:
                 zipped = zip_folder(folder=path, to=Path(work) / f"{key}.zip")
                 replies[url] = [
-                    _tagged(data=zipped.read_bytes(), media_type="application/zip")
+                    tagged(data=zipped.read_bytes(), media_type="application/zip")
                 ]
         else:
             media = str(source.params["media_type"])
-            replies[url] = [_tagged(data=path.read_bytes(), media_type=media)]
+            replies[url] = [tagged(data=path.read_bytes(), media_type=media)]
     return replies
 
 
@@ -143,11 +116,3 @@ def _answered(*, url: str, key: str, path: Path) -> dict[str, list[Reply]]:
 def _json(*, page: object, media_type: str) -> Reply:
     body = json.dumps(page, separators=(",", ":")).encode()
     return Reply(status=200, headers={"content-type": media_type}, body=body)
-
-
-def _tagged(*, data: bytes, media_type: str) -> Reply:
-    # Tagged by what it holds, as the sources tag theirs
-    etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
-    return Reply(
-        status=200, headers={"content-type": media_type, "etag": etag}, body=data
-    )

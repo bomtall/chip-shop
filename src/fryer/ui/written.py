@@ -1,3 +1,8 @@
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import date
+
 # Numbers as a dashboard's text writes them, each worked out from the data
 
 
@@ -23,3 +28,13 @@ def figure_text(*, value: float) -> str:
     if value.is_integer():
         return f"{value:,.0f}"
     return f"{value:.4g}"
+
+
+def times(*, value: float) -> str:
+    # A ratio, as one figure is so many times another
+    return f"{value:.1f} times"
+
+
+def month_text(*, month: date) -> str:
+    # A month as people write it
+    return f"{month:%B %Y}"

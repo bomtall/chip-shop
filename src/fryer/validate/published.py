@@ -238,10 +238,36 @@ def lower_medians(
     )
 
 
+class PublishedMean(PublishedFigure):
+    # The mean of a column with each row counted as many times as its weight
+    # says, such as the average Attainment 8 score of every pupil, from each
+    # school's average and its pupils; a row without either counts for
+    # nothing, and of no weight, nothing
+    name = ValidatorName.PUBLISHED_MEAN
+
+    weight: Identifier
+
+    @override
+    def _columns(self) -> frozenset[str]:
+        return frozenset({self.column, self.weight})
+
+    @override
+    def _figure(self, *, rows: pl.LazyFrame) -> float | None:
+        value, weight = pl.col(self.column), pl.col(self.weight)
+        weighted, weights = (
+            rows.drop_nulls([self.column, self.weight])
+            .select((value * weight).sum(), weight.sum().alias("weights"))
+            .collect(engine="streaming")
+            .row(0)
+        )
+        return None if not weights else weighted / weights
+
+
 class PublishedValue(PublishedFigure):
-    # The value of a column in the one row where matches, such as the world's
-    # life expectancy in a year; nothing of no rows, of more than one, which a
-    # figure of one place and time cannot be, or of a row without a value
+    # The value of a column in the one row where matches, such as a month's
+    # rate of a series or the world's life expectancy in a year; nothing of no
+    # rows, of more than one, which a figure of one place and time cannot be,
+    # or of a row without a value
     name = ValidatorName.PUBLISHED_VALUE
 
     @override

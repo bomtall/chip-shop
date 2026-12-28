@@ -6,15 +6,18 @@ import pytest
 
 from fryer.ui.areas import Area
 from fryer.ui.charts import (
+    BAR_ROW,
     CATEGORICAL,
     DIVERGING,
     FONT,
     GRID,
     INK,
+    LEGEND_COLUMNS,
     OTHER,
     QUARTER,
     SEQUENTIAL,
     AxisScale,
+    Categories,
     ChartError,
     Measure,
     Reference,
@@ -22,7 +25,11 @@ from fryer.ui.charts import (
     Unit,
     area_map,
     band_bars,
+    category_bars,
+    monthly_bars,
     monthly_lines,
+    ordered_lines,
+    paired_lines,
     quarterly_lines,
     ranked_bars,
     scatter,
@@ -44,6 +51,14 @@ MONTHLY = pl.DataFrame(
 )
 YEARLY = pl.DataFrame(
     {"year": [2023, 2024], "series": ["London"] * 2, "price": [500_000, 530_000]}
+)
+# Out of their order, as a frame may hold them
+LIMITS = pl.DataFrame(
+    {
+        "category": ["30 mph", "20 mph", "30 mph"],
+        "series": ["Rural", "Urban", "Urban"],
+        "share": [0.02, 0.01, 0.015],
+    }
 )
 BANDS = pl.DataFrame(
     {
@@ -112,8 +127,8 @@ def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> N
         "price",
     ]
     # The pointer's month lists every series, the one it is nearest drawn
-    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
-        "month",
+    assert [each["title"] for each in hit["encoding"]["tooltip"]] == [
+        "Month",
         "Flats",
         "Houses",
     ]
@@ -123,6 +138,29 @@ def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> N
     assert nearest["select"]["nearest"]
     assert rule["transform"] == [{"filter": {"param": nearest["name"], "empty": False}}]
     assert spec["title"] == {"text": "A chart", "subtitle": "Of synthetic numbers"}
+
+
+def test_a_series_named_with_a_quote_or_a_dot_is_read_by_its_place() -> None:
+    names = {"Flats": "Women's pay", "Houses": "St. Albans"}
+    spec = monthly_lines(
+        frame=MONTHLY.with_columns(pl.col("series").replace_strict(names)),
+        series=list(names.values()),
+        measure=PRICE,
+        titled=TITLED,
+    ).to_dict()
+
+    hit = _layers(spec=spec)[2]
+    [pivot] = hit["transform"]
+    assert pivot["pivot"] == "place"
+    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
+        "month",
+        "series_0",
+        "series_1",
+    ]
+    assert [each["title"] for each in hit["encoding"]["tooltip"][1:]] == [
+        "Women's pay",
+        "St. Albans",
+    ]
 
 
 def test_one_series_needs_no_legend() -> None:
@@ -148,6 +186,30 @@ def test_yearly_lines_mark_each_year() -> None:
         "year",
         "series",
         "price",
+    ]
+
+
+def test_ordered_lines_keep_the_categories_in_the_order_given() -> None:
+    spec = ordered_lines(
+        frame=LIMITS,
+        categories=Categories(title="Speed limit", order=("20 mph", "30 mph")),
+        series=["Urban", "Rural"],
+        measure=SHARE,
+        titled=TITLED,
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert spec["mark"]["point"] == {"filled": True, "size": 64}
+    assert (encoding["x"]["sort"], encoding["x"]["title"]) == (
+        ["20 mph", "30 mph"],
+        "Speed limit",
+    )
+    assert encoding["color"]["scale"]["domain"] == ["Urban", "Rural"]
+    assert encoding["y"]["axis"]["format"] == ".0%"
+    assert [(each["title"], each.get("format")) for each in encoding["tooltip"]] == [
+        ("Speed limit", None),
+        ("Series", None),
+        ("Share", ".1%"),
     ]
 
 
@@ -214,10 +276,128 @@ def test_an_area_map_shades_the_areas_valued_over_grey_outlines_of_all() -> None
     assert shaded["projection"] == {"type": "mercator"}
 
 
+def test_category_bars_run_across_in_the_frame_s_order() -> None:
+    frame = pl.DataFrame(
+        {"category": ["Second", "First"], "series": ["Sales"] * 2, "sales": [9, -2]}
+    )
+
+    spec = category_bars(
+        frame=frame, category="Region", series=["Sales"], measure=SALES, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert encoding["y"]["sort"] == ["Second", "First"]
+    assert encoding["x"]["field"] == "sales"
+    assert encoding["x"]["axis"] == {"format": "~s", "grid": True, "tickCount": 6}
+    assert encoding["color"]["legend"] is None
+    assert spec["mark"] == {"type": "bar"}
+    assert spec["height"] == {"step": BAR_ROW}
+    assert [(each["field"], each["title"]) for each in encoding["tooltip"]] == [
+        ("category", "Region"),
+        ("sales", "Sales"),
+    ]
+
+
+def test_category_bars_stack_their_series_square_ended_with_a_legend() -> None:
+    frame = pl.DataFrame(
+        {
+            "category": ["Burglary", "Burglary"],
+            "series": ["Charged", "Not charged"],
+            "share": [0.25, 0.75],
+        }
+    )
+
+    spec = category_bars(
+        frame=frame,
+        category="Crime type",
+        series=["Charged", "Not charged"],
+        measure=SHARE,
+        titled=TITLED,
+    ).to_dict()
+
+    assert spec["mark"]["cornerRadiusEnd"] == 0
+    assert spec["encoding"]["color"]["legend"] == {"columns": LEGEND_COLUMNS}
+    assert [each["field"] for each in spec["encoding"]["tooltip"]] == [
+        "category",
+        "series",
+        "share",
+    ]
+
+
+RATE = Measure(column="rate", title="Rate", unit=Unit.RATE)
+POINTS = Measure(column="points", title="Points", unit=Unit.TENTHS)
+PARTS = pl.DataFrame(
+    {
+        "month": [date(2024, 1, 1)] * 2 + [date(2024, 2, 1)] * 2,
+        "series": ["Food", "Other"] * 2,
+        "points": [1.2, -0.4, 1.0, 0.3],
+    }
+)
+PAIRED = pl.DataFrame(
+    {
+        "month": [date(2024, 1, 1), date(2024, 2, 1)],
+        "series": ["Since 2022"] * 2,
+        "rate": [0.042, 0.044],
+        "points": [2.5, 2.4],
+    }
+)
+
+
+def test_a_rate_s_axis_writes_the_tenths_a_narrow_range_needs() -> None:
+    # As 3.5% and 4% are told apart, where .0% would write both as 4%
+    lines = _layers(
+        spec=monthly_lines(
+            frame=PAIRED, series=["Since 2022"], measure=RATE, titled=TITLED
+        ).to_dict()
+    )[0]
+
+    assert lines["encoding"]["y"]["axis"]["format"] == "~%"
+    assert lines["encoding"]["tooltip"][-1]["format"] == ".1%"
+
+
+def test_monthly_bars_stack_each_series_in_its_order_with_a_tooltip() -> None:
+    spec = monthly_bars(
+        frame=PARTS, series=["Food", "Other"], measure=POINTS, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert encoding["x"]["timeUnit"] == "yearmonth"
+    assert encoding["y"]["axis"]["format"] == ",.6~g"
+    assert encoding["color"]["scale"]["domain"] == ["Food", "Other"]
+    assert encoding["order"]["field"] == "series_order"
+    assert spec["transform"] == [
+        {"calculate": 'indexof(["Food", "Other"], datum.series)', "as": "series_order"}
+    ]
+    assert spec["mark"]["cornerRadiusEnd"] == 0
+    assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
+        ("month", "%B %Y"),
+        ("series", None),
+        ("points", ",.1f"),
+    ]
+
+
+def test_paired_lines_join_each_series_months_in_time_order() -> None:
+    spec = paired_lines(
+        frame=PAIRED, series=["Since 2022"], x=RATE, y=POINTS, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert (encoding["x"]["field"], encoding["y"]["field"]) == ("rate", "points")
+    assert encoding["x"]["scale"] == encoding["y"]["scale"] == {"zero": False}
+    assert encoding["order"] == {"field": "month", "type": "temporal"}
+    assert spec["mark"]["point"] == {"filled": True, "size": 24}
+    assert [each["field"] for each in encoding["tooltip"]] == [
+        "month",
+        "series",
+        "rate",
+        "points",
+    ]
+
+
 YEARS = Measure(column="years", title="Years", unit=Unit.TENTHS)
 # Panels of small multiples to a row
 PANELS = 4
-POINTS = pl.DataFrame(
+SCATTERED = pl.DataFrame(
     {
         "name": ["Q1", "Q2", "Q3"],
         "group": ["Others", "Others", "Picked"],
@@ -261,15 +441,17 @@ def test_quarterly_lines_name_each_quarter_as_people_write_it() -> None:
         "title": "Quarter",
         "type": "temporal",
     }
+    # Each quarter lists every series, by its place, as each month does
     assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
         "quarter",
-        "Fixtureland",
+        "series_0",
     ]
+    assert hit["encoding"]["tooltip"][1]["title"] == "Fixtureland"
 
 
 def _scatter(*, groups: list[str], x_scale: AxisScale) -> dict[str, Any]:
     return scatter(
-        frame=POINTS,
+        frame=SCATTERED,
         x=Measure(column="income", title="Income", unit=Unit.COUNT),
         x_scale=x_scale,
         y=YEARS,
@@ -331,7 +513,7 @@ def test_ranked_bars_run_from_the_largest_down_and_mark_a_reference() -> None:
     }
     assert bars["mark"]["color"] == CATEGORICAL[0]
     assert _values(spec=spec, layer=marked) == [{"value": 25, "label": "Target"}]
-    assert spec["height"] == {"step": 18}
+    assert spec["height"] == {"step": BAR_ROW}
 
 
 def test_ranked_bars_without_a_reference_draw_the_bars_alone() -> None:

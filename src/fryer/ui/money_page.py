@@ -29,7 +29,7 @@ from fryer.ui.dashboard import (
 from fryer.ui.html import shown
 from fryer.ui.published import Compared, compared
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import percent, tenths, whole
+from fryer.ui.written import month_text, percent, tenths, whole
 
 if TYPE_CHECKING:
     from datetime import date
@@ -43,7 +43,6 @@ TITLE = "# Money, prices and property"
 ECONOMY, MEMBER = "economy", "member"
 ASSETS = (m.RATES, m.PROPERTY, m.EUROPE)
 RATE = Measure(column="rate", title="Per cent a year", unit=Unit.SHARE)
-MONTH_WRITTEN = "%B %Y"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -141,10 +140,6 @@ def money_page(
     )
 
 
-def _month(*, when: date) -> str:
-    return when.strftime(MONTH_WRITTEN)
-
-
 def _quarter(*, when: date) -> str:
     return f"Q{(when.month - 1) // 3 + 1} {when.year}"
 
@@ -159,20 +154,21 @@ def cycle_text(*, cycle: m.Cycle) -> str:
     else:
         said = (
             f"The policy rate of {named} first rose from {tenths(value=cycle.low)}%"
-            f" in {_month(when=cycle.first_rise)} and peaked at"
-            f" {tenths(value=cycle.peak)}% in {_month(when=cycle.peak_month)}."
+            f" in {month_text(month=cycle.first_rise)} and peaked at"
+            f" {tenths(value=cycle.peak)}% in {month_text(month=cycle.peak_month)}."
         )
     if cycle.lowest_real is None or cycle.lowest_real_month is None:
         return said
     said += (
-        f" Less inflation, it was lowest in {_month(when=cycle.lowest_real_month)},"
+        " Less inflation, it was lowest in"
+        f" {month_text(month=cycle.lowest_real_month)},"
         f" at {tenths(value=cycle.lowest_real)} points"
     )
     if cycle.latest_real is None or cycle.latest_month == cycle.lowest_real_month:
         return f"{said}."
     return (
         f"{said}, and was {tenths(value=cycle.latest_real)} in"
-        f" {_month(when=cycle.latest_month)}."
+        f" {month_text(month=cycle.latest_month)}."
     )
 
 
@@ -234,7 +230,7 @@ def _ranked_rates(*, money: Money) -> list[object]:
     below = ranked.filter(pl.col("value") < 0).height
     return [
         mo.md(
-            f"In {_month(when=when)}, the newest month most economies give,"
+            f"In {month_text(month=when)}, the newest month most economies give,"
             f" {whole(value=below)} of the {whole(value=ranked.height)} had a"
             " policy rate below inflation."
         ),
@@ -243,13 +239,13 @@ def _ranked_rates(*, money: Money) -> list[object]:
             measure=Measure(column="value", title="Real policy rate", unit=Unit.SHARE),
             reference=None,
             titled=Titled(
-                title=f"Real policy rates in {_month(when=when)}",
+                title=f"Real policy rates in {month_text(month=when)}",
                 subtitle="The policy rate less consumer prices' rise on a year before",
             ),
         ),
         table_view(
             frame=ranked,
-            title=f"Real policy rates in {_month(when=when)}",
+            title=f"Real policy rates in {month_text(month=when)}",
             units={"value": Unit.SHARE},
         ),
     ]
@@ -354,7 +350,7 @@ def spread_text(*, spread: m.Spread | None) -> str:
         return ""
     return (
         f" The euro area's inflation peaked at {tenths(value=spread.euro_area)}%"
-        f" in {_month(when=spread.month)}, when it was highest in"
+        f" in {month_text(month=spread.month)}, when it was highest in"
         f" {spread.highest}, {tenths(value=spread.highest_rate)}%, and lowest in"
         f" {spread.lowest}, {tenths(value=spread.lowest_rate)}%."
     )
