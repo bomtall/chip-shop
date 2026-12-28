@@ -13,11 +13,20 @@ if TYPE_CHECKING:
 # column is named. A group row gives neither, as a group holds every series
 # that shares its other dimensions, of whatever frequency, for every period
 SPANNED = ("freq", "time_period")
+# The value and its status, which SDMX attaches to an observation alone, so no
+# group row gives either. A value written NaN is read as null, but its status
+# still says why it is missing
+OBSERVED = ("obs_value", "obs_status")
 # Names no declared column can have, since a column's name holds no colon: a
 # mark on each group, and the end of each column a group gives
 FOUND = "group:found"
 GIVEN = ":group"
 NO_GROUP = "an observation has no group row to give it its series' attributes"
+UNSPANNED = "an observation gives neither its frequency nor its period"
+TWO_ROWS = (
+    "a group of series has two rows that differ, so its observations could take"
+    " either's attributes"
+)
 
 
 def build_sdmx_grouped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
@@ -36,17 +45,30 @@ def carried(*, frame: pl.LazyFrame, table: Table) -> pl.LazyFrame:
     # A row that gives a frequency or a period is an observation, so one
     # missing its period is not taken for a group, and fails the primary key
     grouped = pl.all_horizontal(pl.col(name).is_null() for name in SPANNED)
-    # Some data sets write a group's row once for each series in it, so a row
-    # repeated whole is one group; two rows of one group that differ are
-    # refused by the join, as an observation could take either's attributes
-    groups = (
-        frame.filter(grouped).unique().with_columns(pl.lit(value=True).alias(FOUND))
-    )
     joined = frame.filter(grouped.not_()).join(
-        groups, on=by, how="left", suffix=GIVEN, validate="m:1"
+        _groups(rows=frame.filter(grouped), by=by), on=by, how="left", suffix=GIVEN
     )
     return joined.select(
         _keyed(name=name) if name in by else _given(name=name) for name in table.columns
+    )
+
+
+def _groups(*, rows: pl.LazyFrame, by: list[str]) -> pl.LazyFrame:
+    # Each group once, marked found. A row with a value or a status is an
+    # observation missing its frequency and period, refused before anything
+    # else, so it is never taken for its group's row, nor dropped as one
+    observed = pl.any_horizontal(pl.col(name).is_not_null() for name in OBSERVED)
+    found = refuse_rows(
+        where=observed, reason=pl.lit(UNSPANNED), value=pl.lit(value=True)
+    )
+    # Some data sets write a group's row once for each series in it, so a row
+    # repeated whole is one group; two rows of one group that differ are
+    # refused, as an observation could take either's attributes
+    twice = refuse_rows(
+        where=pl.len().over(by) > 1, reason=pl.lit(TWO_ROWS), value=pl.col(FOUND)
+    )
+    return (
+        rows.with_columns(found.alias(FOUND)).unique().with_columns(twice.alias(FOUND))
     )
 
 

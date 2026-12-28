@@ -4,7 +4,12 @@ import polars as pl
 import pytest
 
 from fryer.clean.raw_key import RawKey
-from fryer.clean.sdmx_grouped import NO_GROUP, build_sdmx_grouped
+from fryer.clean.sdmx_grouped import (
+    NO_GROUP,
+    TWO_ROWS,
+    UNSPANNED,
+    build_sdmx_grouped,
+)
 from fryer.core.declaration import Column, DType, Source, Table
 from tests.core.zips import deflated
 
@@ -39,7 +44,6 @@ HEADER = "freq,ref_area,time_period,obs_value,unit_measure,obs_status\n"
 GROUP = ",ZZA,,,Index,\n"
 MONTHLY = "M,ZZA,2024-05,101.5,,A\n"
 DAILY = "D,ZZA,2024-05-31,NaN,,M\n"
-TWO_ROWS = "join keys did not fulfill m:1 validation"
 
 
 def _built(*, rows: str, tmp_path: Path) -> pl.DataFrame:
@@ -97,6 +101,13 @@ def test_an_observation_and_its_group_may_give_one_value_alike(
     assert built["unit_measure"].to_list() == ["Index"]
 
 
+def test_a_group_row_with_no_observation_is_dropped(tmp_path: Path) -> None:
+    # It describes no series the table holds
+    built = _built(rows=GROUP + ",ZZB,,,Price,\n" + MONTHLY, tmp_path=tmp_path)
+
+    assert built.select("ref_area", "unit_measure").rows() == [("ZZA", "Index")]
+
+
 def test_an_observation_missing_its_period_alone_is_kept(tmp_path: Path) -> None:
     # It gives a frequency, so it is no group row; its empty period is the
     # primary key's to fail
@@ -130,15 +141,25 @@ def test_an_observation_and_its_group_giving_two_values_fails_the_build(
     assert "an observation and its group row give unit_measure two values" in refusal
 
 
+def test_a_group_written_twice_otherwise_fails_the_build(tmp_path: Path) -> None:
+    refusal = _refusal(rows=GROUP + ",ZZA,,,Price,\n" + MONTHLY, tmp_path=tmp_path)
+
+    assert TWO_ROWS in refusal
+
+
 @pytest.mark.parametrize(
     "rows",
     [
-        pytest.param(GROUP + ",ZZA,,,Price,\n" + MONTHLY, id="two units"),
-        # An observation with neither is read as a second row of its group
-        pytest.param(GROUP + MONTHLY + ",ZZA,,98.25,,A\n", id="an observation"),
+        # It would otherwise read as a second row of its group
+        pytest.param(GROUP + MONTHLY + ",ZZA,,98.25,,A\n", id="beside its group"),
+        # It would otherwise be taken for its group's row and dropped, and its
+        # value given to the group's observations that have none
+        pytest.param(",ZZA,,5.0,Index,\n" + "M,ZZA,2024-05,NaN,,A\n", id="alone"),
+        # Its value is read as null, but it still gives its status
+        pytest.param(",ZZA,,NaN,,M\n" + DAILY, id="written NaN"),
     ],
 )
-def test_a_group_written_twice_otherwise_fails_the_build(
+def test_an_observation_without_its_frequency_or_period_fails_the_build(
     rows: str, tmp_path: Path
 ) -> None:
-    assert TWO_ROWS in _refusal(rows=rows, tmp_path=tmp_path)
+    assert UNSPANNED in _refusal(rows=rows, tmp_path=tmp_path)
