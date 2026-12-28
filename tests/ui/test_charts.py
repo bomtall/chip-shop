@@ -1,0 +1,231 @@
+from datetime import date
+from typing import Any
+
+import polars as pl
+import pytest
+
+from fryer.ui.areas import Area
+from fryer.ui.charts import (
+    CATEGORICAL,
+    DIVERGING,
+    FONT,
+    GRID,
+    INK,
+    OTHER,
+    SEQUENTIAL,
+    ChartError,
+    Measure,
+    Titled,
+    Unit,
+    area_map,
+    band_bars,
+    monthly_lines,
+    series_scale,
+    yearly_lines,
+)
+
+PRICE = Measure(column="price", title="Price", unit=Unit.POUNDS)
+SALES = Measure(column="sales", title="Sales", unit=Unit.COUNT)
+SHARE = Measure(column="share", title="Share", unit=Unit.SHARE)
+TITLED = Titled(title="A chart", subtitle="Of synthetic numbers")
+MONTHLY = pl.DataFrame(
+    {
+        "month": [date(2024, 1, 1), date(2024, 1, 1), date(2024, 2, 1)],
+        "series": ["Flats", "Houses", "Flats"],
+        "price": [100_000.0, 250_000.0, 110_000.0],
+    }
+)
+YEARLY = pl.DataFrame(
+    {"year": [2023, 2024], "series": ["London"] * 2, "price": [500_000, 530_000]}
+)
+BANDS = pl.DataFrame(
+    {
+        "band_bottom": [245_000, 250_000],
+        "band_top": [250_000, 255_000],
+        "band": ["£245,001 to £250,000", "£250,001 to £255,000"],
+        "sales": [40, 4],
+        "share": [0.9, 0.1],
+    }
+)
+
+
+def _layers(*, spec: dict[str, Any]) -> list[dict[str, Any]]:
+    return spec["layer"]
+
+
+def test_the_owners_palette_is_kept_in_its_order() -> None:
+    assert CATEGORICAL == ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac")
+    assert SEQUENTIAL[3] == CATEGORICAL[0]
+
+
+def test_a_diverging_scale_has_a_grey_between_two_arms_of_one_length() -> None:
+    middle = len(DIVERGING) // 2
+    grey = DIVERGING[middle].removeprefix("#")
+
+    assert len(DIVERGING) % 2 == 1
+    assert grey[0:2] == grey[2:4] == grey[4:6]
+
+
+def test_each_series_takes_the_next_slot_and_never_a_cycled_one() -> None:
+    scale = series_scale(series=["Flats", "Houses"]).to_dict()
+
+    assert scale == {"domain": ["Flats", "Houses"], "range": list(CATEGORICAL[:2])}
+
+
+def test_a_series_beyond_the_slots_is_refused_until_folded() -> None:
+    with pytest.raises(ChartError) as raised:
+        series_scale(series=[f"Series {n}" for n in range(6)])
+
+    assert f"fold the rest into {OTHER} first" in str(raised.value)
+
+
+def test_a_chart_is_styled_in_its_own_spec() -> None:
+    config = monthly_lines(
+        frame=MONTHLY, series=["Flats", "Houses"], measure=PRICE, titled=TITLED
+    ).to_dict()["config"]
+
+    assert config["font"] == FONT
+    assert config["title"]["color"] == INK
+    # Pounds, as the formats' currency writes them
+    assert config["locale"]["number"]["currency"] == ["£", ""]
+
+
+def test_monthly_lines_have_one_axis_a_legend_and_a_tooltip_on_every_mark() -> None:
+    spec = monthly_lines(
+        frame=MONTHLY, series=["Flats", "Houses"], measure=PRICE, titled=TITLED
+    ).to_dict()
+
+    lines, rule, hit = _layers(spec=spec)
+    assert lines["encoding"]["y"]["field"] == "price"
+    assert lines["encoding"]["y"]["axis"]["format"] == "$~s"
+    assert lines["encoding"]["color"]["legend"] == {}
+    assert [each["field"] for each in lines["encoding"]["tooltip"]] == [
+        "month",
+        "series",
+        "price",
+    ]
+    # The pointer's month lists every series, the one it is nearest drawn
+    assert [each["title"] for each in hit["encoding"]["tooltip"]] == [
+        "Month",
+        "Flats",
+        "Houses",
+    ]
+    assert "y" not in hit["encoding"]
+    # Kept at the top, as altair keeps a layer's parameters
+    [nearest] = spec["params"]
+    assert nearest["select"]["nearest"]
+    assert rule["transform"] == [{"filter": {"param": nearest["name"], "empty": False}}]
+    assert spec["title"] == {"text": "A chart", "subtitle": "Of synthetic numbers"}
+
+
+def test_a_series_named_with_a_quote_or_a_dot_is_read_by_its_place() -> None:
+    names = {"Flats": "Women's pay", "Houses": "St. Albans"}
+    spec = monthly_lines(
+        frame=MONTHLY.with_columns(pl.col("series").replace_strict(names)),
+        series=list(names.values()),
+        measure=PRICE,
+        titled=TITLED,
+    ).to_dict()
+
+    hit = _layers(spec=spec)[2]
+    [pivot] = hit["transform"]
+    assert pivot["pivot"] == "place"
+    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
+        "month",
+        "series_0",
+        "series_1",
+    ]
+    assert [each["title"] for each in hit["encoding"]["tooltip"][1:]] == [
+        "Women's pay",
+        "St. Albans",
+    ]
+
+
+def test_one_series_needs_no_legend() -> None:
+    spec = monthly_lines(
+        frame=MONTHLY.filter(series="Flats"),
+        series=["Flats"],
+        measure=PRICE,
+        titled=TITLED,
+    ).to_dict()
+
+    lines = _layers(spec=spec)[0]
+    assert lines["encoding"]["color"]["legend"] is None
+
+
+def test_yearly_lines_mark_each_year() -> None:
+    spec = yearly_lines(
+        frame=YEARLY, series=["London"], measure=PRICE, titled=TITLED
+    ).to_dict()
+
+    assert spec["mark"]["point"] == {"filled": True, "size": 64}
+    assert spec["encoding"]["x"]["axis"]["format"] == "d"
+    assert [each["field"] for each in spec["encoding"]["tooltip"]] == [
+        "year",
+        "series",
+        "price",
+    ]
+
+
+def test_band_bars_span_each_band_and_tell_its_count_and_share() -> None:
+    spec = band_bars(frame=BANDS, measure=SHARE, counted=SALES, titled=TITLED).to_dict()
+
+    encoding = spec["encoding"]
+    assert (encoding["x"]["field"], encoding["x2"]["field"]) == (
+        "band_bottom",
+        "band_top",
+    )
+    # No precision, which Vega takes from the step between ticks
+    assert encoding["y"]["axis"]["format"] == "~%"
+    assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
+        ("band", None),
+        ("sales", ",.0f"),
+        ("share", ".1%"),
+    ]
+
+
+def _values(*, spec: dict[str, Any], layer: dict[str, Any]) -> list[dict[str, Any]]:
+    # altair keeps a layer's data by name, once, at the top
+    return spec["datasets"][layer["data"]["name"]]
+
+
+def _area(*, code: str, left: float) -> Area:
+    ring = [[left, 50.0], [left + 1, 50.0], [left + 1, 51.0], [left, 50.0]]
+    return Area(
+        code=code,
+        name=f"Synthetic {code}",
+        geometry={"type": "Polygon", "coordinates": [ring]},
+    )
+
+
+def test_an_area_map_shades_the_areas_valued_over_grey_outlines_of_all() -> None:
+    areas = [_area(code="Q1", left=0.0), _area(code="Q2", left=2.0)]
+    frame = pl.DataFrame({"code": ["Q1"], "median": [250_000]})
+
+    spec = area_map(
+        areas=areas,
+        frame=frame,
+        measure=Measure(column="median", title="Median price", unit=Unit.POUNDS),
+        titled=TITLED,
+    ).to_dict()
+
+    outlines, shaded = _layers(spec=spec)
+    assert outlines["mark"]["fill"] == GRID
+    assert [each["properties"] for each in _values(spec=spec, layer=outlines)] == [
+        {"code": "Q1", "name": "Synthetic Q1", "median": 250_000},
+        {"code": "Q2", "name": "Synthetic Q2", "median": None},
+    ]
+    assert [each["field"] for each in outlines["encoding"]["tooltip"]] == [
+        "properties.name"
+    ]
+    assert [
+        each["properties"]["code"] for each in _values(spec=spec, layer=shaded)
+    ] == ["Q1"]
+    colour = shaded["encoding"]["color"]
+    assert colour["scale"]["range"] == list(SEQUENTIAL)
+    assert colour["legend"]["format"] == "$~s"
+    assert [each["field"] for each in shaded["encoding"]["tooltip"]] == [
+        "properties.name",
+        "properties.median",
+    ]
+    assert shaded["projection"] == {"type": "mercator"}

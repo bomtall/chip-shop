@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **16.0**, waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 16.1a, 16.2a, 16.3a, 16.4b and 16.5a to 16.5g are merged.
+Current step: **12.4**, waiting for review, then the 12.5 batch, stacked on 12.4. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 16.0, 16.0b, 16.1a, 16.2a, 16.3a, 16.4b, 16.5a to 16.5g and 16.5i are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -199,13 +199,19 @@ Independent of phases 2 to 9. Needs only phase 1.
 
 ## Phase 12: Explore and dashboards
 
+Decided 2026-12-28: the subject dashboards start now, ahead of phases 10 and 11 and of steps 12.1 to 12.3. Step 12.4 first, then 12.5a to 12.5e as one batch stacked on it, each its own branch, built from the chart components and the published-figure checks 12.4 settles.
+
 | | Id | Step | Done when |
 |---|---|---|---|
 | ☐ | 12.1 | The large-data components in `fryer.ui` | Each handles the full price paid data |
 | ☐ | 12.2 | The Explore page, generated per asset | Any asset can be filtered, charted and paged |
 | ☐ | 12.3 | The Asset page completed | Keys by state, history, profile over time |
-| ☐ | 12.4 | The first aggregate asset and the first subject dashboard | The dashboard reads the aggregate, not the base table |
-| ☐ | 12.5 | Further subject dashboards | One per dataset worth one |
+| ◐ | 12.4 | The first aggregate assets and the first subject dashboard, house prices: sales counted per region and price band, checked against figures the ONS and the government published, and shown with altair charts in the console | The dashboard reads the aggregates, not the base table |
+| ☐ | 12.5a | The crime dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5b | The road collisions dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5c | The schools dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
+| ☐ | 12.5e | The world dashboard and its aggregates | As 12.4 |
 
 ## Phase 13: Hardening
 
@@ -246,8 +252,8 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ◐ | 16.0 | Spreadsheets read: XLSX and ODS through fastexcel, a table found by its declared sheet and header cell, and the `http_spreadsheet` pattern | Tables read from XLSX and ODS fixtures are cleaned as their columns declare, and a renamed sheet, a moved table or an error cell fails loudly |
-| ◐ | 16.0b | Spreadsheet tables whose periods are columns, read as a row for each id columns and period: `params.period_columns` of `http_spreadsheet`, the id columns those the table declares and every other header cell a period, read into `period` and `value` | Tables of period columns read from XLSX and ODS fixtures are cleaned as their columns declare, a period added is rows and not a failure, an empty cell has no row, a marker is null, two periods of one name, a period named `period` or `value`, an id column missing, a header of no period and a table of no value fail loudly, and no other build's code hash changes |
+| ☑ | 16.0 | Spreadsheets read: XLSX and ODS through fastexcel, a table found by its declared sheet and header cell, and the `http_spreadsheet` pattern | Tables read from XLSX and ODS fixtures are cleaned as their columns declare, and a renamed sheet, a moved table or an error cell fails loudly |
+| ☑ | 16.0b | Spreadsheet tables whose periods are columns, read as a row for each id columns and period: `params.period_columns` of `http_spreadsheet`, the id columns those the table declares and every other header cell a period, read into `period` and `value` | Tables of period columns read from XLSX and ODS fixtures are cleaned as their columns declare, a period added is rows and not a failure, an empty cell has no row, a marker is null, two periods of one name, a period named `period` or `value`, an id column missing, a header of no period and a table of no value fail loudly, and no other build's code hash changes |
 | ☑ | 16.1a | The ONS time series datasets (`catalogue/uk.csv`, source `ons`), each one wide CSV, through the `ons_time_series` pattern | As 16.1b, a new release being found by its ETag |
 | ◐ | 16.1b | Eight of the ONS's real-time indicators, each the workbook its dataset's page links to in its newest edition, found through the page by the `ons_dataset` pattern and read by `http_spreadsheet`'s build: the System Average Price of gas, potential redundancies, UK flights, automotive fuel spending, Revolut's card spending by sector, ship visits to major ports, Rightmove's new listings and energy performance certificates for existing homes | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
 | ☐ | 16.1c | Five more real-time indicators through `ons_dataset`, with no new code: the business insights survey's long-running weighted series, Direct Debit failures, Textkernel's online job adverts, region-to-region payment flows and retail footfall | As 16.1b |
@@ -275,6 +281,6 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☑ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
 | ☑ | 16.5g | Nine more BIS datasets: four whose every row is an observation through `http_zip`, and five that also write a row for each group of series through the `sdmx_grouped_zip` pattern. The four over 50 MB, WS_NA_SEC_DSS, WS_CBS_PUB, WS_DEBT_SEC2_PUB and WS_LBS_D_PUB, are left out | As 16.1b |
 | ☐ | 16.5h | IMF (`imf`), once an interface that serves non-browser clients is found: the DataMapper API answered 403 Access Denied to one on 2026-12-24, and is not to be worked around with a browser user agent, as decision 12 settles for the DfE site | As 16.5a |
-| ◐ | 16.5i | Two of BIS's four data sets over 50 MB: WS_DEBT_SEC2_PUB through `http_zip` and WS_CBS_PUB through `sdmx_grouped_zip`. WS_LBS_D_PUB, whose member is over the 16 GiB a zip's members may hold, and WS_NA_SEC_DSS, whose header leaves labels with commas unquoted, are left out for the owners | As 16.1b |
+| ☑ | 16.5i | Two of BIS's four data sets over 50 MB: WS_DEBT_SEC2_PUB through `http_zip` and WS_CBS_PUB through `sdmx_grouped_zip`. WS_LBS_D_PUB, whose member is over the 16 GiB a zip's members may hold, and WS_NA_SEC_DSS, whose header leaves labels with commas unquoted, are left out for the owners | As 16.1b |
 | ☐ | 16.5j | BIS's last two large data sets, once the owners decide how: WS_LBS_D_PUB, whose 18 GB member is over the 16 GiB a zip's members may hold and whose 37.9 million rows may not fit in memory, and WS_NA_SEC_DSS, whose header leaves two labels with commas unquoted, so needs a reader of its own | As 16.1b |
 | ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |

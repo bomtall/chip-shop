@@ -64,6 +64,9 @@ class ValidatorName(StrEnum):
     LOOKUP_KEY_UNIQUE = auto()
     TOTAL_CONSERVED = auto()
     ROWS_CONSERVED = auto()
+    PUBLISHED_SHARE = auto()
+    PUBLISHED_MEDIAN = auto()
+    PUBLISHED_TOTAL = auto()
 
 
 class Check(FrozenModel):

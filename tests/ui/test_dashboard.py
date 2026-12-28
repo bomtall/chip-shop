@@ -1,0 +1,183 @@
+import marimo as mo
+import polars as pl
+import pytest
+
+from fryer.core.ids import ContentHash
+from fryer.run.output import AssetFreshness
+from fryer.store.exported import NOTHING
+from fryer.ui.charts import Unit
+from fryer.ui.dashboard import (
+    compared_table,
+    keys_text,
+    licence_text,
+    picker,
+    quotes_text,
+    table_view,
+    version_text,
+)
+from fryer.ui.house_prices import BY_BAND, BY_REGION
+from fryer.ui.published import Compared, Outcome, compared
+from fryer.ui.snapshot import Published
+from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
+from tests.cli.fixture import SALES
+from tests.examples.golden import declaration
+from tests.store.sample_export import sample_time, synthetic_hash
+from tests.ui.space import read
+from tests.ui.test_compared import DECLARATIONS, FIGURES, SNAPSHOT
+
+CONTENT = ContentHash(synthetic_hash(label="regions 2024"))
+
+
+class Address(dict[str, str]):
+    # A page's query, as mo.query_params keeps it
+    def set(self, key: str, value: str, /) -> None:
+        self[key] = value
+
+
+@pytest.mark.parametrize(("asked", "picked"), [({"region": "Q2"}, "Q2"), ({}, "Q1")])
+def test_a_picker_starts_at_the_address_s_choice_or_else_the_first(
+    asked: dict[str, str], picked: str
+) -> None:
+    chosen = picker(
+        label="Region",
+        options={"First": "Q1", "Second": "Q2"},
+        params=Address(asked),
+        name="region",
+    )
+
+    assert chosen.value == picked
+
+
+def test_a_picker_ignores_a_choice_it_does_not_offer() -> None:
+    chosen = picker(
+        label="Region",
+        options={"First": "Q1"},
+        params=Address({"region": "Q9"}),
+        name="region",
+    )
+
+    assert chosen.value == "Q1"
+
+
+@pytest.mark.parametrize(
+    ("keys", "said"),
+    [(("2026-11",), "key 2026-11"), (("2022", "2021", "2023"), "3 keys, 2021 to 2023")],
+)
+def test_keys_are_said_by_their_ends(keys: tuple[str, ...], said: str) -> None:
+    assert keys_text(keys=keys) == said
+
+
+def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> None:
+    published = Published(
+        asset=BY_REGION,
+        keys={"2024": CONTENT},
+        frame=pl.LazyFrame(),
+        read={SALES: ("2024",)},
+    )
+    fresh = AssetFreshness(
+        asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)
+    )
+
+    text = read(
+        drawn=mo.md(
+            version_text(snapshot=SNAPSHOT, freshness=[fresh], published=[published])
+        )
+    )
+
+    assert "From the snapshot of run <code>sample-run-3</code>, which started" in text
+    assert (
+        f"<code>{BY_REGION}</code>: key 2024, last changed 2026-11-03T02:08:00Z,"
+        f" built from <code>{SALES}</code> key 2024." in text
+    )
+
+
+def test_a_licence_shared_by_two_assets_is_said_once() -> None:
+    declared = [declaration(asset=asset) for asset in (BY_REGION, BY_BAND)]
+
+    text = licence_text(declarations=declared)
+
+    assert text.count("Licence: OGL") == 1
+
+
+def test_each_figure_is_set_against_what_its_check_measured_in_its_unit() -> None:
+    # The share of 2016 is allowed half a point either side, London's median
+    # of 2024 half a per cent of it
+    (asset, share), (_, median) = FIGURES[0], FIGURES[-1]
+    rows = [
+        Compared(
+            asset=asset,
+            figure=share,
+            outcome=Outcome.WITHIN,
+            measured=0.1498,
+            unit=Unit.SHARE,
+        ),
+        # Just outside, which a tenth of a point would write as the top
+        Compared(
+            asset=asset,
+            figure=share,
+            outcome=Outcome.OUTSIDE,
+            measured=0.1552,
+            unit=Unit.SHARE,
+        ),
+        Compared(
+            asset=asset,
+            figure=median,
+            outcome=Outcome.NOT_PUBLISHED,
+            measured=None,
+            unit=Unit.POUNDS,
+        ),
+        Compared(
+            asset=asset,
+            figure=median,
+            outcome=Outcome.WITHIN,
+            measured=530_000.0,
+            unit=None,
+        ),
+    ]
+
+    table = read(drawn=mo.md(compared_table(compared=rows)))
+
+    allowed = "<td>14.50% to 15.50%</td>"
+    assert f"<td>15.00%</td><td>14.98%</td>{allowed}<td>within</td>" in table
+    assert f"<td>15.00%</td><td>15.52%</td>{allowed}<td>outside</td>" in table
+    assert "<td>£530,000</td><td>—</td><td>£527,350 to £532,650</td>" in table
+    # A number of no unit as the declaration writes it
+    assert "<td>530,000</td><td>530,000</td><td>527,350 to 532,650</td>" in table
+
+
+def test_each_source_is_quoted_once_with_its_address() -> None:
+    rows = compared(exported=NOTHING, snapshot=SNAPSHOT, declarations=DECLARATIONS)
+
+    quoted = quotes_text(compared=rows)
+
+    sources = {figure.source for _, figure in FIGURES}
+    quotes = {figure.quote for _, figure in FIGURES}
+    assert quoted.count("<blockquote>") == len(quotes)
+    assert all(f'<a href="{source}">' in quoted for source in sources)
+
+
+def test_a_table_view_writes_each_measure_by_its_unit() -> None:
+    frame = pl.DataFrame(
+        {"band": ["£1 to £1,000"], "sales": [1200], "share": [0.25], "mean": [1500.5]}
+    )
+
+    drawn = table_view(
+        frame=frame,
+        title="The numbers",
+        units={"sales": Unit.COUNT, "share": Unit.SHARE, "mean": Unit.POUNDS},
+    )
+
+    text = read(drawn=drawn)
+    assert "The numbers" in text
+    assert "<td>£1 to £1,000</td><td>1,200</td><td>25.0%</td><td>£1,500</td>" in text
+
+
+def test_numbers_are_written_as_people_read_them() -> None:
+    assert pounds(value=290_500.4) == "£290,500"
+    assert whole(value=1_234_567) == "1,234,567"
+    assert percent(value=0.0732) == "7.3%"
+    assert fine_percent(value=0.1552) == "15.52%"
+    assert figure_text(value=290_500.0) == "290,500"
+    assert figure_text(value=0.149779) == "0.1498"
+    # Never in powers of ten, as four significant digits would write it
+    assert figure_text(value=104_153.742) == "104,154"
