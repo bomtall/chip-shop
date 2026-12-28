@@ -14,6 +14,7 @@ from fryer.ui.house_prices import (
     monthly_sales,
     name_of,
     region_choices,
+    regional_medians,
     shown_bands,
     steepest_fall,
     summary_year,
@@ -191,3 +192,12 @@ def test_no_bands_have_no_fall() -> None:
 def test_the_wider_bands_are_each_a_whole_number_of_the_aggregate_s() -> None:
     # So each of the aggregate's bands is in one band drawn
     assert prices.SHOWN_BAND % BAND == 0
+
+
+def test_every_region_s_median_of_the_year_is_given_by_code_and_name() -> None:
+    medians = regional_medians(by_band=BY_BAND, year=2024)
+
+    assert medians.rows() == [
+        (LONDON, "London", 250_000),
+        (WALES, "Wales", 200_000),
+    ]

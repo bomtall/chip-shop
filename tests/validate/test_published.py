@@ -6,8 +6,10 @@ from pydantic import ValidationError
 
 from fryer.validate.published import (
     Condition,
+    PublishedFigure,
     PublishedMedian,
     PublishedShare,
+    PublishedTotal,
     lower_medians,
     matching,
 )
@@ -68,7 +70,22 @@ def _median(**changed: object) -> PublishedMedian:
     return PublishedMedian.model_validate(params | changed)
 
 
-def _checked(*, validator: PublishedShare | PublishedMedian) -> Check:
+def _total(**changed: object) -> PublishedTotal:
+    params: dict[str, object] = {
+        "key": "2024",
+        "label": "The new sales in Q12000001",
+        "column": "sales",
+        "where": ("region_code=Q12000001", "old_new=new"),
+        "published": 4,
+        "max_change": 0,
+        "change": "amount",
+        "source": SOURCE,
+        "quote": QUOTE,
+    }
+    return PublishedTotal.model_validate(params | changed)
+
+
+def _checked(*, validator: PublishedFigure) -> Check:
     return validator.check(subject=subject_of(data=COUNTED))
 
 
@@ -93,6 +110,27 @@ def test_a_share_outside_its_change_of_the_published_figure_fails() -> None:
 
     assert not checked.passed
     assert checked.measured == "0.5"
+
+
+def test_a_total_is_of_the_rows_where_matches() -> None:
+    # Q12000001's new sales, one leasehold and three freehold
+    checked = _checked(validator=_total())
+
+    assert checked == Check(
+        validator=ValidatorName.PUBLISHED_TOTAL,
+        column_name="sales",
+        passed=True,
+        measured="4.0",
+        expected=(
+            f"The new sales in Q12000001: within 0.0 of 4.0, as published at {SOURCE}"
+        ),
+    )
+
+
+def test_a_total_outside_its_change_of_the_published_figure_fails() -> None:
+    checked = _checked(validator=_total(published=5))
+
+    assert (checked.passed, checked.measured) == (False, "4.0")
 
 
 def test_a_median_is_where_the_weights_reach_half_their_total() -> None:
@@ -146,10 +184,11 @@ def test_a_condition_compares_a_date_as_its_first_day_is_written() -> None:
         _share(column="old_new"),
         _median(weight="tenure_duration"),
         _median(column="price"),
+        _total(column="old_new"),
     ],
 )
 def test_a_missing_or_text_column_measures_nothing_and_fails(
-    validator: PublishedShare | PublishedMedian,
+    validator: PublishedFigure,
 ) -> None:
     checked = _checked(validator=validator)
 
@@ -158,19 +197,25 @@ def test_a_missing_or_text_column_measures_nothing_and_fails(
 
 @pytest.mark.parametrize(
     "validator",
-    [_share(where=("region_code=Q99999999",)), _median(where=("old_new=other",))],
+    [
+        _share(where=("region_code=Q99999999",)),
+        _median(where=("old_new=other",)),
+        _total(where=("old_new=other",)),
+    ],
 )
 def test_no_rows_to_work_a_figure_out_from_fails(
-    validator: PublishedShare | PublishedMedian,
+    validator: PublishedFigure,
 ) -> None:
     checked = _checked(validator=validator)
 
     assert (checked.passed, checked.measured) == (False, None)
 
 
-@pytest.mark.parametrize("validator", [_share(key="2016"), _median(key="2016")])
+@pytest.mark.parametrize(
+    "validator", [_share(key="2016"), _median(key="2016"), _total(key="2016")]
+)
 def test_another_key_passes_measuring_nothing(
-    validator: PublishedShare | PublishedMedian,
+    validator: PublishedFigure,
 ) -> None:
     # The figure is of one year, which only that key holds
     checked = _checked(validator=validator)
@@ -182,6 +227,7 @@ def test_another_key_passes_measuring_nothing(
 def test_each_reads_the_rows_so_a_waiver_releases_what_it_holds() -> None:
     assert READS[ValidatorName.PUBLISHED_SHARE] is Reads.DATA
     assert READS[ValidatorName.PUBLISHED_MEDIAN] is Reads.DATA
+    assert READS[ValidatorName.PUBLISHED_TOTAL] is Reads.DATA
 
 
 def test_a_declaration_names_each_by_its_name() -> None:

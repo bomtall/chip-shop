@@ -147,6 +147,26 @@ class PublishedFigure(Validator):
         return f"{self.label}: {within}, as published at {self.source}"
 
 
+class PublishedTotal(PublishedFigure):
+    # The total of a column, such as the sales or the collisions counted in a
+    # year; of no rows, nothing, as a key holding none of what is counted
+    # measured no total of it
+    name = ValidatorName.PUBLISHED_TOTAL
+
+    @override
+    def _columns(self) -> frozenset[str]:
+        return frozenset({self.column})
+
+    @override
+    def _figure(self, *, rows: pl.LazyFrame) -> float | None:
+        counted, total = (
+            rows.select(pl.len(), pl.col(self.column).sum())
+            .collect(engine="streaming")
+            .row(0)
+        )
+        return float(total) if counted else None
+
+
 class PublishedShare(PublishedFigure):
     # The share of a column's total held by the rows that also match part,
     # such as the share of new houses sold leasehold

@@ -15,8 +15,9 @@ if TYPE_CHECKING:
 
     from playwright.sync_api import Page as BrowserPage
 
-# The charts the page draws, each by Vega in a frame of its own
-CHARTS = 4
+# The charts the page draws, each by Vega in a frame of its own: the map of
+# the regions, three over time and one of the year's prices
+CHARTS = 5
 
 
 @pytest.fixture
@@ -43,6 +44,9 @@ def test_the_house_prices_dashboard_draws_its_charts_in_a_browser(
     ).to_be_visible(timeout=DRAWN_MS)
     # Vega draws each into an SVG or a canvas of its own
     expect(page.locator(".vega-embed")).to_have_count(CHARTS, timeout=DRAWN_MS)
+    expect(page.get_by_text(f"Median price by region in {max(SOLD)}")).to_be_visible(
+        timeout=DRAWN_MS
+    )
     expect(page.get_by_role("cell", name=Outcome.NOT_PUBLISHED).first).to_be_visible(
         timeout=DRAWN_MS
     )

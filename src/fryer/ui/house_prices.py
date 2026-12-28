@@ -135,6 +135,28 @@ def yearly_medians(*, by_band: pl.LazyFrame, region: str) -> pl.DataFrame:
     ).sort("year", "series")
 
 
+def regional_medians(*, by_band: pl.LazyFrame, year: int) -> pl.DataFrame:
+    # Every region's median of the year, by its code, as a map shades them,
+    # and named, a region the names lack by its code, as name_of names it
+    return (
+        lower_medians(
+            rows=in_region(frame=by_band, region=ENGLAND_AND_WALES).filter(
+                pl.col("year") == year
+            ),
+            value="band_top",
+            weight="sales",
+            by=("region_code",),
+        )
+        .select(
+            code="region_code",
+            region=pl.col("region_code").replace(REGION_NAMES),
+            median="band_top",
+        )
+        .sort("code")
+        .collect()
+    )
+
+
 def summary_year(*, years: Iterable[int], published_in: int) -> int:
     # The newest year that was over when the snapshot was published, as a
     # year still going holds only the sales registered so far; the newest if

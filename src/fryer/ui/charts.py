@@ -9,6 +9,8 @@ if TYPE_CHECKING:
 
     import polars as pl
 
+    from fryer.ui.areas import Area
+
 # The look every dashboard's charts share. Text is in the inks, never in a
 # series' colour, which a reader with weak colour vision may not tell apart
 SURFACE = "#ffffff"
@@ -33,8 +35,10 @@ DIVERGING = (
     "#f47230",
     "#9c3f0c",
 )
-# How long a chart is drawn, in pixels; it is as wide as the page
+# How long a chart is drawn, in pixels; it is as wide as the page. A map is
+# longer, as England is
 HEIGHT = 260
+MAP_HEIGHT = 420
 
 
 class ChartError(Exception):
@@ -257,6 +261,70 @@ def band_bars(
         ],
     )
     return _framed(chart=chart, titled=titled)
+
+
+def area_map(
+    *, areas: Sequence[Area], frame: pl.DataFrame, measure: Measure, titled: Titled
+) -> alt.TopLevelMixin:
+    """Draw each area shaded by its value in frame, on one sequential hue.
+
+    frame has the area's code as code and the measure's column. An area it
+    gives no value is drawn in grey beneath, named, so a gap is not a value.
+    """
+    values = dict(zip(frame["code"], frame[measure.column], strict=True))
+    features = [
+        _feature(area=area, column=measure.column, value=values.get(area.code))
+        for area in areas
+    ]
+    valued = [
+        _feature(area=area, column=measure.column, value=values[area.code])
+        for area in areas
+        if values.get(area.code) is not None
+    ]
+    projection = alt.Projection(type="mercator")
+    named = alt.Tooltip("properties.name:N", title="Area")
+    outlines = alt.Chart(
+        alt.InlineData(values=features),
+        mark=alt.MarkDef(type="geoshape", fill=GRID, stroke=SURFACE, strokeWidth=1),
+        projection=projection,
+    ).encode(tooltip=[named])
+    shaded = alt.Chart(
+        alt.InlineData(values=valued),
+        mark=alt.MarkDef(type="geoshape", stroke=SURFACE, strokeWidth=1),
+        projection=projection,
+    ).encode(
+        color=alt.Color(
+            f"properties.{measure.column}:Q",
+            # From zero, as a magnitude is, which also gives one value a
+            # scale to be shaded on
+            scale=alt.Scale(type="quantize", range=list(SEQUENTIAL), zero=True),
+            title=measure.title,
+            legend=alt.Legend(format=_AXIS_FORMAT[measure.unit]),
+        ),
+        tooltip=[
+            named,
+            alt.Tooltip(
+                f"properties.{measure.column}:Q",
+                title=measure.title,
+                format=_TOOLTIP_FORMAT[measure.unit],
+            ),
+        ],
+    )
+    return styled(
+        chart=alt.LayerChart(layer=[outlines, shaded]).properties(
+            title=alt.Title(titled.title, subtitle=titled.subtitle),
+            height=MAP_HEIGHT,
+            width="container",
+        )
+    )
+
+
+def _feature(*, area: Area, column: str, value: float | None) -> dict[str, object]:
+    return {
+        "type": "Feature",
+        "geometry": area.geometry,
+        "properties": {"code": area.code, "name": area.name, column: value},
+    }
 
 
 def _y(*, measure: Measure) -> alt.Y:

@@ -9,10 +9,12 @@ from fryer.derive.house_prices import BAND
 from fryer.run.status import freshness
 from fryer.store.exported import exported
 from fryer.ui import house_prices as prices
+from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
 from fryer.ui.charts import (
     Measure,
     Titled,
     Unit,
+    area_map,
     band_bars,
     monthly_lines,
     yearly_lines,
@@ -55,6 +57,10 @@ class HousePrices:
     compared: tuple[Compared, ...]
     regions: dict[str, str]
     years: tuple[str, ...]
+    # England's regions outlined, read as the aggregates are; None where the
+    # snapshot holds no outlines, and the map is left out
+    outlines: Published | None
+    areas: tuple[Area, ...] | None
 
 
 def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
@@ -70,10 +76,17 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
     )
     if by_region is None or by_band is None:
         return None
+    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
     declarations = {
         asset: load_declaration(path=datasets / f"{asset}.toml")
         for asset in (prices.BY_REGION, prices.BY_BAND)
     }
+    shown = (
+        dict(declarations)
+        if outlines is None
+        else declarations
+        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
+    )
     held = by_band.frame.select(
         pl.col("year").unique().implode(), pl.col("region_code").unique().implode()
     ).collect()
@@ -81,11 +94,15 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
         snapshot=snapshot,
         by_region=by_region,
         by_band=by_band,
-        declarations=tuple(declarations.values()),
+        declarations=tuple(shown.values()),
         freshness=freshness(exported=found),
         compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
         regions=prices.region_choices(regions=held["region_code"][0]),
         years=_years(years=held["year"][0], published_in=snapshot.run.started_at.year),
+        outlines=outlines,
+        areas=None
+        if outlines is None
+        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
     )
 
 
@@ -140,7 +157,11 @@ def _shown(*, house: HousePrices, region: str, year: int) -> list[object]:
             version_text(
                 snapshot=house.snapshot,
                 freshness=house.freshness,
-                published=(house.by_region, house.by_band),
+                published=tuple(
+                    each
+                    for each in (house.by_region, house.by_band, house.outlines)
+                    if each is not None
+                ),
             )
         ),
         mo.md(
@@ -155,6 +176,7 @@ def _shown(*, house: HousePrices, region: str, year: int) -> list[object]:
                 year=year,
             )
         ),
+        *_across_regions(house=house, year=year),
         *_over_time(house=house, region=region, named=named),
         *_in_bands(house=house, region=region, named=named, year=year),
         mo.md(checked_section(compared=house.compared)),
@@ -189,6 +211,38 @@ def _against(*, numbers: prices.YearInNumbers) -> str:
     rise = numbers.median / before - 1
     moved = "above" if rise > 0 else "below"
     return f"{percent(value=abs(rise))} {moved} {year - 1}'s"
+
+
+def _across_regions(*, house: HousePrices, year: int) -> list[object]:
+    medians = prices.regional_medians(by_band=house.by_band.frame, year=year)
+    table = table_view(
+        frame=medians.select("region", "median"),
+        title=f"Median price by region in {year}",
+        units={"median": Unit.POUNDS},
+    )
+    if house.areas is None:
+        return [
+            mo.md(
+                f"No map of the regions is drawn, as the snapshot holds no"
+                f" {REGIONS} {OUTLINES} to outline them."
+            ),
+            table,
+        ]
+    return [
+        area_map(
+            areas=house.areas,
+            frame=medians,
+            measure=Measure(column="median", title="Median price", unit=Unit.POUNDS),
+            titled=Titled(
+                title=f"Median price by region in {year}",
+                subtitle=(
+                    f"The top of the {pounds(value=BAND)} band holding the middle"
+                    " standard sale; Wales, not outlined, is in the table"
+                ),
+            ),
+        ),
+        table,
+    ]
 
 
 def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:

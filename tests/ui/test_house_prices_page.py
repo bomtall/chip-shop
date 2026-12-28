@@ -1,8 +1,10 @@
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.cli.checkout import DATASETS
+from fryer.ui.areas import OUTLINES, REGIONS
 from fryer.ui.house_prices import BY_BAND, BY_REGION, YearInNumbers
 from fryer.ui.house_prices_page import (
     TITLE,
@@ -90,6 +92,10 @@ def test_the_page_sums_up_the_year_picked_from_the_aggregates(space: Path) -> No
     assert "Wales in 2021" in page
     assert "standard sales were registered" in page
     assert f"<code>{BY_BAND}</code>: 2 keys, 2021 to 2022" in page
+    assert f"<code>{REGIONS}</code>: 2 keys, BSC to BUC" in page
+    # The map's own spec, and its numbers below it
+    assert "Median price by region in 2021" in page
+    assert "Contains OS data" in page
     assert "Checked against published work" in page
     assert page.count(f"<td>{Outcome.NOT_PUBLISHED}</td>") == len(house.compared)
     assert "Licence: OGL-3.0." in page
@@ -130,3 +136,20 @@ def test_a_year_without_standard_sales_in_the_region_says_so() -> None:
     text = year_text(numbers=None, named="Scotland", year=2024)
 
     assert text == "## Scotland in 2024\n\nNo standard sale of 2024 is published here."
+
+
+def test_a_snapshot_without_the_outlines_draws_no_map(space: Path) -> None:
+    house = house_prices(root=space, datasets=DATASETS)
+    assert house is not None
+    unoutlined = replace(house, outlines=None, areas=None)
+    asked = Address()
+
+    page = read(
+        drawn=house_prices_page(
+            house=unoutlined,
+            region=region_picker(house=unoutlined, params=asked),
+            year=year_picker(house=unoutlined, params=asked),
+        )
+    )
+
+    assert f"the snapshot holds no {REGIONS} {OUTLINES} to outline them" in page

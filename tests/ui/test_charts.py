@@ -4,10 +4,12 @@ from typing import Any
 import polars as pl
 import pytest
 
+from fryer.ui.areas import Area
 from fryer.ui.charts import (
     CATEGORICAL,
     DIVERGING,
     FONT,
+    GRID,
     INK,
     OTHER,
     SEQUENTIAL,
@@ -15,6 +17,7 @@ from fryer.ui.charts import (
     Measure,
     Titled,
     Unit,
+    area_map,
     band_bars,
     monthly_lines,
     series_scale,
@@ -155,3 +158,50 @@ def test_band_bars_span_each_band_and_tell_its_count_and_share() -> None:
         ("sales", ",.0f"),
         ("share", ".1%"),
     ]
+
+
+def _values(*, spec: dict[str, Any], layer: dict[str, Any]) -> list[dict[str, Any]]:
+    # altair keeps a layer's data by name, once, at the top
+    return spec["datasets"][layer["data"]["name"]]
+
+
+def _area(*, code: str, left: float) -> Area:
+    ring = [[left, 50.0], [left + 1, 50.0], [left + 1, 51.0], [left, 50.0]]
+    return Area(
+        code=code,
+        name=f"Synthetic {code}",
+        geometry={"type": "Polygon", "coordinates": [ring]},
+    )
+
+
+def test_an_area_map_shades_the_areas_valued_over_grey_outlines_of_all() -> None:
+    areas = [_area(code="Q1", left=0.0), _area(code="Q2", left=2.0)]
+    frame = pl.DataFrame({"code": ["Q1"], "median": [250_000]})
+
+    spec = area_map(
+        areas=areas,
+        frame=frame,
+        measure=Measure(column="median", title="Median price", unit=Unit.POUNDS),
+        titled=TITLED,
+    ).to_dict()
+
+    outlines, shaded = _layers(spec=spec)
+    assert outlines["mark"]["fill"] == GRID
+    assert [each["properties"] for each in _values(spec=spec, layer=outlines)] == [
+        {"code": "Q1", "name": "Synthetic Q1", "median": 250_000},
+        {"code": "Q2", "name": "Synthetic Q2", "median": None},
+    ]
+    assert [each["field"] for each in outlines["encoding"]["tooltip"]] == [
+        "properties.name"
+    ]
+    assert [
+        each["properties"]["code"] for each in _values(spec=spec, layer=shaded)
+    ] == ["Q1"]
+    colour = shaded["encoding"]["color"]
+    assert colour["scale"]["range"] == list(SEQUENTIAL)
+    assert colour["legend"]["format"] == "$~s"
+    assert [each["field"] for each in shaded["encoding"]["tooltip"]] == [
+        "properties.name",
+        "properties.median",
+    ]
+    assert shaded["projection"] == {"type": "mercator"}
