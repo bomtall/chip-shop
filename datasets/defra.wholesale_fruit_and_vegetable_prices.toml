@@ -1,0 +1,59 @@
+name = "defra.wholesale_fruit_and_vegetable_prices"
+description = "The average wholesale price of each home-grown fruit, vegetable, cut flower and pot plant Defra prices, by its variety, at the wholesale markets it surveys in England and Wales, each week priced since November 2017, from the Department for Environment, Food & Rural Affairs's wholesale fruit and vegetable prices, its machine-readable weekly time series; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_attachment"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release attaches its file anew, at a url of its own and
+# named for the day of its latest prices, so the file is found by how its name
+# starts and ends
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/wholesale-fruit-and-vegetable-prices-weekly-average"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/wholesale-fruit-and-vegetable-prices-weekly-average"
+params = { media_type = "text/csv", filename_prefix = "fruitvegprices-", filename_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and each fortnight's release
+# replaces it with one two weeks longer: the probe finds the new file by its
+# url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row and quotes nothing, newest week
+# first
+header_row = true
+primary_key = ["category", "item", "variety", "date"]
+
+# fruit, vegetable, cut_flowers or pot_plants
+[table.columns.category]
+dtype = "str"
+
+# Each named in lower case with underscores, such as bramleys_seedling
+[table.columns.item]
+dtype = "str"
+
+[table.columns.variety]
+dtype = "str"
+
+# The day a week's prices are given for: a Friday until December 2024, a
+# Monday since January 2025. Some weeks are not priced, such as over
+# Christmas, so no suite judges the gaps
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+
+# Pounds a unit, at most two decimals, a whole number written without a point.
+# Prices have run from nothing to about £26, so a file in pence is caught.
+# Hashed to 15 significant digits, every digit a double holds for certain, so
+# each is kept as written
+[table.columns.price]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [5, 500] }
+
+# What a price is for: kg, head, twin, stem or unit
+[table.columns.unit]
+dtype = "str"
