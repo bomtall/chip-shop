@@ -151,6 +151,8 @@ def house_prices_page(
 
 def _shown(*, house: HousePrices, region: str, year: int) -> list[object]:
     named = prices.name_of(region=region)
+    # The years are newest first
+    newest = int(house.years[0])
     return [
         mo.md(
             version_text(
@@ -173,11 +175,12 @@ def _shown(*, house: HousePrices, region: str, year: int) -> list[object]:
                 ),
                 named=named,
                 year=year,
+                newest=newest,
             )
         ),
-        *_across_regions(house=house, year=year),
-        *_over_time(house=house, region=region, named=named),
-        *_in_bands(house=house, region=region, named=named, year=year),
+        *_across_regions(house=house, year=year, newest=newest),
+        *_over_time(house=house, region=region, named=named, newest=newest),
+        *_in_bands(house=house, region=region, named=named, year=year, newest=newest),
         mo.md(checked_section(compared=house.compared)),
         mo.md(
             "## Licence and attribution\n\n"
@@ -186,42 +189,61 @@ def _shown(*, house: HousePrices, region: str, year: int) -> list[object]:
     ]
 
 
-def year_text(*, numbers: prices.YearInNumbers | None, named: str, year: int) -> str:
+def registered_so_far(*, newest: int) -> str:
+    # What the newest year lacks, said wherever the page draws it: Land
+    # Registry registers a sale weeks or months after it, past the turn of
+    # the year too
+    return (
+        f"{newest} holds only the sales registered so far, and {newest - 1} may"
+        " still gain some"
+    )
+
+
+def _if_newest(*, year: int, newest: int) -> str:
+    # After a chart's subtitle of one year
+    return f"; {registered_so_far(newest=newest)}" if year == newest else ""
+
+
+def year_text(
+    *, numbers: prices.YearInNumbers | None, named: str, year: int, newest: int
+) -> str:
     heading = f"## {shown(text=named)} in {year}\n\n"
     if numbers is None:
         return f"{heading}No standard sale of {year} is published here."
     sales = whole(value=numbers.sales)
+    so_far = year == newest
     registered = (
-        f"{year} is the newest year here, which holds only the sales registered"
-        f" so far: {sales} standard sales."
-        if numbers.so_far
+        f"{sales} standard sales have been registered:"
+        f" {registered_so_far(newest=newest)}."
+        if so_far
         else f"{sales} standard sales were registered."
     )
+    against = _against(numbers=numbers, so_far=so_far)
     return (
         heading + f"{registered} The middle one was in the price band up to"
-        f" {pounds(value=numbers.median)}, {_against(numbers=numbers)}. Their"
-        f" mean price was {pounds(value=numbers.mean)}, and"
-        f" {percent(value=numbers.new_share)}"
+        f" {pounds(value=numbers.median)}, {against}. Their mean price was"
+        f" {pounds(value=numbers.mean)}, and {percent(value=numbers.new_share)}"
         f" of them were new builds. {whole(value=numbers.additional)} more were"
         " additional sales, as repossessions and sales to companies are, which"
         " no figure here counts."
     )
 
 
-def _against(*, numbers: prices.YearInNumbers) -> str:
+def _against(*, numbers: prices.YearInNumbers, so_far: bool) -> str:
     before, year = numbers.median_before, numbers.year
     if before is None:
         return f"in the first year of sales here, {year}"
-    # The newest year's change is of the sales registered so far
-    so_far = " so far" if numbers.so_far else ""
+    # The newest year's change is of the sales registered so far, which the
+    # sentence before says whole
+    said = " so far" if so_far else ""
     if before == numbers.median:
-        return f"as in {year - 1}{so_far}"
+        return f"as in {year - 1}{said}"
     rise = numbers.median / before - 1
     moved = "above" if rise > 0 else "below"
-    return f"{percent(value=abs(rise))} {moved} {year - 1}'s{so_far}"
+    return f"{percent(value=abs(rise))} {moved} {year - 1}'s{said}"
 
 
-def _across_regions(*, house: HousePrices, year: int) -> list[object]:
+def _across_regions(*, house: HousePrices, year: int, newest: int) -> list[object]:
     medians = prices.regional_medians(by_band=house.by_band.frame, year=year)
     outside = prices.outside_sales(by_band=house.by_band.frame, year=year)
     tabled = [
@@ -250,6 +272,7 @@ def _across_regions(*, house: HousePrices, year: int) -> list[object]:
                 subtitle=(
                     f"The top of the {pounds(value=BAND)} band holding the middle"
                     " standard sale; Wales, not outlined, is in the table"
+                    + _if_newest(year=year, newest=newest)
                 ),
             ),
         ),
@@ -265,11 +288,14 @@ def outside_text(*, sales: int) -> str:
     )
 
 
-def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
+def _over_time(
+    *, house: HousePrices, region: str, named: str, newest: int
+) -> list[object]:
     sales = prices.monthly_sales(by_region=house.by_region.frame, region=region)
     means = prices.monthly_means(by_region=house.by_region.frame, region=region)
     medians = prices.yearly_medians(by_band=house.by_band.frame, region=region)
     shown_named = shown(text=named)
+    so_far = registered_so_far(newest=newest)
     return [
         monthly_lines(
             frame=sales,
@@ -277,10 +303,7 @@ def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
             measure=Measure(column="sales", title="Sales", unit=Unit.COUNT),
             titled=Titled(
                 title="Sales each month",
-                subtitle=(
-                    f"Standard sales in {named}, by property type; the newest"
-                    " months hold only the sales registered so far"
-                ),
+                subtitle=f"Standard sales in {named}, by property type; {so_far}",
             ),
         ),
         table_view(
@@ -295,8 +318,8 @@ def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
             titled=Titled(
                 title="Mean price each month",
                 subtitle=(
-                    f"Standard sales in {named}: new builds and older homes; the"
-                    " newest months hold the few new builds registered so far"
+                    f"Standard sales in {named}: new builds and older homes;"
+                    f" {so_far}, new builds most of all"
                 ),
             ),
         ),
@@ -313,8 +336,7 @@ def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
                 title="Median price each year",
                 subtitle=(
                     f"The top of the {pounds(value=BAND)} band holding the middle"
-                    " standard sale; the newest year holds only the sales"
-                    " registered so far"
+                    f" standard sale; {so_far}"
                 ),
             ),
         ),
@@ -327,7 +349,7 @@ def _over_time(*, house: HousePrices, region: str, named: str) -> list[object]:
 
 
 def _in_bands(
-    *, house: HousePrices, region: str, named: str, year: int
+    *, house: HousePrices, region: str, named: str, year: int, newest: int
 ) -> list[object]:
     bands = prices.shown_bands(by_band=house.by_band.frame, region=region, year=year)
     fall = prices.steepest_fall(bands=bands)
@@ -357,6 +379,7 @@ def _in_bands(
                     f"Standard sales in {named} in {pounds(value=prices.SHOWN_BAND)}"
                     f" bands, each up to and including its top; the cheapest"
                     f" {tail} and the dearest {tail} left out"
+                    + _if_newest(year=year, newest=newest)
                 ),
             ),
         ),

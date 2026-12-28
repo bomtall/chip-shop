@@ -7,7 +7,7 @@ import marimo as mo
 from fryer.cli.tables import timestamp
 from fryer.ui.charts import Unit
 from fryer.ui.html import code, html_table, shown
-from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
 from fryer.validate.drift import allowed_change
 
 if TYPE_CHECKING:
@@ -131,9 +131,12 @@ def _allowed(*, compared: Compared) -> str:
 
 
 def _figure(*, value: float, unit: Unit | None) -> str:
-    return (
-        figure_text(value=value) if unit is None else _written(value=value, unit=unit)
-    )
+    # As its unit writes it, but a share finer, beside the range it must be in
+    if unit is None:
+        return figure_text(value=value)
+    if unit is Unit.SHARE:
+        return fine_percent(value=value)
+    return _written(value=value, unit=unit)
 
 
 def quotes_text(*, compared: Sequence[Compared]) -> str:

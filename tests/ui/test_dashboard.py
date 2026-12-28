@@ -18,7 +18,7 @@ from fryer.ui.dashboard import (
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Compared, Outcome, compared
 from fryer.ui.snapshot import Published
-from fryer.ui.written import figure_text, percent, pounds, whole
+from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
 from tests.cli.fixture import SALES
 from tests.examples.golden import declaration
 from tests.store.sample_export import sample_time, synthetic_hash
@@ -111,6 +111,14 @@ def test_each_figure_is_set_against_what_its_check_measured_in_its_unit() -> Non
             measured=0.1498,
             unit=Unit.SHARE,
         ),
+        # Just outside, which a tenth of a point would write as the top
+        Compared(
+            asset=asset,
+            figure=share,
+            outcome=Outcome.OUTSIDE,
+            measured=0.1552,
+            unit=Unit.SHARE,
+        ),
         Compared(
             asset=asset,
             figure=median,
@@ -129,7 +137,9 @@ def test_each_figure_is_set_against_what_its_check_measured_in_its_unit() -> Non
 
     table = read(drawn=mo.md(compared_table(compared=rows)))
 
-    assert "<td>15.0%</td><td>15.0%</td><td>14.5% to 15.5%</td><td>within</td>" in table
+    allowed = "<td>14.50% to 15.50%</td>"
+    assert f"<td>15.00%</td><td>14.98%</td>{allowed}<td>within</td>" in table
+    assert f"<td>15.00%</td><td>15.52%</td>{allowed}<td>outside</td>" in table
     assert "<td>£530,000</td><td>—</td><td>£527,350 to £532,650</td>" in table
     # A number of no unit as the declaration writes it
     assert "<td>530,000</td><td>530,000</td><td>527,350 to 532,650</td>" in table
@@ -166,6 +176,7 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert pounds(value=290_500.4) == "£290,500"
     assert whole(value=1_234_567) == "1,234,567"
     assert percent(value=0.0732) == "7.3%"
+    assert fine_percent(value=0.1552) == "15.52%"
     assert figure_text(value=290_500.0) == "290,500"
     assert figure_text(value=0.149779) == "0.1498"
     # Never in powers of ten, as four significant digits would write it

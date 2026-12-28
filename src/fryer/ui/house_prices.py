@@ -67,9 +67,6 @@ class YearInNumbers:
     median_before: int | None
     mean: float
     new_share: float
-    # Whether it is the newest year, which holds only the sales registered
-    # so far
-    so_far: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -242,7 +239,6 @@ def in_numbers(
         pl.col("transaction_type") != STANDARD,
         pl.lit(region == ENGLAND_AND_WALES) | (pl.col("region_code") == region),
     ).select(pl.col("sales").sum())
-    newest = by_band.select(pl.col("year").max()).collect().item()
     return YearInNumbers(
         year=year,
         sales=sales,
@@ -251,7 +247,6 @@ def in_numbers(
         median_before=median.get(year - 1),
         mean=total / sales,
         new_share=new / sales,
-        so_far=year == newest,
     )
 
 

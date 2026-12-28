@@ -201,7 +201,6 @@ def test_england_and_wales_takes_the_first_colour_whichever_region_is_picked(
 def test_a_year_in_numbers_is_of_standard_sales_with_the_additional_apart() -> None:
     numbers = in_numbers(by_region=BY_REGION, by_band=BY_BAND, region=LONDON, year=2024)
 
-    # The newest year, which holds only the sales registered so far
     assert numbers == YearInNumbers(
         year=2024,
         sales=4,
@@ -210,7 +209,6 @@ def test_a_year_in_numbers_is_of_standard_sales_with_the_additional_apart() -> N
         median_before=400_000,
         mean=525_000.0,
         new_share=0.25,
-        so_far=True,
     )
 
 
@@ -220,7 +218,6 @@ def test_the_first_year_has_no_median_before_it() -> None:
     assert numbers is not None
     assert numbers.median_before is None
     assert numbers.additional == 0
-    assert not numbers.so_far
 
 
 def test_a_year_without_standard_sales_in_the_region_has_no_numbers() -> None:

@@ -18,6 +18,7 @@ from fryer.ui.house_prices_page import (
     house_prices_page,
     outside_text,
     region_picker,
+    registered_so_far,
     year_picker,
     year_text,
 )
@@ -47,7 +48,7 @@ def space(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return house_prices_space(folder=tmp_path_factory.mktemp("house_prices"))
 
 
-def _numbers(*, median_before: int | None, so_far: bool) -> YearInNumbers:
+def _numbers(*, median_before: int | None) -> YearInNumbers:
     return YearInNumbers(
         year=2024,
         sales=1_200,
@@ -56,7 +57,6 @@ def _numbers(*, median_before: int | None, so_far: bool) -> YearInNumbers:
         median_before=median_before,
         mean=275_000.5,
         new_share=0.125,
-        so_far=so_far,
     )
 
 
@@ -149,9 +149,10 @@ def test_a_year_s_median_is_set_against_the_year_before(
     median_before: int | None, said: str
 ) -> None:
     text = year_text(
-        numbers=_numbers(median_before=median_before, so_far=False),
+        numbers=_numbers(median_before=median_before),
         named="London",
         year=2024,
+        newest=2025,
     )
 
     assert f"up to £250,000, {said}." in text
@@ -171,16 +172,25 @@ def test_the_newest_year_is_said_to_hold_only_the_sales_registered_so_far(
     median_before: int | None, said: str
 ) -> None:
     text = year_text(
-        numbers=_numbers(median_before=median_before, so_far=True),
+        numbers=_numbers(median_before=median_before),
         named="London",
         year=2024,
+        newest=2024,
     )
 
     assert (
-        "2024 is the newest year here, which holds only the sales registered so"
-        " far: 1,200 standard sales." in text
+        "1,200 standard sales have been registered:"
+        f" {registered_so_far(newest=2024)}." in text
     )
     assert f"up to £250,000, {said}." in text
+
+
+def test_the_newest_year_is_said_to_lack_late_sales_and_the_year_before_too() -> None:
+    # Land Registry registers a sale weeks or months after it, so late ones
+    # reach back past January
+    assert registered_so_far(newest=2026) == (
+        "2026 holds only the sales registered so far, and 2025 may still gain some"
+    )
 
 
 def test_the_dashboard_runs_as_marimo_runs_it(
@@ -193,7 +203,7 @@ def test_the_dashboard_runs_as_marimo_runs_it(
 
 
 def test_a_year_without_standard_sales_in_the_region_says_so() -> None:
-    text = year_text(numbers=None, named="Wales", year=2024)
+    text = year_text(numbers=None, named="Wales", year=2024, newest=2024)
 
     assert text == "## Wales in 2024\n\nNo standard sale of 2024 is published here."
 
@@ -217,10 +227,25 @@ def test_the_yearly_medians_keep_their_colours_and_say_the_newest_is_partial(
         "England and Wales",
         PLACED,
     ]
+    said = registered_so_far(newest=int(NEWEST))
+    assert yearly["title"]["subtitle"].endswith(f"; {said}")
     assert (
-        "the newest year holds only the sales registered so far"
-        in yearly["title"]["subtitle"]
+        f"; {said}, new builds most of all"
+        in (specs["Mean price each month"]["title"]["subtitle"])
     )
+
+
+@pytest.mark.parametrize(("year", "partial"), [(NEWEST, True), (min(SOLD), False)])
+def test_the_map_and_the_bands_of_the_newest_year_say_it_is_partial(
+    space: Path, year: str, *, partial: bool
+) -> None:
+    house = house_prices(root=space, datasets=DATASETS)
+
+    specs = _specs(drawn=_drawn(house=house, asked=Address(year=year)))
+
+    said = registered_so_far(newest=int(NEWEST))
+    for title in (f"Median price by region in {year}", f"Prices paid in {year}"):
+        assert specs[title]["title"]["subtitle"].endswith(f"; {said}") is partial
 
 
 def test_the_page_reads_the_aggregates_and_never_the_sales_they_count(

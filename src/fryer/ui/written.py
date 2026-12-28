@@ -17,6 +17,12 @@ def percent(*, value: float) -> str:
     return f"{value:.1%}"
 
 
+def fine_percent(*, value: float) -> str:
+    # To hundredths of a point, as a share is written beside the range it must
+    # be in, so one just outside it does not read as inside
+    return f"{value:.2%}"
+
+
 def figure_text(*, value: float) -> str:
     # As a declaration writes it: a whole number with its thousands marked,
     # and a fraction to four significant digits
