@@ -13,7 +13,5 @@ imf,Debt,"Household debt, all instruments",HH_ALL,https://www.imf.org/external/d
 imf,Debt,"Nonfinancial corporate debt, all instruments",NFC_ALL,https://www.imf.org/external/datamapper/NFC_ALL,compiled by the IMF,IMF
 imf,Debt,Government net debt,GGXWDN_G01_GDP_PT,https://www.imf.org/external/datamapper/GGXWDN_G01_GDP_PT,"IMF estimates, with forecasts",IMF
 bis,Money and markets,Locational banking statistics,WS_LBS_D_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,Consolidated banking statistics,WS_CBS_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 bis,Money and markets,Debt securities statistics,WS_NA_SEC_DSS,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
-bis,Money and markets,International debt securities,WS_DEBT_SEC2_PUB,https://data.bis.org/bulkdownload,central bank and market statistics,Bank for International Settlements
 file,Climate and energy,Energy and electricity mix by country,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,https://raw.githubusercontent.com/owid/energy-data/master/owid-energy-data.csv,research compilation,"Our World in Data, from cited sources"
