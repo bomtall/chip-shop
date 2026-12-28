@@ -112,4 +112,5 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.GOVUK_ATTACHMENT: _file,
     # A zip read as http_zip's are, before its group rows are carried
     FetchPattern.SDMX_GROUPED_ZIP: _zip,
+    FetchPattern.UKHSA_PAGED: _pages,
 }

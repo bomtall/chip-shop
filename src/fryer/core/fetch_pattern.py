@@ -30,6 +30,8 @@ class FetchPattern(StrEnum):
     # group of series beside those of its observations, which the build
     # carries the group's attributes onto
     SDMX_GROUPED_ZIP = auto()
+    # The UKHSA data dashboard's API, every record of one metric a key
+    UKHSA_PAGED = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

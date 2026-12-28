@@ -8,6 +8,7 @@ from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
 from fryer.clean.configured_time_series import build_time_series
+from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
@@ -270,6 +271,26 @@ def test_a_build_of_gho_records_follows_its_reader_and_its_cleaning() -> None:
     ]
 
 
+def test_a_build_of_ukhsa_records_follows_its_reader_and_its_cleaning() -> None:
+    reached = reached_code(root=SRC, entries=(build_ukhsa.__module__,))
+
+    assert {
+        "fryer.clean.configured_ukhsa",
+        "fryer.clean.ukhsa_pages",
+        "fryer.core.ukhsa_page",
+        "fryer.clean.json_records",
+        "fryer.clean.json_text",
+        "fryer.clean.table",
+    } <= set(reached.modules)
+    # It shares how JSON records are read with the World Bank's reader, no more
+    assert "fryer.clean.world_bank_pages" not in reached.modules
+    assert not [
+        module
+        for module in reached.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
 def test_each_fetch_pattern_hashes_its_own_fetch_and_build() -> None:
     graph = load_graph(directory=DATASETS)
 
@@ -322,6 +343,7 @@ def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
         build_world_bank,
         build_gho,
         build_sdmx_grouped,
+        build_ukhsa,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.ons_time_series" not in reached.modules
@@ -358,6 +380,7 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         build_time_series,
         build_gho,
         build_sdmx_grouped,
+        build_ukhsa,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not listed & set(reached.modules), build.__module__
@@ -419,6 +442,24 @@ def test_the_carrying_of_groups_is_reached_by_no_other_build() -> None:
         build_world_bank,
         build_time_series,
         build_gho,
+        build_ukhsa,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.sdmx_grouped" not in reached.modules
+
+
+def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
+    # So adding it gave no other dataset a new data id
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+        build_gho,
+        build_sdmx_grouped,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert not {"fryer.clean.ukhsa_pages", "fryer.core.ukhsa_page"} & set(
+            reached.modules
+        )

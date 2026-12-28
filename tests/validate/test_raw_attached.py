@@ -208,6 +208,15 @@ def test_a_govuk_attachment_no_table_is_read_from_is_judged_by_size_alone() -> N
     assert raw_validators(declaration=declared, key="2024") == EVERY
 
 
+def test_pages_of_ukhsa_records_are_judged_as_no_error_page() -> None:
+    # As pages of features are, since the fetch checked each as it kept it, and
+    # the build checks them again as it reads them
+    assert raw_validators(
+        declaration=declaration(asset="ukhsa.flu_test_positivity_weekly"),
+        key="influenza_testing_positivityByWeek",
+    ) == (*EVERY, RawNotHtml())
+
+
 def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone() -> (
     None
 ):
