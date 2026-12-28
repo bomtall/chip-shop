@@ -179,6 +179,20 @@ def test_an_answer_of_gho_records_is_judged_as_no_error_page() -> None:
     ) == (*EVERY, RawNotHtml())
 
 
+def test_a_file_a_govuk_page_attaches_is_judged_as_one_file_of_text() -> None:
+    # The file the page attaches, not the page, as http_file's is judged
+    assert raw_validators(
+        declaration=declaration(asset="desnz.gas_consumption_by_region"), key="all"
+    ) == (*EVERY, RawNotHtml(), RawFieldCount(fields=15))
+
+
+def test_a_govuk_attachment_no_table_is_read_from_is_judged_by_size_alone() -> None:
+    source = {**FETCH, "fetch": "govuk_attachment"}
+    declared = Declaration.model_validate({**SOURCE, "source": source})
+
+    assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
 def test_a_table_from_a_pattern_the_runner_has_not_got_is_judged_by_size_alone() -> (
     None
 ):
