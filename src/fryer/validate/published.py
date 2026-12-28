@@ -236,3 +236,28 @@ def lower_medians(
         .group_by(*by)
         .agg(pl.col(value).min())
     )
+
+
+class PublishedMean(PublishedFigure):
+    # The mean of a column with each row counted as many times as its weight
+    # says, such as the average Attainment 8 score of every pupil, from each
+    # school's average and its pupils; a row without either counts for
+    # nothing, and of no weight, nothing
+    name = ValidatorName.PUBLISHED_MEAN
+
+    weight: Identifier
+
+    @override
+    def _columns(self) -> frozenset[str]:
+        return frozenset({self.column, self.weight})
+
+    @override
+    def _figure(self, *, rows: pl.LazyFrame) -> float | None:
+        value, weight = pl.col(self.column), pl.col(self.weight)
+        weighted, weights = (
+            rows.drop_nulls([self.column, self.weight])
+            .select((value * weight).sum(), weight.sum().alias("weights"))
+            .collect(engine="streaming")
+            .row(0)
+        )
+        return None if not weights else weighted / weights

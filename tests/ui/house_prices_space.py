@@ -22,8 +22,9 @@ from tests.run.test_runner import ROOMY
 from tests.run.test_runner_features import LAYER, PUBLISHED
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
+    from fryer.core.declaration import AssetName
     from fryer.run.output import RunOutput
 
 GEOJSON = "application/json; charset=utf-8"
@@ -43,14 +44,24 @@ def house_prices_run(*, folder: Path) -> RunOutput:
     # A night's run, as a scheduled one runs, of what the dashboard reads:
     # the aggregates' examples, built from the sales they bring and the
     # directory example, each fetched as its source serves it
+    return night_run(
+        folder=folder,
+        datasets=_datasets(folder=folder / "datasets"),
+        routes=_routes(folder=folder),
+    )
+
+
+def night_run(*, folder: Path, datasets: Path, routes: Routes) -> RunOutput:
+    # A scheduled run of the declarations in datasets, each source answered
+    # by routes, into a space in folder
     sleep = sleeper()
     machine = Machine(
         environ={"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")},
         user="someone",
         clock=sleep.clock,
         sleep=sleep,
-        transport=lambda: mock_transport(routes=_routes(folder=folder)),
-        datasets=_datasets(folder=folder / "datasets"),
+        transport=lambda: mock_transport(routes=routes),
+        datasets=datasets,
         waivers=WAIVERS,
         code=lambda: CODE,
         goldens=UNDECLARED,
@@ -78,19 +89,40 @@ def _datasets(*, folder: Path) -> Path:
         sales.replace(RANGE, f'kind = "static"\nvalues = [{listed}]\n'),
         encoding="utf-8",
     )
+    placed_datasets(folder=folder, assets=(BY_REGION, BY_BAND))
+    return folder
+
+
+def placed_datasets(*, folder: Path, assets: Sequence[AssetName]) -> None:
+    # The outlines of the regions example's keys alone, the directory and
+    # the assets given as declared: what a dashboard reads that places rows
+    # in regions by the directory and maps them
     outlines = (DATASETS / f"{REGIONS}.toml").read_text(encoding="utf-8")
     assert PUBLISHED in outlines
     listed = ", ".join(f'"{key}"' for key in OUTLINED)
     (folder / f"{REGIONS}.toml").write_text(
         outlines.replace(PUBLISHED, f"values = [{listed}]"), encoding="utf-8"
     )
-    for asset in (POSTCODES, BY_REGION, BY_BAND):
+    for asset in (POSTCODES, *assets):
         declared = DATASETS / f"{asset}.toml"
         (folder / declared.name).write_bytes(declared.read_bytes())
-    return folder
 
 
 def _routes(*, folder: Path) -> Routes:
+    replies = placed_replies(folder=folder)
+    # Each year at its published url, which moves it to prod1, as the source does
+    for key, path in SOLD.items():
+        moved = f"http://prod1.{LAND_REGISTRY}/pp-{key}.csv"
+        replies[f"http://prod.{LAND_REGISTRY}/pp-{key}.csv"] = [
+            Reply(status=301, headers={"location": moved})
+        ]
+        replies[moved] = [tagged(data=path.read_bytes(), media_type=CSV)]
+    return Routes(replies=replies)
+
+
+def placed_replies(*, folder: Path) -> dict[str, list[Reply]]:
+    # The directory example's listing and releases, and the regions
+    # example's outlines, each as its source serves it
     replies: dict[str, list[Reply]] = {
         SEARCH: [
             Reply(
@@ -101,14 +133,7 @@ def _routes(*, folder: Path) -> Routes:
         ],
     }
     for key, data in _releases(folder=folder).items():
-        replies[RELEASES[key]] = [_tagged(data=data, media_type="application/zip")]
-    # Each year at its published url, which moves it to prod1, as the source does
-    for key, path in SOLD.items():
-        moved = f"http://prod1.{LAND_REGISTRY}/pp-{key}.csv"
-        replies[f"http://prod.{LAND_REGISTRY}/pp-{key}.csv"] = [
-            Reply(status=301, headers={"location": moved})
-        ]
-        replies[moved] = [_tagged(data=path.read_bytes(), media_type=CSV)]
+        replies[RELEASES[key]] = [tagged(data=data, media_type="application/zip")]
     # Each resolution of the outlines counted, then a page a region, as the
     # declaration asks of the layer
     for key, path in OUTLINED.items():
@@ -121,7 +146,7 @@ def _routes(*, folder: Path) -> Routes:
         for offset, page in enumerate(pages):
             paged = f"{layer}&resultOffset={offset}&resultRecordCount=1"
             replies[paged] = [_layered(body=page)]
-    return Routes(replies=replies)
+    return replies
 
 
 def _releases(*, folder: Path) -> Mapping[str, bytes]:
@@ -140,7 +165,7 @@ def _layered(*, body: bytes) -> Reply:
     return Reply(status=200, headers=headers, body=body)
 
 
-def _tagged(*, data: bytes, media_type: str) -> Reply:
+def tagged(*, data: bytes, media_type: str) -> Reply:
     # Tagged by what it holds, as the sources tag theirs
     etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
     return Reply(
