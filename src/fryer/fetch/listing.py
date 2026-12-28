@@ -5,12 +5,12 @@ from fryer.core.period import KeyFormatError, first_day
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
-from fryer.fetch.wordpress_pages import files_offered
+from fryer.fetch.wordpress_pages import files_offered, pages_asked
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fryer.core.declaration import DiscoveredKeys, Key, Source
+    from fryer.core.declaration import DiscoveredKeys, Key, Listing, Source
     from fryer.core.period import Step
     from fryer.fetch.client import HttpClient
 
@@ -27,7 +27,7 @@ def discover(
     """
     listing = keys.listing
     download = client.download(
-        url=listing.url,
+        url=_asked(listing=listing),
         source=source,
         media_types=frozenset({listing.media_type}),
         into=into,
@@ -40,6 +40,13 @@ def discover(
     finally:
         download.path.unlink()
     return offered(text=text, source=source, keys=keys)
+
+
+def _asked(*, listing: Listing) -> str:
+    # A listing of pages asks for as many as WordPress gives itself
+    if isinstance(listing, PageListing):
+        return pages_asked(listing=listing)
+    return listing.url
 
 
 def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str]:

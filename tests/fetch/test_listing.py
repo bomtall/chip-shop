@@ -189,7 +189,9 @@ def test_a_search_that_lists_no_release_fails_the_listing(tmp_path: Path) -> Non
     assert f"{SEARCH} lists no item named as a month release" in str(raised.value)
 
 
-PAGES = "https://www.example.org/wp-json/wp/v2/pages?parent=7&per_page=100"
+PAGES = "https://www.example.org/wp-json/wp/v2/pages?parent=7"
+# As many pages as WordPress gives at once, which the declared url leaves out
+PAGES_ASKED = f"{PAGES}&per_page=100"
 LISTED_PAGES = DiscoveredKeys(
     kind="discovered",
     step=Step.MONTH,
@@ -208,7 +210,7 @@ def _discover_pages(*, html: str, into: Path) -> dict[str, str]:
     body = json.dumps(
         [{"link": "https://www.example.org/sales/", "content": {"rendered": html}}]
     )
-    routes = Routes(replies={PAGES: [_page(body=body.encode(), media_type=JSON)]})
+    routes = Routes(replies={PAGES_ASKED: [_page(body=body.encode(), media_type=JSON)]})
     sleep = sleeper()
     with HttpClient(
         transport=mock_transport(routes=routes),

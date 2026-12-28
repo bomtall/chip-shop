@@ -23,7 +23,7 @@ step = "year"
 # REST API, every one in one answer, the files on its page of data: a year's
 # file is its link of Download Cancelled Operations and the year, to a CSV.
 # The link for 2023-24 goes to a spreadsheet, so the start is 2024
-listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39673&per_page=100&_fields=link,content", media_type = "application/json", names = ["Download Cancelled Operations %Y/"], suffix = ".csv", start = "2024" }
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39673&_fields=link,content", media_type = "application/json", names = ["Download Cancelled Operations %Y/"], suffix = ".csv", start = "2024" }
 
 [table]
 # The file names its columns in its first row. Each year's file quotes its

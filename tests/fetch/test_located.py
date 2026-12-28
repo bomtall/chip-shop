@@ -37,7 +37,7 @@ PAGES = DiscoveredKeys(
     step="month",
     listing=PageListing(
         kind="wordpress_pages",
-        url="https://www.example.org/wp-json/wp/v2/pages?parent=7&per_page=100",
+        url="https://www.example.org/wp-json/wp/v2/pages?parent=7",
         media_type="application/json",
         names=("Monthly sales %B %Y",),
         suffix=".csv",

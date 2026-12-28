@@ -271,9 +271,11 @@ def test_a_key_is_fetched_from_the_url_its_listing_gave_and_asked_after_there(
 
 OPERATIONS = "nhs_england.cancelled_elective_operations"
 RAW_OPERATIONS = f"raw.{OPERATIONS}"
+# As asked, with as many pages as WordPress gives at once, which the declared
+# url leaves out
 PAGES = (
     "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39673"
-    "&per_page=100&_fields=link,content"
+    "&_fields=link,content&per_page=100"
 )
 UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
 EXTRACTS = {

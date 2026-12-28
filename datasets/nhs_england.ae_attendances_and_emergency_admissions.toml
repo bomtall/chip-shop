@@ -22,7 +22,7 @@ step = "month"
 # link of Monthly A&E and the month to a CSV; the spreadsheet of the same
 # month is passed over. The start is the month after September 2024, whose
 # file has six columns more, five unnamed
-listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39152&per_page=100&_fields=link,content", media_type = "application/json", names = ["Monthly A&E %B %Y"], suffix = ".csv", start = "2024-10" }
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39152&_fields=link,content", media_type = "application/json", names = ["Monthly A&E %B %Y"], suffix = ".csv", start = "2024-10" }
 
 [table]
 # The file names its columns in its first row

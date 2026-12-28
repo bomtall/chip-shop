@@ -1,8 +1,9 @@
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
+from fryer.core.declaration import PER_PAGE_FIELD
 from fryer.core.period import first_day, key_of, period_on
 from fryer.fetch.errors import FetchError
 from fryer.fetch.html_links import links_in
@@ -14,8 +15,8 @@ if TYPE_CHECKING:
     from fryer.core.declaration import Key, PageListing
     from fryer.core.period import Step
 
-# The most pages the WordPress REST API answers with at once, so an answer of
-# as many may have left some out
+# The most pages the WordPress REST API answers with at once, which the listing
+# asks for, so an answer of as many may have left some out
 MOST_PAGES = 100
 
 
@@ -25,6 +26,15 @@ class _Page:
     # html of its content
     link: str
     html: str
+
+
+def pages_asked(*, listing: PageListing) -> str:
+    # Every page at once, as many as WordPress gives, which the declared url
+    # leaves out, so the most is said here alone
+    parts = urlsplit(listing.url)
+    asked = urlencode({PER_PAGE_FIELD: MOST_PAGES})
+    query = f"{parts.query}&{asked}" if parts.query else asked
+    return urlunsplit(parts._replace(query=query))
 
 
 def files_offered(*, text: str, listing: PageListing, step: Step) -> dict[Key, str]:

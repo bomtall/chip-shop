@@ -788,7 +788,7 @@ step = "month"
 
 [keys.listing]
 kind = "wordpress_pages"
-url = "https://data.example.org/wp-json/wp/v2/pages?parent=7&per_page=100"
+url = "https://data.example.org/wp-json/wp/v2/pages?parent=7"
 media_type = "application/json"
 names = ["Monthly sales %B %Y"]
 suffix = ".csv"
@@ -869,6 +869,29 @@ def test_a_listing_of_pages_must_be_able_to_find_each_keys_file(
     )
 
     assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    ("query", "paged"),
+    [
+        ("per_page=100", "per_page"),
+        ("per_page=", "per_page"),
+        ("page=2", "page"),
+        ("offset=10&per_page=50", "offset, per_page"),
+    ],
+    ids=["as many", "blank", "a later page", "an offset"],
+)
+def test_a_listing_of_pages_whose_url_pages_its_answer_is_refused(
+    tmp_path: Path, query: str, paged: str
+) -> None:
+    # The listing asks for every page at once itself, so an answer of fewer
+    # than the most WordPress gives is known to be every page
+    text = _pages(replace=("pages?parent=7", f"pages?parent=7&{query}"))
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert (
+        f"the url pages its answer with {paged}, which a listing of pages leaves out"
+    ) in _problems(path=path)
 
 
 def test_a_listing_of_pages_with_a_source_url_is_refused(tmp_path: Path) -> None:

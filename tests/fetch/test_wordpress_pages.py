@@ -5,9 +5,9 @@ import pytest
 from fryer.core.declaration import PageListing
 from fryer.core.period import Step
 from fryer.fetch.errors import FetchError
-from fryer.fetch.wordpress_pages import MOST_PAGES, files_offered
+from fryer.fetch.wordpress_pages import MOST_PAGES, files_offered, pages_asked
 
-PAGES = "https://www.example.org/wp-json/wp/v2/pages?parent=7&per_page=100"
+PAGES = "https://www.example.org/wp-json/wp/v2/pages?parent=7"
 SITE = "https://www.example.org/statistics"
 FILES = f"{SITE}/uploads"
 LISTING = PageListing(
@@ -40,6 +40,30 @@ def _offered(*, text: str, listing: PageListing = LISTING) -> dict[str, str]:
 NOVEMBER = _link(name="Nov-2025-x1.csv", text="Monthly sales November 2025 (CSV, 28KB)")
 DECEMBER = _link(name="Dec-2025-y2.csv", text="Monthly sales December 2025 (CSV, 28KB)")
 JANUARY = _link(name="Jan-2026-z3.csv", text="Monthly sales January 2026 (CSV, 28KB)")
+
+
+@pytest.mark.parametrize(
+    ("url", "asked"),
+    [
+        (PAGES, f"{PAGES}&per_page=100"),
+        (
+            "https://www.example.org/wp-json/wp/v2/pages",
+            "https://www.example.org/wp-json/wp/v2/pages?per_page=100",
+        ),
+    ],
+    ids=["a query", "no query"],
+)
+def test_every_page_is_asked_for_at_once(url: str, asked: str) -> None:
+    listing = PageListing(
+        kind="wordpress_pages",
+        url=url,
+        media_type="application/json",
+        names=("Monthly sales %B %Y",),
+        suffix=".csv",
+        start="2025-11",
+    )
+
+    assert pages_asked(listing=listing) == asked
 
 
 def test_each_file_is_the_month_its_link_names_at_its_url() -> None:

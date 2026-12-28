@@ -1,7 +1,7 @@
 from datetime import timedelta
 from enum import StrEnum, auto
 from typing import Annotated, Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -15,6 +15,11 @@ RAW_PREFIX = "raw."
 KEY_FIELD = "{key}"
 # Where an item's id goes in the url of an ArcGIS item's file
 ITEM_FIELD = "{item}"
+# Where WordPress's REST API is asked how many pages to answer with. A listing
+# of pages asks for the most it gives itself, from the first page, so its url
+# names none of the fields that page an answer
+PER_PAGE_FIELD = "per_page"
+PAGING_FIELDS = frozenset({PER_PAGE_FIELD, "page", "offset"})
 
 
 def _is_word(text: str) -> bool:
@@ -308,6 +313,21 @@ class ItemListing(FrozenModel):
     start: Key
 
 
+def _unpaged(url: str) -> str:
+    # Asked for a later page, or for fewer to a page, WordPress answers with
+    # fewer than the most it gives and leaves pages out, which would read as
+    # every page
+    query = parse_qs(urlsplit(url).query, keep_blank_values=True)
+    paged = sorted(PAGING_FIELDS.intersection(query))
+    if paged:
+        msg = (
+            f"the url pages its answer with {', '.join(paged)}, which a listing of"
+            " pages leaves out, as it asks for every page at once itself"
+        )
+        raise ValueError(msg)
+    return url
+
+
 class PageListing(FrozenModel):
     # A WordPress site's pages, as its REST API answers for them in JSON, each
     # with the html of its content, which links to the files: a link is a
@@ -315,7 +335,7 @@ class PageListing(FrozenModel):
     # found as a new link, on a page listed already or on a new one. A file's
     # url names no key, so each key's url is the one its link gives
     kind: Literal["wordpress_pages"]
-    url: str
+    url: Annotated[str, AfterValidator(_unpaged)]
     media_type: str = Field(min_length=1)
     # How a file's link starts, in strftime codes, such as Monthly A&E %B %Y;
     # what follows, such as the file's type and size, is passed over
