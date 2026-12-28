@@ -10,7 +10,7 @@ Like the plan, this file is temporary. A step's row is ticked when it merges, an
 2. Once the gate passes, the changes are committed, the branch is pushed and the work stops.
 3. A pull request is opened, and you review its diff. The step's "look at" column says where to spend the time.
 4. Anything the review finds is fixed on the same branch and pushed again.
-5. The other owner approves, CI passes, it merges.
+5. The other owner approves, or another agent reviews it as [AGENTS.md](AGENTS.md#merging-a-pull-request) allows; CI passes; it merges.
 6. The next step starts from the updated `main`.
 
 A step that turns out too big to review in one sitting is split before it is reviewed, not after.
@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current steps: **4.7, 4.8, 7.4, 7.5, 8.2c and 9.1**, built in parallel and waiting for review; 4.8's 32 years are built and published in a personal space, 2009 by its waiver. **16.4b, 16.5e and 16.5g** are built in parallel too, and wait for review. Phases 1 to 3, steps 4.1 to 4.6, 5.1 to 5.9, 5.8b, 6.1 to 6.6, 7.1 to 7.3, 8.1 to 8.6, 8.2b, 9.2, 16.1a, 16.5a to 16.5d and 16.5f are merged.
+Current steps: **5.10, 6.7, 7.6, 7.7, 7.8 and 8.7**, built in parallel and waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.9, 5.8b, 6.1 to 6.6, 7.1 to 7.5, 8.1 to 8.6, 8.2b, 8.2c, 9.1, 9.2, 16.1a, 16.5a to 16.5d and 16.5f are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -89,8 +89,8 @@ The first point where something runs end to end.
 | ☑ | 4.4 | A minimal runner: plan (missing and current only), fetch, build, publish, under the lock | The order of steps; what is saved when | A run on the fixture publishes a snapshot; a second run does nothing |
 | ☑ | 4.5 | `fryer plan`, `run` and `status`, with JSON output | Output against the 2.7 schemas | The golden examples match |
 | ☑ | 4.6 | The console component spike on the full price paid data: large table, cross-filter, map, graph | The written result: what works in marimo and what does not | A go or no-go for marimo, with evidence |
-| ◐ | 4.7 | `fryer ui` and the data graph page: every asset by name and hash | That it reads only the ledger export | The page shows the fixture's graph, headless in CI |
-| ◐ | 4.8 | The real Land Registry data built in a personal space | Row counts against the source; time and disk used | All years built; numbers recorded in the pull request |
+| ☑ | 4.7 | `fryer ui` and the data graph page: every asset by name and hash | That it reads only the ledger export | The page shows the fixture's graph, headless in CI |
+| ☑ | 4.8 | The real Land Registry data built in a personal space | Row counts against the source; time and disk used | All years built; numbers recorded in the pull request |
 
 ## Phase 5: Validation
 
@@ -108,7 +108,7 @@ The first point where something runs end to end.
 | ☑ | 5.8 | Waivers, and re-judging from stored profiles | A waiver releases a held key with no rebuild |
 | ☑ | 5.8b | Waivers and re-judging in the runner: load `waivers.toml`, release a waived key, re-judge held keys from stored profiles, record waiver rows | A waived key is published without a rebuild |
 | ☑ | 5.9 | Corrupted variants for every example dataset, checked in CI | A validator that stops catching its defect fails CI |
-| ☐ | 5.10 | The Validation console page | Held keys show measured against expected and the waiver entry |
+| ◐ | 5.10 | The Validation console page | Held keys show measured against expected and the waiver entry |
 
 ## Phase 6: Planner
 
@@ -120,7 +120,7 @@ The first point where something runs end to end.
 | ☑ | 6.4 | Detecting upstream change in `probe()` and propagating it | A changed raw file rebuilds exactly its descendants |
 | ☑ | 6.5 | `fryer backfill` | A filtered backfill does only what was asked |
 | ☑ | 6.6 | Resuming after an interruption | A killed run loses at most one key |
-| ☐ | 6.7 | The Plan and Runs console pages | The pages show the next plan and the last runs |
+| ◐ | 6.7 | The Plan and Runs console pages | The pages show the next plan and the last runs |
 
 ## Phase 7: Promotion
 
@@ -129,11 +129,12 @@ The first point where something runs end to end.
 | ☑ | 7.1 | Rebuilding stale keys as unpublished objects and comparing them | Readers see no change during a rebuild |
 | ☑ | 7.2 | Golden hashes checked in CI; a changed golden is the declaration | CI fails when a golden changes without being updated |
 | ☑ | 7.3 | Alias, promote or hold; an asset moves as a whole | A no-op refactor aliases; a declared change promotes; an undeclared one holds |
-| ◐ | 7.4 | The proof levels: `full`, `keys:N`, `examples` | Each rebuilds what it should |
-| ◐ | 7.5 | `fryer plan --against main` and the plan report in CI | The report appears on a pull request |
-| ☐ | 7.6 | `fryer verify` | A past run is rebuilt and matches |
-| ☐ | 7.7 | `fryer rollback` | A withdrawn version is not published again by the next run |
-| ☐ | 7.8 | The Promotion and Version console pages, and hash lookup | Any hash pasted in is explained |
+| ☑ | 7.4 | The proof levels: `full`, `keys:N`, `examples` | Each rebuilds what it should |
+| ☑ | 7.5 | `fryer plan --against main` and the plan report in CI | The report appears on a pull request |
+| ◐ | 7.6 | `fryer verify` | A past run is rebuilt and matches |
+| ◐ | 7.7 | `fryer rollback` | A withdrawn version is not published again by the next run |
+| ◐ | 7.8 | The Promotion and Version console pages, and hash lookup | Any hash pasted in is explained |
+| ☐ | 7.8b | The proof level recorded on each promote step, with a ledger migration for existing spaces | The Promotion page shows the level a decision was made under |
 
 ## Phase 8: Remaining datasets
 
@@ -144,18 +145,19 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | ☑ | 8.1 | The `http_zip` pattern and police crime | Fixture builds to its golden hash; validators attached |
 | ☑ | 8.2 | ONS postcode directory, with release discovery | A new release is found without a code change |
 | ☑ | 8.2b | A column absent before or after a given key, null there, so one asset reads every ONSPD release | Releases with different columns build under one declaration |
-| ◐ | 8.2c | The real column ranges of the ONSPD releases before November 2026, read from their headers with small probes, and the listing's start moved back | Each release wanted builds under the one declaration |
+| ☑ | 8.2c | The real column ranges of the ONSPD releases before November 2026, read from their headers with small probes, and the listing's start moved back | Each release wanted builds under the one declaration |
 | ☑ | 8.3 | OS Code-Point Open | As 8.1 |
 | ☑ | 8.4 | DfT road accidents, with data guide discovery | As 8.2 |
 | ☑ | 8.5 | The `arcgis_paged` pattern and ONS geography; settle how geometry is built | Geometry round-trips through the store |
 | ☑ | 8.6 | School performance through the DfE statistics API | As 8.1 |
-| ☐ | 8.7 | The Sources console page | Every source shows its last probe and change |
+| ◐ | 8.7 | The Sources console page | Every source shows its last probe and change |
+| ☐ | 8.7b | A probes table in the ledger and its export, one row per key probed, with a migration for existing spaces | The Sources page shows what the latest probe saw |
 
 ## Phase 9: Derived data and analysis
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ◐ | 9.1 | The first derived asset: price paid by area | It rebuilds when either input changes |
+| ☑ | 9.1 | The first derived asset: price paid by area | It rebuilds when either input changes |
 | ☑ | 9.2 | Reconciliation validators | A join that multiplies rows is held |
 | ☐ | 9.3 | The first analysis notebooks in marimo, written again from the old Jupyter ones in git history where they are worth keeping | Each notebook runs headless |
 | ☐ | 9.4 | Notebooks reading a pinned snapshot; a report as an asset | A report records the run it read |
@@ -247,14 +249,13 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
 | ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1b |
 | ☐ | 16.3 | NHS statistics, read from NHS edition pages (`nhs`) | As 16.1b; a changed page layout fails loudly, not silently |
-| ☐ | 16.4a | The public health outcomes framework (`phof`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
-| ◐ | 16.4b | UKHSA (`ukhsa`), two of its flu series, through the UKHSA data dashboard's API; the ICU and HDU series is left out for its duplicate row | As 16.1b |
+| ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
 | ☑ | 16.5a | The World Bank (`catalogue/world.csv`, source `wb`): the `world_bank_paged` pattern, one key per indicator holding its whole series, and its first three indicators, population, GDP growth and life expectancy | As 16.1b, a new release being an update of the source, which the probe finds; a slow or timed-out API is retried, not failed at once |
 | ☑ | 16.5b | Eurostat (`estat`), its six datasets through `http_file` | As 16.1b |
 | ☑ | 16.5c | BIS (`bis`), its first datasets through `http_zip`, from its bulk flat files | As 16.1b |
 | ☑ | 16.5d | Our World in Data's CO2 and greenhouse gas emissions file, from its maintained catalogue, through `http_file`. NOAA's two files are left out, as its `robots.txt` disallows them; OWID's energy file waits until the Energy Institute's terms can be read | As 16.1b |
-| ◐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country | As 16.5a |
+| ◐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country; military spending is left out, under SIPRI's terms | As 16.5a |
 | ☑ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
-| ◐ | 16.5g | The remaining BIS datasets | As 16.1b |
+| ☐ | 16.5g | The remaining BIS datasets | As 16.1b |
 | ☐ | 16.5h | IMF (`imf`), once an interface that serves non-browser clients is found: the DataMapper API answered 403 Access Denied to one on 2026-12-24, and is not to be worked around with a browser user agent, as decision 12 settles for the DfE site | As 16.5a |
 | ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |

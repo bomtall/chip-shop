@@ -3,7 +3,7 @@ from enum import StrEnum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fryer.core.ids import ContentHash, RunId
+from fryer.core.ids import ContentHash, DataId, RunId
 from fryer.run.output import (
     OUTPUTS,
     AgainstOutput,
@@ -11,6 +11,7 @@ from fryer.run.output import (
     AssetFreshness,
     Built,
     Command,
+    Differed,
     Expected,
     Failed,
     Held,
@@ -18,23 +19,31 @@ from fryer.run.output import (
     HeldKey,
     KeyState,
     LogicPart,
+    Matched,
     Output,
     PlannedKey,
     PlanOutput,
     Rebuilds,
+    Reproduced,
+    RollbackOutput,
     RunOutput,
     Skipped,
     StatusOutput,
+    Unbuilt,
+    VerifyOutput,
+    Withdrawn,
     output_json,
 )
 from fryer.store.ledger_export import RunOutcome, RunRow, StepOutcome
 from fryer.validate.validator import Check, ValidatorName, measured_text
 from tests.store.sample_export import (
+    FIRST,
     GIT_SHA,
     IMAGE,
     RAW,
     SALES,
     SALES_2024,
+    SALES_2025,
     sample_time,
     synthetic_hash,
 )
@@ -298,6 +307,73 @@ def sample_against() -> AgainstOutput:
     )
 
 
+def sample_verify() -> VerifyOutput:
+    # Run 3 rebuilt the morning after by the same commit in a newer image: 2024
+    # comes out as recorded, 2025 does not, by the same logic, and the
+    # postcodes are no longer declared
+    return VerifyOutput(
+        verified_at=sample_time(day=4, minute=30),
+        run=THIRD_RUN,
+        head=GIT_SHA,
+        dirty=False,
+        image_digest=f"sha256:{synthetic_hash(label='newer image')}",
+        keys=(
+            Matched(
+                asset=SALES,
+                key="2024",
+                outcome=Reproduced.MATCHED,
+                data_id=DataId(synthetic_hash(label="data id 2024 rebuilt")),
+                recorded=SALES_2024,
+                changed=(),
+            ),
+            Differed(
+                asset=SALES,
+                key="2025",
+                outcome=Reproduced.DIFFERED,
+                data_id=DataId(synthetic_hash(label="data id 2025 rebuilt")),
+                recorded=SALES_2025_REBUILT,
+                changed=(),
+                rebuilt=ContentHash(synthetic_hash(label="sales 2025 verified")),
+            ),
+            Unbuilt(
+                asset=POSTCODES,
+                key="2024-11",
+                outcome=Reproduced.UNBUILT,
+                data_id=DataId(synthetic_hash(label="data id postcodes")),
+                recorded=ContentHash(synthetic_hash(label="postcodes rebuilt")),
+                changed=(),
+                error=f"{POSTCODES} is no longer declared",
+            ),
+        ),
+    )
+
+
+def sample_rollback() -> RollbackOutput:
+    # The morning after run 2, whose release of sales 2025 is taken back: readers
+    # see run 1's snapshot again, which held no sales 2025
+    return RollbackOutput(
+        run=RunRow(
+            run=RunId("sample-rollback"),
+            started_at=sample_time(day=2, minute=30),
+            ended_at=sample_time(day=2, minute=31),
+            git_sha=GIT_SHA,
+            git_dirty=False,
+            image_digest=IMAGE,
+            outcome=RunOutcome.SUCCEEDED,
+        ),
+        to=FIRST,
+        withdrawn=(
+            Withdrawn(
+                asset=SALES,
+                key="2025",
+                withdrawn=SALES_2025,
+                restored=None,
+                rejected=True,
+            ),
+        ),
+    )
+
+
 SAMPLES: Mapping[Command, Callable[[], Output]] = {
     Command.PLAN: sample_plan,
     Command.RUN: sample_run,
@@ -305,6 +381,8 @@ SAMPLES: Mapping[Command, Callable[[], Output]] = {
     # A backfill says what it did as a run does
     Command.BACKFILL: sample_run,
     Command.PLAN_AGAINST: sample_against,
+    Command.VERIFY: sample_verify,
+    Command.ROLLBACK: sample_rollback,
 }
 
 

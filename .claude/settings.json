@@ -18,6 +18,7 @@
       "Bash(git push* -f*)",
       "Bash(git commit*--no-verify*)",
       "Bash(git commit* -n*)",
+      "Bash(gh pr merge*--admin*)",
       "Bash(bash machine-setup/*)",
       "Bash(sh machine-setup/*)",
       "Bash(./machine-setup/*)",

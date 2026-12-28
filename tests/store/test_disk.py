@@ -144,3 +144,33 @@ def test_an_object_is_read_before_it_is_published(tmp_path: Path) -> None:
 
     assert_frame_equal(store.scan_object(content=sales), TABLE.sort("id"))
     assert store.resolve(asset=SALES.asset) == {}
+
+
+def test_a_rollback_to_an_object_gone_since_is_refused_before_anything_is_written(
+    tmp_path: Path,
+) -> None:
+    store = DiskStore(location=tmp_path)
+    sales = store.put_table(table=TABLE, primary_key=["id"], digits={})
+    store.publish(run=FIRST, pointers={SALES: sales})
+    objects = tmp_path / ACCESS_CLASS / "objects"
+    for folder in (objects, objects / sales):
+        folder.chmod(0o700)
+    (objects / sales).rename(tmp_path / "gone")
+    rollback = RunId("20261012T020000Z-9c1d")
+
+    with pytest.raises(StoreError) as raised:
+        store.roll_back(run=rollback, to=FIRST)
+
+    assert "cannot publish objects the store does not hold" in str(raised.value)
+    assert not store.published(run=rollback)
+
+
+def test_a_run_that_has_published_cannot_roll_back(tmp_path: Path) -> None:
+    store = DiskStore(location=tmp_path)
+    sales = store.put_table(table=TABLE, primary_key=["id"], digits={})
+    store.publish(run=FIRST, pointers={SALES: sales})
+
+    with pytest.raises(StoreError) as raised:
+        store.roll_back(run=FIRST, to=FIRST)
+
+    assert f"run {FIRST} has already published" in str(raised.value)

@@ -6,13 +6,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.cli.checkout import CONSOLE
-from fryer.cli.commands import GRAPH_PAGE
 from fryer.cli.console import Console, serve_console
 from fryer.cli.main import PORT, ExitStatus
 from fryer.store.lookup import ACCESS_CLASS
 from tests.cli.fixture import Served, fixture_machine, in_space, said
 from tests.fetch.local import Routes, sleeper
-from tests.ui.space import sample_console, wait_until_served
+from tests.ui.space import Page, sample_console, wait_until_served
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +29,7 @@ def _machine(*, tmp_path: Path, served: Served) -> Machine:
     return replace(machine, serve=served)
 
 
-def test_the_console_serves_the_graph_of_the_space_status_reads(
+def test_the_console_serves_every_page_of_the_space_status_reads(
     tmp_path: Path,
 ) -> None:
     served = Served()
@@ -41,12 +40,19 @@ def test_the_console_serves_the_graph_of_the_space_status_reads(
     assert done.out == ""
     assert served.consoles == [
         Console(
-            page=CONSOLE / GRAPH_PAGE,
+            pages=CONSOLE,
             root=tmp_path / "space" / ACCESS_CLASS,
             port=PORT,
             environ=in_space(folder=tmp_path),
         )
     ]
+
+
+def test_the_tests_name_every_page_in_the_folder_served() -> None:
+    # So the browser test of the home page looks for a link to each
+    pages = {each.name for each in CONSOLE.glob("*.py")} - {"__init__.py"}
+
+    assert pages == set(Page)
 
 
 def test_the_console_takes_its_port_from_its_option(tmp_path: Path) -> None:

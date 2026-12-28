@@ -21,15 +21,17 @@ if TYPE_CHECKING:
 def build_key(  # noqa: PLR0913 - each says what is built, and from what
     *,
     store: DiskStore,
+    into: DiskStore,
     source: Source,
     table: Table,
     key: Key,
     raw: ContentHash,
     work: Path,
 ) -> ContentHash:
-    # Built from the bytes as kept, never from a download, so what was built
-    # can be built again from the store alone. The reader takes a file, so the
-    # bytes are copied out to one for as long as the build reads them
+    # Built from the bytes as kept in store, never from a download, so what
+    # was built can be built again from the store alone, and kept in into,
+    # which fryer verify keeps apart. The reader takes a file, so the bytes
+    # are copied out to one for as long as the build reads them
     copy = work / raw
     with store.open_raw(content=raw) as stream, copy.open("wb") as writing:
         shutil.copyfileobj(stream, writing)
@@ -37,7 +39,7 @@ def build_key(  # noqa: PLR0913 - each says what is built, and from what
         with configured(
             source=source, table=table, key=key, raw=copy, work=work
         ) as frame:
-            return store.put_table(
+            return into.put_table(
                 table=frame,
                 primary_key=table.primary_key,
                 digits=digits_of(table=table),

@@ -16,4 +16,4 @@
 - [ ] No usernames, hostnames, addresses, keys, passwords or real data rows were added
 - [ ] No check was skipped, weakened or bypassed
 - [ ] `STEPS.md` is updated
-- [ ] The other owner has reviewed it
+- [ ] The other owner has reviewed it, or another agent has, as AGENTS.md's "Merging a pull request" allows

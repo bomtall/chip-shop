@@ -90,6 +90,20 @@ def served_fixture() -> Routes:
     )
 
 
+def revised_fixture() -> Routes:
+    # The fixture with 2024 revised at the source, to another size, so a probe
+    # finds it changed and the run after builds and publishes it
+    files = {key: path.read_bytes() for key, path in FIXTURES.items()}
+    revised = files["2024"].replace(b'"NEWBUILD CLOSE"', b'"NEWBUILD CLOSE EAST"')
+    assert revised != files["2024"]
+    return fixture_routes(
+        files={
+            key: Reply(status=200, headers={"content-type": CSV}, body=body)
+            for key, body in {**files, "2024": revised}.items()
+        }
+    )
+
+
 def fixture_machine(
     *, folder: Path, environ: Mapping[str, str], sleep: Sleeper, routes: Routes
 ) -> Machine:

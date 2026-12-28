@@ -23,11 +23,10 @@ class StatusError(Exception):
 def status(*, checked_at: datetime, exported: Exported) -> StatusOutput:
     # Judged from the ledger export alone, as every reader judges
     snapshots = published_snapshots(entries=exported.snapshot_entries)
-    seen = list(snapshots.values())[-1] if snapshots else {}
     return StatusOutput(
         checked_at=checked_at,
         last_run=exported.runs[-1] if exported.runs else None,
-        held=tuple(_held(exported=exported, seen=seen)),
+        held=held_keys(exported=exported),
         held_assets=tuple(_held_assets(exported=exported)),
         freshness=tuple(_freshness(exported=exported, snapshots=snapshots)),
     )
@@ -44,12 +43,34 @@ def published_snapshots(
     return snapshots
 
 
-def _held(
-    *, exported: Exported, seen: dict[AssetName, dict[Key, ContentHash]]
-) -> list[HeldKey]:
+def newest_run(
+    *, snapshots: dict[RunId, dict[AssetName, dict[Key, ContentHash]]]
+) -> RunId | None:
+    # The one place that says which snapshot readers see, so status, the plan
+    # and the console judge the same one: the newest published, whatever it
+    # holds; None before any run published
+    return next(reversed(snapshots), None)
+
+
+def seen_snapshot(*, exported: Exported) -> dict[KeyRef, ContentHash]:
+    # What readers see, as the ledger's newest export recorded it: every key of
+    # the newest published snapshot, by its content hash
+    snapshots = published_snapshots(entries=exported.snapshot_entries)
+    newest = newest_run(snapshots=snapshots)
+    if newest is None:
+        return {}
+    return {
+        KeyRef(asset=asset, key=key): content
+        for asset, keys in snapshots[newest].items()
+        for key, content in keys.items()
+    }
+
+
+def held_keys(*, exported: Exported) -> tuple[HeldKey, ...]:
     # A hold stands while the key's last attempt was held and readers do not
     # see what it held, so content published under the key since, as a
     # waiver's release will be, ends it
+    seen = seen_snapshot(exported=exported)
     held: list[HeldKey] = []
     for ref, steps in last_attempts(steps=exported.steps).items():
         holding = next(
@@ -57,7 +78,9 @@ def _held(
         )
         if holding is None:
             continue
-        failed = _holding_checks(exported=exported, ref=ref, run=holding.run)
+        failed = _failed_checks(
+            exported=exported, ref=ref, run=holding.run, waived=False
+        )
         if not failed:
             msg = (
                 f"{ref.asset} {ref.key} was held in run {holding.run},"
@@ -65,27 +88,42 @@ def _held(
             )
             raise StatusError(msg)
         content = failed[0].content_hash
-        if seen.get(ref.asset, {}).get(ref.key) == content:
+        if seen.get(ref) == content:
             continue
         held.append(
             HeldKey(
                 asset=ref.asset,
                 key=ref.key,
                 content_hash=content,
-                failed_checks=tuple(
-                    Check(
-                        validator=check.validator,
-                        column_name=check.column_name,
-                        passed=check.passed,
-                        measured=check.measured,
-                        expected=check.expected,
-                    )
-                    for check in failed
-                ),
+                failed_checks=tuple(_check(row=check) for check in failed),
                 run=holding.run,
             )
         )
-    return held
+    return tuple(held)
+
+
+def waived_checks(*, exported: Exported, held: HeldKey) -> tuple[Check, ...]:
+    # The checks of a held key that failed in the run that held it, but that a
+    # waiver excused there, so they hold nothing
+    return tuple(
+        _check(row=check)
+        for check in _failed_checks(
+            exported=exported,
+            ref=KeyRef(asset=held.asset, key=held.key),
+            run=held.run,
+            waived=True,
+        )
+    )
+
+
+def _check(*, row: CheckRow) -> Check:
+    return Check(
+        validator=row.validator,
+        column_name=row.column_name,
+        passed=row.passed,
+        measured=row.measured,
+        expected=row.expected,
+    )
 
 
 def _held_assets(*, exported: Exported) -> list[HeldAsset]:
@@ -98,10 +136,13 @@ def _held_assets(*, exported: Exported) -> list[HeldAsset]:
     return held
 
 
-def _holding_checks(*, exported: Exported, ref: KeyRef, run: RunId) -> list[CheckRow]:
+def _failed_checks(
+    *, exported: Exported, ref: KeyRef, run: RunId, waived: bool
+) -> list[CheckRow]:
     # A waived check is recorded failed, as measured, but holds nothing, so
-    # status lists only what is still failing, as the run's alert does
-    waived = {
+    # status lists only what is still failing, as the run's alert does, and
+    # the waived ones apart
+    excused = {
         (waiver.content_hash, waiver.validator, waiver.column_name, waiver.measured)
         for waiver in exported.waivers
         if waiver.run == run and KeyRef(asset=waiver.asset, key=waiver.key) == ref
@@ -112,8 +153,11 @@ def _holding_checks(*, exported: Exported, ref: KeyRef, run: RunId) -> list[Chec
         if check.run == run
         and KeyRef(asset=check.asset, key=check.key) == ref
         and not check.passed
-        and (check.content_hash, check.validator, check.column_name, check.measured)
-        not in waived
+        and (
+            (check.content_hash, check.validator, check.column_name, check.measured)
+            in excused
+        )
+        == waived
     ]
 
 
