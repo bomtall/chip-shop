@@ -36,9 +36,12 @@ DIVERGING = (
     "#9c3f0c",
 )
 # How long a chart is drawn, in pixels; it is as wide as the page. A map is
-# longer, as England is
+# longer, as England is, and a chart of bars across grows by a row a bar
 HEIGHT = 260
 MAP_HEIGHT = 420
+BAR_ROW = 22
+# The entries a row of a legend holds where it wraps
+LEGEND_COLUMNS = 3
 
 
 class ChartError(Exception):
@@ -65,6 +68,8 @@ _TOOLTIP_FORMAT: Mapping[Unit, str] = {
 }
 # Months are shown as people write them
 MONTH_FORMAT = "%B %Y"
+# About how many ticks a measure's axis is labelled at
+TICKS = 6
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -141,7 +146,7 @@ def series_scale(*, series: Sequence[str]) -> alt.Scale:
 
 
 def axis_of(*, measure: Measure) -> alt.Axis:
-    return alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=6)
+    return alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=TICKS)
 
 
 def tooltip_of(*, measure: Measure) -> alt.Tooltip:
@@ -263,6 +268,49 @@ def band_bars(
     return _framed(chart=chart, titled=titled)
 
 
+def category_bars(
+    *,
+    frame: pl.DataFrame,
+    category: str,
+    series: Sequence[str],
+    measure: Measure,
+    titled: Titled,
+) -> alt.TopLevelMixin:
+    """Draw a bar across for each category, in frame's order, stacked by series.
+
+    frame has category, series and the measure's column; category names what
+    the categories are. A bar below zero is drawn left of the axis.
+    """
+    # Square ended when stacked, as a segment's end meets the next one's,
+    # rounded as every bar is otherwise; a series named only where there are two
+    stacked = len(series) > 1
+    mark = alt.MarkDef(type="bar", cornerRadiusEnd=0 if stacked else alt.Undefined)
+    # Wrapped, as the categories' labels leave a stack's legend less room
+    colour = _colour(series=series)
+    chart = alt.Chart(frame, mark=mark).encode(
+        y=alt.Y(
+            "category:N",
+            title=None,
+            sort=frame["category"].unique(maintain_order=True).to_list(),
+            axis=alt.Axis(labelLimit=240),
+        ),
+        x=_x(measure=measure),
+        color=colour.legend(columns=LEGEND_COLUMNS) if stacked else colour,
+        tooltip=[
+            alt.Tooltip("category:N", title=category),
+            *([alt.Tooltip("series:N", title="Series")] if stacked else []),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return styled(
+        chart=chart.properties(
+            title=alt.Title(titled.title, subtitle=titled.subtitle),
+            height=alt.Step(BAR_ROW),
+            width="container",
+        )
+    )
+
+
 def area_map(
     *, areas: Sequence[Area], frame: pl.DataFrame, measure: Measure, titled: Titled
 ) -> alt.TopLevelMixin:
@@ -330,6 +378,15 @@ def _feature(*, area: Area, column: str, value: float | None) -> dict[str, objec
 def _y(*, measure: Measure) -> alt.Y:
     return alt.Y(
         f"{measure.column}:Q", title=measure.title, axis=axis_of(measure=measure)
+    )
+
+
+def _x(*, measure: Measure) -> alt.X:
+    # Gridded, as a time axis across is not, so a bar's length can be read
+    return alt.X(
+        f"{measure.column}:Q",
+        title=measure.title,
+        axis=alt.Axis(format=_AXIS_FORMAT[measure.unit], tickCount=TICKS, grid=True),
     )
 
 

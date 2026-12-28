@@ -166,6 +166,13 @@ def summary_year(*, years: Iterable[int], published_in: int) -> int:
     return (over or every)[-1]
 
 
+def year_options(*, years: Iterable[int], published_in: int) -> tuple[str, ...]:
+    # The year summed up first, then the years before it, newest first
+    summed = summary_year(years=years, published_in=published_in)
+    rest = sorted((year for year in years if year != summed), reverse=True)
+    return tuple(str(year) for year in (summed, *rest))
+
+
 def in_numbers(
     *, by_region: pl.LazyFrame, by_band: pl.LazyFrame, region: str, year: int
 ) -> YearInNumbers | None:
