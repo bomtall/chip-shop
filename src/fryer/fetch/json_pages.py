@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 from fryer.fetch.errors import FetchError
+from fryer.fetch.read_page import read_page
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -32,19 +33,15 @@ class Page:
 
 
 def json_page(*, client: HttpClient, source: Source, url: str, into: Path) -> Page:
-    download = client.download(
-        url=url, source=source, media_types=MEDIA_TYPES, into=into
+    read = read_page(
+        client=client, source=source, url=url, media_types=MEDIA_TYPES, into=into
     )
     try:
-        body = download.path.read_bytes()
-    finally:
-        download.path.unlink()
-    try:
-        parsed = json.loads(body)
+        parsed = json.loads(read.body)
     except ValueError:
         # Not JSON, or not in an encoding JSON is written in
         parsed = None
-    return Page(download=download, body=body, parsed=parsed)
+    return Page(download=read.download, body=read.body, parsed=parsed)
 
 
 class PageFile:

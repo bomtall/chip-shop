@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_sales_figure_held_back_otherwise"
+key = "all"
+# [z], as other ONS tables write a figure that does not apply, where this one
+# writes [x]
+build_error = "conversion from `str` to `f64` failed in column 'average_road_fuel_sales'"
+
+# The built key
+
+[[variants]]
+name = "a_week_not_yet_over"
+key = "all"
+# A week ending 20 December 2026, after the day it is judged
+caught_by = [{ validator = "not_in_the_future", column_name = "week_ending" }]
+
+[[variants]]
+name = "every_index_a_share_of_one"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "average_fuel_price" },
+    { validator = "maximum", column_name = "average_fuel_price" },
+]
