@@ -213,11 +213,7 @@ def _changed(
 ) -> tuple[LogicPart, ...]:
     if now is None or then is None:
         return (LogicPart.CODE,)
-    return tuple(
-        LogicPart(name.removesuffix("_hash"))
-        for name in AssetHashes.model_fields
-        if getattr(now, name) != getattr(then, name)
-    )
+    return now.changed_from(then=then)
 
 
 def _golden_keys(*, now: Golden | None, then: Golden | None) -> tuple[Key, ...]:

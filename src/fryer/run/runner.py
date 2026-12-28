@@ -45,9 +45,11 @@ from fryer.run.planner import Holdings
 from fryer.run.probing import Probes, probe_held, unchanged
 from fryer.run.promotion import Move, decided, held_assets, ready
 from fryer.run.proof import aliased_unrebuilt, proofs, trusted
+from fryer.run.published import publish_record
 from fryer.run.quarantine import judge_download
 from fryer.run.release import held_version, judged_again, stored_judgement
 from fryer.run.run_id import new_run_id
+from fryer.run.withdrawn import record_rollback
 from fryer.store.disk import DiskStore
 from fryer.store.fetch_record import record_fetch
 from fryer.store.interface import KeyRef, StoreError
@@ -330,6 +332,13 @@ class _Run:
         # readers never saw, which is discarded, and its versions stay pending,
         # to be taken up by this run
         recorded = {entry.run for entry in self.ledger.read(row_type=SnapshotEntryRow)}
+        # Every run and backfill plans before it publishes; a rollback plans
+        # nothing, so a publish with no plan is one
+        planned = {
+            step.run
+            for step in self.ledger.read(row_type=StepRow)
+            if step.action == StepAction.PLAN
+        }
         # The publish a killed run's was made over: what readers saw before it
         over: RunId | None = None
         for each in self.ledger.read(row_type=RunRow):
@@ -338,27 +347,54 @@ class _Run:
             elif each.outcome == RunOutcome.INTERRUPTED and self.store.published(
                 run=each.run
             ):
-                if self.store.is_current(run=each.run):
+                if not self.store.is_current(run=each.run):
+                    self.store.discard(run=each.run)
+                    continue
+                before = {} if over is None else self.store.snapshot(at=over)
+                if each.run in planned:
                     self._record_published(
                         run=each.run,
-                        rows=self._promoted(run=each.run, over=over, hashes=hashes),
+                        rows=self._promoted(run=each.run, before=before, hashes=hashes),
                     )
                 else:
-                    self.store.discard(run=each.run)
+                    record_rollback(
+                        ledger=self.ledger,
+                        store=self.store,
+                        run=each.run,
+                        before=before,
+                        step=self._settled(
+                            run=each.run, action=StepAction.ROLLBACK, asset=None
+                        ),
+                    )
+
+    def _settled(
+        self, *, run: RunId, action: StepAction, asset: AssetName | None
+    ) -> StepRow:
+        # A step a killed run would have recorded with its publish, timed as
+        # settled, as when the killed run took it is not known
+        step = self._row(
+            action=action,
+            asset=asset,
+            key=None,
+            started=self.clock.now(),
+            ended=_succeeded(bytes_written=0),
+        )
+        return step.model_copy(update={"run": run})
 
     def _promoted(
-        self, *, run: RunId, over: RunId | None, hashes: CodeHashes
+        self,
+        *,
+        run: RunId,
+        before: Mapping[KeyRef, ContentHash],
+        hashes: CodeHashes,
     ) -> list[StepRow]:
         # The promote steps a killed publish would have recorded with it. Nothing
         # but a promotion publishes a key of new logic beside the old, so an
         # asset readers saw built by other logic than now before the publish,
         # and see built as now after it, was promoted by it. An alias changes
-        # nothing readers see, so it was recorded when decided. Timed as settled,
-        # as when the killed run decided is not known
-        before = {} if over is None else self.store.snapshot(at=over)
+        # nothing readers see, so it was recorded when decided
         after = self.store.snapshot(at=run)
         versions = self.ledger.read(row_type=VersionRow)
-        settled = self.clock.now()
         promoted: list[StepRow] = []
         for asset, held in hashes.tables.items():
             refs = [ref for ref in after if ref.asset == asset]
@@ -367,14 +403,9 @@ class _Run:
             ) and not logic_changed(
                 refs=refs, hashes=held, snapshot=after, versions=versions
             ):
-                step = self._row(
-                    action=StepAction.PROMOTE,
-                    asset=asset,
-                    key=None,
-                    started=settled,
-                    ended=_succeeded(bytes_written=0),
+                promoted.append(
+                    self._settled(run=run, action=StepAction.PROMOTE, asset=asset)
                 )
-                promoted.append(step.model_copy(update={"run": run}))
         return promoted
 
     def _probe(
@@ -645,11 +676,16 @@ class _Run:
         if building is None:
             return
         # Its input fetched again came out as it was, so readers already see
-        # what this would build, and it is left as it is
+        # what this would build, and it is left as it is; or it would build
+        # what a rollback withdrew, so readers keep what they see until a fix
+        # changes its data id, as the planner says the next run
         if any(
             _ref(row=each) == ref
             and each.data_id == building.built
-            and each.content_hash == self._snapshot.get(ref)
+            and (
+                each.content_hash == self._snapshot.get(ref)
+                or each.status == VersionStatus.REJECTED
+            )
             for each in self._versions
         ):
             return
@@ -915,6 +951,7 @@ class _Run:
             )
         return build_key(
             store=self.store,
+            into=self.store,
             source=declaration.source,
             table=table,
             key=ref.key,
@@ -1059,20 +1096,15 @@ class _Run:
         self._record_published(run=self.run, rows=[*self._moves, step])
 
     def _record_published(self, *, run: RunId, rows: Sequence[Row]) -> None:
-        # Read back from the manifest, so the entries are what readers see:
-        # every published key, not only the run's, nor only the graph's
-        snapshot = self.store.snapshot(at=run)
-        entries = [
-            SnapshotEntryRow(run=run, asset=ref.asset, key=ref.key, content_hash=held)
-            for ref, held in snapshot.items()
-        ]
-        pending = [
-            version
-            for version in self.ledger.read(row_type=VersionRow)
-            if version.status == VersionStatus.PENDING
-            and snapshot.get(_ref(row=version)) == version.content_hash
-        ]
-        self.ledger.record_published(rows=[*entries, *rows], versions=pending)
+        # Read back from the manifest, so the entries are what readers see
+        record = publish_record(
+            run=run,
+            snapshot=self.store.snapshot(at=run),
+            versions=self.ledger.read(row_type=VersionRow),
+        )
+        self.ledger.record_published(
+            rows=[*record.entries, *rows], versions=record.pending
+        )
 
     def _judged(self, *, judgement: Judgement, at: datetime) -> list[Row]:
         # The step starts when the key is judged, so re-judging it from its

@@ -1,13 +1,14 @@
 import json
 from typing import TYPE_CHECKING
 
+from fryer.core.frozen import FrozenModel
 from fryer.run.retries import retry_at
 from fryer.store.ledger_export import StepOutcome
 from fryer.validate.registry import RAW_VALIDATORS
 
 if TYPE_CHECKING:
     from fryer.core.ids import ContentHash
-    from fryer.run.output import Held
+    from fryer.run.output import Held, HeldKey
     from fryer.run.retries import Retries, Streak
     from fryer.validate.validator import Check
 
@@ -42,15 +43,29 @@ def hold_alert(*, held: Held, kept: ContentHash | None) -> str:
     )
 
 
-def _release(*, held: Held, check: Check) -> list[str]:
+class Release(FrozenModel):
+    # What releases one failed check, as a person reads it, and the waiver
+    # entry that does, one TOML line each; none where no waiver releases it
+    says: str
+    entry: tuple[str, ...]
+
+
+def release(*, held: Held | HeldKey, check: Check) -> Release:
     # The exact waiver entry, as fryer.validate.waiver loads it, so a person
     # who finds the data real only writes why; its reason is left empty, which
     # the file refuses, so no entry is committed without one
-    judged = _judged_name(check=check)
+    judged = check_name(check=check)
     if check.validator in RAW_VALIDATORS:
-        return [f"No waiver releases {judged}: it quarantines a download."]
+        return Release(
+            says=f"No waiver releases {judged}: it quarantines a download.", entry=()
+        )
     if check.measured is None:
-        return [f"No waiver releases {judged}: it measured nothing, so fix the config."]
+        return Release(
+            says=(
+                f"No waiver releases {judged}: it measured nothing, so fix the config."
+            ),
+            entry=(),
+        )
     named = [
         ("asset", held.asset),
         ("key", held.key),
@@ -61,25 +76,30 @@ def _release(*, held: Held, check: Check) -> list[str]:
         ("measured", check.measured),
         ("reason", ""),
     ]
-    return [
-        f"To release {judged}, commit to waivers.toml, with its reason:",
-        "  [[waivers]]",
-        # A JSON string is a TOML basic string, escapes and all
-        *(
-            f"  {name} = {json.dumps(value, ensure_ascii=False)}"
-            for name, value in named
+    return Release(
+        says=f"To release {judged}, commit to waivers.toml, with its reason:",
+        entry=(
+            "[[waivers]]",
+            # A JSON string is a TOML basic string, escapes and all
+            *(
+                f"{name} = {json.dumps(value, ensure_ascii=False)}"
+                for name, value in named
+            ),
         ),
-    ]
+    )
+
+
+def _release(*, held: Held, check: Check) -> list[str]:
+    given = release(held=held, check=check)
+    return [given.says, *(f"  {line}" for line in given.entry)]
 
 
 def _judged(*, check: Check) -> str:
     measured = "nothing" if check.measured is None else check.measured
-    return (
-        f"{_judged_name(check=check)}: measured {measured}, expected {check.expected}"
-    )
+    return f"{check_name(check=check)}: measured {measured}, expected {check.expected}"
 
 
-def _judged_name(*, check: Check) -> str:
+def check_name(*, check: Check) -> str:
     return (
         check.validator
         if check.column_name is None

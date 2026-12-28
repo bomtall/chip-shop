@@ -32,7 +32,7 @@ from fryer.store.ledger_export import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
     from fryer.core.ids import RunId
     from fryer.store.ledger_export import RunRow, VersionRow
@@ -48,6 +48,8 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MICROSECOND = timedelta(microseconds=1)
 # What an INTEGER column, and the export's Int64, can hold
 LOWEST, HIGHEST = -(2**63), 2**63 - 1
+# The statuses a version moves to only from pending
+FROM_PENDING = frozenset({VersionStatus.PUBLISHED, VersionStatus.ALIASED})
 # How each export column type is kept in SQLite, whose STRICT tables refuse a
 # value of any other type
 _STORED: dict[type[pl.DataType], str] = {
@@ -130,9 +132,7 @@ class Ledger:
         # before it publishes loses none of its work, and is marked published
         # with the rest of what a publish records, in one transaction, so the
         # ledger never holds a snapshot without its versions' change
-        self._record_marked(
-            rows=rows, versions=versions, status=VersionStatus.PUBLISHED
-        )
+        self._record_marked(rows=rows, marked={VersionStatus.PUBLISHED: versions})
 
     def record_aliased(
         self, *, rows: Sequence[Row], versions: Sequence[VersionRow]
@@ -140,41 +140,39 @@ class Ledger:
         # Promotion's decision for an asset, with the versions it found rebuilt
         # to what readers see, marked aliased in the same transaction, so a
         # later publish of that content does not mark them published
-        self._record_marked(rows=rows, versions=versions, status=VersionStatus.ALIASED)
+        self._record_marked(rows=rows, marked={VersionStatus.ALIASED: versions})
+
+    def record_rolled_back(
+        self,
+        *,
+        rows: Sequence[Row],
+        published: Sequence[VersionRow],
+        rejected: Sequence[VersionRow],
+    ) -> None:
+        # A rollback's publish, recorded as any publish is, with every version
+        # holding what it withdrew marked rejected, whatever its status, in the
+        # same transaction, so the ledger never holds the snapshot without them
+        self._record_marked(
+            rows=rows,
+            marked={
+                VersionStatus.PUBLISHED: published,
+                VersionStatus.REJECTED: rejected,
+            },
+        )
 
     def _record_marked(
         self,
         *,
         rows: Sequence[Row],
-        versions: Sequence[VersionRow],
-        status: VersionStatus,
+        marked: Mapping[VersionStatus, Sequence[VersionRow]],
     ) -> None:
         stored = _stored(rows=rows)
         with self._connected() as connection:
             for table, values in stored.items():
                 connection.executemany(_insert(table=table), values)
-            for version in versions:
-                changed = connection.execute(
-                    f'UPDATE "{Table.VERSIONS}" SET "status" = ?'  # noqa: S608 - names are the code's own; values are bound
-                    ' WHERE "run" = ? AND "asset" = ? AND "key" = ?'
-                    ' AND "data_id" = ? AND "content_hash" = ? AND "status" = ?',
-                    (
-                        status,
-                        version.run,
-                        version.asset,
-                        version.key,
-                        version.data_id,
-                        version.content_hash,
-                        VersionStatus.PENDING,
-                    ),
-                )
-                if changed.rowcount != 1:
-                    msg = (
-                        f"{version.asset} {version.key} built in run {version.run}"
-                        f" is not recorded as pending, so cannot be {status}"
-                    )
-                    # Not committed, so nothing of this call is kept
-                    raise LedgerError(msg)
+            for status, versions in marked.items():
+                for version in versions:
+                    _mark(connection=connection, version=version, status=status)
             connection.commit()
 
     def export(self, *, root: Path, run: RunId) -> None:
@@ -245,6 +243,35 @@ class Ledger:
             yield connection
         finally:
             connection.close()
+
+
+def _mark(
+    *, connection: sqlite3.Connection, version: VersionRow, status: VersionStatus
+) -> None:
+    # Published or aliased only while pending; rejected from the status it was
+    # read with, whatever that is, so one changed since is refused, not marked over
+    was = VersionStatus.PENDING if status in FROM_PENDING else version.status
+    changed = connection.execute(
+        f'UPDATE "{Table.VERSIONS}" SET "status" = ?'  # noqa: S608 - names are the code's own; values are bound
+        ' WHERE "run" = ? AND "asset" = ? AND "key" = ?'
+        ' AND "data_id" = ? AND "content_hash" = ? AND "status" = ?',
+        (
+            status,
+            version.run,
+            version.asset,
+            version.key,
+            version.data_id,
+            version.content_hash,
+            was,
+        ),
+    )
+    if changed.rowcount != 1:
+        msg = (
+            f"{version.asset} {version.key} built in run {version.run}"
+            f" is not recorded as {was}, so cannot be {status}"
+        )
+        # Not committed, so nothing of the call is kept
+        raise LedgerError(msg)
 
 
 def _prepare(*, connection: sqlite3.Connection, database: Path) -> None:
