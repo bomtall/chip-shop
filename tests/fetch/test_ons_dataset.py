@@ -244,18 +244,46 @@ def test_the_url_a_file_is_fetched_from_holds_however_its_links_are_ordered(
     assert download.url == url
 
 
-def test_a_file_linked_by_http_alone_from_a_page_by_https_is_not_fetched(
+HTTP = f"http://www.example.org{LINK}"
+# The refusal of a file linked by plain http alone, naming the link
+BY_HTTP = (
+    f"{PAGE} links to {FILENAME}, of its newest edition, current, by plain http"
+    f" alone, {HTTP}, which would give up https"
+)
+
+
+def test_a_file_linked_by_http_alone_from_a_page_by_https_is_refused(
     tmp_path: Path,
 ) -> None:
     # Which would send in the clear what https keeps private
-    http = f"http://www.example.org{LINK}"
     routes = Routes(
-        replies={PAGE: [_page_with(links=[http], editions=[])], http: [SERVED]}
+        replies={PAGE: [_page_with(links=[HTTP], editions=[])], HTTP: [SERVED]}
     )
 
     message = _refused(routes=routes, source=_source(), into=tmp_path)
 
-    assert f"{PAGE} links to no file of its dataset" in message
+    assert BY_HTTP in message
+    assert routes.downloads() == [PAGE]
+
+
+def test_a_newest_edition_linked_by_http_is_not_passed_over_for_an_older_one(
+    tmp_path: Path,
+) -> None:
+    # Its link still marks it the newest, so the older edition's file, linked
+    # from the site's root, is never read in its place
+    older = Edition(name="10december2026", files=(f"{PREFIX}101226.xlsx",))
+    url = f"{SITE}{file_link(path=PATH, edition=older.name, filename=older.files[0])}"
+    routes = Routes(
+        replies={
+            PAGE: [_page_with(links=[HTTP], editions=[older])],
+            url: [SERVED],
+            HTTP: [SERVED],
+        }
+    )
+
+    message = _refused(routes=routes, source=_source(), into=tmp_path)
+
+    assert BY_HTTP in message
     assert routes.downloads() == [PAGE]
 
 

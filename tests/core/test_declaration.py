@@ -1080,9 +1080,6 @@ def test_a_table_on_a_sheet_needs_its_layout(
     assert expected in _problems(path=path)
 
 
-# Every pattern whose build reads a workbook's table, each named as it is
-# declared
-WORKBOOK_PATTERNS = ["http_spreadsheet", "ons_dataset"]
 NO_SHEET = 'sheet = "Table_1"\n'
 NO_CELL = ('header = "A4"\n', 'header = "A0"\n')
 

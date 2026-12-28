@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.core.declaration import Source
 from fryer.core.fetch_pattern import SPREADSHEET_PATTERNS, LayoutReader
 from fryer.fetch.client import HttpClient
@@ -22,6 +23,14 @@ PARAMS = {
     "filename_prefix": "visits",
     "filename_suffix": ".xlsx",
 }
+
+
+def test_every_pattern_a_spreadsheet_build_reads_says_what_reads_its_layout() -> None:
+    # So a pattern added to fryer.run.patterns with that build has its layout
+    # checked as its declarations load, not first at its build
+    assert set(SPREADSHEET_PATTERNS) == {
+        pattern for pattern, each in PATTERNS.items() if each.build is build_spreadsheet
+    }
 
 
 @pytest.mark.parametrize(("pattern", "reader"), SPREADSHEET_PATTERNS.items())

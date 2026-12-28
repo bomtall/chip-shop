@@ -94,12 +94,22 @@ def _current(
         raise FetchError(msg)
     # The ONS lists a dataset's editions newest first, each with its file
     newest = linked[0].edition
-    return chosen(
+    file = chosen(
         offered=[each for each in linked if each.edition == newest],
         wanted=sought,
         holder=f"the newest edition of {page}, {newest},",
         verb="holds",
-    ).url
+    )
+    # A link that gives up https is not followed, as the client refuses a
+    # redirect that does, nor its url made anew, as no page gave that url: a
+    # file linked so alone is refused, naming the link, for a person to judge
+    if _gives_up_https(url=file.url, page=page):
+        msg = (
+            f"{page} links to {file.filename}, of its newest edition, {newest}, by"
+            f" plain http alone, {file.url}, which would give up https"
+        )
+        raise FetchError(msg)
+    return file.url
 
 
 def _linked(*, html: str, page: str) -> list[Linked]:
@@ -116,8 +126,8 @@ def _linked(*, html: str, page: str) -> list[Linked]:
 
 
 def _of_dataset(*, href: str, page: str, dataset: str) -> Linked | None:
-    # A link that gives up https is no link to follow, as the client refuses a
-    # redirect that does
+    # A link by plain http is kept, though never fetched, so a newest edition
+    # linked so is not passed over for an older one
     try:
         url = urljoin(page, href)
         parts = urlsplit(url)
@@ -125,8 +135,6 @@ def _of_dataset(*, href: str, page: str, dataset: str) -> Linked | None:
         return None
     uris = parse_qs(parts.query).get(URI, [])
     if parts.path != FILE_PATH or len(uris) != 1:
-        return None
-    if urlsplit(page).scheme == HTTPS and parts.scheme != HTTPS:
         return None
     (uri,) = uris
     edition, _, filename = uri.removeprefix(dataset).partition("/")
@@ -139,7 +147,19 @@ def _of_dataset(*, href: str, page: str, dataset: str) -> Linked | None:
 def _kept(*, links: list[Linked], page: str) -> Linked:
     # A file is named by its uri, so links to one under urls that differ, by
     # host, a parameter more or a fragment, are one file: the url fetched is
-    # one on the page's own scheme and host, and the first of those as text, so
-    # the url recorded stays as it was however the page orders its links
+    # one on the page's own scheme and host, else one that keeps https, and the
+    # first of those as text, so the url recorded stays as it was however the
+    # page orders its links
     origin = urlsplit(page)[:2]
-    return min(links, key=lambda each: (urlsplit(each.url)[:2] != origin, each.url))
+    return min(
+        links,
+        key=lambda each: (
+            urlsplit(each.url)[:2] != origin,
+            _gives_up_https(url=each.url, page=page),
+            each.url,
+        ),
+    )
+
+
+def _gives_up_https(*, url: str, page: str) -> bool:
+    return urlsplit(page).scheme == HTTPS and urlsplit(url).scheme != HTTPS
