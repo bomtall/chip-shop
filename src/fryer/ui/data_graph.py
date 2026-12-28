@@ -4,7 +4,7 @@ from fryer.core.data_id import inputs_hash
 from fryer.core.declaration import AssetName
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, RunId
-from fryer.run.status import published_snapshots
+from fryer.run.status import newest_run, published_snapshots
 from fryer.store.interface import KeyRef
 
 if TYPE_CHECKING:
@@ -39,23 +39,28 @@ def data_graph(*, exported: Exported) -> DataGraph:
     # from the inputs its keys were built from, not from the declarations,
     # which may since have changed
     snapshots = published_snapshots(entries=exported.snapshot_entries)
-    if not snapshots:
+    run = newest_run(snapshots=snapshots)
+    if run is None:
         return DataGraph(run=None, nodes=(), edges=())
-    run, seen = list(snapshots.items())[-1]
+    seen = snapshots[run]
     return DataGraph(
         run=run,
         nodes=tuple(
             AssetNode(
                 asset=asset,
-                # Worked out as an asset reading every key of this one alone
-                # records its inputs, so the two hashes can be compared
-                content_hash=inputs_hash(inputs={asset: keys}),
+                content_hash=asset_hash(asset=asset, keys=keys),
                 keys=len(keys),
             )
             for asset, keys in sorted(seen.items())
         ),
         edges=_edges(exported=exported, seen=seen),
     )
+
+
+def asset_hash(*, asset: AssetName, keys: Mapping[Key, ContentHash]) -> str:
+    # Worked out as an asset reading every key of this one alone records its
+    # inputs, so the two hashes can be compared
+    return inputs_hash(inputs={asset: keys})
 
 
 def _edges(

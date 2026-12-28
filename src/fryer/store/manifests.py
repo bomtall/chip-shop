@@ -36,11 +36,19 @@ class Manifests:
         self._tmp = root / "tmp"
 
     def publish(self, *, run: RunId, pointers: Mapping[KeyRef, ContentHash]) -> None:
+        snapshot = {**_pointers(manifest=self._read(at=None)), **pointers}
+        self._write(run=run, snapshot=snapshot)
+
+    def roll_back(self, *, run: RunId, to: RunId) -> None:
+        # The earlier run's snapshot whole, as the run's own, so readers see
+        # all of it in one swap, keys published since it gone with the rest
+        self._write(run=run, snapshot=self.snapshot(at=to))
+
+    def _write(self, *, run: RunId, snapshot: Mapping[KeyRef, ContentHash]) -> None:
         name = _file_name(run=run)
         target = self._manifests / name
         # What current holds: relative, so the tree still reads once restored
         pointed = Path(MANIFESTS) / name
-        snapshot = {**_pointers(manifest=self._read(at=None)), **pointers}
         self._manifests.mkdir(parents=True, exist_ok=True)
         self._tmp.mkdir(parents=True, exist_ok=True)
         handle, temporary_name = tempfile.mkstemp(dir=self._tmp)

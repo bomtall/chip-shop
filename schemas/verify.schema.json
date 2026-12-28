@@ -1,0 +1,295 @@
+{
+  "$defs": {
+    "Differed": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "changed": {
+          "items": {
+            "$ref": "#/$defs/LogicPart"
+          },
+          "title": "Changed",
+          "type": "array"
+        },
+        "data_id": {
+          "title": "Data Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "differed",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "rebuilt": {
+          "title": "Rebuilt",
+          "type": "string"
+        },
+        "recorded": {
+          "title": "Recorded",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome",
+        "data_id",
+        "recorded",
+        "changed",
+        "rebuilt"
+      ],
+      "title": "Differed",
+      "type": "object"
+    },
+    "LogicPart": {
+      "enum": [
+        "code",
+        "config",
+        "environment"
+      ],
+      "title": "LogicPart",
+      "type": "string"
+    },
+    "Matched": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "changed": {
+          "items": {
+            "$ref": "#/$defs/LogicPart"
+          },
+          "title": "Changed",
+          "type": "array"
+        },
+        "data_id": {
+          "title": "Data Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "matched",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "recorded": {
+          "title": "Recorded",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome",
+        "data_id",
+        "recorded",
+        "changed"
+      ],
+      "title": "Matched",
+      "type": "object"
+    },
+    "RunOutcome": {
+      "enum": [
+        "succeeded",
+        "held",
+        "failed",
+        "interrupted"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "RunRow": {
+      "additionalProperties": false,
+      "properties": {
+        "ended_at": {
+          "anyOf": [
+            {
+              "description": "UTC, written with a Z suffix",
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At"
+        },
+        "git_dirty": {
+          "title": "Git Dirty",
+          "type": "boolean"
+        },
+        "git_sha": {
+          "title": "Git Sha",
+          "type": "string"
+        },
+        "image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Digest"
+        },
+        "outcome": {
+          "$ref": "#/$defs/RunOutcome"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        },
+        "started_at": {
+          "description": "UTC, written with a Z suffix",
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "started_at",
+        "ended_at",
+        "git_sha",
+        "git_dirty",
+        "image_digest",
+        "outcome"
+      ],
+      "title": "RunRow",
+      "type": "object"
+    },
+    "Unbuilt": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "changed": {
+          "items": {
+            "$ref": "#/$defs/LogicPart"
+          },
+          "title": "Changed",
+          "type": "array"
+        },
+        "data_id": {
+          "title": "Data Id",
+          "type": "string"
+        },
+        "error": {
+          "minLength": 1,
+          "title": "Error",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "outcome": {
+          "const": "unbuilt",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "recorded": {
+          "title": "Recorded",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "key",
+        "outcome",
+        "data_id",
+        "recorded",
+        "changed",
+        "error"
+      ],
+      "title": "Unbuilt",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "dirty": {
+      "title": "Dirty",
+      "type": "boolean"
+    },
+    "head": {
+      "minLength": 1,
+      "title": "Head",
+      "type": "string"
+    },
+    "image_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Image Digest"
+    },
+    "keys": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "differed": "#/$defs/Differed",
+            "matched": "#/$defs/Matched",
+            "unbuilt": "#/$defs/Unbuilt"
+          },
+          "propertyName": "outcome"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Matched"
+          },
+          {
+            "$ref": "#/$defs/Differed"
+          },
+          {
+            "$ref": "#/$defs/Unbuilt"
+          }
+        ]
+      },
+      "title": "Keys",
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/RunRow"
+    },
+    "verified_at": {
+      "description": "UTC, written with a Z suffix",
+      "format": "date-time",
+      "title": "Verified At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "verified_at",
+    "run",
+    "head",
+    "dirty",
+    "image_digest",
+    "keys"
+  ],
+  "title": "VerifyOutput",
+  "type": "object"
+}

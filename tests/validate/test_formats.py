@@ -24,8 +24,17 @@ def _check(*, validator: TextFormat, values: Sequence[str | None]) -> Check:
 
 @pytest.mark.parametrize(
     "postcode",
-    ["Z1 1AA", "Z12 3BC", "ZZ1 4DE", "ZZ12 5FG", "Z1Z 6HJ", "ZZ1Z 7LN"],
-    ids=["A9", "A99", "AA9", "AA99", "A9A", "AA9A"],
+    [
+        "Z1 1AA",
+        "Z12 3BC",
+        "ZZ1 4DE",
+        "ZZ12 5FG",
+        "Z1Z 6HJ",
+        "ZZ1Z 7LN",
+        "NPT 1AB",
+        "GIR 0AA",
+    ],
+    ids=["A9", "A99", "AA9", "AA99", "A9A", "AA9A", "NPT", "GIR"],
 )
 def test_every_shape_of_postcode_fits(postcode: str) -> None:
     values = [postcode, "ZZ9 9ZZ", "ZZ1 1AA"]
@@ -53,6 +62,9 @@ def test_every_shape_of_postcode_fits(postcode: str) -> None:
         "ZZZ1 1AA",
         "ZZ123 1AA",
         "ZZ1 1AÄ",
+        "ZZZ 1AA",
+        "GIR 0AB",
+        "npt 1ab",
         "",
     ],
 )

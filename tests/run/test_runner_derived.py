@@ -11,20 +11,21 @@ import polars as pl
 import pytest
 
 from fryer.cli.checkout import CONSOLE
-from fryer.cli.commands import plan_command, run_command
+from fryer.cli.commands import plan_command, run_command, verify_command
 from fryer.cli.machine import Machine
 from fryer.core.golden import Golden
 from fryer.derive import price_paid as price_paid_module
 from fryer.run import runner as runner_module
 from fryer.run.code import UnsupportedError
 from fryer.run.key_filter import EVERY_KEY
-from fryer.run.output import Built, Held, KeyState
+from fryer.run.output import Built, Held, KeyState, Reproduced
 from fryer.store.disk import DiskStore
 from fryer.store.ledger import Ledger
 from fryer.store.ledger_export import (
     CheckRow,
     InputRow,
     RunOutcome,
+    RunRow,
     StepAction,
     StepOutcome,
     StepRow,
@@ -307,6 +308,20 @@ def test_a_run_builds_price_paid_by_area_from_what_it_reads(tmp_path: Path) -> N
     }
     assert second.results == ()
     assert set(_planned(machine=machine).values()) == {KeyState.CURRENT}
+
+
+def test_a_past_run_of_derived_keys_is_rebuilt_from_what_it_read_and_matches(
+    tmp_path: Path,
+) -> None:
+    machine = _first(tmp_path=tmp_path, by_lsoa=_declared(name=BY_LSOA), sold=SOLD)
+    [first] = _ledger(tmp_path=tmp_path).read(row_type=RunRow)
+
+    output = verify_command(machine=machine, run=first.run)
+
+    # Every table key, the derived ones too, rebuilt from the tables they read
+    outcomes = {(each.asset, each.key): each.outcome for each in output.keys}
+    assert set(outcomes) >= DERIVED_KEYS
+    assert set(outcomes.values()) == {Reproduced.MATCHED}
 
 
 def test_a_derived_index_is_refused_before_anything_is_fetched(

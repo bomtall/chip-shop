@@ -13,7 +13,9 @@ HOST = "127.0.0.1"
 
 
 class Console(FrozenModel):
-    page: Path
+    # The folder of marimo apps, one per page, served together, so marimo's
+    # home page lists every page in it and a new page is a new file alone
+    pages: Path
     # The access class's tree the page reads the ledger export of
     root: Path
     port: int
@@ -31,14 +33,14 @@ class Serve(Protocol):
 
 def start_console(*, console: Console) -> subprocess.Popen[bytes]:
     # marimo's own server, run from the interpreter fryer runs in, so the
-    # page imports the same fryer. It runs the page read-only, without its code
+    # pages import the same fryer. It runs them read-only, without their code
     return subprocess.Popen(  # noqa: S603 - a fixed command; its paths are fryer's own
         [
             sys.executable,
             "-m",
             "marimo",
             "run",
-            str(console.page),
+            str(console.pages),
             "--headless",
             "--host",
             HOST,
