@@ -23,6 +23,9 @@ class FetchPattern(StrEnum):
     # WHO's Global Health Observatory OData API, every record of one indicator
     # a key, in one answer
     GHO_ODATA = auto()
+    # One file a GOV.UK page attaches, found through the page each time, as each
+    # release attaches its file anew
+    GOVUK_ATTACHMENT = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

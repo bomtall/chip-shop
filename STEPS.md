@@ -247,7 +247,8 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 |---|---|---|---|
 | ☑ | 16.1a | The ONS time series datasets (`catalogue/uk.csv`, source `ons`), each one wide CSV, through the `ons_time_series` pattern | As 16.1b, a new release being found by its ETag |
 | ☐ | 16.1b | The remaining ONS datasets, once spreadsheets can be read | Each taken-up dataset builds from its fixture to its golden hash, and a new release is found without a code change |
-| ☐ | 16.2 | GOV.UK official statistics (`govuk`) | As 16.1b |
+| ◐ | 16.2a | GOV.UK statistical data sets published as CSV (`govuk`), each found on its page through the Content API by the `govuk_attachment` pattern: DESNZ's stacked electricity and gas consumption by region and by strategic authority, Defra's straights feed prices and its wholesale fruit and vegetable prices | As 16.1b, a new release being found by its attachment's new url |
+| ☐ | 16.2b | The remaining GOV.UK statistical data sets, read as spreadsheets through 16.0 | As 16.1b |
 | ◐ | 16.3a | NHS England's statistical work areas whose CSV files its WordPress REST API lists, through the `wordpress_pages` listing: A&E attendances and emergency admissions, and cancelled elective operations. NHS Digital's eleven are left out, as `files.digital.nhs.uk`'s `robots.txt` disallows every agent | As 16.1b; a changed page layout fails loudly, not silently |
 | ☐ | 16.3b | The remaining NHS statistics: spreadsheets through 16.0, and files whose url changes with each upload once a listing of one key is built | As 16.3a |
 | ☐ | 16.4 | Public health outcomes and UKHSA (`phof`, `ukhsa`). Waits for OHID's Find public health data API, due in April 2027: Fingertips freezes after its February 2027 update, its domains cannot be given a primary key without nulls by the config-driven build, and 23 of its 170 PHOF indicators carry terms narrower than the OGL | As 16.1b |
