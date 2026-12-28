@@ -1,0 +1,197 @@
+name = "bis.international_debt_securities"
+description = "Debt securities issued in international markets, as gross and net issues and amounts outstanding, by the issuer's residence, nationality and sector, currency, maturity and rate, quarterly, from the BIS's international debt securities data set, WS_DEBT_SEC2_PUB, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, international debt securities."
+
+[source]
+fetch = "http_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label
+url = "https://data.bis.org/static/bulk/WS_DEBT_SEC2_PUB_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_DEBT_SEC2_PUB_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "issuer_res", "issuer_nat", "issuer_bus_imm", "issuer_bus_ult", "market", "issue_type", "issue_cur_group", "issue_cur", "issue_or_mat", "issue_re_mat", "issue_rate", "issue_risk", "issue_col", "measure", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_DEBT_SEC2_PUB(1.0): International debt securities (BIS-compiled)" = "bis_ws_debt_sec2_pub_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+# The economy the issuer resides in, and the one it is headquartered in, or a
+# group of them, open lists, kept as written
+[table.columns.issuer_res]
+dtype = "str"
+source_name = "ISSUER_RES:Issuer residence"
+
+[table.columns.issuer_nat]
+dtype = "str"
+source_name = "ISSUER_NAT:Issuer nationality"
+
+# A dimension: the sector of the issuer, and of the borrower that stands
+# behind it
+[table.columns.issuer_bus_imm]
+dtype = "str"
+source_name = "ISSUER_BUS_IMM:Issuer sector - immediate borrower"
+map = { "1: All issuers" = "all_issuers", "2: General government" = "general_government", "7: Central bank" = "central_bank", "B: Financial corporations" = "financial_corporations", "E: Private banks" = "private_banks", "G: Private other financial institutions" = "private_other_financial_institutions", "I: Public banks" = "public_banks", "J: Non-financial corporations" = "non_financial_corporations", "K: Public other financial institutions" = "public_other_financial_institutions", "S: International institutions" = "international_institutions" }
+
+[table.columns.issuer_bus_ult]
+dtype = "str"
+source_name = "ISSUER_BUS_ULT:Issuer sector - ultimate borrower"
+map = { "1: All issuers" = "all_issuers", "2: General government" = "general_government", "7: Central bank" = "central_bank", "B: Financial corporations" = "financial_corporations", "E: Private banks" = "private_banks", "G: Private other financial institutions" = "private_other_financial_institutions", "I: Public banks" = "public_banks", "J: Non-financial corporations" = "non_financial_corporations", "K: Public other financial institutions" = "public_other_financial_institutions", "S: International institutions" = "international_institutions" }
+
+# A dimension: international markets alone here
+[table.columns.market]
+dtype = "str"
+source_name = "MARKET:Issue market"
+map = { "C: International markets" = "international_markets" }
+
+# A dimension: every kind of issue here
+[table.columns.issue_type]
+dtype = "str"
+source_name = "ISSUE_TYPE:Issue type"
+map = { "A: All issue types" = "all_issue_types" }
+
+# A dimension: every currency, the issuer's own, or others
+[table.columns.issue_cur_group]
+dtype = "str"
+source_name = "ISSUE_CUR_GROUP:Issue currency group"
+map = { "A: All currencies" = "all_currencies", "D: Domestic currency" = "domestic_currency", "F: Foreign currencies" = "foreign_currencies" }
+
+# The currency the securities are issued in, or every one, an open list, kept
+# as written
+[table.columns.issue_cur]
+dtype = "str"
+source_name = "ISSUE_CUR:Issue currency"
+
+# A dimension: how long the securities run from issue
+[table.columns.issue_or_mat]
+dtype = "str"
+source_name = "ISSUE_OR_MAT:Original maturity"
+map = { "A: Total (all maturities)" = "total_all_maturities", "C: Short-term" = "short_term", "K: Long-term" = "long_term" }
+
+# A dimension: how long they have left to run
+[table.columns.issue_re_mat]
+dtype = "str"
+source_name = "ISSUE_RE_MAT:Remaining maturity"
+map = { "A: Total (all maturities)" = "total_all_maturities", "U: Up to and including 1 year" = "up_to_and_including_1_year" }
+
+# A dimension: every rate, or fixed rates alone
+[table.columns.issue_rate]
+dtype = "str"
+source_name = "ISSUE_RATE:Rate type"
+map = { "A: All interest rates" = "all_interest_rates", "C: Fixed interest rate" = "fixed_interest_rate" }
+
+# Dimensions the source keeps for later, each with one code now
+[table.columns.issue_risk]
+dtype = "str"
+source_name = "ISSUE_RISK:Default risk (for future expansion)"
+map = { "A: All credit ratings" = "all_credit_ratings" }
+
+[table.columns.issue_col]
+dtype = "str"
+source_name = "ISSUE_COL:Collateral type (for future expansion)"
+map = { "A: All issues" = "all_issues" }
+
+# A dimension: issued in the quarter, gross or net of repayments, or
+# outstanding at its end
+[table.columns.measure]
+dtype = "str"
+source_name = "MEASURE:Measure"
+map = { "C: Gross issues" = "gross_issues", "G: Net issues" = "net_issues", "I: Amounts outstanding" = "amounts_outstanding" }
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of US dollars, as unit_measure and unit_mult say. NaN, which BIS
+# writes where no value can exist, is read as null, though this data set
+# writes none now. The source writes at most 8 significant digits, which 15
+# hold exactly. The bounds hold every value since 1962, among them net issues
+# below nought, where more was repaid than issued, and catch the values
+# written a hundredfold either way
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-1e7, 0], maximum = [1e6, 1e9], median = [20, 2000] }
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "USD: US dollar" = "us_dollar" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "6: Millions" = "millions" }
+
+# Empty in every row the source writes now, so it has no codes to map
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value" }
+
+# The value before a break in the series, where there is one; there is none
+# now
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
