@@ -9,6 +9,7 @@ from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
+from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
 from fryer.core.code_hash import reached_code
 from fryer.core.data_id import DataIdParts, data_id
@@ -320,6 +321,7 @@ def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
         build_features,
         build_world_bank,
         build_gho,
+        build_sdmx_grouped,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.ons_time_series" not in reached.modules
@@ -355,6 +357,7 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         build_world_bank,
         build_time_series,
         build_gho,
+        build_sdmx_grouped,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not listed & set(reached.modules), build.__module__
@@ -380,3 +383,42 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build() -> None:
         assert not {"fryer.fetch.wordpress_pages", "fryer.fetch.html_links"} & set(
             reached
         )
+
+
+def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
+    graph = load_graph(directory=DATASETS)
+    rates = "bis.effective_exchange_rates"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{rates}", rates]
+    )
+
+    # Fetched as any zip is
+    assert hashes.fetches[f"raw.{rates}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_zip",)).code_hash
+    )
+    carrying = reached_code(root=SRC, entries=(build_sdmx_grouped.__module__,))
+    assert hashes.tables[rates].code_hash == carrying.code_hash
+    # It reads and cleans the members as a zip's build does, then carries each
+    # group's attributes onto its observations
+    assert {
+        "fryer.clean.sdmx_grouped",
+        "fryer.clean.zipped",
+        "fryer.clean.headed",
+        "fryer.clean.table",
+        "fryer.clean.refuse",
+    } <= set(carrying.modules)
+
+
+def test_the_carrying_of_groups_is_reached_by_no_other_build() -> None:
+    # So adding it gave no other dataset a new data id
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+        build_gho,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert "fryer.clean.sdmx_grouped" not in reached.modules

@@ -259,6 +259,7 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☑ | 16.5d | Our World in Data's CO2 and greenhouse gas emissions file, from its maintained catalogue, through `http_file`. NOAA's two files are left out, as its `robots.txt` disallows them; OWID's energy file waits until the Energy Institute's terms can be read | As 16.1b |
 | ◐ | 16.5e | The remaining World Bank indicators, with the statistical performance score per country; military spending is left out, under SIPRI's terms | As 16.5a |
 | ☑ | 16.5f | WHO (`who`), through the pieces 16.5a settles | As 16.5a |
-| ☐ | 16.5g | The remaining BIS datasets | As 16.1b |
+| ◐ | 16.5g | Nine more BIS datasets: four whose every row is an observation through `http_zip`, and five that also write a row for each group of series through the `sdmx_grouped_zip` pattern. The four over 50 MB, WS_NA_SEC_DSS, WS_CBS_PUB, WS_DEBT_SEC2_PUB and WS_LBS_D_PUB, are left out | As 16.1b |
 | ☐ | 16.5h | IMF (`imf`), once an interface that serves non-browser clients is found: the DataMapper API answered 403 Access Denied to one on 2026-12-24, and is not to be worked around with a browser user agent, as decision 12 settles for the DfE site | As 16.5a |
+| ☐ | 16.5i | BIS's four data sets over 50 MB (WS_NA_SEC_DSS, WS_CBS_PUB, WS_DEBT_SEC2_PUB, WS_LBS_D_PUB), once big files have scratch space the owners allow | As 16.1b |
 | ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |

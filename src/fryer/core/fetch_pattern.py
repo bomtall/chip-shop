@@ -26,6 +26,10 @@ class FetchPattern(StrEnum):
     # One file a GOV.UK page attaches, found through the page each time, as each
     # release attaches its file anew
     GOVUK_ATTACHMENT = auto()
+    # One zip per key, as for http_zip, of SDMX-CSV that writes a row for each
+    # group of series beside those of its observations, which the build
+    # carries the group's attributes onto
+    SDMX_GROUPED_ZIP = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

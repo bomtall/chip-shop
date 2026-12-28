@@ -6,6 +6,7 @@ from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_world_bank import build_world_bank
+from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import (
@@ -97,5 +98,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
         fetch=govuk_attachment.fetch,
         probe=govuk_attachment.probe,
         build=build_configured,
+    ),
+    # One zip, fetched and asked after as for http_zip, whose rows are a group
+    # of series's as well as each observation's
+    FetchPattern.SDMX_GROUPED_ZIP: Pattern(
+        fetch=http_zip.fetch, probe=http_file.probe, build=build_sdmx_grouped
     ),
 }
