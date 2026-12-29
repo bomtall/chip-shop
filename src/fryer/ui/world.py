@@ -49,6 +49,11 @@ BOTH_UP = "Both up"
 OTHER = "Other"
 # The shares of GDP per head the spread of incomes is told by
 TOP, BOTTOM = 0.9, 0.1
+# The newest year is short of figures while fewer than this share of the
+# countries the year before has have them, as a source adds each country's
+# as it reports; a country or two that has stopped reporting does not make
+# it short. One rule, for every section that draws the newest year
+COVERED = 0.95
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -63,10 +68,9 @@ class Fit:
 
 
 @dataclass(frozen=True, kw_only=True)
-class SoFar:
-    # The newest year while it is still being filled in, as each country's
-    # figures are added as it reports them: fewer countries have reported it
-    # than the year before
+class Short:
+    # The newest year while far fewer countries have its figures than had
+    # the year before's
     year: int
     countries: int
     before: int
@@ -74,10 +78,9 @@ class SoFar:
 
 @dataclass(frozen=True, kw_only=True)
 class IncomeSpread:
-    # The spread of each year as whole as it will be, the newest left out
-    # while it is still being reported
+    # The spread of each year, the newest left out while it is short
     frame: pl.DataFrame
-    so_far: SoFar | None
+    short: Short | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -92,10 +95,10 @@ class SpreadEnds:
 
 @dataclass(frozen=True, kw_only=True)
 class Counted:
-    # The newest year of under-five mortality as whole as it will be, the
-    # one after it left out while it is still being reported
+    # The newest year of under-five mortality counted, the one after it left
+    # out while it is short
     year: int
-    so_far: SoFar | None
+    short: Short | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -169,17 +172,17 @@ def years(*, development: pl.LazyFrame) -> tuple[int, ...]:
     )
 
 
-def reported(*, rows: pl.LazyFrame) -> SoFar | None:
-    # Of rows a country's year each: the newest year, while fewer countries
-    # have it than the year before
+def short_of(*, rows: pl.LazyFrame) -> Short | None:
+    # Of rows a country's year each: the newest year, while it has fewer than
+    # COVERED of the countries the year before has
     counts = dict(rows.group_by("year").agg(pl.len()).collect().iter_rows())
     if not counts:
         return None
     year = max(counts)
     countries, before = counts[year], counts.get(year - 1, 0)
-    if countries >= before:
+    if countries >= COVERED * before:
         return None
-    return SoFar(year=year, countries=countries, before=before)
+    return Short(year=year, countries=countries, before=before)
 
 
 def curve_rows(*, development: pl.LazyFrame) -> pl.LazyFrame:
@@ -240,16 +243,16 @@ def fit(*, curve: pl.DataFrame) -> Fit | None:
 def spread(*, development: pl.LazyFrame) -> IncomeSpread:
     # How many times the GDP per head at the top tenth is the bottom tenth's,
     # each year: of countries, each counted once, and of people, each
-    # country counted by its population, as China and India move the second,
-    # so a year they have not reported yet is left out
+    # country counted by its population; the newest year is left out while
+    # it is short
     countries = development.filter(
         ~pl.col("grouping"),
         pl.col("gdp_per_head").is_not_null(),
         pl.col("population").is_not_null(),
     )
-    so_far = reported(rows=countries)
-    if so_far is not None:
-        countries = countries.filter(pl.col("year") != so_far.year)
+    short = short_of(rows=countries)
+    if short is not None:
+        countries = countries.filter(pl.col("year") != short.year)
     once = countries.group_by("year").agg(
         ratio=pl.col("gdp_per_head").quantile(TOP, interpolation="linear")
         / pl.col("gdp_per_head").quantile(BOTTOM, interpolation="linear"),
@@ -272,7 +275,7 @@ def spread(*, development: pl.LazyFrame) -> IncomeSpread:
         .sort("year", "series")
         .collect()
     )
-    return IncomeSpread(frame=frame, so_far=so_far)
+    return IncomeSpread(frame=frame, short=short)
 
 
 def spread_ends(*, frame: pl.DataFrame) -> tuple[SpreadEnds, ...]:
@@ -348,13 +351,13 @@ def _countries_of(*, health: pl.LazyFrame, year: int) -> pl.LazyFrame:
 
 def counted_under_five(*, health: pl.LazyFrame) -> Counted | None:
     # The newest year a country's rate is given for, or the year before it
-    # while that one is still being reported; None of no rate
+    # while that one is short; None of no rate
     rows = _rated_countries(health=health)
     newest = rows.select(pl.col("year").max()).collect().item()
     if newest is None:
         return None
-    so_far = reported(rows=rows)
-    return Counted(year=newest if so_far is None else newest - 1, so_far=so_far)
+    short = short_of(rows=rows)
+    return Counted(year=newest if short is None else newest - 1, short=short)
 
 
 def furthest_from_target(

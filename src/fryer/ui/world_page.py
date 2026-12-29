@@ -29,7 +29,7 @@ from fryer.ui.dashboard import (
 from fryer.ui.html import shown
 from fryer.ui.published import Compared, compared
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import percent, tenths, times, whole
+from fryer.ui.written import count_of, percent, tenths, times, whole
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -196,25 +196,23 @@ def numbers_text(*, numbers: w.InNumbers) -> str:
     return heading + text
 
 
-def reported_so_far(*, so_far: w.SoFar) -> str:
-    # What the newest year lacks while its figures are filled in, each
-    # country's added as it reports them
+def short_text(*, short: w.Short) -> str:
+    # What the newest year lacks while it is short, saying only how many
+    # countries have its figures, as a country may be late or may have
+    # stopped reporting
     return (
-        f"{so_far.year} holds only the {so_far.countries} countries reported so"
-        f" far, against {so_far.before} in {so_far.year - 1}"
+        f"figures for {short.year} are given for only"
+        f" {count_of(value=short.countries, noun='country')}, against"
+        f" {whole(value=short.before)} for {short.year - 1}"
     )
 
 
 def _curve(*, world: World, place: str, year: int) -> list[object]:
     curve = w.preston(development=world.development.frame, year=year, place=place)
     fit = w.fit(curve=curve)
-    # Of the year picked, if it is the one still being reported
-    reported = w.reported(rows=w.curve_rows(development=world.development.frame))
-    so_far = (
-        None
-        if reported is None or reported.year != year
-        else reported_so_far(so_far=reported)
-    )
+    # Of the year picked, if it is the newest and short
+    short = w.short_of(rows=w.curve_rows(development=world.development.frame))
+    lacking = None if short is None or short.year != year else short_text(short=short)
     said = (
         "Too few countries have both figures this year to fit a curve."
         if fit is None
@@ -227,7 +225,7 @@ def _curve(*, world: World, place: str, year: int) -> list[object]:
             " Of countries of a million people or more, furthest below the curve"
             f" were {', '.join(shown(text=name) for name in fit.below)}."
         )
-    ) + ("" if so_far is None else f" {so_far}.")
+    ) + ("" if lacking is None else f" {_sentence(text=lacking)}.")
     # Every other country first, so the one picked is drawn over them
     picked = sorted(set(curve["group"]) - {w.COUNTRIES})
     return [
@@ -248,7 +246,7 @@ def _curve(*, world: World, place: str, year: int) -> list[object]:
                 subtitle=(
                     "Each country, sized by its people; income on a scale of"
                     " its logarithm, at the purchasing power of the year"
-                    + ("" if so_far is None else f"; {so_far}")
+                    + ("" if lacking is None else f"; {lacking}")
                 ),
             ),
         ),
@@ -269,8 +267,11 @@ def _spread(*, world: World) -> list[object]:
     spread = income.frame
     said = " ".join(spread_text(ends=ends) for ends in w.spread_ends(frame=spread)) + (
         ""
-        if income.so_far is None
-        else f" {reported_so_far(so_far=income.so_far)}, so it is left out."
+        if income.short is None
+        else (
+            f" {_sentence(text=short_text(short=income.short))}, so"
+            f" {income.short.year} is left out."
+        )
     )
     return [
         mo.md(
@@ -321,10 +322,10 @@ def _children(*, world: World, place: str, named: str) -> list[object]:
     )
     said = ("" if progress is None else progress_text(progress=progress)) + (
         ""
-        if counted is None or counted.so_far is None
+        if counted is None or counted.short is None
         else (
-            f" {reported_so_far(so_far=counted.so_far)}, so {counted.year} is the"
-            " newest year counted and ranked."
+            f" {_sentence(text=short_text(short=counted.short))}, so"
+            f" {counted.year} is the newest year counted and ranked."
         )
     )
     measure = Measure(
@@ -490,3 +491,8 @@ def _decoupling(*, world: World) -> list[object]:
             },
         ),
     ]
+
+
+def _sentence(*, text: str) -> str:
+    # Begun with a capital, as a clause said on its own
+    return text[:1].upper() + text[1:]

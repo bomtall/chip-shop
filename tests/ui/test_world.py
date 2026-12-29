@@ -7,7 +7,7 @@ import pytest
 from fryer.ui import world as w
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 # Synthetic economies as the development panel holds them, and the World
 # Bank's World
@@ -205,17 +205,65 @@ def test_fewer_than_three_countries_fit_no_curve() -> None:
     assert w.fit(curve=curve) is None
 
 
-def test_a_newest_year_fewer_countries_have_than_the_year_before_is_so_far() -> None:
+def _economies(*, years: Mapping[int, int], unaged: int) -> pl.LazyFrame:
+    # Synthetic economies with GDP per head and people: of each year, as many
+    # as years gives, and of the newest but one, unaged of them without a
+    # life expectancy
+    one = DEVELOPMENT.filter(pl.col("economy_code") == "QM", pl.col("year") == NEWEST)
+    aged_from = years[NEWEST] - unaged
+    return pl.concat(
+        one.with_columns(
+            economy_code=pl.lit(f"Q{each:02d}"),
+            economy_iso3_code=pl.lit(f"Q{each:02d}"),
+            year=pl.lit(year, dtype=pl.Int64),
+            gdp_per_head=pl.lit(1_000.0 * (each + 1)),
+            life_expectancy=pl.lit(
+                None if year == NEWEST and each >= aged_from else 60.0 + each,
+                dtype=pl.Float64,
+            ),
+        )
+        for year, count in years.items()
+        for each in range(count)
+    )
+
+
+def test_a_country_or_two_missing_from_the_newest_year_does_not_make_it_short() -> None:
+    # As on the real data: two countries fewer with all three of the curve's
+    # figures in its newest year, and one fewer with income's in the next
+    development = _economies(
+        years={NEWEST - 1: 40, NEWEST: 40, NEWEST + 1: 39}, unaged=2
+    )
+
+    income = w.spread(development=development)
+    curve_rows = w.curve_rows(development=development.filter(pl.col("year") <= NEWEST))
+
+    assert w.short_of(rows=curve_rows) is None
+    assert income.short is None
+    assert income.frame["year"].max() == NEWEST + 1
+
+
+def test_the_curve_and_the_spread_say_short_by_one_rule() -> None:
+    # Of 40 countries, 37 is short of the 95% covered and 38 is not, for
+    # each section alike
+    for given, short in ((38, False), (37, True)):
+        development = _economies(years={NEWEST - 1: 40, NEWEST: given}, unaged=0)
+        expected = w.Short(year=NEWEST, countries=given, before=40) if short else None
+
+        assert w.short_of(rows=w.curve_rows(development=development)) == expected
+        assert w.spread(development=development).short == expected
+
+
+def test_a_newest_year_fewer_countries_have_than_the_year_before_is_short() -> None:
     rows = w.curve_rows(development=DEVELOPMENT)
     before = rows.with_columns(year=pl.lit(NEWEST - 1, dtype=pl.Int64))
 
-    partial = w.reported(rows=pl.concat([before, rows.head(2)]))
+    partial = w.short_of(rows=pl.concat([before, rows.head(2)]))
 
-    assert partial == w.SoFar(year=NEWEST, countries=2, before=3)
-    assert w.reported(rows=pl.concat([before, rows])) is None
+    assert partial == w.Short(year=NEWEST, countries=2, before=3)
+    assert w.short_of(rows=pl.concat([before, rows])) is None
     # A year after none is as whole as it will be
-    assert w.reported(rows=rows) is None
-    assert w.reported(rows=rows.clear()) is None
+    assert w.short_of(rows=rows) is None
+    assert w.short_of(rows=rows.clear()) is None
 
 
 def test_the_spread_of_incomes_is_of_countries_and_of_people() -> None:
@@ -228,7 +276,7 @@ def test_the_spread_of_incomes_is_of_countries_and_of_people() -> None:
     # Nineteen in twenty people are in the poorest country, so both tenths
     # fall in it
     assert math.isclose(ratios["People"], 1.0)
-    assert income.so_far is None
+    assert income.short is None
 
 
 def test_the_spread_s_ends_are_its_first_year_and_its_last_of_each_series() -> None:
@@ -258,7 +306,7 @@ def test_a_newest_year_still_being_reported_is_left_out_of_the_spread() -> None:
 
     income = w.spread(development=pl.concat([DEVELOPMENT, later]))
 
-    assert income.so_far == w.SoFar(year=NEWEST + 1, countries=2, before=3)
+    assert income.short == w.Short(year=NEWEST + 1, countries=2, before=3)
     assert income.frame["year"].max() == NEWEST
 
 
@@ -324,7 +372,7 @@ def test_a_place_who_does_not_rate_is_not_drawn() -> None:
 
 
 def test_the_newest_year_of_a_country_s_rate_is_counted() -> None:
-    assert w.counted_under_five(health=HEALTH) == w.Counted(year=NEWEST, so_far=None)
+    assert w.counted_under_five(health=HEALTH) == w.Counted(year=NEWEST, short=None)
     assert w.counted_under_five(health=_health(rows=[])) is None
 
 
@@ -336,7 +384,7 @@ def test_a_newest_year_still_being_reported_leaves_the_year_before_counted() -> 
     counted = w.counted_under_five(health=pl.concat([HEALTH, later]))
 
     assert counted == w.Counted(
-        year=NEWEST, so_far=w.SoFar(year=NEWEST + 1, countries=1, before=3)
+        year=NEWEST, short=w.Short(year=NEWEST + 1, countries=1, before=3)
     )
 
 

@@ -27,6 +27,7 @@ from fryer.ui.written import (
     hundredths,
     month_text,
     percent,
+    plural,
     pounds,
     tenths,
     times,
@@ -261,3 +262,12 @@ def test_a_count_of_one_is_written_with_its_noun_as_it_is_of_one(
     value: int, written: str
 ) -> None:
     assert count_of(value=value, noun="month") == written
+
+
+@pytest.mark.parametrize(
+    ("noun", "nouns"), [("country", "countries"), ("day", "days"), ("force", "forces")]
+)
+def test_a_noun_s_plural_is_as_people_write_it(noun: str, nouns: str) -> None:
+    assert plural(noun=noun) == nouns
+    assert count_of(value=1, noun=noun) == f"1 {noun}"
+    assert count_of(value=2, noun=noun) == f"2 {nouns}"

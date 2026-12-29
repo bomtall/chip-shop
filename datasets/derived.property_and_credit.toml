@@ -60,13 +60,13 @@ dtype = "f64"
 digits = 15
 bounds = { minimum = [-500, 0], maximum = [0, 500] }
 
-# A row a quarter of an economy either data set gives, so fewer rows than
-# the property prices have, which give up to four a quarter, nominal and
-# real, an index and a change. On the real data, 1947 to 2026, 11,497 rows,
-# of 36,012 property prices and 24,752 figures of credit
-[[table.validators]]
-name = "rows_not_multiplied"
-params = { driving = "bis.selected_residential_property_prices" }
+# A row a quarter of an economy either data set gives: on the real data,
+# 1947 to 2026, 11,497 rows, of 36,012 property prices, up to four a quarter,
+# nominal and real, an index and a change, and 24,752 figures of credit, up
+# to three. No count of an input's rows bounds it: a join that multiplied it
+# threefold would still have fewer rows than the property prices. A join can
+# multiply it only by giving an economy's quarter twice, which the primary
+# key refuses, so that is its check, and none is attached for the rows
 
 # The BIS's own figures of its newest release, each as the data set gives it
 # and as the release writes it: the euro area's to a tenth, 0.96 on the real

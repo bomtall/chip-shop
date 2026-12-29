@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 # A fraction is written to four significant digits, which would write one of
 # tens of thousands in powers of ten, so one of thousands is written whole
 WRITTEN_WHOLE = 1_000
+VOWELS = frozenset("aeiou")
 
 
 def pounds(*, value: float) -> str:
@@ -29,7 +30,10 @@ def count_of(*, value: int, noun: str) -> str:
 
 
 def plural(*, noun: str) -> str:
-    # Of the nouns a dashboard counts, each of which takes an s
+    # Of the nouns a dashboard counts: a y after a consonant becomes ies, as
+    # a country does, and every other takes an s
+    if noun.endswith("y") and noun[-2:-1] not in VOWELS:
+        return f"{noun[:-1]}ies"
     return f"{noun}s"
 
 

@@ -18,7 +18,7 @@ from fryer.ui.world_page import (
     numbers_text,
     place_picker,
     progress_text,
-    reported_so_far,
+    short_text,
     spread_text,
     world,
     world_page,
@@ -223,7 +223,7 @@ def test_without_child_mortality_or_healthy_life_nothing_is_said_of_them(
 
 
 @pytest.mark.parametrize(("reported", "partial"), [(2, True), (3, False)])
-def test_a_newest_year_fewer_countries_have_reported_says_so(
+def test_a_newest_year_far_fewer_countries_have_says_so(
     panels: World, reported: int, *, partial: bool
 ) -> None:
     # The example's countries in 2023 too, and only some of them in 2024
@@ -240,19 +240,23 @@ def test_a_newest_year_fewer_countries_have_reported_says_so(
 
     drawn = _page(panels=_with(panels=panels, development=development), asked=Address())
 
-    said = reported_so_far(so_far=w.SoFar(year=2024, countries=reported, before=3))
-    assert (f"{said}." in read(drawn=drawn)) is partial
+    said = short_text(short=w.Short(year=2024, countries=reported, before=3))
+    assert (
+        f"Figures for 2024 are given for only {reported} countries, against 3 for"
+        " 2023." in read(drawn=drawn)
+    ) is partial
     subtitle = chart_specs(drawn=drawn)["Life expectancy against GDP per head in 2024"][
         "title"
     ]["subtitle"]
     assert subtitle.endswith(f"; {said}") is partial
 
 
-def test_a_year_still_being_reported_says_how_many_countries_have() -> None:
-    so_far = w.SoFar(year=2024, countries=150, before=180)
+def test_a_short_year_says_how_many_countries_have_its_figures() -> None:
+    # And no more, as a country may be late or may have stopped reporting
+    short = w.Short(year=2024, countries=1_150, before=1_180)
 
-    assert reported_so_far(so_far=so_far) == (
-        "2024 holds only the 150 countries reported so far, against 180 in 2023"
+    assert short_text(short=short) == (
+        "figures for 2024 are given for only 1,150 countries, against 1,180 for 2023"
     )
 
 
@@ -272,8 +276,10 @@ def test_a_newest_year_still_being_reported_is_said_and_left_out_of_the_spread(
 
     drawn = _page(panels=_with(panels=panels, development=development), asked=Address())
 
-    said = reported_so_far(so_far=w.SoFar(year=2024, countries=2, before=3))
-    assert f"{said}, so it is left out." in read(drawn=drawn)
+    assert (
+        "Figures for 2024 are given for only 2 countries, against 3 for 2023, so"
+        " 2024 is left out." in read(drawn=drawn)
+    )
     spread = chart_specs(drawn=drawn)["How far apart incomes are"]
     drawn_years = spread["datasets"][spread["data"]["name"]]
     assert {row["year"] for row in drawn_years} == {2023}
@@ -290,8 +296,10 @@ def test_a_newest_year_of_child_mortality_still_being_reported_is_said(
 
     page = _drawn(panels=_with(panels=panels, health=health), asked=Address())
 
-    said = reported_so_far(so_far=w.SoFar(year=2025, countries=1, before=3))
-    assert f"{said}, so 2024 is the newest year counted and ranked." in page
+    assert (
+        "Figures for 2025 are given for only 1 country, against 3 for 2024, so"
+        " 2024 is the newest year counted and ranked." in page
+    )
     assert "Furthest from the target in 2024" in page
     assert "In 2024, 2 of the 3 countries WHO gives a rate for" in page
 
@@ -368,7 +376,7 @@ def test_the_page_reads_its_aggregates_and_never_what_they_are_built_from(
     assert "Furthest from the target in 2024" in page
 
 
-def test_an_older_year_is_never_said_to_be_still_reported(panels: World) -> None:
+def test_an_older_year_is_never_said_to_be_short(panels: World) -> None:
     # 2023 has fewer countries than 2022, but 2024 is the newest
     frame = panels.development.frame
     development = pl.concat(
@@ -387,5 +395,5 @@ def test_an_older_year_is_never_said_to_be_still_reported(panels: World) -> None
     drawn = _page(panels=shown, asked=Address(year="2023"))
 
     curve = chart_specs(drawn=drawn)["Life expectancy against GDP per head in 2023"]
-    assert "reported so far" not in curve["title"]["subtitle"]
-    assert "2023 holds only" not in read(drawn=drawn)
+    assert "are given for only" not in curve["title"]["subtitle"]
+    assert "Figures for 2023 are given" not in read(drawn=drawn)
