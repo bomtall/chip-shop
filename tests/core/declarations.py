@@ -218,6 +218,20 @@ media_type = "text/html"
 """
 
 
+# The one key of a whole series, at the newest file a WordPress site's pages
+# link to
+NEWEST = """\
+kind = "newest"
+
+[keys.listing]
+kind = "wordpress_newest"
+url = "https://data.example.org/wp-json/wp/v2/pages?include=7"
+media_type = "application/json"
+names = ["Sales to %B %Y"]
+suffix = ".csv"
+"""
+
+
 def write_declaration(*, directory: Path, name: str, text: str) -> Path:
     path = directory / f"{name}.toml"
     path.write_text(text, encoding="utf-8")
@@ -241,6 +255,14 @@ def listed(*, name: str, keys: str) -> str:
     # MINIMAL under another name, with its [keys] table replaced
     return MINIMAL.replace('name = "example.sales"', f'name = "{name}"', 1).replace(
         'kind = "range"\nstep = "year"\nstart = "2020"', keys, 1
+    )
+
+
+def newest(*, name: str) -> str:
+    # MINIMAL under another name, its one key the newest file its pages link
+    # to, and its url left out, as the link gives it
+    return listed(name=name, keys=NEWEST).replace(
+        'url = "https://data.example.org/sales-{key}.csv"\n', "", 1
     )
 
 

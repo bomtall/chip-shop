@@ -385,8 +385,38 @@ class CollectedKeys(FrozenModel):
     window: Window
 
 
+class NewestListing(FrozenModel):
+    # A WordPress site's pages, read as a listing of pages reads them, for a
+    # series published whole, each release uploaded under a new name and
+    # linked in place of the last, or beside it: the series' file is the
+    # newest link whose text starts with what one of its names reads, so a new
+    # upload is found as a new link. The file's url names no key, so the key's
+    # url is the one its link gives
+    kind: Literal["wordpress_newest"]
+    url: Annotated[str, AfterValidator(_unpaged)]
+    media_type: str = Field(min_length=1)
+    # How the file's link starts, in strftime codes where it names a period,
+    # such as Flu vaccinations %d %B %Y, so the link of the latest period is
+    # the newest; a name of no period, such as Provider data, reads every link
+    # alike, so only one may start so. What follows, such as the file's type
+    # and size, is passed over
+    names: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+    # How the file's url ends, such as .csv, so a spreadsheet of the same
+    # series is passed over
+    suffix: str = Field(min_length=1)
+
+
+class NewestKeys(FrozenModel):
+    # One key, all, holding a whole series, whose file is the newest its
+    # listing finds. A revision is a new upload, found at its new url, which a
+    # probe sees moved, so the key is fetched again: the older file is not kept
+    # apart from the key, only in its history, as each version it held
+    kind: Literal["newest"]
+    listing: NewestListing
+
+
 Keys = Annotated[
-    RangeKeys | DiscoveredKeys | StaticKeys | CollectedKeys,
+    RangeKeys | DiscoveredKeys | StaticKeys | CollectedKeys | NewestKeys,
     Field(discriminator="kind"),
 ]
 
@@ -639,7 +669,9 @@ class Declaration(FrozenModel):
 
     @model_validator(mode="after")
     def _listed_where_fetched(self) -> Self:
-        if self.source is None or not isinstance(self.keys, DiscoveredKeys):
+        if self.source is None or not isinstance(
+            self.keys, DiscoveredKeys | NewestKeys
+        ):
             return self
         listing = self.keys.listing
         _refuse_off_hosts(
@@ -648,7 +680,7 @@ class Declaration(FrozenModel):
         if isinstance(listing, ItemListing):
             _items_located(listing=listing, source=self.source)
             return self
-        if isinstance(listing, PageListing):
+        if isinstance(listing, PageListing | NewestListing):
             _refuse_second_place(source=self.source, listing="pages", place="link")
             return self
         url = self.source.url or ""

@@ -1,0 +1,94 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops after its third field, which the build would pad with
+# nulls, as a row read by its header is
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "an_indicator_added"
+key = "all"
+# A new indicator, A149, at the end of every row, as one the specification
+# adds, so the series is declared again
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "the_clinical_outcomes_at_the_link"
+key = "all"
+# The other series' file, as when the link of one is copied for the other,
+# with fewer and other columns
+caught_by = [{ validator = "raw_field_count" }, { validator = "raw_size_change" }]
+
+# The build
+
+[[variants]]
+name = "a_value_not_given_written_as_a_dash"
+key = "all"
+# - in place of ., as other NHS England files write it
+build_error = "conversion from `str` to `i64` failed in column 'a1'"
+
+# The table
+
+[[variants]]
+name = "a_service_listed_twice"
+key = "all"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_service_without_its_code"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "a1" }]
+
+[[variants]]
+name = "a_series_without_englands_rows"
+key = "all"
+# Without England's rows, the largest counts are a region's
+caught_by = [
+    { validator = "maximum", column_name = "a1" },
+    { validator = "maximum", column_name = "a7" },
+]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+caught_by = [
+    { validator = "maximum", column_name = "a1" },
+    { validator = "maximum", column_name = "a7" },
+]
+
+[[variants]]
+name = "times_in_minutes"
+key = "all"
+# The mean response to C1 incidents in minutes, not seconds
+caught_by = [
+    { validator = "minimum", column_name = "a25" },
+    { validator = "maximum", column_name = "a25" },
+]

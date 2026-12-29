@@ -1,0 +1,77 @@
+name = "nhs_england.patient_initiated_follow_up"
+description = "Outpatients moved or discharged to patient-initiated follow-up (PIFU) in England each month, by provider, from NHS England's outpatient recovery and transformation statistics; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Outpatient Recovery and Transformation, Patient Initiated Follow-Up. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each upload of the series is under a folder of the month it went
+# up, which only the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# One key, all, as the series is published whole, each month's upload a month
+# longer, under the same name in the folder of its month, its link replacing
+# the last. The new upload is found at its new url, which the probe sees
+# moved, so the key is fetched and built again whole: an older upload is kept
+# only as a version of the key, in its history, not apart from it
+[keys]
+kind = "newest"
+# The patient-initiated follow-up page, below Outpatient Recovery and
+# Transformation, from the statistics site's REST API: the series' file is
+# its link of PIFU Activity by month and provider data extract, to a CSV, so
+# the extract by specialty and the time series workbook beside it are passed
+# over. The name says no period, so a second file so named fails the
+# listing. The series starts where the newest file does, now with August 2021
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=107763&_fields=link,content", media_type = "application/json", names = ["PIFU Activity by month and provider data extract"], suffix = ".csv" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# A row a month for each provider reporting
+primary_key = ["provider_code", "activity_month"]
+# Every month from the first to the last has its rows
+suites = ["monthly_series"]
+
+# In the order of the source's columns
+
+# The provider's ODS code, three letters and digits
+[table.columns.provider_code]
+dtype = "str"
+source_name = "Provider Code"
+
+[table.columns.provider_name]
+dtype = "str"
+source_name = "Provider Name"
+
+# The NHS England region the provider is in, by its name and its code, as
+# Y56
+[table.columns.region_name]
+dtype = "str"
+source_name = "Region Name"
+
+[table.columns.region_code]
+dtype = "str"
+source_name = "Region Code"
+
+# Acute or Non-Acute
+[table.columns.acute_status]
+dtype = "str"
+source_name = "Acute Status"
+
+# The month's first day, as 01/08/2021
+[table.columns.activity_month]
+dtype = "date"
+kind = "event_date"
+source_name = "Activity Month"
+time_format = "%d/%m/%Y"
+
+# Outpatients moved or discharged to patient-initiated follow-up in the
+# month, from none to 13,076 a provider from August 2021 to October 2026, so
+# the bounds catch a month in thousands or a count below nought
+[table.columns.moved_or_discharged]
+dtype = "i64"
+source_name = "Moved or Discharged"
+bounds = { minimum = [0, 100], maximum = [2000, 200000] }

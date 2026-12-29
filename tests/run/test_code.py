@@ -436,25 +436,39 @@ def test_the_govuk_spreadsheet_fetch_is_reached_by_no_other_fetch() -> None:
         assert govuk_spreadsheet.__name__ not in reached.modules, pattern
 
 
-def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build() -> None:
+@pytest.mark.parametrize(
+    "asset",
+    [
+        "nhs_england.ae_attendances_and_emergency_admissions",
+        "nhs_england.ambulance_system_indicators",
+    ],
+    ids=["a key a month", "the newest file of a series"],
+)
+def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
+    asset: str,
+) -> None:
     # Their pages are a listing, which says where each key's file is, so the
     # listing is in neither hash and a change to it rebuilds nothing
     graph = load_graph(directory=DATASETS)
-    ae = "nhs_england.ae_attendances_and_emergency_admissions"
 
-    hashes = code_hashes(graph=graph, code=_code(source=SRC), assets=[f"raw.{ae}", ae])
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{asset}", asset]
+    )
 
-    assert hashes.fetches[f"raw.{ae}"] == (
+    assert hashes.fetches[f"raw.{asset}"] == (
         reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
     )
-    assert hashes.tables[ae].code_hash == (
+    assert hashes.tables[asset].code_hash == (
         reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
     )
+    listings = {
+        "fryer.fetch.wordpress_pages",
+        "fryer.fetch.wordpress_newest",
+        "fryer.fetch.html_links",
+    }
     for entry in ("fryer.fetch.http_file", build_configured.__module__):
         reached = reached_code(root=SRC, entries=(entry,)).modules
-        assert not {"fryer.fetch.wordpress_pages", "fryer.fetch.html_links"} & set(
-            reached
-        )
+        assert not listings & set(reached)
 
 
 def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:

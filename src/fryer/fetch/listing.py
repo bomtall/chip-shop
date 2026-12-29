@@ -1,11 +1,19 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import KEY_FIELD, ItemListing, PageListing
+from fryer.core.declaration import (
+    KEY_FIELD,
+    ItemListing,
+    NewestKeys,
+    NewestListing,
+    PageListing,
+)
+from fryer.core.keys import ALL_KEY
 from fryer.core.period import KeyFormatError, first_day
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
+from fryer.fetch.wordpress_newest import newest_file
 from fryer.fetch.wordpress_pages import files_offered, pages_asked
 
 if TYPE_CHECKING:
@@ -17,14 +25,19 @@ if TYPE_CHECKING:
 
 
 def discover(
-    *, client: HttpClient, source: Source, keys: DiscoveredKeys, into: Path
+    *,
+    client: HttpClient,
+    source: Source,
+    keys: DiscoveredKeys | NewestKeys,
+    into: Path,
 ) -> dict[Key, str]:
     """List the keys a source offers now, each with its file's url.
 
-    Read through the run's client, so the listing is fetched as politely as
-    any file, and refused if it is not of the type declared or offers no key:
-    a listing that has changed its layout fails loudly instead of offering
-    nothing.
+    A source whose one key holds a whole series offers that key, at its
+    newest file. Read through the run's client, so the listing is fetched as
+    politely as any file, and refused if it is not of the type declared or
+    offers no key: a listing that has changed its layout fails loudly instead
+    of offering nothing.
     """
     listing = keys.listing
     text = page_text(
@@ -37,15 +50,19 @@ def discover(
     return offered(text=text, source=source, keys=keys)
 
 
-def _asked(*, listing: Listing) -> str:
+def _asked(*, listing: Listing | NewestListing) -> str:
     # A listing of pages asks for as many as WordPress gives itself
-    if isinstance(listing, PageListing):
+    if isinstance(listing, PageListing | NewestListing):
         return pages_asked(listing=listing)
     return listing.url
 
 
-def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str]:
+def offered(
+    *, text: str, source: Source, keys: DiscoveredKeys | NewestKeys
+) -> dict[Key, str]:
     # What a listing's text offers, each key with its file's url
+    if isinstance(keys, NewestKeys):
+        return {ALL_KEY: newest_file(text=text, listing=keys.listing)}
     listing = keys.listing
     if isinstance(listing, ItemListing):
         found = items_offered(text=text, listing=listing, step=keys.step)

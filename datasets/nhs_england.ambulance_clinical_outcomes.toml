@@ -1,0 +1,354 @@
+name = "nhs_england.ambulance_clinical_outcomes"
+description = "How patients England's ambulance services attended fared, each month, by service, region and for England: cardiac arrests and survival, heart attacks (STEMI) and strokes and how soon each was treated, and care bundles for falls and sepsis, from NHS England's Ambulance Clinical Outcomes (AmbCO), part of its Ambulance Quality Indicators; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Ambulance Quality Indicators, Ambulance Clinical Outcomes. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each upload of the series is under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# One key, all, as the series is published whole, each upload a month longer
+# and revising the months before it, under a new name whose link replaces the
+# last. The new upload is found at its new url, which the probe sees moved,
+# so the key is fetched and built again whole: an older upload is kept only
+# as a version of the key, in its history, not apart from it
+[keys]
+kind = "newest"
+# The work area's page, from the statistics site's REST API, as the system
+# indicators': the series' file is its link of AmbCO July 2011 to and the
+# month the series runs to, to a CSV, so the spreadsheet of the same series
+# and the system indicators beside it are passed over. Outcomes are published
+# some months behind the system indicators, as a patient's survival at 30 days
+# needs that long. The series starts where the newest file does, now with
+# April 2011, though its link says July 2011
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=39621&_fields=link,content", media_type = "application/json", names = ["AmbCO July 2011 to %B %Y"], suffix = ".csv" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# A row a month for England, for each of its seven regions and for each
+# ambulance service
+primary_key = ["year", "month", "org_code"]
+
+# In the order of the source's columns
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The month, from 1 to 12
+[table.columns.month]
+dtype = "i64"
+source_name = "Month"
+
+# The region a service reports to, by its code, as Y60; for a region's own
+# row its name, and Eng for England's
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+# The service's ODS code, as RX9, a region's, as Y60, or Eng for England
+[table.columns.org_code]
+dtype = "str"
+source_name = "Org Code"
+
+[table.columns.org_name]
+dtype = "str"
+source_name = "Org Name"
+
+# Each indicator by its code in the source's header, as NHS England's AmbCO
+# specification and its indicator list name them, with the list's
+# description of it. A count is of a month's patients, and a time in minutes,
+# written to as many decimals as a double holds, so hashed to 15 significant
+# digits. The source writes . where it has no value, as for an indicator not
+# collected that month. ROSC is a return of spontaneous circulation, Utstein
+# a subset of cardiac arrests, such as those a bystander saw, STEMI a kind of
+# heart attack, PPCI an angioplasty, and FAST the face, arm and speech test
+# for a stroke
+
+# Cardiac arrest, resuscitation attempted: count. England's row was from
+# 1,819 to 4,220 a month from April 2011 to July 2026, and no region's above
+# 900, so the bounds catch a month in thousands or a series without England's
+# rows
+[table.columns.r1n]
+dtype = "i64"
+source_name = "R1n"
+nulls = ["."]
+bounds = { minimum = [0, 100], maximum = [2000, 20000] }
+
+# Cardiac arrest, ROSC by hospital arrival: count
+[table.columns.r1r]
+dtype = "i64"
+source_name = "R1r"
+nulls = ["."]
+
+# Cardiac arrest, (Utstein) resuscitation attempted: count
+[table.columns.r2n]
+dtype = "i64"
+source_name = "R2n"
+nulls = ["."]
+
+# Cardiac arrest, (Utstein) ROSC by hospital arrival: count
+[table.columns.r2r]
+dtype = "i64"
+source_name = "R2r"
+nulls = ["."]
+
+# Cardiac arrest, resuscitation attempted: count, the patients the survival
+# at 30 days below is of
+[table.columns.r6n]
+dtype = "i64"
+source_name = "R6n"
+nulls = ["."]
+
+# Cardiac arrest, survival at 30 days: count
+[table.columns.r6s]
+dtype = "i64"
+source_name = "R6s"
+nulls = ["."]
+
+# Cardiac arrest, (Utstein) resuscitation attempted: count, the patients the
+# survival at 30 days below is of
+[table.columns.r7n]
+dtype = "i64"
+source_name = "R7n"
+nulls = ["."]
+
+# Cardiac arrest, (Utstein) survival at 30 days: count
+[table.columns.r7s]
+dtype = "i64"
+source_name = "R7s"
+nulls = ["."]
+
+# Cardiac arrest, resuscitated and ROSC on scene: count
+[table.columns.r5n]
+dtype = "i64"
+source_name = "R5n"
+nulls = ["."]
+
+# Cardiac arrest, received post-ROSC care bundle: count
+[table.columns.r5b]
+dtype = "i64"
+source_name = "R5b"
+nulls = ["."]
+
+# Cardiac arrest, inc. not resuscitated: count
+[table.columns.r0n]
+dtype = "i64"
+source_name = "R0n"
+nulls = ["."]
+
+# Stroke, confirmed: count
+[table.columns.k1n]
+dtype = "i64"
+source_name = "K1n"
+nulls = ["."]
+
+# Stroke, 999 call to hospital arrival: mean time, in minutes, from 54.5 to
+# 217.8 in every row, so the bounds catch times in seconds or in hours
+[table.columns.k1m]
+dtype = "f64"
+source_name = "K1m"
+nulls = ["."]
+digits = 15
+bounds = { minimum = [20, 70], maximum = [100, 600] }
+
+# Stroke, 999 call to hospital arrival: median time, in minutes
+[table.columns.k150]
+dtype = "f64"
+source_name = "K150"
+nulls = ["."]
+digits = 15
+
+# Stroke, 999 call to hospital arrival: 90th centile time, in minutes
+[table.columns.k190]
+dtype = "f64"
+source_name = "K190"
+nulls = ["."]
+digits = 15
+
+# Stroke, confirmed and had CT scan: count
+[table.columns.k2n]
+dtype = "i64"
+source_name = "K2n"
+nulls = ["."]
+
+# Stroke, hospital arrival to CT scan: mean time, in minutes
+[table.columns.k2m]
+dtype = "f64"
+source_name = "K2m"
+nulls = ["."]
+digits = 15
+
+# Stroke, hospital arrival to CT scan: median time, in minutes
+[table.columns.k250]
+dtype = "f64"
+source_name = "K250"
+nulls = ["."]
+digits = 15
+
+# Stroke, hospital arrival to CT scan: 90th centile time, in minutes
+[table.columns.k290]
+dtype = "f64"
+source_name = "K290"
+nulls = ["."]
+digits = 15
+
+# Stroke, confirmed and had thrombolysis: count
+[table.columns.k3n]
+dtype = "i64"
+source_name = "K3n"
+nulls = ["."]
+
+# Stroke, hospital arrival to thrombolysis: mean time, in minutes
+[table.columns.k3m]
+dtype = "f64"
+source_name = "K3m"
+nulls = ["."]
+digits = 15
+
+# Stroke, hospital arrival to thrombolysis: median time, in minutes
+[table.columns.k350]
+dtype = "f64"
+source_name = "K350"
+nulls = ["."]
+digits = 15
+
+# Stroke, hospital arrival to thrombolysis: 90th centile time, in minutes
+[table.columns.k390]
+dtype = "f64"
+source_name = "K390"
+nulls = ["."]
+digits = 15
+
+# STEMI, admitted and MI confirmed: count
+[table.columns.m1n]
+dtype = "i64"
+source_name = "M1n"
+nulls = ["."]
+
+# STEMI, from 999 call to PPCI: mean time, in minutes
+[table.columns.m3m]
+dtype = "f64"
+source_name = "M3m"
+nulls = ["."]
+digits = 15
+
+# STEMI, from 999 call to PPCI: 90th centile time, in minutes
+[table.columns.m390]
+dtype = "f64"
+source_name = "M390"
+nulls = ["."]
+digits = 15
+
+# STEMI, admitted and had PPCI: count
+[table.columns.m3n]
+dtype = "i64"
+source_name = "M3n"
+nulls = ["."]
+
+# STEMI, received care bundle: count
+[table.columns.m4b]
+dtype = "i64"
+source_name = "M4b"
+nulls = ["."]
+
+# STEMI, pre-hospital diagnosis: count
+[table.columns.m4n]
+dtype = "i64"
+source_name = "M4n"
+nulls = ["."]
+
+# Falls, received appropriate care bundle: count
+[table.columns.f2b]
+dtype = "i64"
+source_name = "F2b"
+nulls = ["."]
+
+# Falls, aged 65 or over, from less than 2m: count
+[table.columns.f2n]
+dtype = "i64"
+source_name = "F2n"
+nulls = ["."]
+
+# Stroke, received diagnostic bundle: count
+[table.columns.k4b]
+dtype = "i64"
+source_name = "K4b"
+nulls = ["."]
+
+# Stroke, suspected or FAST positive: count
+[table.columns.k4n]
+dtype = "i64"
+source_name = "K4n"
+nulls = ["."]
+
+# Sepsis, received care bundle: count
+[table.columns.p1b]
+dtype = "i64"
+source_name = "P1b"
+nulls = ["."]
+
+# Sepsis, suspected: count
+[table.columns.p1n]
+dtype = "i64"
+source_name = "P1n"
+nulls = ["."]
+
+[table.columns.r3s]
+dtype = "i64"
+source_name = "R3s"
+nulls = ["."]
+
+[table.columns.r3n]
+dtype = "i64"
+source_name = "R3n"
+nulls = ["."]
+
+[table.columns.r4s]
+dtype = "i64"
+source_name = "R4s"
+nulls = ["."]
+
+[table.columns.r4n]
+dtype = "i64"
+source_name = "R4n"
+nulls = ["."]
+
+# Six indicators the indicator list does not describe, named by their codes
+# alone
+
+[table.columns.squ03_5_1_1]
+dtype = "i64"
+source_name = "SQU03_5_1_1"
+nulls = ["."]
+
+[table.columns.squ03_5_1_2]
+dtype = "i64"
+source_name = "SQU03_5_1_2"
+nulls = ["."]
+
+[table.columns.squ03_5_2_1]
+dtype = "i64"
+source_name = "SQU03_5_2_1"
+nulls = ["."]
+
+[table.columns.squ03_5_2_2]
+dtype = "i64"
+source_name = "SQU03_5_2_2"
+nulls = ["."]
+
+[table.columns.squ03_6_1_1]
+dtype = "i64"
+source_name = "SQU03_6_1_1"
+nulls = ["."]
+
+[table.columns.squ03_6_1_2]
+dtype = "i64"
+source_name = "SQU03_6_1_2"
+nulls = ["."]

@@ -4,6 +4,8 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     ItemListing,
     LinkListing,
+    NewestKeys,
+    NewestListing,
     PageListing,
     Source,
     StaticKeys,
@@ -44,6 +46,16 @@ PAGES = DiscoveredKeys(
         start="2026-11",
     ),
 )
+NEWEST = NewestKeys(
+    kind="newest",
+    listing=NewestListing(
+        kind="wordpress_newest",
+        url="https://www.example.org/wp-json/wp/v2/pages?include=7",
+        media_type="application/json",
+        names=("Sales to %B %Y",),
+        suffix=".csv",
+    ),
+)
 STATIC = StaticKeys(kind="static", values=("2026-11",))
 
 
@@ -78,7 +90,9 @@ def test_a_key_in_a_source_url_is_quoted_whole() -> None:
     assert located.url == "https://www.example.org/files/..%2Fx%3Fy%3D1.zip"
 
 
-@pytest.mark.parametrize("keys", [ITEMS, PAGES], ids=["items", "pages"])
+@pytest.mark.parametrize(
+    "keys", [ITEMS, PAGES, NEWEST], ids=["items", "pages", "the newest file"]
+)
 @pytest.mark.parametrize(
     ("listed", "fetched", "url"),
     [
@@ -89,7 +103,7 @@ def test_a_key_in_a_source_url_is_quoted_whole() -> None:
     ids=["listed and fetched before", "listed alone", "fetched before alone"],
 )
 def test_a_listed_file_is_where_it_was_listed_last(
-    keys: DiscoveredKeys, listed: str | None, fetched: str | None, url: str
+    keys: DiscoveredKeys | NewestKeys, listed: str | None, fetched: str | None, url: str
 ) -> None:
     # Where the listing says now, if it said this run; else where it was fetched
     located = locate(
@@ -103,8 +117,12 @@ def test_a_listed_file_is_where_it_was_listed_last(
     assert located == Located(key="2026-11", url=url)
 
 
-@pytest.mark.parametrize("keys", [ITEMS, PAGES], ids=["items", "pages"])
-def test_a_file_neither_listed_nor_fetched_has_no_url(keys: DiscoveredKeys) -> None:
+@pytest.mark.parametrize(
+    "keys", [ITEMS, PAGES, NEWEST], ids=["items", "pages", "the newest file"]
+)
+def test_a_file_neither_listed_nor_fetched_has_no_url(
+    keys: DiscoveredKeys | NewestKeys,
+) -> None:
     with pytest.raises(FetchError) as raised:
         locate(
             source=_source(url=None),

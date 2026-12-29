@@ -341,3 +341,83 @@ def test_pages_give_each_key_its_file_and_a_new_file_is_taken_up(
             asset=OPERATIONS, key="2026", raw=path, location=tmp_path / "built"
         ),
     }
+
+
+FOLLOW_UP = "nhs_england.patient_initiated_follow_up"
+RAW_FOLLOW_UP = f"raw.{FOLLOW_UP}"
+# As asked, with as many pages as WordPress gives at once, which the declared
+# url leaves out
+FOLLOW_UP_PAGE = (
+    "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=107763"
+    "&_fields=link,content&per_page=100"
+)
+EXTRACT = (
+    f"{UPLOADS}/2026/12/PIFU-Activity-by-month-and-provider-data-extract-fixture.csv"
+)
+# The next upload of the whole series, a month longer, under the same name in
+# the folder of the month it went up, its link replacing the last
+NEXT_EXTRACT = (
+    f"{UPLOADS}/2027/01/PIFU-Activity-by-month-and-provider-data-extract-fixture.csv"
+)
+NOVEMBER = (
+    "0A1,Fixture General Hospitals NHS Foundation Trust,Fixture North,0Y1,Acute,"
+    "01/11/2026,9702\r\n"
+)
+
+
+def test_a_series_is_fetched_from_its_newest_file_and_again_from_its_next(
+    tmp_path: Path,
+) -> None:
+    graph = _graph(tmp_path=tmp_path, asset=FOLLOW_UP)
+    listed = (EXAMPLES / FOLLOW_UP / LISTING).read_bytes()
+    assert EXTRACT.encode() in listed
+    moved = listed.replace(EXTRACT.encode(), NEXT_EXTRACT.encode(), 1)
+    data = fixtures(asset=FOLLOW_UP)["all"].read_bytes()
+    later = data + NOVEMBER.encode()
+    routes = Routes(
+        replies={
+            FOLLOW_UP_PAGE: [_page(body=listed), _page(body=moved)],
+            EXTRACT: [_extract(data=data, etag='"2026-12"')],
+            NEXT_EXTRACT: [_extract(data=later, etag='"2027-01"')],
+        }
+    )
+    sleep = sleeper()
+
+    first = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+    asked = len(routes.seen)
+    second = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert first.run.outcome == second.run.outcome == RunOutcome.SUCCEEDED
+    # The one key each time, the second from the new upload, found without a
+    # change to code or config; the old file is not asked after again
+    keys = {(RAW_FOLLOW_UP, "all"), (FOLLOW_UP, "all")}
+    assert set(_built(output=first)) == set(_built(output=second)) == keys
+    fetched = _ledger(tmp_path=tmp_path).read(row_type=FetchRow)
+    assert [(each.key, each.url) for each in fetched] == [
+        ("all", EXTRACT),
+        ("all", NEXT_EXTRACT),
+    ]
+    assert EXTRACT not in routes.places()[asked:]
+    path = tmp_path / "next.csv"
+    path.write_bytes(later)
+    assert dict(_store(tmp_path=tmp_path).resolve(asset=FOLLOW_UP)) == {
+        "all": build(asset=FOLLOW_UP, key="all", raw=path, location=tmp_path / "built")
+    }
+    assert [step.outcome for step in _listing_steps(tmp_path=tmp_path)] == [
+        StepOutcome.SUCCEEDED,
+        StepOutcome.SUCCEEDED,
+    ]
+
+
+def test_the_one_key_of_a_series_is_declared_not_discovered(tmp_path: Path) -> None:
+    # Whatever its listing offered, so no discovered keys are given for it
+    graph = _graph(tmp_path=tmp_path, asset=FOLLOW_UP)
+    listing = Listed(
+        asset=RAW_FOLLOW_UP,
+        started_at=START,
+        ended_at=START,
+        offered={"all": EXTRACT},
+        error=None,
+    )
+
+    assert discovered_keys(graph=graph, listed=(listing,), snapshot={}) == {}

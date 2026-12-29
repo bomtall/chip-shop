@@ -1,0 +1,667 @@
+name = "nhs_england.continuing_healthcare"
+description = "NHS continuing healthcare (CHC) and NHS-funded nursing care (FNC) in England each quarter, for England, its regions, ICBs and sub-ICB locations: the people eligible, standard and fast track, referrals and how many were completed within 28 days, assessments and their outcomes, decision support tools and local resolutions, each also per 50,000 adults, from NHS England's CHC and FNC data file; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, NHS Continuing Healthcare and NHS-funded Nursing Care. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each upload of the series is under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# One key, all, as the series is published whole, each quarter's upload a
+# quarter longer, under a new name whose link replaces the last. The new
+# upload is found at its new url, which the probe sees moved, so the key is
+# fetched and built again whole: an older upload is kept only as a version of
+# the key, in its history, not apart from it
+[keys]
+kind = "newest"
+# The work area's page, from the statistics site's REST API: the series' file
+# is its link of CHC and FNC – Data File, to a CSV, so the quarterly
+# workbooks, the national time series and the metadata beside it are passed
+# over. The name says no period, as quarters of financial years have no
+# strftime code, so a second file so named fails the listing. The series
+# starts where the newest file does, now with Q1 2017-18, every quarter given
+# for today's ICBs and sub-ICB locations
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=64067&_fields=link,content", media_type = "application/json", names = ["CHC and FNC – Data File"], suffix = ".csv" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# A row a quarter for England and for each region, ICB and sub-ICB location
+primary_key = ["time_period", "organisation_code"]
+
+# In the order of the source's columns
+
+# The quarter of the financial year, as 2026/27 Q2
+[table.columns.time_period]
+dtype = "str"
+source_name = "TimePeriod"
+
+# National, Region, ICB or Sub ICB Location
+[table.columns.organisation_type]
+dtype = "str"
+source_name = "Organisation_Type"
+
+# England's code E1, a region's, as Y56, an ICB's, as QE1, or a sub-ICB
+# location's, as 01A
+[table.columns.organisation_code]
+dtype = "str"
+source_name = "Organisation_Code"
+
+# A region's name in capitals, ending with a space, as the source writes it
+[table.columns.organisation_name]
+dtype = "str"
+source_name = "Organisation_Name"
+
+# Each measure as the source's metadata describes it, a count or, ending in
+# per_50k, the count per 50,000 adults, written to as many decimals as a
+# double holds, so hashed to 15 significant digits, as is every share and
+# rate. The source writes null where it has no value, as for a measure not
+# yet or no longer collected
+
+# Number eligible for standard CHC (snapshot as at the end of the quarter)
+[table.columns.eligible_standard]
+dtype = "i64"
+source_name = "EligStd_Snp"
+
+# Number eligible for standard CHC per 50,000 population (snapshot as at the
+# end of the quarter)
+[table.columns.eligible_standard_per_50k]
+dtype = "f64"
+source_name = "EligStd_Snp_50K"
+digits = 15
+
+# Number eligible for fast track CHC (snapshot as at the end of the quarter)
+[table.columns.eligible_fast_track]
+dtype = "i64"
+source_name = "EligFT_Snp"
+
+# Number eligible for fast track CHC per 50,000 population (snapshot as at the
+# end of the quarter)
+[table.columns.eligible_fast_track_per_50k]
+dtype = "f64"
+source_name = "EligFT_Snp_50K"
+digits = 15
+
+# Total number eligible for CHC (snapshot as at the end of the quarter).
+# England's row was from 46,759 to 57,215 a quarter from Q1 2017-18 to Q2
+# 2026-27, and no region's above 11,790, so the bounds catch a quarter in
+# thousands or a series without England's rows
+[table.columns.eligible_total]
+dtype = "i64"
+source_name = "EligTotal_Snp"
+bounds = { minimum = [0, 1000], maximum = [20000, 500000] }
+
+# Total number eligible for CHC per 50,000 population (snapshot as at the end
+# of the quarter)
+[table.columns.eligible_total_per_50k]
+dtype = "f64"
+source_name = "EligTotal_Snp_50K"
+digits = 15
+
+# Total number eligible for funded nursing care (snapshot as at the end of the
+# quarter)
+[table.columns.eligible_fnc]
+dtype = "i64"
+source_name = "EligFNC"
+
+# Total number eligible for funded nursing care per 50,000 population (snapshot
+# as at the end of the quarter)
+[table.columns.eligible_fnc_per_50k]
+dtype = "f64"
+source_name = "EligFNC_50K"
+digits = 15
+
+# Number of incomplete standard CHC referrals exceeding 28 days by up to 2
+# weeks
+[table.columns.referrals_over_28_days_by_up_to_2_weeks]
+dtype = "i64"
+source_name = "RefsExc28d_2wks"
+
+# Number of incomplete standard CHC referrals exceeding 28 days by up to 2
+# weeks per 50,000 population
+[table.columns.referrals_over_28_days_by_up_to_2_weeks_per_50k]
+dtype = "f64"
+source_name = "RefsExc28d_2wks_50K"
+digits = 15
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 2
+# up to 4 weeks
+[table.columns.referrals_over_28_days_by_2_to_4_weeks]
+dtype = "i64"
+source_name = "RefsExc28d_2_4wks"
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 2
+# up to 4 weeks per 50,000 population
+[table.columns.referrals_over_28_days_by_2_to_4_weeks_per_50k]
+dtype = "f64"
+source_name = "RefsExc28d_2_4wks_50K"
+digits = 15
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 4
+# up to 12 weeks
+[table.columns.referrals_over_28_days_by_4_to_12_weeks]
+dtype = "i64"
+source_name = "RefsExc28d_4_12wks"
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 4
+# up to 12 weeks per 50,000 population
+[table.columns.referrals_over_28_days_by_4_to_12_weeks_per_50k]
+dtype = "f64"
+source_name = "RefsExc28d_4_12wks_50K"
+digits = 15
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 12
+# up to 26 weeks
+[table.columns.referrals_over_28_days_by_12_to_26_weeks]
+dtype = "i64"
+source_name = "RefsExc28d_12_26wks"
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 12
+# up to 26 weeks per 50,000 population
+[table.columns.referrals_over_28_days_by_12_to_26_weeks_per_50k]
+dtype = "f64"
+source_name = "RefsExc28d_12_26wks_50K"
+digits = 15
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 26
+# weeks
+[table.columns.referrals_over_28_days_by_over_26_weeks]
+dtype = "i64"
+source_name = "RefsExc28d_26+wks"
+
+# Number of incomplete standard CHC referrals exceeding 28 days by more than 26
+# weeks per 50,000 population
+[table.columns.referrals_over_28_days_by_over_26_weeks_per_50k]
+dtype = "f64"
+source_name = "RefsExc28d_26+wks_50K"
+digits = 15
+
+# Total number of incomplete standard CHC referrals exceeding 28 days
+[table.columns.referrals_over_28_days]
+dtype = "i64"
+source_name = "RefsExc28d"
+
+# Total number of incomplete standard CHC referrals exceeding 28 days per
+# 50,000 population
+[table.columns.referrals_over_28_days_per_50k]
+dtype = "f64"
+source_name = "RefsExc28d_50K"
+digits = 15
+
+# Number eligible for standard CHC (year to date)
+[table.columns.eligible_standard_year_to_date]
+dtype = "i64"
+source_name = "EligStd_YTD"
+
+# Number eligible for standard CHC per 50,000 population (year to date)
+[table.columns.eligible_standard_year_to_date_per_50k]
+dtype = "f64"
+source_name = "EligStd_YTD_50K"
+digits = 15
+
+# Number eligible for fast track CHC (year to date)
+[table.columns.eligible_fast_track_year_to_date]
+dtype = "i64"
+source_name = "EligFT_YTD"
+
+# Number eligible for fast track CHC per 50,000 population (year to date)
+[table.columns.eligible_fast_track_year_to_date_per_50k]
+dtype = "f64"
+source_name = "EligFT_YTD_50K"
+digits = 15
+
+# Total number eligible for CHC (year to date)
+[table.columns.eligible_total_year_to_date]
+dtype = "i64"
+source_name = "EligTotal_YTD"
+
+# Total number eligible for CHC per 50,000 population (year to date)
+[table.columns.eligible_total_year_to_date_per_50k]
+dtype = "f64"
+source_name = "EligTotal_YTD_50K"
+digits = 15
+
+# Total number eligible for funded nursing care (year to date)
+[table.columns.eligible_fnc_year_to_date]
+dtype = "i64"
+source_name = "EligFNC_YTD"
+
+# Total number eligible for funded nursing care per 50,000 population (year to
+# date)
+[table.columns.eligible_fnc_year_to_date_per_50k]
+dtype = "f64"
+source_name = "EligFNC_YTD_50K"
+digits = 15
+
+# Number of personal health budgets (year to date); no longer collected from Q1
+# 2018/19 onwards
+[table.columns.personal_health_budgets]
+dtype = "i64"
+source_name = "TotalPHBs"
+nulls = ["null"]
+
+# Number of personal health budgets per 50,000 population (year to date); no
+# longer collected from Q1 2018/19 onwards
+[table.columns.personal_health_budgets_per_50k]
+dtype = "f64"
+source_name = "TotalPHBs_50K"
+nulls = ["null"]
+digits = 15
+
+# Number of direct payments (year to date); no longer collected from Q1 2018/19
+# onwards
+[table.columns.direct_payments]
+dtype = "i64"
+source_name = "PHB_DirPmts"
+nulls = ["null"]
+
+# Number of direct payments per 50,000 population (year to date); no longer
+# collected from Q1 2018/19 onwards
+[table.columns.direct_payments_per_50k]
+dtype = "f64"
+source_name = "PHBs_DirPmts_50K"
+nulls = ["null"]
+digits = 15
+
+# Number of new standard referrals
+[table.columns.new_referrals_standard]
+dtype = "i64"
+source_name = "NewRefsStd"
+
+# Number of new standard referrals per 50,000 population
+[table.columns.new_referrals_standard_per_50k]
+dtype = "f64"
+source_name = "NewRefsStd_50K"
+digits = 15
+
+# Number of new fast track referrals
+[table.columns.new_referrals_fast_track]
+dtype = "i64"
+source_name = "NewRefsFT"
+
+# Number of new fast track referrals per 50,000 population
+[table.columns.new_referrals_fast_track_per_50k]
+dtype = "f64"
+source_name = "NewRefsFT_50K"
+digits = 15
+
+# Total number of new referrals. England's row was from 20,833 to 48,672 a
+# quarter, and no region's above 10,446
+[table.columns.new_referrals_total]
+dtype = "i64"
+source_name = "NewRefsTotal"
+bounds = { minimum = [0, 100], maximum = [20000, 500000] }
+
+# Total number of new referrals per 50,000 population
+[table.columns.new_referrals_total_per_50k]
+dtype = "f64"
+source_name = "NewRefsTotal_50K"
+digits = 15
+
+# Number of standard referrals completed
+[table.columns.referrals_completed_standard]
+dtype = "i64"
+source_name = "RefsComplStd"
+
+# Number of standard referrals completed per 50,000 population
+[table.columns.referrals_completed_standard_per_50k]
+dtype = "f64"
+source_name = "RefsComplStd_50K"
+digits = 15
+
+# Number of fast track referrals completed
+[table.columns.referrals_completed_fast_track]
+dtype = "i64"
+source_name = "RefsComplFT"
+
+# Number of fast track referrals completed per 50,000 population
+[table.columns.referrals_completed_fast_track_per_50k]
+dtype = "f64"
+source_name = "RefsComplFT_50K"
+digits = 15
+
+# Total number of referrals completed
+[table.columns.referrals_completed_total]
+dtype = "i64"
+source_name = "TotalRefsCompl"
+
+# Total number of referrals completed per 50,000 population
+[table.columns.referrals_completed_total_per_50k]
+dtype = "f64"
+source_name = "TotalRefsCompl_50K"
+digits = 15
+
+# Number of standard referrals completed within 28 days
+[table.columns.referrals_completed_within_28_days]
+dtype = "i64"
+source_name = "RefsCompl28d"
+
+# Number of standard referrals completed within 28 days per 50,000 population
+[table.columns.referrals_completed_within_28_days_per_50k]
+dtype = "f64"
+source_name = "RefsCompl28d_50K"
+digits = 15
+
+# Proportion of standard referrals completed within 28 days, a share of one:
+# from 0 to 1.045 in every row, a few small areas' above 1, so the bounds
+# catch a share written as a percentage
+[table.columns.share_referrals_completed_within_28_days]
+dtype = "f64"
+source_name = "Percentage_RefsCompl28d"
+digits = 15
+bounds = { minimum = [0, 0.5], maximum = [0.5, 1.5] }
+
+# Number of standard assessments completed
+[table.columns.assessments_completed_standard]
+dtype = "i64"
+source_name = "AssmtsComplStd"
+
+# Number of standard assessments completed per 50,000 population
+[table.columns.assessments_completed_standard_per_50k]
+dtype = "f64"
+source_name = "AssmtsComplStd_50K"
+digits = 15
+
+# Number of fast track assessments completed
+[table.columns.assessments_completed_fast_track]
+dtype = "i64"
+source_name = "AssmtsComplFT"
+
+# Number of fast track assessments completed per 50,000 population
+[table.columns.assessments_completed_fast_track_per_50k]
+dtype = "f64"
+source_name = "AssmtsComplFT_50K"
+digits = 15
+
+# Total number of assessments completed
+[table.columns.assessments_completed_total]
+dtype = "i64"
+source_name = "TotalAssmtsCompl"
+
+# Total number of assessments completed per 50,000 population
+[table.columns.assessments_completed_total_per_50k]
+dtype = "f64"
+source_name = "TotalAssmtsCompl_50K"
+digits = 15
+
+# Number of standard assessments found to be eligible
+[table.columns.assessed_eligible_standard]
+dtype = "i64"
+source_name = "AssdEligibleStd"
+
+# Number of standard assessments found to be eligible per 50,000 population
+[table.columns.assessed_eligible_standard_per_50k]
+dtype = "f64"
+source_name = "AssdEligibleStd_50K"
+digits = 15
+
+# Number of fast track assessments found to be eligible
+[table.columns.assessed_eligible_fast_track]
+dtype = "i64"
+source_name = "AssdEligibleFT"
+
+# Number of fast track assessments found to be eligible per 50,000 population
+[table.columns.assessed_eligible_fast_track_per_50k]
+dtype = "f64"
+source_name = "AssdEligibleFT_50K"
+digits = 15
+
+# Total number of assessments found to be eligible
+[table.columns.assessed_eligible_total]
+dtype = "i64"
+source_name = "TotalAssdEligible"
+
+# Total number of assessments found to be eligible per 50,000 population
+[table.columns.assessed_eligible_total_per_50k]
+dtype = "f64"
+source_name = "TotalAssdEligible_50K"
+digits = 15
+
+# Number of standard assessments found not to be eligible
+[table.columns.assessed_not_eligible_standard]
+dtype = "i64"
+source_name = "AssdNotEligStd"
+
+# Number of standard assessments found not to be eligible per 50,000 population
+[table.columns.assessed_not_eligible_standard_per_50k]
+dtype = "f64"
+source_name = "AssdNotEligStd_50K"
+digits = 15
+
+# Number of fast track assessments found not to be eligible
+[table.columns.assessed_not_eligible_fast_track]
+dtype = "i64"
+source_name = "AssdNotEligFT"
+
+# Number of fast track assessments found not to be eligible per 50,000
+# population
+[table.columns.assessed_not_eligible_fast_track_per_50k]
+dtype = "f64"
+source_name = "AssdNotEligFT_50K"
+digits = 15
+
+# Total number of assessments found not to be eligible
+[table.columns.assessed_not_eligible_total]
+dtype = "i64"
+source_name = "TotalAssdNotElig"
+
+# Total number of assessments found not to be eligible per 50,000 population
+[table.columns.assessed_not_eligible_total_per_50k]
+dtype = "f64"
+source_name = "TotalAssdNotElig_50K"
+digits = 15
+
+# Number of standard assessments found to be no longer eligible
+[table.columns.no_longer_eligible_standard]
+dtype = "i64"
+source_name = "NoLongerEligStd"
+
+# Number of standard assessments found to be no longer eligible per 50,000
+# population
+[table.columns.no_longer_eligible_standard_per_50k]
+dtype = "f64"
+source_name = "NoLongerEligStd_50K"
+digits = 15
+
+# Number of fast track assessments found to be no longer eligible
+[table.columns.no_longer_eligible_fast_track]
+dtype = "i64"
+source_name = "NoLongerEligFT"
+
+# Number of fast track assessments found to be no longer eligible per 50,000
+# population
+[table.columns.no_longer_eligible_fast_track_per_50k]
+dtype = "f64"
+source_name = "NoLongerEligFT_50K"
+digits = 15
+
+# Total number of assessments found to be no longer eligible
+[table.columns.no_longer_eligible_total]
+dtype = "i64"
+source_name = "TotalNoLongerElig"
+
+# Total number of assessments found to be no longer eligible per 50,000
+# population
+[table.columns.no_longer_eligible_total_per_50k]
+dtype = "f64"
+source_name = "TotalNoLongerElig_50K"
+digits = 15
+
+# Assessment conversion rate for standard CHC - total number of people agreed
+# eligible in the quarter as a percentage of the total number of people
+# assessed in the quarter
+[table.columns.assessment_conversion_rate_standard]
+dtype = "f64"
+source_name = "AssmtConvRateStd"
+digits = 15
+
+# Assessment conversion rate for fast track CHC - total number of people agreed
+# eligible in the quarter as a percentage of the total number of people
+# assessed in the quarter
+[table.columns.assessment_conversion_rate_fast_track]
+dtype = "f64"
+source_name = "AssmtConvRateFT"
+digits = 15
+
+# Referral conversion rate for standard CHC - total number of people agreed
+# eligible in the quarter as a percentage of the total number of referrals
+# completed in the quarter
+[table.columns.referral_conversion_rate_standard]
+dtype = "f64"
+source_name = "RefConvRateStd"
+digits = 15
+
+# Referral conversion rate for fast track CHC - total number of people agreed
+# eligible in the quarter as a percentage of the total number of referrals
+# completed in the quarter
+[table.columns.referral_conversion_rate_fast_track]
+dtype = "f64"
+source_name = "RefConvRateFT"
+digits = 15
+
+# Number of Decision Support Tools (DSTs) completed in the quarter
+[table.columns.decision_support_tools]
+dtype = "i64"
+source_name = "TotalDSTs"
+
+# Number of Decision Support Tools (DSTs) completed per 50,000 population in
+# the quarter
+[table.columns.decision_support_tools_per_50k]
+dtype = "f64"
+source_name = "TotalDSTs_50K"
+digits = 15
+
+# Number of Decision Support Tools (DSTs) completed in an acute setting in the
+# quarter
+[table.columns.decision_support_tools_acute]
+dtype = "i64"
+source_name = "DSTsAcute"
+
+# Number of Decision Support Tools (DSTs) completed in an acute setting per
+# 50,000 population in the quarter
+[table.columns.decision_support_tools_acute_per_50k]
+dtype = "f64"
+source_name = "DSTsAcute_50K"
+digits = 15
+
+# Proportion of Decision Support Tools (DSTs) completed in an acute setting in
+# the quarter
+[table.columns.share_decision_support_tools_acute]
+dtype = "f64"
+source_name = "Percentage_DSTsAcute"
+digits = 15
+
+# Count of the GP-registered adult population (aged 18 or over) as a snapshot
+# taken the day after completion of the previous quarter. Written as a decimal
+# with an exponent in England's row, as 5.1149171E7, so read as a float;
+# England's was from 46.5 to 51.5 million
+[table.columns.population_18_and_over]
+dtype = "f64"
+source_name = "Population_18+"
+digits = 15
+bounds = { minimum = [10000, 1000000], maximum = [20000000, 100000000] }
+
+# Number of Local Resolution requests completed in the quarter; new data item
+# from Q1 2018/19 onwards
+[table.columns.local_resolutions]
+dtype = "i64"
+source_name = "LocalResTotal"
+nulls = ["null"]
+
+# Number of Local Resolution requests completed per 50,000 population in the
+# quarter; new data item from Q1 2018/19 onwards
+[table.columns.local_resolutions_per_50k]
+dtype = "f64"
+source_name = "LocalResTotal_50K"
+nulls = ["null"]
+digits = 15
+
+# Number of Local Resolution requests completed in the quarter resulting in
+# eligibility; new data item from Q1 2018/19 onwards
+[table.columns.local_resolutions_eligible]
+dtype = "i64"
+source_name = "LocalResEligible"
+nulls = ["null"]
+
+# Number of Local Resolution requests completed per 50,000 population in the
+# quarter resulting in eligibility; new data item from Q1 2018/19 onwards
+[table.columns.local_resolutions_eligible_per_50k]
+dtype = "f64"
+source_name = "LocalResEligible_50K"
+nulls = ["null"]
+digits = 15
+
+# Percentage of Local Resolution requests completed in the quarter resulting in
+# eligibility; new data item from Q1 2018/19 onwards
+[table.columns.share_local_resolutions_eligible]
+dtype = "f64"
+source_name = "Percentage_LocalResEligible"
+nulls = ["null"]
+digits = 15
+
+# Number of incomplete Local Resolution requests as at the end of the quarter;
+# new data item from Q1 2018/19 onwards
+[table.columns.local_resolutions_incomplete]
+dtype = "i64"
+source_name = "IncompLocalRes"
+nulls = ["null"]
+
+# Number of incomplete Local Resolution requests per 50,000 population as at
+# the end of the quarter; new data item from Q1 2018/19 onwards
+[table.columns.local_resolutions_incomplete_per_50k]
+dtype = "f64"
+source_name = "IncompLocalRes_50K"
+nulls = ["null"]
+digits = 15
+
+# Number of Previously Unassessed Periods of Care (PUPoC) assessed as eligible
+# (year to date); new data item from Q1 2018/19 onwards
+[table.columns.eligible_previously_unassessed_year_to_date]
+dtype = "i64"
+source_name = "EligPUPoC_YTD"
+
+# Number of Previously Unassessed Periods of Care (PUPoC) assessed as eligible
+# per 50,000 population (year to date); new data item from Q1 2018/19 onwards
+[table.columns.eligible_previously_unassessed_year_to_date_per_50k]
+dtype = "f64"
+source_name = "EligPUPoC_YTD_50K"
+digits = 15
+
+# Number of standard referrals discounted
+[table.columns.referrals_discounted_standard]
+dtype = "i64"
+source_name = "NumberRefsDiscStd"
+
+# Number of standard referrals discounted per 50,000 population in the quarter
+[table.columns.referrals_discounted_standard_per_50k]
+dtype = "f64"
+source_name = "NumberRefsDiscStd_50K"
+digits = 15
+
+# Number of fast track referrals discounted
+[table.columns.referrals_discounted_fast_track]
+dtype = "i64"
+source_name = "NumberRefsDiscFT"
+
+# Number of fast track referrals discounted per 50,000 population in the
+# quarter
+[table.columns.referrals_discounted_fast_track_per_50k]
+dtype = "f64"
+source_name = "NumberRefsDiscFT_50K"
+digits = 15
+
+# Number of total referrals discounted
+[table.columns.referrals_discounted_total]
+dtype = "i64"
+source_name = "NumberTotalRefsDisc"
+
+# Number of total referrals discounted per 50,000 population in the quarter
+[table.columns.referrals_discounted_total_per_50k]
+dtype = "f64"
+source_name = "NumberTotalRefsDisc_50K"
+digits = 15

@@ -7,6 +7,8 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     ItemListing,
     LinkListing,
+    NewestKeys,
+    NewestListing,
     PageListing,
     Source,
 )
@@ -206,7 +208,21 @@ LISTED_PAGES = DiscoveredKeys(
 )
 
 
-def _discover_pages(*, html: str, into: Path) -> dict[str, str]:
+NEWEST = NewestKeys(
+    kind="newest",
+    listing=NewestListing(
+        kind="wordpress_newest",
+        url=PAGES,
+        media_type=JSON,
+        names=("Sales to %B %Y",),
+        suffix=".csv",
+    ),
+)
+
+
+def _discover_pages(
+    *, html: str, into: Path, keys: DiscoveredKeys | NewestKeys
+) -> dict[str, str]:
     body = json.dumps(
         [{"link": "https://www.example.org/sales/", "content": {"rendered": html}}]
     )
@@ -218,15 +234,13 @@ def _discover_pages(*, html: str, into: Path) -> dict[str, str]:
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        return discover(
-            client=client, source=_source(url=None), keys=LISTED_PAGES, into=into
-        )
+        return discover(client=client, source=_source(url=None), keys=keys, into=into)
 
 
 def test_pages_offer_each_month_at_the_file_its_link_gives(tmp_path: Path) -> None:
     html = '<a href="/files/n-x1.csv">Monthly sales November 2025 (CSV, 28KB)</a>'
 
-    found = _discover_pages(html=html, into=tmp_path)
+    found = _discover_pages(html=html, into=tmp_path, keys=LISTED_PAGES)
 
     assert found == {"2025-11": "https://www.example.org/files/n-x1.csv"}
     assert list(tmp_path.iterdir()) == []
@@ -236,6 +250,32 @@ def test_pages_that_link_to_no_month_fail_the_listing(tmp_path: Path) -> None:
     html = '<a href="/files/n-x1.xls">Monthly sales November 2025 (XLS)</a>'
 
     with pytest.raises(FetchError) as raised:
-        _discover_pages(html=html, into=tmp_path)
+        _discover_pages(html=html, into=tmp_path, keys=LISTED_PAGES)
 
     assert f"{PAGES} links to no file named as a month key" in str(raised.value)
+
+
+def test_pages_offer_the_one_key_of_a_series_at_its_newest_file(
+    tmp_path: Path,
+) -> None:
+    # Asked for every page at once, as a listing of pages is
+    html = (
+        '<a href="/files/s-y2.csv">Sales to December 2025 (CSV)</a>'
+        '<a href="/files/s-x1.csv">Sales to November 2025 (CSV)</a>'
+    )
+
+    found = _discover_pages(html=html, into=tmp_path, keys=NEWEST)
+
+    assert found == {"all": "https://www.example.org/files/s-y2.csv"}
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pages_that_link_to_no_file_of_the_series_fail_the_listing(
+    tmp_path: Path,
+) -> None:
+    html = '<a href="/files/s-x1.xlsx">Sales to November 2025 (XLSX)</a>'
+
+    with pytest.raises(FetchError) as raised:
+        _discover_pages(html=html, into=tmp_path, keys=NEWEST)
+
+    assert f"{PAGES} links to no .csv file named as Sales to %B %Y" in str(raised.value)

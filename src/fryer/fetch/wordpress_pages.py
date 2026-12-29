@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import date
 
-    from fryer.core.declaration import Key, PageListing
+    from fryer.core.declaration import Key, NewestListing, PageListing
     from fryer.core.period import Step
 
 # The most pages the WordPress REST API answers with at once, which the listing
@@ -36,7 +36,15 @@ class _File:
     url: str
 
 
-def pages_asked(*, listing: PageListing) -> str:
+@dataclass(frozen=True, kw_only=True)
+class NamedFile:
+    # A file a link goes to, and the day its text names: the first of its
+    # period, or one day alike for every link of a name of no period
+    day: date
+    url: str
+
+
+def pages_asked(*, listing: PageListing | NewestListing) -> str:
     # Every page at once, as many as WordPress gives, which the declared url
     # leaves out, so the most is said here alone
     parts = urlsplit(listing.url)
@@ -68,14 +76,24 @@ def files_offered(*, text: str, listing: PageListing, step: Step) -> dict[Key, s
 def _linked(
     *, text: str, listing: PageListing, step: Step, start: int
 ) -> Iterator[_File]:
+    for file in named_files(text=text, listing=listing):
+        if (period := period_on(step=step, day=file.day)) >= start:
+            yield _File(period=period, url=file.url)
+
+
+def named_files(
+    *, text: str, listing: PageListing | NewestListing
+) -> Iterator[NamedFile]:
+    # Every file the pages link to whose url ends as the listing says and
+    # whose link's text starts with what one of its names reads
     for page in _pages(text=text, url=listing.url):
         for link in links_in(html=page.html):
             url = urljoin(page.link, link.href)
             if not urlsplit(url).path.endswith(listing.suffix):
                 continue
             day = _named(text=link.text, names=listing.names)
-            if day is not None and (period := period_on(step=step, day=day)) >= start:
-                yield _File(period=period, url=url)
+            if day is not None:
+                yield NamedFile(day=day, url=url)
 
 
 def _refuse_doubles(
