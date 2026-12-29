@@ -5,6 +5,7 @@ import polars as pl
 import pytest
 
 from fryer.derive.schools import (
+    COUNCIL_CODES,
     SECTORS,
     Headline,
     Level,
@@ -14,6 +15,7 @@ from fryer.derive.schools import (
     percentiles,
 )
 from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS
+from tests.derive.regions import ENGLAND, NORTH_EAST, SOUTH_EAST
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
@@ -21,14 +23,38 @@ if TYPE_CHECKING:
 
 # As the directory codes a postcode in a county and its district, one in a
 # unitary authority, which has no county, and one with no grid reference
-NORTH, SOUTH = "E12000001", "E12000008"
+NORTH, SOUTH = NORTH_EAST, SOUTH_EAST
 COUNTY, DISTRICT, UNITARY = "E10999001", "E07999001", "E06999001"
-DIRECTORY = pl.LazyFrame(
-    {
-        "county_code": [COUNTY, "E99999999", None],
-        "local_authority_district_code": [DISTRICT, UNITARY, None],
-        "region_code": [NORTH, SOUTH, None],
-    }
+
+
+@dataclass(frozen=True, kw_only=True)
+class Postcode:
+    # As the directory places a postcode in a county, a district and a region
+    county: str | None
+    district: str | None
+    region: str | None
+
+
+def _directory(*, postcodes: Sequence[Postcode]) -> pl.LazyFrame:
+    return pl.LazyFrame(
+        {
+            "county_code": [each.county for each in postcodes],
+            "local_authority_district_code": [each.district for each in postcodes],
+            "region_code": [each.region for each in postcodes],
+            "country_code": [ENGLAND] * len(postcodes),
+        },
+        schema=dict.fromkeys(
+            (*COUNCIL_CODES, "region_code", "country_code"), pl.String
+        ),
+    )
+
+
+DIRECTORY = _directory(
+    postcodes=[
+        Postcode(county=COUNTY, district=DISTRICT, region=NORTH),
+        Postcode(county="E99999999", district=UNITARY, region=SOUTH),
+        Postcode(county=None, district=None, region=None),
+    ]
 )
 
 
@@ -70,10 +96,14 @@ def _results(*, results: Sequence[Result]) -> pl.LazyFrame:
 
 
 def _ranked(*, results: Sequence[Result]) -> pl.DataFrame:
+    return _ranked_by(results=results, directory=DIRECTORY)
+
+
+def _ranked_by(*, results: Sequence[Result], directory: pl.LazyFrame) -> pl.DataFrame:
     return (
         percentiles(
             key_stage_4_school_performance=_results(results=results),
-            postcode_directory=DIRECTORY,
+            postcode_directory=directory,
         )
         .collect()
         .sort("year", "school_urn")
@@ -81,10 +111,14 @@ def _ranked(*, results: Sequence[Result]) -> pl.DataFrame:
 
 
 def _areas(*, results: Sequence[Result]) -> pl.DataFrame:
+    return _areas_by(results=results, directory=DIRECTORY)
+
+
+def _areas_by(*, results: Sequence[Result], directory: pl.LazyFrame) -> pl.DataFrame:
     return (
         by_area(
             key_stage_4_school_performance=_results(results=results),
-            postcode_directory=DIRECTORY,
+            postcode_directory=directory,
         )
         .collect()
         .sort("year", "area_code", "measure")
@@ -218,6 +252,39 @@ def test_a_council_is_placed_by_its_county_or_by_its_own_district() -> None:
         (1, NORTH),
         (2, SOUTH),
         (3, None),
+    ]
+
+
+def test_a_council_the_directory_places_in_two_regions_counts_its_schools_once() -> (
+    None
+):
+    # Two of its postcodes in the north and one in the south, so it is in the
+    # north, and no school is listed twice nor counted in both regions
+    split = _directory(
+        postcodes=[
+            Postcode(county=COUNTY, district=DISTRICT, region=NORTH),
+            Postcode(county=COUNTY, district=DISTRICT, region=NORTH),
+            Postcode(county=COUNTY, district="E07999002", region=SOUTH),
+        ]
+    )
+    results = [Result(urn=urn, attainment8=f"{40 + urn}.0") for urn in (1, 2, 3)]
+
+    ranked = _ranked_by(results=results, directory=split)
+    areas = _areas_by(results=results, directory=split).filter(
+        pl.col("measure") == Headline.ATTAINMENT8
+    )
+
+    assert ranked.select("school_urn", "region_code").rows() == [
+        (1, NORTH),
+        (2, NORTH),
+        (3, NORTH),
+    ]
+    assert ranked[
+        percentile_of(measure=Headline.ATTAINMENT8)
+    ].to_list() == pytest.approx([1 / 6, 1 / 2, 5 / 6])
+    assert areas.select("level", "area_code", "schools").rows() == [
+        (Level.LOCAL_AUTHORITY, COUNTY, 3),
+        (Level.REGION, NORTH, 3),
     ]
 
 

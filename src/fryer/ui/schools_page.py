@@ -8,24 +8,21 @@ import polars as pl
 from fryer.core.load import load_declaration
 from fryer.derive.schools import Headline, Sector
 from fryer.run.code import table_of
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import schools as ranks
-from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
+from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import Measure, Titled, Unit, area_map, yearly_lines
 from fryer.ui.dashboard import (
     NO_VALUE,
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
-from fryer.ui.house_prices import name_of
 from fryer.ui.html import html_table, shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
+from fryer.ui.regions import name_of
 from fryer.ui.written import percent, whole
 
 if TYPE_CHECKING:
@@ -34,6 +31,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Secondary schools in England"
 # The address's query names the view, so it can be bookmarked or sent
@@ -102,43 +101,25 @@ class Picked:
 
 
 def schools_view(*, root: Path, datasets: Path) -> Schools | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until both aggregates are published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
-        return None
-    percentiles, by_area = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in (ranks.PERCENTILES, ranks.BY_AREA)
+    # None until both aggregates are published
+    reads = dashboard_reads(
+        root=root, datasets=datasets, aggregates=(ranks.PERCENTILES, ranks.BY_AREA)
     )
-    if percentiles is None or by_area is None:
+    if reads is None:
         return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in (ranks.PERCENTILES, ranks.BY_AREA)
-    }
-    shown_declarations = (
-        dict(declarations)
-        if outlines is None
-        else declarations
-        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
-    )
+    percentiles, by_area = reads.aggregates
     return Schools(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         percentiles=percentiles,
         by_area=by_area,
         schools=ranks.newest_rows(root=root, published=percentiles),
         areas_ranked=ranks.newest_rows(root=root, published=by_area),
-        declarations=tuple(shown_declarations.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
         types=_types(datasets=datasets),
-        outlines=outlines,
-        areas=None
-        if outlines is None
-        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+        outlines=reads.outlines,
+        areas=reads.areas,
     )
 
 
@@ -402,7 +383,10 @@ def _areas(*, view: Schools, picked: Picked) -> list[object]:
     heading = "## Councils and regions\n\n"
     if regions.is_empty():
         return [mo.md(f"{heading}No school was ranked on {named} in {year}.")]
-    text = heading + regions_text(regions=regions, named=named, year=year)
+    provisional = _if_provisional(view=view, years=(picked.year,))
+    text = heading + regions_text(
+        regions=regions, named=named, year=year, provisional=provisional
+    )
     region = ranks.listed(schools=view.schools, urn=picked.urn).region_code
     councils = ranks.council_medians(
         schools=view.schools,
@@ -411,7 +395,6 @@ def _areas(*, view: Schools, picked: Picked) -> list[object]:
         measure=picked.measure,
         region=region,
     )
-    provisional = _if_provisional(view=view, years=(picked.year,))
     return [
         mo.md(text),
         *_map(
@@ -435,21 +418,25 @@ def _areas(*, view: Schools, picked: Picked) -> list[object]:
     ]
 
 
-def regions_text(*, regions: pl.DataFrame, named: str, year: str) -> str:
-    # The highest and the lowest, of two regions or more
+def regions_text(
+    *, regions: pl.DataFrame, named: str, year: str, provisional: str
+) -> str:
+    # The highest and the lowest, of two regions or more; provisional is what
+    # follows a line of the year, as _if_provisional gives it
     ordered = regions.sort("median", "code", descending=[True, False])
     top, bottom = ordered.row(0, named=True), ordered.row(-1, named=True)
     if ordered.height == 1:
         return (
             f"The median percentile on {named} in {year} of the ranked schools"
             f" of {shown(text=top['region'])}, the one region with any:"
-            f" {percent(value=top['median'])}."
+            f" {percent(value=top['median'])}{provisional}."
         )
     return (
         f"The median percentile of each region's ranked schools on {named} in"
         f" {year}: highest in {shown(text=top['region'])}, at"
         f" {percent(value=top['median'])}, and lowest in"
-        f" {shown(text=bottom['region'])}, at {percent(value=bottom['median'])}."
+        f" {shown(text=bottom['region'])}, at"
+        f" {percent(value=bottom['median'])}{provisional}."
     )
 
 

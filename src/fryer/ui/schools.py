@@ -6,7 +6,7 @@ import polars as pl
 
 from fryer.derive.schools import Headline, Level, Sector, percentile_of
 from fryer.store.objects import ObjectStore
-from fryer.ui.house_prices import REGION_NAMES, name_of
+from fryer.ui.regions import REGION_NAMES, name_of
 from fryer.ui.written import percent
 
 if TYPE_CHECKING:

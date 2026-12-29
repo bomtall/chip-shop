@@ -118,10 +118,11 @@ params = { column = "region_code", maximum = 0.01 }
 # 621,117 of the 632,560 pupils of 2025/26. Left out are the 7,249 pupils of
 # the special schools whose figures are not applicable or held back, whom the
 # DfE's 3.0 for all 16,467 pupils of special schools puts at about 0.1; and
-# 4,194 pupils in no school's row, as the DfE counts 616,093 in mainstream
-# schools against the rows' 611,898, whom its 47.4 for those schools puts at
-# about 25, and it does not say why. So the mean here is 46.93 against 46.2,
-# 46.58 against 45.9 in 2023/24, of 617,906 of 629,207 pupils, and 47.14%
+# 4,194 pupils in no school's row, net: the DfE counts 616,093 in mainstream
+# schools, 4,195 more than the rows' 611,898, whom its 47.4 for those schools
+# puts at about 25, and it does not say why, less the one pupil of special
+# schools the rows hold beyond its 16,467. So the mean here is 46.93 against
+# 46.2, 46.58 against 45.9 in 2023/24, of 617,906 of 629,207 pupils, and 47.14%
 # against 46.3%, as the rows hold 292,816 of the DfE's 292,970 pupils with
 # grade 5 or above. Had every pupil left out scored nothing, each would be at
 # most 0.85 above its figure, or 0.90 with the figure's rounding, so each is

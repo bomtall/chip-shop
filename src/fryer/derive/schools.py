@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from fryer.derive.regions import PSEUDO_SUFFIX
+from fryer.derive.regions import PSEUDO_SUFFIX, majority_regions
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -41,6 +41,8 @@ class Level(StrEnum):
     REGION = auto()
 
 
+# The directory's columns coding a council as the performance tables do
+COUNCIL_CODES = ("county_code", "local_authority_district_code")
 # The column of the performance tables each measure is read from
 SOURCES: Mapping[Headline, str] = {
     Headline.ATTAINMENT8: "attainment8_average",
@@ -190,23 +192,13 @@ def _regions(*, postcode_directory: pl.LazyFrame) -> pl.LazyFrame:
     # Each council's region, from the directory's postcodes: a county by its
     # county's code, and a unitary authority, a metropolitan district or a
     # London borough by its district's, as the performance tables code
-    # councils. A pseudo code, as E99999999 where a postcode is in no county,
-    # names no area
-    return (
-        pl.concat(
-            [
-                postcode_directory.select(
-                    la_code="county_code", region_code="region_code"
-                ),
-                postcode_directory.select(
-                    la_code="local_authority_district_code", region_code="region_code"
-                ),
-            ]
-        )
-        .drop_nulls()
-        .filter(~pl.col("la_code").str.ends_with(PSEUDO_SUFFIX))
-        .unique()
-    )
+    # councils; each in the region holding most of its postcodes, the lowest
+    # code of a tie, so a council on a region's edge counts its schools once.
+    # A pseudo code, as E99999999 where a postcode is in no county, names no
+    # area
+    return majority_regions(
+        postcode_directory=postcode_directory, columns=COUNCIL_CODES, code="la_code"
+    ).filter(~pl.col("la_code").str.ends_with(PSEUDO_SUFFIX))
 
 
 def _number(*, column: str) -> pl.Expr:

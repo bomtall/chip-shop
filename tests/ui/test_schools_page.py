@@ -1,4 +1,3 @@
-import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -31,6 +30,7 @@ from fryer.ui.schools_page import (
 )
 from fryer.ui.snapshot import newest_snapshot, published
 from fryer.validate.published import Condition
+from tests.ui.dashboard_space import without_objects
 from tests.ui.schools_space import schools_space
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
@@ -252,9 +252,30 @@ def test_regions_are_said_from_highest_to_lowest() -> None:
         }
     )
 
-    text = regions_text(regions=regions, named="Attainment 8", year="2025/26")
+    text = regions_text(
+        regions=regions, named="Attainment 8", year="2025/26", provisional=""
+    )
 
-    assert "highest in London, at 70.0%, and lowest in North East, at 40.0%" in text
+    assert text.endswith(
+        "highest in London, at 70.0%, and lowest in North East, at 40.0%."
+    )
+
+
+@pytest.mark.parametrize("held", [1, 2])
+def test_the_regions_of_a_provisional_year_say_so(held: int) -> None:
+    regions = pl.DataFrame(
+        {
+            "code": ["E12000001", "E12000007"],
+            "region": ["North East", "London"],
+            "median": [0.4, 0.7],
+        }
+    ).head(held)
+
+    text = regions_text(
+        regions=regions, named="Attainment 8", year="2025/26", provisional=PROVISIONAL
+    )
+
+    assert text.endswith(f"40.0%{PROVISIONAL}.")
 
 
 def test_ranks_followed_through_years_are_listed_with_their_fifths(
@@ -318,12 +339,15 @@ def test_a_year_of_provisional_figures_says_so_wherever_it_is_drawn(
     view: Schools, year: str, *, provisional: bool
 ) -> None:
     # Of the year picked: the schools ranked, the school's own year, the
-    # regions mapped and both their tables, and the fifths followed into it
+    # regions' medians, mapped and in both their tables, and the fifths
+    # followed into it
     drawn = _drawn(view=view, asked=Address(year=year))
     page = read(drawn=drawn)
     label = year_label(year=int(year))
 
     assert (f"ranked on Attainment 8{PROVISIONAL}." in page) is provisional
+    regional = page.partition("the one region with any: ")[2].partition("</")[0]
+    assert regional.endswith(f"%{PROVISIONAL}.") is provisional
     own = f"Community school. {provisional_text(years=(NEWEST,))}."
     assert (own in page) is provisional
     subtitle = chart_specs(drawn=drawn)[f"Attainment 8 by region in {label}"]["title"][
@@ -394,23 +418,12 @@ def test_the_page_reads_the_aggregates_and_never_the_results_they_rank(
     # The space again, without the objects of what the page does not show,
     # the results and the directory among them, so a read of any would fail;
     # the results' declaration alone is read, for the names of its types
-    found = exported(root=space)
+    root = without_objects(
+        space=space, kept=(PERCENTILES, BY_AREA, REGIONS), to=tmp_path / "space"
+    )
+    found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     assert snapshot is not None
-    shown = {
-        content
-        for asset in (PERCENTILES, BY_AREA, REGIONS)
-        for content in snapshot.keys[asset].values()
-    }
-    unshown = {
-        content for keys in snapshot.keys.values() for content in keys.values()
-    } - shown
-    root = shutil.copytree(
-        space,
-        tmp_path / "space",
-        symlinks=True,
-        ignore=shutil.ignore_patterns(*unshown),
-    )
     with pytest.raises(StoreError):
         published(root=root, exported=found, snapshot=snapshot, asset=RESULTS)
 
