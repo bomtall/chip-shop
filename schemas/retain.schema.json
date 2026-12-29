@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "Removed": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content_hash",
+        "bytes"
+      ],
+      "title": "Removed",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "dry_run": {
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "objects": {
+      "items": {
+        "$ref": "#/$defs/Removed"
+      },
+      "title": "Objects",
+      "type": "array"
+    },
+    "pinned": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Pinned",
+      "type": "array"
+    },
+    "replaced_before": {
+      "description": "UTC, written with a Z suffix",
+      "format": "date-time",
+      "title": "Replaced Before",
+      "type": "string"
+    },
+    "retained_at": {
+      "description": "UTC, written with a Z suffix",
+      "format": "date-time",
+      "title": "Retained At",
+      "type": "string"
+    },
+    "snapshots": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Snapshots",
+      "type": "array"
+    }
+  },
+  "required": [
+    "retained_at",
+    "dry_run",
+    "replaced_before",
+    "pinned",
+    "snapshots",
+    "objects"
+  ],
+  "title": "RetainOutput",
+  "type": "object"
+}

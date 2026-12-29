@@ -19,6 +19,8 @@ from tests.conftest import refuse_real_spaces
 if TYPE_CHECKING:
     from pathlib import Path
 
+FIFTY_GB = 50_000_000_000
+
 
 def _space(*, root: Path, name: str) -> Path:
     root.mkdir(parents=True)
@@ -74,6 +76,24 @@ def test_an_empty_write_location_is_none(tmp_path: Path) -> None:
 
     assert settings.path_write is None
     assert settings.env is Env.DEV
+
+
+def test_the_headroom_a_run_needs_is_read_in_bytes(tmp_path: Path) -> None:
+    environ = {
+        **_environ(env="dev", write=tmp_path),
+        "FRYER_MIN_FREE_BYTES": str(FIFTY_GB),
+    }
+
+    assert load_settings(environ=environ, user="someone").min_free_bytes == FIFTY_GB
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_no_headroom_declared_is_fifty_gb(tmp_path: Path, value: str | None) -> None:
+    environ = _environ(env="dev", write=tmp_path)
+    if value is not None:
+        environ["FRYER_MIN_FREE_BYTES"] = value
+
+    assert load_settings(environ=environ, user="someone").min_free_bytes == FIFTY_GB
 
 
 @pytest.mark.parametrize(
@@ -166,6 +186,15 @@ def test_no_marker_is_no_space(tmp_path: Path) -> None:
             "FRYER_PATH_WRITE must hold absolute paths",
             id="relative write",
         ),
+        *(
+            pytest.param(
+                {"FRYER_ENV": "dev", "FRYER_MIN_FREE_BYTES": value},
+                f"FRYER_MIN_FREE_BYTES must be a whole number of bytes, such as"
+                f" 50000000000: {value!r}",
+                id=f"headroom {value}",
+            )
+            for value in ("50GB", "-1", "1.5", " 10", "\u0663")
+        ),
         pytest.param(
             {"FRYER_ENV": "dev", "FRYER_PATH_READ": f"/data/prod{os.pathsep}shared"},
             "FRYER_PATH_READ must hold absolute paths",
@@ -208,7 +237,13 @@ def test_tests_run_beside_other_spaces(tmp_path: Path) -> None:
 def test_settings_refuse_an_unknown_field() -> None:
     with pytest.raises(ValidationError) as raised:
         Settings.model_validate(
-            {"env": "dev", "path_write": None, "path_read": (), "path_cache": None}
+            {
+                "env": "dev",
+                "path_write": None,
+                "path_read": (),
+                "min_free_bytes": FIFTY_GB,
+                "path_cache": None,
+            }
         )
 
     assert "path_cache\n  Extra inputs are not permitted" in str(raised.value)

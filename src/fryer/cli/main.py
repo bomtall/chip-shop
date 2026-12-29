@@ -12,6 +12,7 @@ from fryer.cli.commands import (
     CommandError,
     against_command,
     plan_command,
+    retain_command,
     rollback_command,
     run_command,
     status_command,
@@ -31,9 +32,11 @@ from fryer.core.period import KeyFormatError
 from fryer.core.settings import SettingsError
 from fryer.run.budget import Budget
 from fryer.run.code import UnsupportedError
+from fryer.run.headroom import HeadroomError
 from fryer.run.key_filter import EVERY_KEY, KeyFilter, period_bound
 from fryer.run.lock import LockError
 from fryer.run.output import Command, RunOutput, VerifyOutput, output_json
+from fryer.run.retention import RetentionError
 from fryer.run.rollback import RollbackError
 from fryer.run.runner import RunError
 from fryer.run.status import StatusError
@@ -70,6 +73,12 @@ BACKFILL = Budget(
     duration=timedelta(hours=8),
     spend_gbp=0.0,
 )
+# How long a snapshot is kept once readers of current stopped seeing it:
+# far longer than any query runs, so none loses its files part way, and long
+# enough to roll back to after a month's runs
+KEPT_FOR = timedelta(days=30)
+# What a person runs to change what a space keeps, other than by a run
+TENDING = frozenset({Command.ROLLBACK, Command.RETAIN})
 # The console's command, which serves until stopped, so prints no output
 UI = "ui"
 # marimo's own, so a console started either way is at the same address
@@ -89,6 +98,7 @@ REFUSALS = (
     LedgerError,
     LedgerExportError,
     LockError,
+    RetentionError,
     RollbackError,
     RunError,
     SettingsError,
@@ -113,6 +123,10 @@ class ExitStatus(IntEnum):
     # fryer verify found a key rebuilt to other content than its run
     # recorded, or one it could not rebuild
     DIFFERED = 6
+    # A run or backfill refused as its write location has too little disk
+    # free, apart from 3, so a scheduler can tell a full disk, which a person
+    # must clear, from a refusal the next commit may fix
+    NO_HEADROOM = 7
 
 
 # A run that returns has ended, so is never interrupted: one killed part way
@@ -130,9 +144,14 @@ def main(*, argv: Sequence[str], machine: Machine, out: TextIO, err: TextIO) -> 
         if asked.command == UI:
             return ui_command(machine=machine, port=asked.port)
         output = _done(command=Command(asked.command), asked=asked, machine=machine)
+    except HeadroomError as error:
+        return _refused(
+            command=asked.command, error=error, err=err, status=ExitStatus.NO_HEADROOM
+        )
     except REFUSALS as error:
-        err.write(f"fryer {asked.command}: {error}\n")
-        return ExitStatus.REFUSED
+        return _refused(
+            command=asked.command, error=error, err=err, status=ExitStatus.REFUSED
+        )
     out.write(output_json(output=output) if asked.json else human(output=output))
     # An honest exit, so a scheduler sees what a person would
     if isinstance(output, RunOutput):
@@ -140,6 +159,13 @@ def main(*, argv: Sequence[str], machine: Machine, out: TextIO, err: TextIO) -> 
     if isinstance(output, VerifyOutput) and not output.reproduced():
         return ExitStatus.DIFFERED
     return ExitStatus.SUCCEEDED
+
+
+def _refused(
+    *, command: str, error: Exception, err: TextIO, status: ExitStatus
+) -> ExitStatus:
+    err.write(f"fryer {command}: {error}\n")
+    return status
 
 
 def entry() -> None:
@@ -207,6 +233,27 @@ def _parser() -> argparse.ArgumentParser:
     )
     rolled.add_argument(
         "to", metavar="RUN", type=RunId, help="the run whose snapshot to return to"
+    )
+    retained = commands.add_parser(
+        Command.RETAIN,
+        parents=[form],
+        help=f"remove the snapshots readers stopped seeing over {KEPT_FOR.days}"
+        " days ago, and the built objects no snapshot kept points at; raw is"
+        " kept for ever",
+    )
+    retained.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="list what would be removed, and remove nothing",
+    )
+    retained.add_argument(
+        "--pin",
+        metavar="RUN",
+        action="append",
+        dest="pinned",
+        type=RunId,
+        help="a run whose snapshot to keep however old, as a report that read"
+        " it needs; given again for more",
     )
     ui = commands.add_parser(
         UI, help="serve the console on this machine alone, until stopped"
@@ -290,9 +337,20 @@ def _done(*, command: Command, asked: argparse.Namespace, machine: Machine) -> O
         )
     if command == Command.VERIFY:
         return verify_command(machine=machine, run=asked.run)
+    if command in TENDING:
+        return _tended(command=command, asked=asked, machine=machine)
+    return status_command(machine=machine)
+
+
+def _tended(*, command: Command, asked: argparse.Namespace, machine: Machine) -> Output:
     if command == Command.ROLLBACK:
         return rollback_command(machine=machine, to=asked.to)
-    return status_command(machine=machine)
+    return retain_command(
+        machine=machine,
+        kept_for=KEPT_FOR,
+        pinned=frozenset(asked.pinned or ()),
+        dry_run=asked.dry_run,
+    )
 
 
 def _plan(*, asked: argparse.Namespace, machine: Machine) -> Output:

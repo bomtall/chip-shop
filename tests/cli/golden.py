@@ -1,11 +1,12 @@
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
 from fryer.cli.checkout import Tree
+from fryer.cli.main import KEPT_FOR
 from fryer.core.golden import Golden
 from fryer.run.output import Command
 from tests.cli.commits import FixedCommits
@@ -25,6 +26,7 @@ from tests.store.sample_export import synthetic_hash
 
 if TYPE_CHECKING:
     from fryer.cli.machine import Machine
+    from tests.fetch.local import Sleeper
 
 GOLDEN = Path(__file__).parent / "golden"
 # Against the fixture served as the source serves it, in a new space: the plan
@@ -68,6 +70,7 @@ def golden_texts(*, folder: Path) -> dict[Command, str]:
             argv=list(BACKFILL), machine=_machine(folder=apart)
         )
         texts[Command.ROLLBACK] = rolled_back(folder=folder / Command.ROLLBACK)
+        texts[Command.RETAIN] = retained(folder=folder / Command.RETAIN)
     texts[Command.PLAN_AGAINST] = _printed(
         argv=list(AGAINST), machine=against_machine(folder=folder / "against")
     )
@@ -75,6 +78,26 @@ def golden_texts(*, folder: Path) -> dict[Command, str]:
 
 
 def rolled_back(*, folder: Path) -> str:
+    return _rolling_back(folder=folder).rollback
+
+
+def retained(*, folder: Path) -> str:
+    # Once the rollback is over a month old, the two snapshots it and the
+    # night before it replaced go, and with them the revised 2024, which the
+    # rollback rejected
+    rolling = _rolling_back(folder=folder)
+    rolling.sleep.clock.advance(by=KEPT_FOR + timedelta(days=1))
+    return _printed(argv=[Command.RETAIN], machine=rolling.machine)
+
+
+@dataclass(frozen=True, kw_only=True)
+class _RollingBack:
+    machine: Machine
+    sleep: Sleeper
+    rollback: str
+
+
+def _rolling_back(*, folder: Path) -> _RollingBack:
     # In a space of its own: the fixture published, then 2024 revised at the
     # source and published the next night, then that night rolled back
     folder.mkdir()
@@ -91,7 +114,13 @@ def rolled_back(*, folder: Path) -> str:
     machine = replace(machine, transport=lambda: mock_transport(routes=revised))
     _printed(argv=[Command.RUN], machine=machine)
     sleep.clock.advance(by=timedelta(hours=1))
-    return _printed(argv=[Command.ROLLBACK, first["run"]["run"]], machine=machine)
+    return _RollingBack(
+        machine=machine,
+        sleep=sleep,
+        rollback=_printed(
+            argv=[Command.ROLLBACK, first["run"]["run"]], machine=machine
+        ),
+    )
 
 
 def against_machine(*, folder: Path) -> Machine:

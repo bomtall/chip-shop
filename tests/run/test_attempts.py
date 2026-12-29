@@ -36,6 +36,8 @@ def step_row(
         outcome=outcome,
         # A hold is the checks' verdict, not an error
         error=ERROR if outcome == StepOutcome.FAILED else None,
+        proof_kind=None,
+        proof_keys=None,
     )
 
 

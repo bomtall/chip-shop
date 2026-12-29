@@ -40,6 +40,20 @@ def test_the_page_says_why_each_held_asset_is_held_and_its_proof_level(
     assert "not declared" in text
 
 
+def test_the_page_shows_the_proof_level_each_decision_was_made_under(
+    tmp_path: Path,
+) -> None:
+    text = read(
+        drawn=promotion_page(root=promotion_space(folder=tmp_path), datasets=DATASETS)
+    )
+
+    assert "Proof level decided under" in text
+    # Sales was held under keys:2, and is declared at full now
+    assert "<td>keys:2</td><td>full</td>" in text
+    # The end of a hold decided nothing
+    assert "<td>none recorded</td>" in text
+
+
 def test_a_space_with_nothing_held_shows_no_reasons(tmp_path: Path) -> None:
     text = read(drawn=promotion_page(root=tmp_path / "open", datasets=DATASETS))
 

@@ -14,6 +14,7 @@ from fryer.run.discovery import discovered_keys
 from fryer.run.next_plan import next_plan
 from fryer.run.planner import Holdings
 from fryer.run.proof import proofs
+from fryer.run.retention import retain
 from fryer.run.rollback import rollback
 from fryer.run.runner import run
 from fryer.run.status import seen_snapshot, status
@@ -24,6 +25,8 @@ from fryer.store.lookup import ACCESS_CLASS
 from fryer.validate.waiver import load_waivers
 
 if TYPE_CHECKING:
+    from datetime import timedelta
+
     from fryer.cli.machine import Machine
     from fryer.core.graph import Graph
     from fryer.core.ids import RunId
@@ -33,6 +36,7 @@ if TYPE_CHECKING:
     from fryer.run.output import (
         AgainstOutput,
         PlanOutput,
+        RetainOutput,
         RollbackOutput,
         RunOutput,
         StatusOutput,
@@ -142,6 +146,7 @@ def run_command(*, machine: Machine, budget: Budget, asked: KeyFilter) -> RunOut
             waivers=waivers,
             asked=asked,
             goldens=machine.goldens,
+            free_space=machine.free_space,
         )
 
 
@@ -152,6 +157,23 @@ def rollback_command(*, machine: Machine, to: RunId) -> RollbackOutput:
         clock=machine.clock,
         code=machine.code(),
         to=to,
+    )
+
+
+def retain_command(
+    *,
+    machine: Machine,
+    kept_for: timedelta,
+    pinned: frozenset[RunId],
+    dry_run: bool,
+) -> RetainOutput:
+    # The space a run writes to, under the same lock, so no run is mid-publish
+    return retain(
+        settings=_settings(machine=machine),
+        clock=machine.clock,
+        kept_for=kept_for,
+        pinned=pinned,
+        dry_run=dry_run,
     )
 
 

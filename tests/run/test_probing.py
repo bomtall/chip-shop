@@ -12,9 +12,15 @@ from fryer.fetch.policy import POLITE
 from fryer.fetch.probed import Probed
 from fryer.run.probing import Probes, probe_held, stale_reason, unchanged
 from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import CheckRow, FetchRow, SnapshotEntryRow
+from fryer.store.ledger_export import (
+    CheckRow,
+    FetchRow,
+    ProbeOutcome,
+    ProbeRow,
+    SnapshotEntryRow,
+)
 from fryer.validate.validator import ValidatorName
-from tests.fetch.local import CSV, Reply, Routes, mock_transport, sleeper
+from tests.fetch.local import CSV, START, Reply, Routes, mock_transport, sleeper
 from tests.run.test_attempts import FIRST, SECOND, THIRD
 from tests.store.sample_export import synthetic_hash
 
@@ -301,6 +307,8 @@ def _probe_held(
         sleep=sleep,
     ) as client:
         return probe_held(
+            run=FOURTH,
+            clock=sleep.clock,
             client=client,
             graph=_graph(tmp_path=tmp_path),
             expected=EXPECTED,
@@ -335,6 +343,40 @@ def test_only_raw_readers_see_is_asked_after(tmp_path: Path) -> None:
     assert probes.stale == {
         held: f"the source changed since run {FIRST} fetched it: its ETag changed"
     }
+    assert probes.rows == (
+        ProbeRow(
+            run=FOURTH,
+            asset=RAW,
+            key="2024",
+            probed_at=START,
+            outcome=ProbeOutcome.STALE,
+            url=url,
+            etag='"v2"',
+            last_modified=None,
+            size=SIZE,
+            reason=probes.stale[held],
+        ),
+    )
+
+
+def test_a_source_as_last_fetched_is_recorded_unchanged(tmp_path: Path) -> None:
+    url = f"https://{HOST}/sales-2024.csv"
+    said = Reply(
+        status=200,
+        headers={"content-type": CSV, "etag": '"v1"', "content-length": str(SIZE)},
+    )
+    held = KeyRef(asset=RAW, key="2024")
+
+    probes = _probe_held(
+        tmp_path=tmp_path,
+        routes=Routes(replies={url: [said]}),
+        snapshot={held: OLD},
+    )
+
+    assert probes.stale == {}
+    assert [(row.outcome, row.etag, row.reason) for row in probes.rows] == [
+        (ProbeOutcome.UNCHANGED, '"v1"', None)
+    ]
 
 
 def test_a_source_that_cannot_be_asked_is_fetched_again(tmp_path: Path) -> None:
@@ -349,6 +391,20 @@ def test_a_source_that_cannot_be_asked_is_fetched_again(tmp_path: Path) -> None:
         "the source could not be asked whether it changed, so it is fetched again: "
     )
     assert "answered 404" in probes.stale[held]
+    assert probes.rows == (
+        ProbeRow(
+            run=FOURTH,
+            asset=RAW,
+            key="2024",
+            probed_at=START,
+            outcome=ProbeOutcome.FAILED,
+            url=None,
+            etag=None,
+            last_modified=None,
+            size=None,
+            reason=probes.stale[held],
+        ),
+    )
 
 
 def test_nothing_held_is_nothing_asked(tmp_path: Path) -> None:
@@ -356,5 +412,5 @@ def test_nothing_held_is_nothing_asked(tmp_path: Path) -> None:
 
     probes = _probe_held(tmp_path=tmp_path, routes=routes, snapshot={})
 
-    assert probes == Probes(heads={}, stale={})
+    assert probes == Probes(heads={}, stale={}, rows=())
     assert routes.seen == []

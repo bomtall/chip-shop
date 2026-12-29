@@ -13,6 +13,7 @@ def _exported() -> Exported:
         snapshot_entries=(),
         checks=(),
         waivers=(),
+        probes=(),
     )
 
 

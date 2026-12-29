@@ -9,6 +9,7 @@ from fryer.run.runner import run
 from tests.examples.golden import DATASETS
 from tests.fetch.local import Routes, Sleeper, mock_transport
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_runner import CODE, ROOMY
 
 if TYPE_CHECKING:
@@ -39,7 +40,12 @@ def indicator_run(
         sleep=sleep,
     ) as client:
         return run(
-            settings=Settings(env=Env.DEV, path_write=tmp_path / "space", path_read=()),
+            settings=Settings(
+                env=Env.DEV,
+                path_write=tmp_path / "space",
+                path_read=(),
+                min_free_bytes=HEADROOM,
+            ),
             graph=graph,
             clock=sleep.clock,
             client=client,
@@ -48,4 +54,5 @@ def indicator_run(
             waivers=(),
             goldens=UNDECLARED,
             asked=EVERY_KEY,
+            free_space=PLENTY,
         )

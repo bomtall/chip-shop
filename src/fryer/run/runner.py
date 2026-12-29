@@ -28,6 +28,7 @@ from fryer.run.comparison import comparisons
 from fryer.run.declared import undeclared
 from fryer.run.derived import derive_key, input_frames
 from fryer.run.discovery import discovered_keys, list_keys, listed_urls, located
+from fryer.run.headroom import require_headroom
 from fryer.run.judge import StoredProfiles, baseline_of, judge_key, profile_key
 from fryer.run.judgement import Judgement
 from fryer.run.lock import write_lock
@@ -45,7 +46,7 @@ from fryer.run.output import (
 from fryer.run.planner import Holdings
 from fryer.run.probing import Probes, probe_held, unchanged
 from fryer.run.promotion import Move, decided, held_assets, ready
-from fryer.run.proof import aliased_unrebuilt, proofs, trusted
+from fryer.run.proof import IN_FULL, aliased_unrebuilt, proofs, trusted
 from fryer.run.published import publish_record
 from fryer.run.quarantine import judge_download
 from fryer.run.release import held_version, judged_again, stored_judgement
@@ -92,6 +93,7 @@ if TYPE_CHECKING:
     from fryer.run.code import Code, CodeHashes
     from fryer.run.declared import Goldens
     from fryer.run.discovery import Listed
+    from fryer.run.headroom import FreeSpace
     from fryer.run.key_filter import KeyFilter
     from fryer.run.planner import AssetHashes
     from fryer.run.promotion import Promotion
@@ -157,6 +159,7 @@ def run(  # noqa: PLR0913 - each is worked out once, by the caller
     waivers: Sequence[Waiver],
     asked: KeyFilter,
     goldens: Goldens,
+    free_space: FreeSpace,
 ) -> RunOutput:
     # Plan, fetch, build, judge and publish, under the single-writer lock, as
     # much as the budget allows of the keys asked for. Keys never built are
@@ -169,10 +172,14 @@ def run(  # noqa: PLR0913 - each is worked out once, by the caller
     # Then promotion decides for each asset whose rebuild is done, reading
     # goldens for what was declared
     location = _location(settings=settings, code=code)
+    minimum = settings.min_free_bytes
     with write_lock(location=location):
         store = DiskStore(location=location)
         # Only the lock's holder may: any other write may be in progress
         store.sweep()
+        # After the sweep, so what a killed run left is not counted against
+        # this one, and before the ledger, so a refused run records nothing
+        require_headroom(location=location, minimum=minimum, free_space=free_space)
         tmp = location / ACCESS_CLASS / "tmp"
         tmp.mkdir(parents=True, exist_ok=True)
         started = clock.now()
@@ -238,7 +245,7 @@ class _Run:
     _order: dict[AssetName, tuple[Key, ...]] = field(default_factory=dict, init=False)
     _profiles: StoredProfiles = field(default_factory=StoredProfiles, init=False)
     _probes: Probes = field(
-        default_factory=lambda: Probes(heads={}, stale={}), init=False
+        default_factory=lambda: Probes(heads={}, stale={}, rows=()), init=False
     )
     # Where each key a listing offered this run is
     _listed: dict[KeyRef, str] = field(default_factory=dict, init=False)
@@ -364,12 +371,20 @@ class _Run:
                         run=each.run,
                         before=before,
                         step=self._settled(
-                            run=each.run, action=StepAction.ROLLBACK, asset=None
+                            run=each.run,
+                            action=StepAction.ROLLBACK,
+                            asset=None,
+                            proof=None,
                         ),
                     )
 
     def _settled(
-        self, *, run: RunId, action: StepAction, asset: AssetName | None
+        self,
+        *,
+        run: RunId,
+        action: StepAction,
+        asset: AssetName | None,
+        proof: ProofLevel | None,
     ) -> StepRow:
         # A step a killed run would have recorded with its publish, timed as
         # settled, as when the killed run took it is not known
@@ -379,6 +394,7 @@ class _Run:
             key=None,
             started=self.clock.now(),
             ended=_succeeded(bytes_written=0),
+            proof=proof,
         )
         return step.model_copy(update={"run": run})
 
@@ -404,8 +420,12 @@ class _Run:
             ) and not logic_changed(
                 refs=refs, hashes=held, snapshot=after, versions=versions
             ):
+                # A promotion is of a declared change, which is rebuilt in
+                # full whatever the asset's proof level (fryer.run.proof)
                 promoted.append(
-                    self._settled(run=run, action=StepAction.PROMOTE, asset=asset)
+                    self._settled(
+                        run=run, action=StepAction.PROMOTE, asset=asset, proof=IN_FULL
+                    )
                 )
         return promoted
 
@@ -421,6 +441,8 @@ class _Run:
         wanted = asked | _upstream(refs=asked, expected=reads)
         started = self.clock.now()
         probes = probe_held(
+            run=self.run,
+            clock=self.clock,
             client=self.client,
             graph=self.graph,
             expected={
@@ -436,15 +458,16 @@ class _Run:
             entries=self.ledger.read(row_type=SnapshotEntryRow),
             steps=self.ledger.read(row_type=StepRow),
         )
-        # A run with no raw readers see asked nothing, so says nothing of it
-        if probes.heads or probes.stale:
+        # A run with no raw readers see asked nothing, so says nothing of it.
+        # What each key asked was found to be is recorded with the step
+        if probes.rows:
             step = self._step(
                 action=StepAction.PROBE,
                 ref=None,
                 started=started,
                 ended=_succeeded(bytes_written=0),
             )
-            self.ledger.record(rows=[step])
+            self.ledger.record(rows=[step, *probes.rows])
         return probes
 
     def _plan(
@@ -576,6 +599,7 @@ class _Run:
                     key=None,
                     started=started,
                     ended=SKIPPED,
+                    proof=None,
                 )
                 for asset in held_assets(steps=self.ledger.read(row_type=StepRow))
                 if asset in whole and asset not in moved
@@ -604,6 +628,8 @@ class _Run:
                 bytes_written=0,
                 error=promotion.held_because,
             ),
+            # Any asset proofs() left out was rebuilt in full
+            proof=self._proofs.get(promotion.asset, IN_FULL),
         )
         # A promotion is recorded with the publish, in its one transaction, so
         # the ledger never says an asset moved that readers do not see moved;
@@ -1210,6 +1236,8 @@ class _Run:
             if listed.error is None
             else StepOutcome.FAILED,
             error=listed.error,
+            proof_kind=None,
+            proof_keys=None,
         )
 
     def _step(
@@ -1226,9 +1254,10 @@ class _Run:
             key=None if ref is None else ref.key,
             started=started,
             ended=ended,
+            proof=None,
         )
 
-    def _row(
+    def _row(  # noqa: PLR0913 - a step, whole
         self,
         *,
         action: StepAction,
@@ -1236,6 +1265,7 @@ class _Run:
         key: Key | None,
         started: datetime,
         ended: _Ended,
+        proof: ProofLevel | None,
     ) -> StepRow:
         return StepRow(
             run=self.run,
@@ -1249,6 +1279,8 @@ class _Run:
             spend_gbp=0.0,
             outcome=ended.outcome,
             error=ended.error,
+            proof_kind=None if proof is None else proof.kind,
+            proof_keys=None if proof is None else proof.keys,
         )
 
 

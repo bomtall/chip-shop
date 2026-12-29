@@ -134,7 +134,7 @@ The first point where something runs end to end.
 | ☑ | 7.6 | `fryer verify` | A past run is rebuilt and matches |
 | ☑ | 7.7 | `fryer rollback` | A withdrawn version is not published again by the next run |
 | ☑ | 7.8 | The Promotion and Version console pages, and hash lookup | Any hash pasted in is explained |
-| ☐ | 7.8b | The proof level recorded on each promote step, with a ledger migration for existing spaces | The Promotion page shows the level a decision was made under |
+| ◐ | 7.8b | The proof level recorded on each promote step, with a ledger migration for existing spaces | The Promotion page shows the level a decision was made under |
 
 ## Phase 8: Remaining datasets
 
@@ -151,7 +151,7 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | ☑ | 8.5 | The `arcgis_paged` pattern and ONS geography; settle how geometry is built | Geometry round-trips through the store |
 | ☑ | 8.6 | School performance through the DfE statistics API | As 8.1 |
 | ☑ | 8.7 | The Sources console page | Every source shows its last probe and change |
-| ☐ | 8.7b | A probes table in the ledger and its export, one row per key probed, with a migration for existing spaces | The Sources page shows what the latest probe saw |
+| ◐ | 8.7b | A probes table in the ledger and its export, one row per key probed, with a migration for existing spaces | The Sources page shows what the latest probe saw |
 
 ## Phase 9: Derived data and analysis
 
@@ -160,8 +160,8 @@ One step per source; all independent once phase 4 is done. Each is built new, wi
 | ☑ | 9.1 | The first derived asset: price paid by area | It rebuilds when either input changes |
 | ☑ | 9.1b | Price paid by area built on the real data: its tolerances set from what was measured, Scottish data zones for border sales, and a held key's checks of its rows judged again from its stored rows | Every real year publishes, and a loosened check releases what it held with no rebuild |
 | ☑ | 9.2 | Reconciliation validators | A join that multiplies rows is held |
-| ☐ | 9.3 | The first analysis notebooks in marimo, written again from the old Jupyter ones in git history where they are worth keeping | Each notebook runs headless |
-| ☐ | 9.4 | Notebooks reading a pinned snapshot; a report as an asset | A report records the run it read |
+| ◐ | 9.3 | The first analysis notebooks in marimo, written again from the old Jupyter ones in git history where they are worth keeping | Each notebook runs headless |
+| ◐ | 9.4 | Notebooks reading a pinned snapshot; a report as an asset | A report records the run it read |
 
 ## Phase 10: Machine setup
 
@@ -217,8 +217,8 @@ Decided 2026-12-28: the subject dashboards start now, ahead of phases 10 and 11 
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ☐ | 13.1 | Retention | Unreferenced objects are removed by policy |
-| ☐ | 13.2 | The capacity guard | A run refuses to start without headroom |
+| ◐ | 13.1 | Retention | Unreferenced objects are removed by policy |
+| ◐ | 13.2 | The capacity guard | A run refuses to start without headroom |
 | ☐ | 13.3 | Resource limits on each service | The console cannot starve a run |
 | ☐ | 13.4 | The monthly dependency batch, automated | A batch reaches production with no manual step |
 | ☐ | 13.5 | The Python 3.15 flip, once duckdb ships a wheel | The 3.15 job becomes the blocking one |

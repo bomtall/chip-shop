@@ -77,6 +77,8 @@ def _step(*, action: StepAction, outcome: StepOutcome) -> StepRow:
         spend_gbp=0.0,
         outcome=outcome,
         error=None,
+        proof_kind=None,
+        proof_keys=None,
     )
 
 
