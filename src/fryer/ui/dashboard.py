@@ -20,7 +20,15 @@ from fryer.ui.snapshot import (
     published,
     read_of,
 )
-from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
+from fryer.ui.written import (
+    decimal,
+    figure_text,
+    fine_percent,
+    hundredths,
+    percent,
+    pounds,
+    whole,
+)
 from fryer.validate.drift import allowed_change
 
 if TYPE_CHECKING:
@@ -257,6 +265,10 @@ def _written(*, value: float, unit: Unit) -> str:
         return pounds(value=value)
     if unit is Unit.SHARE:
         return percent(value=value)
+    if unit is Unit.DECIMAL:
+        return decimal(value=value)
+    if unit is Unit.POINTS:
+        return hundredths(value=value)
     # Rounded, as a chart's tooltip writes it, as a count can be an estimate
     # of fractions, as DfT's adjusted severity is
     return whole(value=round(value))

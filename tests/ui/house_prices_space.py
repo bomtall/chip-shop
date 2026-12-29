@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from tests.cli.fixture import LAND_REGISTRY, RANGE, SALES
 from tests.examples.golden import DATASETS, input_fixtures
-from tests.fetch.local import CSV, Reply
+from tests.fetch.local import CSV, START, Reply
 from tests.ui.dashboard_space import (
     dashboard_space,
     placed_datasets,
@@ -25,6 +25,7 @@ def house_prices_space(*, folder: Path) -> Path:
         folder=folder,
         datasets=_datasets(folder=folder / "datasets"),
         replies={**placed_replies(folder=folder), **_sold()},
+        at=START,
     )
 
 

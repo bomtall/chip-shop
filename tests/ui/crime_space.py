@@ -31,6 +31,7 @@ def crime_space(*, folder: Path) -> Path:
         folder=folder,
         datasets=_datasets(folder=folder / "datasets"),
         replies={**placed_replies(folder=folder), **_recorded(folder=folder)},
+        at=START,
     )
 
 

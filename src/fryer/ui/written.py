@@ -6,7 +6,10 @@ WRITTEN_WHOLE = 1_000
 
 
 def pounds(*, value: float) -> str:
-    return f"£{value:,.0f}"
+    # A sum below nothing, as a sector's net worth may be, has its sign before
+    # the pound, as -£5
+    sign = "-" if value < 0 else ""
+    return f"{sign}£{abs(value):,.0f}"
 
 
 def whole(*, value: int) -> str:
@@ -31,6 +34,14 @@ def fine_percent(*, value: float) -> str:
     # To hundredths of a point, as a share is written beside the range it must
     # be in, so one just outside it does not read as inside
     return f"{value:.2%}"
+
+
+def decimal(*, value: float) -> str:
+    return f"{value:,.1f}"
+
+
+def hundredths(*, value: float) -> str:
+    return f"{value:,.2f}"
 
 
 def figure_text(*, value: float) -> str:

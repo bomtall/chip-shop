@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from fryer.ui.collisions import BY_CIRCUMSTANCE, BY_REGION
 from tests.examples.golden import input_fixtures
-from tests.fetch.local import CSV, Reply
+from tests.fetch.local import CSV, START, Reply
 from tests.run.test_discovery import COLLISIONS, DATA, JSON, LISTED, PAGE
 from tests.ui.dashboard_space import (
     dashboard_space,
@@ -29,6 +29,7 @@ def collisions_space(*, folder: Path) -> Path:
         folder=folder,
         datasets=datasets,
         replies={**placed_replies(folder=folder), **_happened()},
+        at=START,
     )
 
 

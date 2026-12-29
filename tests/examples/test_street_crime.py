@@ -9,10 +9,11 @@ from fryer.validate.validator import ValidatorName
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     CONSERVED,
-    checks_of,
     derived_checks,
+    derived_subject,
     figure_keys,
     measured_nothing,
+    subject_of,
 )
 from tests.examples.golden import (
     collected,
@@ -104,7 +105,9 @@ def test_each_input_of_the_example_passes_its_own_checks(
 def test_each_key_of_the_example_passes_every_check_against_its_inputs(
     tmp_path: Path, asset: str, key: str
 ) -> None:
-    checks = derived_checks(asset=asset, key=key, location=tmp_path)
+    checks = derived_checks(
+        subject=derived_subject(asset=asset, key=key, location=tmp_path)
+    )
 
     assert [check for check in checks if not check.passed] == []
     assert measured_nothing(checks=checks, of=CONSERVED) == []
@@ -122,7 +125,9 @@ def test_an_outcome_given_as_empty_rather_than_as_none_fails_the_key(
         )
     }
 
-    checks = checks_of(asset=BY_OUTCOME, key="2014", inputs=emptied)
+    checks = derived_checks(
+        subject=subject_of(asset=BY_OUTCOME, key="2014", inputs=emptied)
+    )
 
     assert [check.validator for check in checks if not check.passed] == [
         ValidatorName.ALLOWED_VALUES

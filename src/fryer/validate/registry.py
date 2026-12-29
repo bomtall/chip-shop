@@ -26,6 +26,7 @@ from fryer.validate.published import (
     PublishedMedian,
     PublishedShare,
     PublishedTotal,
+    PublishedValue,
 )
 from fryer.validate.raw_checks import (
     RawFieldCount,
@@ -97,6 +98,7 @@ VALIDATORS: Mapping[ValidatorName, type[Validator]] = {
         PublishedMedian,
         PublishedTotal,
         PublishedMean,
+        PublishedValue,
     )
 }
 

@@ -1,0 +1,103 @@
+name = "derived.economic_indicators_by_month"
+description = "Headline figures of the UK economy each month, from five of the ONS's time series datasets: the CPIH, CPI and RPI rates and what each CPI division contributed, the labour market's rates, pay, vacancies and claimants, retail sales, and producer prices' rates, a row per indicator and month, each indicator one series chosen by its id. The one key, all, is built from the release of each dataset readers see."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+build = "fryer.derive.uk_economy:by_month"
+
+# Each dataset's one key, so a release of any of them builds the key again
+[reads]
+"ons.consumer_price_inflation" = "all"
+"ons.labour_market_statistics" = "all"
+"ons.claimant_count_and_vacancies" = "all"
+"ons.retail_sales" = "all"
+"ons.producer_price_inflation" = "all"
+
+[table]
+primary_key = ["indicator", "month"]
+
+# What the value is, and the series it is, of MM23 (consumer prices), LMS
+# (the labour market), UNEM (claimants and vacancies), DRSI (retail sales)
+# or PPI (producer prices). Rates are per cent, over the twelve months to the
+# month, of the UK:
+# cpih_rate, L55O; cpi_rate, D7G7; rpi_rate, CZBH; cpi_goods_rate, D7NM;
+# cpi_services_rate, D7NN; cpi_core_rate, DKO8, CPI without energy, food,
+# alcohol and tobacco.
+# What each CPI division added to cpi_rate, in percentage points, which with
+# the rounding sum to it: food_contribution, WUMA, with non-alcoholic drinks;
+# alcohol_and_tobacco_contribution, WUMB; clothing_contribution, WUMC, with
+# footwear; housing_contribution, WUMD, housing and household services, with
+# household energy; furniture_contribution, WUMP, with household goods;
+# health_contribution, WUMQ; transport_contribution, WUMW, with motor fuel;
+# communication_contribution, WUMX; recreation_contribution, WUNC, with
+# culture; education_contribution, WUND; restaurants_contribution, WUNE, with
+# hotels; miscellaneous_contribution, WUNG; rounding_contribution, E8PS.
+# The labour market, seasonally adjusted, each of three months, written at the
+# middle one, as the ONS writes them: unemployment_rate, MGSX, per cent of the
+# labour force, aged 16 and over; employment_rate, LF24, and inactivity_rate,
+# LF2S, per cent of those aged 16 to 64; labour_force, MGSF, thousands
+# economically active; vacancies, UNEM's AP2Y, thousands; and
+# unemployed_per_vacancy, JPC5.
+# claimants, BCJD, thousands claiming unemployment benefits in the month.
+# Average weekly earnings in Great Britain, seasonally adjusted. Its growth,
+# each of the three months to the month, written at the last one, as the ONS
+# writes them: regular_pay_growth, KAI9, per cent on a year before, without
+# bonuses; total_pay_growth, KAC3, with them; real_regular_pay_growth, A2FA,
+# and real_total_pay_growth, A3WW, each after CPIH's inflation. And
+# real_regular_pay, A2FC, of the month alone: pounds a week at 2015 prices,
+# as CPIH, which deflates it, is 2015 = 100.
+# Retail sales in Great Britain, seasonally adjusted: retail_volume, J5EK,
+# and retail_value, J5C4, indices of all retailing with fuel, their base year
+# 100; online_share, MS6Y, per cent of all retail sales but fuel's made online.
+# Producer prices, as rates worked out from the indices: ppi_input_rate, GHIP,
+# of the materials and fuels manufacturers buy, and ppi_output_rate, GB7S, of
+# what they make, at the factory gate.
+[table.columns.indicator]
+dtype = "str"
+
+# The first day of the month the ONS writes the value at
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+# As the ONS writes it, at most eight digits, but for the producer price rates
+[table.columns.value]
+dtype = "f64"
+digits = 15
+
+# Figures the ONS published, each as its bulletin first gave it. The series
+# write each to the decimal places the bulletins do, so each is within half
+# the last of them, and only another figure is outside. On the real data, the
+# release of each dataset of 15 to 18 December 2026, every one is the figure
+# published but the producer input prices' rate, 9.99 for 10.0. Figures the
+# data has moved past since are left out: the unemployment rate of October to
+# December 2019, 3.8% when published and 3.7% now, and the fall of 3.0% in
+# real regular pay in April to June 2022, now 2.8%, as the ONS has since
+# reweighted the Labour Force Survey and revised its earnings. It is
+# reweighting the survey back to 2011 again from March 2027, which may move
+# the unemployment rate below; a figure moved past its tolerance holds the key
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The CPI's rate over the 12 months to October 2022, in per cent", column = "value", where = ["indicator=cpi_rate", "month=2022-10-01"], published = 11.1, max_change = 0.05, change = "amount", source = "https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/consumerpriceinflation/october2022", quote = "The Consumer Prices Index (CPI) rose by 11.1% in the 12 months to October 2022, up from 10.1% in September 2022." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "What housing and household services added to the CPI's rate in October 2022, in percentage points, in Figure 10's row Oct 2022, column Housing and household services", column = "value", where = ["indicator=housing_contribution", "month=2022-10-01"], published = 3.7, max_change = 0.005, change = "amount", source = "https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/consumerpriceinflation/october2022", quote = "Figure 10: CPI inflation rate driven by housing and household services, food and non-alcoholic beverages, and transport" }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The unemployment rate in August to October 2026, in per cent, written at September", column = "value", where = ["indicator=unemployment_rate", "month=2026-09-01"], published = 4.7, max_change = 0.05, change = "amount", source = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/bulletins/uklabourmarket/december2026", quote = "The UK unemployment rate for people aged 16 years and over was estimated at 4.7% in August to October 2026." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The growth in regular pay on a year before in April to June 2023, in per cent, written at June", column = "value", where = ["indicator=regular_pay_growth", "month=2023-06-01"], published = 7.8, max_change = 0.05, change = "amount", source = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/bulletins/uklabourmarket/august2023", quote = "Annual growth in regular pay (excluding bonuses) was 7.8% in April to June 2023, this is the highest regular annual growth rate we have seen since comparable records began in 2001." }
+
+# Worked out from GHIP, which the ONS writes to one decimal place, so up to
+# 0.07 points from the rate it works out from the index before rounding, and
+# rounds to a tenth
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The rate of producer input prices over the year to November 2026, in per cent", column = "value", where = ["indicator=ppi_input_rate", "month=2026-11-01"], published = 10.0, max_change = 0.1, change = "amount", source = "https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/producerpriceinflation/november2026", quote = "Producer input prices rose by 10.0% in the year to November 2026, down from a revised increase of 11.0% in the year to October (Figure 1)." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The share of retail sales made online in November 2026, in per cent", column = "value", where = ["indicator=online_share", "month=2026-11-01"], published = 29.8, max_change = 0.05, change = "amount", source = "https://www.ons.gov.uk/businessindustryandtrade/retailindustry/bulletins/retailsales/november2026", quote = "As a result, the proportion of sales made online rose from 29.2% in October 2026 to 29.8% in November 2026." }

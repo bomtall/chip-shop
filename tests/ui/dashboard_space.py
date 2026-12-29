@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from fryer.cli.checkout import CONSOLE
 from fryer.cli.commands import run_command
 from fryer.cli.machine import Machine
+from fryer.core.clock import FrozenClock
 from fryer.run.key_filter import EVERY_KEY
 from fryer.store.exported import exported
 from fryer.store.lookup import ACCESS_CLASS
@@ -17,7 +18,7 @@ from tests.cli.commits import NO_COMMITS
 from tests.cli.fixture import CODE, WAIVERS, Served
 from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures
 from tests.examples.zipped import zip_folder
-from tests.fetch.local import Reply, Routes, mock_transport, sleeper
+from tests.fetch.local import Reply, Routes, Sleeper, mock_transport
 from tests.run.goldens import UNDECLARED
 from tests.run.test_discovery import POSTCODES, RELEASES, SEARCH
 from tests.run.test_runner import ROOMY
@@ -25,6 +26,7 @@ from tests.run.test_runner_features import LAYER, PUBLISHED
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+    from datetime import datetime
 
     from fryer.core.declaration import AssetName
 
@@ -41,12 +43,12 @@ FIRST_REGION, PLACED_REGION = b'"E99000001"', b'"E12999001"'
 
 
 def dashboard_space(
-    *, folder: Path, datasets: Path, replies: Mapping[str, list[Reply]]
+    *, folder: Path, datasets: Path, replies: Mapping[str, list[Reply]], at: datetime
 ) -> Path:
-    # A night's run, as a scheduled one runs, of the assets declared in
+    # A night's run, as a scheduled one runs, at at, of the assets declared in
     # datasets, each source answered by replies, and the tree fryer ui would
     # name once the run has published
-    sleep = sleeper()
+    sleep = Sleeper(clock=FrozenClock(at=at))
     machine = Machine(
         environ={"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")},
         user="someone",

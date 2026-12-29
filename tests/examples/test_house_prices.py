@@ -8,6 +8,7 @@ from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     CONSERVED,
     derived_checks,
+    derived_subject,
     figure_keys,
     measured_nothing,
 )
@@ -69,7 +70,9 @@ def test_each_input_of_the_example_passes_its_own_checks(
 def test_each_key_of_the_example_passes_every_check_against_its_inputs(
     tmp_path: Path, asset: str, key: str
 ) -> None:
-    checks = derived_checks(asset=asset, key=key, location=tmp_path)
+    checks = derived_checks(
+        subject=derived_subject(asset=asset, key=key, location=tmp_path)
+    )
 
     assert [check for check in checks if not check.passed] == []
     assert measured_nothing(checks=checks, of=CONSERVED) == []

@@ -31,23 +31,24 @@ FIGURES = frozenset(
 )
 
 
-def derived_checks(*, asset: str, key: Key, location: Path) -> list[Check]:
-    # Every check of one key of a derived example, built from its inputs'
-    # fixtures and judged against them, as a run judges it
-    return checks_of(
+def derived_subject(*, asset: str, key: Key, location: Path) -> Subject:
+    # One key of a derived example, built from its inputs' fixtures, as a run
+    # gives it to be judged
+    return subject_of(
         asset=asset,
         key=key,
         inputs=derived_inputs(asset=asset, key=key, location=location),
     )
 
 
-def checks_of(
+def subject_of(
     *, asset: str, key: Key, inputs: Mapping[AssetName, pl.LazyFrame]
-) -> list[Check]:
-    # Every check the declaration attaches, of the key built from inputs
+) -> Subject:
+    # One key of a derived asset, built from inputs, as a run gives it to be
+    # judged
     table = declared_table(asset=asset)
     data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
-    subject = Subject(
+    return Subject(
         asset=asset,
         key=key,
         data=data,
@@ -56,9 +57,16 @@ def checks_of(
         baseline=Baseline(previous=None, neighbours=()),
         judged_at=AFTER_EVERY_KEY,
     )
+
+
+def derived_checks(*, subject: Subject) -> list[Check]:
+    # Every check of the subject's asset, judged against what it was built
+    # from, as a run judges it
     return [
         validator.check(subject=subject)
-        for validator in table_validators(table=table, keys=None)
+        for validator in table_validators(
+            table=declared_table(asset=subject.asset), keys=None
+        )
     ]
 
 
@@ -72,10 +80,15 @@ def measured_nothing(
     ]
 
 
-def figure_keys(*, asset: str) -> frozenset[Key]:
-    # The keys the figures an asset's declaration cites are of
-    return frozenset(
-        validator.key
+def cited_figures(*, asset: str) -> list[PublishedFigure]:
+    # The published figures an asset's declaration cites
+    return [
+        validator
         for validator in table_validators(table=declared_table(asset=asset), keys=None)
         if isinstance(validator, PublishedFigure)
-    )
+    ]
+
+
+def figure_keys(*, asset: str) -> frozenset[Key]:
+    # The keys the figures an asset's declaration cites are of
+    return frozenset(figure.key for figure in cited_figures(asset=asset))

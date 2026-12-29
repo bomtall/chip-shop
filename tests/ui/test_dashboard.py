@@ -20,8 +20,10 @@ from fryer.ui.published import Compared, Outcome, compared
 from fryer.ui.snapshot import Published
 from fryer.ui.written import (
     count_of,
+    decimal,
     figure_text,
     fine_percent,
+    hundredths,
     percent,
     pounds,
     times,
@@ -198,6 +200,8 @@ def test_a_table_view_rounds_a_count_of_fractions_as_a_tooltip_does() -> None:
 
 def test_numbers_are_written_as_people_read_them() -> None:
     assert pounds(value=290_500.4) == "£290,500"
+    # A sum below nothing with its sign before the pound
+    assert pounds(value=-301_200_000_000.0) == "-£301,200,000,000"
     assert whole(value=1_234_567) == "1,234,567"
     assert percent(value=0.0732) == "7.3%"
     assert fine_percent(value=0.1552) == "15.52%"
@@ -206,6 +210,20 @@ def test_numbers_are_written_as_people_read_them() -> None:
     # Never in powers of ten, as four significant digits would write it
     assert figure_text(value=104_153.742) == "104,154"
     assert times(value=2.8134) == "2.8 times"
+
+
+def test_a_table_view_writes_a_rate_a_decimal_and_points() -> None:
+    frame = pl.DataFrame({"rate": [0.036], "index": [103.44], "points": [3.704]})
+
+    drawn = table_view(
+        frame=frame,
+        title="Rates",
+        units={"rate": Unit.SHARE, "index": Unit.DECIMAL, "points": Unit.POINTS},
+    )
+
+    assert "<td>3.6%</td><td>103.4</td><td>3.70</td>" in read(drawn=drawn)
+    assert decimal(value=1234.56) == "1,234.6"
+    assert hundredths(value=-0.054) == "-0.05"
 
 
 @pytest.mark.parametrize(

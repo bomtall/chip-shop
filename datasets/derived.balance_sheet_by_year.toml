@@ -1,0 +1,38 @@
+name = "derived.balance_sheet_by_year"
+description = "The UK's national balance sheet at the end of each year, from the ONS's time series dataset NBS: the net worth of the whole economy and of each of its sectors, and the value of its land and its dwellings, a row per figure and year, each one series chosen by its id. The one key, all, is built from the release readers see."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+build = "fryer.derive.uk_economy:by_year"
+
+# The dataset's one key, so each release builds the key again
+[reads]
+"ons.national_balance_sheet" = "all"
+
+[table]
+primary_key = ["indicator", "year"]
+
+# What the value is, and the series it is, each in £ million at current
+# prices, not seasonally adjusted: net_worth, CGDA, of the UK's every sector
+# together; households, E45V; non_financial_corporations, CGRV;
+# financial_corporations, CGRU; government, CGRX; non_profit_institutions,
+# E45W, those serving households, which with the four before sum to it; and
+# of every sector, land, E44R, and dwellings, E46Y, without the land beneath
+[table.columns.indicator]
+dtype = "str"
+
+# The year the figure is of, at its end
+[table.columns.year]
+dtype = "i64"
+
+# As the ONS writes it
+[table.columns.value]
+dtype = "f64"
+digits = 15
+
+# As the bulletin first gave it, to a tenth of a trillion, so within half of
+# that. On the real data, the release of 18 December 2026, the net worth of
+# 2025 is £13,478,923 million, 0.16% below. Each year's Blue Book revises the
+# years before it, so a revision past this holds the key
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The UK's net worth at the end of 2025, in £ million", column = "value", where = ["indicator=net_worth", "year=2025"], published = 13_500_000, max_change = 50_000, change = "amount", source = "https://www.ons.gov.uk/economy/nationalaccounts/uksectoraccounts/bulletins/nationalbalancesheet/2026", quote = "The UK's estimated net worth rose by 2.0% to £13.5 trillion in 2025 in current prices, following growth of 6.6% in 2024." }

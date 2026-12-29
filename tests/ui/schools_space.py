@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS
 from tests.examples.golden import input_fixtures
-from tests.fetch.local import CSV
+from tests.fetch.local import CSV, START
 from tests.ui.dashboard_space import (
     dashboard_space,
     placed_datasets,
@@ -34,4 +34,4 @@ def schools_space(*, folder: Path) -> Path:
         replies[ADDRESS.replace("{key}", key)] = [
             tagged(data=path.read_bytes(), media_type=CSV)
         ]
-    return dashboard_space(folder=folder, datasets=datasets, replies=replies)
+    return dashboard_space(folder=folder, datasets=datasets, replies=replies, at=START)
