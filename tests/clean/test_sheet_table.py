@@ -4,7 +4,7 @@ import pytest
 
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
-from fryer.core.sheet_layout import SheetLayout, cell_at
+from fryer.core.sheet_layout import Cell, SheetLayout, cell_at
 from fryer.core.workbook import WorkbookFormat
 from tests.clean.visits import (
     ABOVE,
@@ -22,6 +22,8 @@ from tests.core.workbooks import FORMATS, Error, Sheet, Value, workbook
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import polars as pl
+
 NO_MERGES = ()
 # A second table, as one sheet may hold beside the first, past a blank column
 BESIDE: dict[str, Value] = {
@@ -30,6 +32,25 @@ BESIDE: dict[str, Value] = {
     "F5": "Fixture region",
     "G5": 2500,
 }
+# A row of every site's total, below the header, which a blank row parts from
+# the table's rows, from row 7
+TOTALS: dict[str, Value] = {"A5": "All sites", "C5": 2500}
+FIRST_ROW = 7
+
+
+def _below(*, header: str) -> SheetLayout:
+    # The table's rows right below its header, as a source names no first row
+    cell = cell_at(reference=header)
+    return SheetLayout(sheet=SHEET, header=cell, first_row=cell.row + 1)
+
+
+def _down(*, cells: dict[str, Value], rows: int) -> dict[str, Value]:
+    # The cells as far down the sheet as so many rows more
+    moved = {reference: cell_at(reference=reference) for reference in cells}
+    return {
+        Cell(row=cell.row + rows, column=cell.column).reference(): cells[reference]
+        for reference, cell in moved.items()
+    }
 
 
 def _read(
@@ -42,8 +63,20 @@ def _read(
 ) -> dict[str, list[str | None]]:
     path = tmp_path / f"book.{form}"
     path.write_bytes(visits(form=form, cells=cells, merged=merged))
-    layout = SheetLayout(sheet=SHEET, header=cell_at(reference=header))
+    layout = _below(header=header)
     return read_sheet_table(path=path, layout=layout).collect().to_dict(as_series=False)
+
+
+def _parted(
+    *, tmp_path: Path, form: WorkbookFormat, cells: dict[str, Value]
+) -> pl.LazyFrame:
+    # Read from row 7, below the totals and the blank row that parts them
+    path = tmp_path / f"book.{form}"
+    path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
+    layout = SheetLayout(
+        sheet=SHEET, header=cell_at(reference=HEADER), first_row=FIRST_ROW
+    )
+    return read_sheet_table(path=path, layout=layout)
 
 
 def _refused(
@@ -124,10 +157,9 @@ def test_a_sheet_the_workbook_does_not_have_fails_the_build(
     path.write_bytes(
         workbook(form=form, sheets=[COVER, Sheet(name="Table 1", cells=CELLS)])
     )
-    layout = SheetLayout(sheet=SHEET, header=cell_at(reference=HEADER))
 
     with pytest.raises(CleanError) as raised:
-        read_sheet_table(path=path, layout=layout)
+        read_sheet_table(path=path, layout=_below(header=HEADER))
 
     assert "the workbook has no sheet Table_1, only Cover, Table 1" in str(raised.value)
 
@@ -178,6 +210,82 @@ def test_a_header_with_no_rows_below_fails_the_build(
     assert "the table headed at A4 has no rows" in message
 
 
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_rows_below_totals_and_a_blank_row_are_read_from_the_first_row(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    cells = {**ABOVE, **HEADING, **TOTALS, **_down(cells=ROWS, rows=2)}
+
+    read = _parted(tmp_path=tmp_path, form=form, cells=cells)
+
+    assert read.collect().to_dict(as_series=False) == TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "cells",
+    [
+        pytest.param(
+            {**ABOVE, **HEADING, **TOTALS, **_down(cells=ROWS, rows=1)},
+            id="the blank row gone",
+        ),
+        pytest.param(
+            {
+                **ABOVE,
+                **HEADING,
+                **TOTALS,
+                "A6": "All galleries",
+                "C6": 900,
+                **_down(cells=ROWS, rows=3),
+            },
+            id="a row of totals added",
+        ),
+        pytest.param(
+            {**ABOVE, **HEADING, **_down(cells=ROWS, rows=1)},
+            id="the totals dropped",
+        ),
+    ],
+)
+def test_a_row_added_or_dropped_above_the_rows_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cells: dict[str, Value]
+) -> None:
+    # Rather than read a total as a row, or pass a row over
+    with pytest.raises(CleanError) as raised:
+        _parted(tmp_path=tmp_path, form=form, cells=cells)
+
+    assert (
+        "row 6 holds values, where a blank row parts the totals of the table headed"
+        " at A4 from its rows, from row 7"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_blank_row_where_a_total_is_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The totals left out, the rows where they were declared to start
+    cells = {**ABOVE, **HEADING, **_down(cells=ROWS, rows=2)}
+
+    with pytest.raises(CleanError) as raised:
+        _parted(tmp_path=tmp_path, form=form, cells=cells)
+
+    assert (
+        "row 5 is blank, where a row of the totals of the table headed at A4 is,"
+        " above its rows from row 7"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_table_of_its_totals_alone_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The sheet ends with the totals, above the row its rows would start in
+    with pytest.raises(CleanError) as raised:
+        _parted(tmp_path=tmp_path, form=form, cells={**ABOVE, **HEADING, **TOTALS})
+
+    assert "the table headed at A4 has no rows" in str(raised.value)
+
+
 def test_an_xlsx_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
     # fastexcel reads it as empty, so it is found in the sheet's XML, even
     # below the table
@@ -214,9 +322,8 @@ def test_an_ods_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
 def test_a_file_that_is_no_workbook_fails_the_build(tmp_path: Path) -> None:
     path = tmp_path / "book.xlsx"
     path.write_bytes(b"<!doctype html><p>Not found</p>")
-    layout = SheetLayout(sheet=SHEET, header=cell_at(reference=HEADER))
 
     with pytest.raises(CleanError) as raised:
-        read_sheet_table(path=path, layout=layout)
+        read_sheet_table(path=path, layout=_below(header=HEADER))
 
     assert "not an XLSX or ODS workbook, as not a zip" in str(raised.value)
