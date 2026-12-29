@@ -4,7 +4,13 @@ from enum import StrEnum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pydantic import NonNegativeInt
+
 from fryer.core.frozen import FrozenModel
+
+# The headroom a run needs where FRYER_MIN_FREE_BYTES is unset, so a space the
+# owners never configured is still guarded, not left to fill its disk
+DEFAULT_MIN_FREE_BYTES = 50_000_000_000
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -26,6 +32,8 @@ class Settings(FrozenModel):
     env: Env
     path_write: Path | None
     path_read: tuple[Path, ...]
+    # The free bytes a run needs in its write location to start
+    min_free_bytes: NonNegativeInt
 
     @property
     def lookup(self) -> tuple[Path, ...]:
@@ -59,7 +67,14 @@ def load_settings(*, environ: Mapping[str, str], user: str) -> Settings:
     )
     if path_write is not None:
         _guard_write(path=path_write, env=env, user=user)
-    return Settings(env=env, path_write=path_write, path_read=path_read)
+    return Settings(
+        env=env,
+        path_write=path_write,
+        path_read=path_read,
+        min_free_bytes=_bytes(
+            name="FRYER_MIN_FREE_BYTES", value=environ.get("FRYER_MIN_FREE_BYTES", "")
+        ),
+    )
 
 
 def space_of(*, path: Path) -> str | None:
@@ -84,6 +99,17 @@ def _absolute(*, name: str, value: str) -> Path:
         )
         raise SettingsError(msg)
     return path
+
+
+def _bytes(*, name: str, value: str) -> int:
+    # Set but empty means unset, as for the paths; digits alone, so a unit or
+    # a sign is refused, not misread
+    if not value:
+        return DEFAULT_MIN_FREE_BYTES
+    if not (value.isascii() and value.isdigit()):
+        msg = f"{name} must be a whole number of bytes, such as 50000000000: {value!r}"
+        raise SettingsError(msg)
+    return int(value)
 
 
 def _guard_write(*, path: Path, env: Env, user: str) -> None:

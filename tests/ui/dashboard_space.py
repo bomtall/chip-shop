@@ -2,6 +2,7 @@ import hashlib
 import json
 import shutil
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,8 +20,9 @@ from tests.cli.commits import NO_COMMITS
 from tests.cli.fixture import CODE, WAIVERS, Served
 from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures
 from tests.examples.zipped import zip_folder
-from tests.fetch.local import Reply, Routes, Sleeper, mock_transport
+from tests.fetch.local import START, Reply, Routes, Sleeper, mock_transport
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_discovery import POSTCODES, RELEASES, SEARCH
 from tests.run.test_runner import ROOMY
 from tests.run.test_runner_features import LAYER, PUBLISHED
@@ -45,6 +47,8 @@ OUTLINED = fixtures(asset=REGIONS)
 # example places English postcodes in, so the map shades one region and
 # leaves the rest grey
 FIRST_REGION, PLACED_REGION = b'"E99000001"', b'"E12999001"'
+# The night after the first run, when a source may have changed its rows
+LATER = START + timedelta(days=1)
 
 
 def dashboard_space(
@@ -55,7 +59,11 @@ def dashboard_space(
     # name once the run has published
     sleep = Sleeper(clock=FrozenClock(at=at))
     machine = Machine(
-        environ={"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")},
+        environ={
+            "FRYER_ENV": "dev",
+            "FRYER_PATH_WRITE": str(folder / "space"),
+            "FRYER_MIN_FREE_BYTES": str(HEADROOM),
+        },
         user="someone",
         clock=sleep.clock,
         sleep=sleep,
@@ -67,9 +75,15 @@ def dashboard_space(
         commits=NO_COMMITS,
         console=CONSOLE,
         serve=Served(),
+        free_space=PLENTY,
     )
     run_command(machine=machine, budget=ROOMY, asked=EVERY_KEY)
     return folder / "space" / ACCESS_CLASS
+
+
+def fewer_rows(*, path: Path) -> bytes:
+    # The file without its last row, as a source that withdrew one serves it
+    return b"".join(path.read_bytes().splitlines(keepends=True)[:-1])
 
 
 def without_objects(*, space: Path, kept: Iterable[AssetName], to: Path) -> Path:

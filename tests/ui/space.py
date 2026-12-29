@@ -19,7 +19,7 @@ from fryer.store.lookup import ACCESS_CLASS
 from tests.store.sample_export import SECOND, sample_rows
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Mapping, Sequence
     from pathlib import Path
 
     import marimo as mo
@@ -95,15 +95,24 @@ def page_text(*, page: Page, root: Path, monkeypatch: pytest.MonkeyPatch) -> str
     # The page's app as marimo runs it, with the arguments fryer ui gives it;
     # what it shows is its last cell's output, as a person reads it
     monkeypatch.setattr(sys, "argv", [page, "--root", str(root)])
+    outputs, _ = run_app(folder=CONSOLE, app=page, defs={})
+    return read(drawn=outputs[-1])
+
+
+def run_app(
+    *, folder: Path, app: str, defs: Mapping[str, Any]
+) -> tuple[Sequence[Any], Mapping[str, Any]]:
+    # A marimo app in folder run as a script runs it, headless, with defs in
+    # place of what the cells that define them would: each cell's output, and
+    # what its cells define, by name
     spec = importlib.util.spec_from_file_location(
-        page.removesuffix(".py").replace("/", "."), CONSOLE / page
+        app.removesuffix(".py").replace("/", "."), folder / app
     )
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    outputs, _ = module.app.run()
-    return read(drawn=outputs[-1])
+    return module.app.run(defs=dict(defs))
 
 
 def free_port() -> int:

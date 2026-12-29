@@ -8,6 +8,7 @@ from fryer.run.code import code_hashes
 from fryer.run.key_filter import EVERY_KEY, KeyFilter
 from fryer.run.next_plan import next_plan
 from fryer.run.planner import Holdings
+from fryer.run.proof import IN_FULL
 from fryer.store.disk import DiskStore
 from fryer.store.interface import StoreError
 from fryer.store.ledger_export import (
@@ -104,6 +105,8 @@ def test_a_promotion_killed_as_it_publishes_is_recorded_once_with_its_publish(
     # with that publish, whichever run told the ledger of it
     ((step),) = _promote_steps(tmp_path=tmp_path)
     assert (step.asset, step.outcome) == (SALES, StepOutcome.SUCCEEDED)
+    # A declared change is rebuilt in full, so promoted under full, settled too
+    assert step.proof() == IN_FULL
     assert step.run == _current_run(tmp_path=tmp_path)
     ledger = _ledger(tmp_path=tmp_path)
     assert step.run in {each.run for each in ledger.read(row_type=SnapshotEntryRow)}

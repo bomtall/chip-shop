@@ -48,6 +48,7 @@ from tests.examples.golden import (
 from tests.examples.zipped import zip_folder
 from tests.fetch.local import CSV, Reply, Routes, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED, FixedGoldens
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_discovery import RELEASES, SEARCH
 from tests.run.test_runner import CODE, LAND_REGISTRY, RANGE, ROOMY
 
@@ -199,7 +200,11 @@ def _machine(  # noqa: PLR0913 - what a night's run is given
     goldens: Goldens,
 ) -> Machine:
     return Machine(
-        environ={"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(tmp_path / "space")},
+        environ={
+            "FRYER_ENV": "dev",
+            "FRYER_PATH_WRITE": str(tmp_path / "space"),
+            "FRYER_MIN_FREE_BYTES": str(HEADROOM),
+        },
         user="someone",
         clock=sleep.clock,
         sleep=sleep,
@@ -211,6 +216,7 @@ def _machine(  # noqa: PLR0913 - what a night's run is given
         commits=NO_COMMITS,
         console=CONSOLE,
         serve=Served(),
+        free_space=PLENTY,
     )
 
 

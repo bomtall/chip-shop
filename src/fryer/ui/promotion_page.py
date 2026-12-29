@@ -45,6 +45,7 @@ def _table(*, found: tuple[AssetPromotion, ...]) -> str:
             "Asset",
             "State",
             "Decided in",
+            "Proof level decided under",
             "Proof level declared now",
             "Rebuilt",
             "Differ",
@@ -55,6 +56,7 @@ def _table(*, found: tuple[AssetPromotion, ...]) -> str:
                 each.asset,
                 each.state.replace("_", " "),
                 "not yet" if each.decided_in is None else each.decided_in,
+                _decided_under(promotion=each),
                 "not declared" if each.proof is None else each.proof,
                 str(each.rebuilt),
                 str(each.differ),
@@ -63,6 +65,15 @@ def _table(*, found: tuple[AssetPromotion, ...]) -> str:
             for each in found
         ],
     )
+
+
+def _decided_under(*, promotion: AssetPromotion) -> str:
+    if promotion.decided_under is not None:
+        return promotion.decided_under
+    if promotion.decided_in is None:
+        return "not yet"
+    # The end of a hold decides nothing; a decision before step 7.8b kept none
+    return "none recorded"
 
 
 def _held(*, held: list[AssetPromotion]) -> str:

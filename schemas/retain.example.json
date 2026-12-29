@@ -1,0 +1,19 @@
+{
+  "retained_at": "2026-12-05T02:00:00Z",
+  "dry_run": false,
+  "replaced_before": "2026-11-05T02:00:00Z",
+  "pinned": [],
+  "snapshots": [
+    "sample-run-1"
+  ],
+  "objects": [
+    {
+      "content_hash": "0a47f0bde351a089940cf64127d4f4d9a9b6f7a8979ca79ecc66610c1ee34015",
+      "bytes": 1200
+    },
+    {
+      "content_hash": "1d338451ac5f7e2d7da0d1c3491adb9b7ebac179863cd3f71dc5ce9659a5b37f",
+      "bytes": 900
+    }
+  ]
+}

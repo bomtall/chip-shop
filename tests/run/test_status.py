@@ -16,6 +16,7 @@ from fryer.store.ledger_export import (
     CheckRow,
     FetchRow,
     InputRow,
+    ProbeRow,
     RunRow,
     SnapshotEntryRow,
     StepAction,
@@ -64,6 +65,7 @@ def _sample(*, more: tuple[Row, ...]) -> Exported:
         snapshot_entries=_of(rows=rows, row_type=SnapshotEntryRow),
         checks=_of(rows=rows, row_type=CheckRow),
         waivers=_of(rows=rows, row_type=WaiverRow),
+        probes=_of(rows=rows, row_type=ProbeRow),
     )
 
 
@@ -81,6 +83,8 @@ def _step(*, action: StepAction, outcome: StepOutcome) -> StepRow:
         spend_gbp=0.0,
         outcome=outcome,
         error=None,
+        proof_kind=None,
+        proof_keys=None,
     )
 
 
@@ -98,6 +102,8 @@ def _promoted(*, run: RunId, outcome: StepOutcome, error: str | None) -> StepRow
         spend_gbp=0.0,
         outcome=outcome,
         error=error,
+        proof_kind=None,
+        proof_keys=None,
     )
 
 

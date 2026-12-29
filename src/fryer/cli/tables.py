@@ -11,6 +11,7 @@ from fryer.run.output import (
     Held,
     Matched,
     PlanOutput,
+    RetainOutput,
     RollbackOutput,
     RunOutput,
     VerifyOutput,
@@ -45,9 +46,41 @@ def human(*, output: Output) -> str:
         return _against(output=output)
     if isinstance(output, VerifyOutput):
         return _verify(output=output)
+    if isinstance(output, RollbackOutput | RetainOutput):
+        return _tended(output=output)
+    return _status(output=output)
+
+
+def _tended(*, output: RollbackOutput | RetainOutput) -> str:
+    # What a person ran to change what a space keeps, other than by a run
     if isinstance(output, RollbackOutput):
         return _rollback(output=output)
-    return _status(output=output)
+    return _retain(output=output)
+
+
+def _total(*, output: RetainOutput) -> int:
+    return sum(each.bytes for each in output.objects)
+
+
+def _retain(*, output: RetainOutput) -> str:
+    removed = "would remove" if output.dry_run else "removed"
+    pinned = ", ".join(output.pinned) or "none"
+    return (
+        f"retained at {timestamp(at=output.retained_at)}, keeping what readers"
+        f" saw since {timestamp(at=output.replaced_before)}; pinned: {pinned}\n"
+        f"{removed} snapshots: {len(output.snapshots)}, objects:"
+        f" {len(output.objects)}, bytes: {_total(output=output):,}\n"
+        + _table(
+            header=("removed", "name", "bytes"),
+            rows=[
+                *(("snapshot", run, "") for run in output.snapshots),
+                *(
+                    ("object", each.content_hash[:SHORT_HASH], f"{each.bytes:,}")
+                    for each in output.objects
+                ),
+            ],
+        )
+    )
 
 
 def _rollback(*, output: RollbackOutput) -> str:

@@ -23,12 +23,16 @@ from fryer.store.files import (
 from fryer.store.ledger_export import (
     CURRENT,
     EXPORTS,
+    MIGRATIONS,
     ROWS,
+    SCHEMA_VERSION,
+    AddedTable,
     Column,
     Row,
     Table,
     VersionStatus,
-    columns,
+    columns_at,
+    tables_at,
     write_export,
 )
 
@@ -272,7 +276,6 @@ def _mark(
 
 
 def _prepare(*, connection: sqlite3.Connection, database: Path) -> None:
-    expected = {str(table): ("table", _definition(table=table)) for table in Table}
     # Every table, index, view and trigger, since a trigger could rewrite rows
     # as they are recorded; but not SQLite's own, such as the statistics that
     # ANALYZE keeps, which no other code can name
@@ -284,12 +287,49 @@ def _prepare(*, connection: sqlite3.Connection, database: Path) -> None:
         if not name.startswith("sqlite_")
     }
     if not found:
-        for _, definition in expected.values():
-            connection.execute(definition)
+        for table in Table:
+            connection.execute(_definition(table=table, version=SCHEMA_VERSION))
+        _set_version(connection=connection, version=SCHEMA_VERSION)
         connection.commit()
         return
+    # A ledger made before the schema version was kept is at version 0, as
+    # SQLite starts every database there
+    (version,) = connection.execute("PRAGMA user_version").fetchone()
+    if version > SCHEMA_VERSION:
+        msg = (
+            f"{database} is at version {version} of the ledger's schema,"
+            f" made by newer code than this, which writes up to {SCHEMA_VERSION}"
+        )
+        raise LedgerError(msg)
+    _check(found=found, version=version, database=database)
+    if version == SCHEMA_VERSION:
+        return
+    # In the transaction of whatever opened it, which only the holder of the
+    # single-writer lock does, and committed whole, so a ledger is never left
+    # part way between two versions
+    for made, migration in enumerate(MIGRATIONS[version:], start=version + 1):
+        if isinstance(migration, AddedTable):
+            # As it was at the version that added it, so a later migration
+            # adds its own columns to it
+            connection.execute(_definition(table=migration.table, version=made))
+            continue
+        defined = columns_at(table=migration.table, version=SCHEMA_VERSION)
+        for name in migration.columns:
+            added = _column_definition(name=name, column=defined[name])
+            connection.execute(f'ALTER TABLE "{migration.table}" ADD COLUMN {added}')
+    _set_version(connection=connection, version=SCHEMA_VERSION)
+    connection.commit()
+
+
+def _check(
+    *, found: Mapping[str, tuple[str, str]], version: int, database: Path
+) -> None:
     # A ledger made by other code is refused, not written into: rows of
     # another shape would be exported as this one
+    expected = {
+        str(table): ("table", _definition(table=table, version=version))
+        for table in tables_at(version=version)
+    }
     problems = [f"no table {name}" for name in expected if name not in found]
     problems += [
         f"unexpected {kind} {name}"
@@ -297,7 +337,7 @@ def _prepare(*, connection: sqlite3.Connection, database: Path) -> None:
         if name not in expected
     ]
     problems += [
-        f"table {name} is not as this code defines it"
+        f"table {name} is not as this code defines it at version {version}"
         for name, definition in expected.items()
         if name in found and found[name] != definition
     ]
@@ -306,8 +346,15 @@ def _prepare(*, connection: sqlite3.Connection, database: Path) -> None:
         raise LedgerError(listed(heading=heading, problems=problems))
 
 
-def _definition(*, table: Table) -> str:
-    defined = columns(row_type=ROWS[table])
+def _set_version(*, connection: sqlite3.Connection, version: int) -> None:
+    # A pragma takes no bound value; the version is the code's own number
+    connection.execute(f"PRAGMA user_version = {version:d}")
+
+
+def _definition(*, table: Table, version: int) -> str:
+    # As SQLite keeps a table's text once its migrations have added columns
+    # to its end, so a ledger migrated and one made new read the same
+    defined = columns_at(table=table, version=version)
     listed = ", ".join(
         _column_definition(name=name, column=column) for name, column in defined.items()
     )
@@ -374,7 +421,7 @@ def _tables(*, connection: sqlite3.Connection) -> dict[Table, pl.DataFrame]:
 
 
 def _table(*, connection: sqlite3.Connection, table: Table) -> pl.DataFrame:
-    defined = columns(row_type=ROWS[table])
+    defined = columns_at(table=table, version=SCHEMA_VERSION)
     listed = ", ".join(f'"{name}"' for name in defined)
     # In the order recorded, so the same ledger is always the same export
     rows = connection.execute(

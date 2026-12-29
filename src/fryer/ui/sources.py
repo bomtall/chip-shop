@@ -8,8 +8,8 @@ from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, RunId
 from fryer.run.retries import RETRIES, Streak, retry_at, streaks
 from fryer.run.status import published_snapshots, seen_snapshot
-from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import FetchRow, StepAction, StepRow
+from fryer.store.interface import Keyed, KeyRef
+from fryer.store.ledger_export import FetchRow, ProbeRow, StepAction, StepRow
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -31,6 +31,9 @@ class SourceKey(FrozenModel):
     # The fetch that brought the bytes the newest holds, so a fetch that came
     # back the same is no change
     changed: FetchRow | None
+    # What the newest probe that asked after it saw; None for a key no probe
+    # the ledger kept has asked after, as before step 8.7b
+    probed: ProbeRow | None
     # What readers see of it; None before it was first published
     seen: ContentHash | None
     # None unless its last attempt failed
@@ -47,10 +50,13 @@ class Source(FrozenModel):
 
 
 def sources(*, exported: Exported) -> tuple[Source, ...]:
+    # Each key's rows, grouped once rather than scanned for every key: the
+    # probes gain a row for every held raw key on every run that probes
+    fetched = _by_key(rows=exported.fetches)
+    probed = {KeyRef.of(item=each): each for each in exported.probes}
     # Every raw key the ledger knows of, by its fetches and its fetch steps,
     # so a key whose every fetch failed is shown too
-    fetches = exported.fetches
-    refs = {KeyRef.of(item=each) for each in fetches}
+    refs = set(fetched)
     refs |= {
         KeyRef(asset=each.asset, key=each.key)
         for each in exported.steps
@@ -71,14 +77,15 @@ def sources(*, exported: Exported) -> tuple[Source, ...]:
             keys=tuple(
                 _key(
                     ref=ref,
-                    fetches=[each for each in fetches if KeyRef.of(item=each) == ref],
+                    fetches=fetched.get(ref, ()),
+                    probed=probed.get(ref),
                     seen=seen.get(ref),
                     streak=failing.get(ref),
                 )
                 for ref in sorted(refs, key=lambda each: each.key)
                 if ref.asset == asset
             ),
-            fetches=fetches,
+            fetches=exported.fetches,
             probes=probes,
             published=published,
         )
@@ -146,6 +153,7 @@ def _key(
     *,
     ref: KeyRef,
     fetches: Sequence[FetchRow],
+    probed: ProbeRow | None,
     seen: ContentHash | None,
     streak: Streak | None,
 ) -> SourceKey:
@@ -154,11 +162,20 @@ def _key(
         key=ref.key,
         newest=fetches[-1] if fetches else None,
         changed=_changed(fetches=fetches),
+        probed=probed,
         seen=seen,
         failing=None
         if streak is None
         else Failing(streak=streak, retry_at=retry_at(streak=streak, retries=RETRIES)),
     )
+
+
+def _by_key[R: Keyed](*, rows: Iterable[R]) -> dict[KeyRef, list[R]]:
+    # Each key's rows, in the order the ledger recorded them
+    grouped: dict[KeyRef, list[R]] = {}
+    for each in rows:
+        grouped.setdefault(KeyRef.of(item=each), []).append(each)
+    return grouped
 
 
 def _changed(*, fetches: Sequence[FetchRow]) -> FetchRow | None:

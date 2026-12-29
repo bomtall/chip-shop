@@ -34,6 +34,8 @@ from fryer.store.ledger_export import (
     CheckRow,
     FetchRow,
     InputRow,
+    ProbeOutcome,
+    ProbeRow,
     ProfileRow,
     RunOutcome,
     RunRow,
@@ -68,6 +70,7 @@ from tests.fetch.local import (
     sleeper,
 )
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_quarantine import ERROR_PAGE
 
 if TYPE_CHECKING:
@@ -138,7 +141,12 @@ def _fixture_routes() -> Routes:
 
 
 def _settings(*, tmp_path: Path) -> Settings:
-    return Settings(env=Env.DEV, path_write=tmp_path / "space", path_read=())
+    return Settings(
+        env=Env.DEV,
+        path_write=tmp_path / "space",
+        path_read=(),
+        min_free_bytes=HEADROOM,
+    )
 
 
 def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> RunOutput:
@@ -190,6 +198,7 @@ def _run_asked(  # noqa: PLR0913 - what run takes, but the settings
             waivers=waivers,
             asked=asked,
             goldens=UNDECLARED,
+            free_space=PLENTY,
         )
 
 
@@ -329,6 +338,7 @@ def test_a_run_works_only_what_its_budget_takes(tmp_path: Path) -> None:
             waivers=(),
             asked=EVERY_KEY,
             goldens=UNDECLARED,
+            free_space=PLENTY,
         )
 
     assert list(_built(output=cut)) == [(RAW, "2024"), (SALES, "2024")]
@@ -748,6 +758,8 @@ def test_a_failed_key_readers_see_is_rebuilt_unpublished_after_its_backoff(
         spend_gbp=0.0,
         outcome=StepOutcome.FAILED,
         error="synthetic error",
+        proof_kind=None,
+        proof_keys=None,
     )
     _ledger(tmp_path=tmp_path).record(rows=[failed])
     sleep.clock.advance(by=timedelta(minutes=30))
@@ -811,6 +823,7 @@ def _run_coded(
             waivers=(),
             asked=EVERY_KEY,
             goldens=UNDECLARED,
+            free_space=PLENTY,
         )
 
 
@@ -1224,7 +1237,12 @@ def test_a_run_needs_a_write_location(tmp_path: Path) -> None:
         pytest.raises(RunError) as raised,
     ):
         run(
-            settings=Settings(env=Env.DEV, path_write=None, path_read=(tmp_path,)),
+            settings=Settings(
+                env=Env.DEV,
+                path_write=None,
+                path_read=(tmp_path,),
+                min_free_bytes=HEADROOM,
+            ),
             graph=_graph(tmp_path=tmp_path, keys=tuple(FIXTURES)),
             clock=sleep.clock,
             client=client,
@@ -1233,6 +1251,7 @@ def test_a_run_needs_a_write_location(tmp_path: Path) -> None:
             waivers=(),
             asked=EVERY_KEY,
             goldens=UNDECLARED,
+            free_space=PLENTY,
         )
 
     assert "a run writes, so it needs FRYER_PATH_WRITE" in str(raised.value)
@@ -1247,7 +1266,12 @@ def _run_as(*, tmp_path: Path, env: Env, code: Code) -> RunOutput:
         sleep=sleep,
     ) as client:
         return run(
-            settings=Settings(env=env, path_write=tmp_path / "space", path_read=()),
+            settings=Settings(
+                env=env,
+                path_write=tmp_path / "space",
+                path_read=(),
+                min_free_bytes=HEADROOM,
+            ),
             graph=_graph(tmp_path=tmp_path, keys=("2013",)),
             clock=sleep.clock,
             client=client,
@@ -1256,6 +1280,7 @@ def _run_as(*, tmp_path: Path, env: Env, code: Code) -> RunOutput:
             waivers=(),
             asked=EVERY_KEY,
             goldens=UNDECLARED,
+            free_space=PLENTY,
         )
 
 
@@ -2326,6 +2351,12 @@ def test_a_changed_raw_file_rebuilds_exactly_its_descendants(tmp_path: Path) -> 
         ("2013", '"v1"'),
         ("2024", '"v2"'),
     ]
+    # What the source said of each key, as the probe asked it
+    probes = _ledger(tmp_path=tmp_path).read(row_type=ProbeRow)
+    assert [(each.run, each.key, each.outcome, each.etag) for each in probes] == [
+        (second.run.run, "2013", ProbeOutcome.UNCHANGED, '"v1"'),
+        (second.run.run, "2024", ProbeOutcome.STALE, '"v2"'),
+    ]
     sleep.clock.advance(by=timedelta(days=1))
     again = _revised(etag='"v2"', data=REVISED)
 
@@ -2385,6 +2416,14 @@ def test_a_source_that_cannot_be_probed_is_fetched_again(tmp_path: Path) -> None
     assert list(_built(output=second)) == [(RAW, "2024")]
     assert routes.downloads()[-1] == moved
     assert second.run.outcome == RunOutcome.SUCCEEDED
+    (probe,) = _ledger(tmp_path=tmp_path).read(row_type=ProbeRow)
+    assert (probe.run, probe.outcome, probe.url) == (
+        second.run.run,
+        ProbeOutcome.FAILED,
+        None,
+    )
+    assert probe.reason is not None
+    assert "answered 404" in probe.reason
 
 
 def test_a_changed_file_a_killed_run_fetched_is_taken_up(

@@ -13,6 +13,14 @@ from fryer.core.frozen import FrozenModel
 PACKAGE = "fryer"
 
 
+class NotCode(StrEnum):
+    # Folders of what tools write beside code, not code. marimo keeps a
+    # notebook's outputs there, which git ignores, so hashed, a notebook
+    # exported would change the hash of a tree git calls clean
+    PYCACHE = "__pycache__"
+    MARIMO = "__marimo__"
+
+
 class RefusedModule(StrEnum):
     # Each imports or runs code by a name built at run time, or reads source and
     # docstrings, which no reading of the source can follow
@@ -98,14 +106,14 @@ def reached_code(*, root: Path, entries: tuple[str, ...]) -> ReachedCode:
 
 def _data_files(*, directory: Path) -> list[Path]:
     # Down into plain folders, such as data/, but not into packages, which are
-    # hashed only when reached, nor into Python's own cache
+    # hashed only when reached, nor into what tools write beside code
     found: list[Path] = []
     for path in sorted(directory.iterdir()):
         if path.is_file() and path.suffix != ".py":
             found.append(path)
         elif (
             path.is_dir()
-            and path.name != "__pycache__"
+            and path.name not in NotCode
             and not (path / "__init__.py").is_file()
         ):
             found += _data_files(directory=path)

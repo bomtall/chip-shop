@@ -1,0 +1,16 @@
+{
+  "retained_at": "2026-12-03T03:00:07Z",
+  "dry_run": false,
+  "replaced_before": "2026-11-03T03:00:07Z",
+  "pinned": [],
+  "snapshots": [
+    "20261101T020000Z-0000",
+    "20261102T020003Z-0000"
+  ],
+  "objects": [
+    {
+      "content_hash": "06e987cd2c2224397fe22295acd6f64e28a95c43ee0742a533a1f878f1220f8d",
+      "bytes": 7428
+    }
+  ]
+}

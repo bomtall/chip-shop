@@ -316,6 +316,26 @@ class RollbackOutput(FrozenModel):
         return self
 
 
+class Removed(FrozenModel):
+    # A built object neither a kept snapshot points at nor the ledger may yet
+    # publish or judge again
+    content_hash: ContentHash
+    bytes: int = Field(ge=0)
+
+
+class RetainOutput(FrozenModel):
+    retained_at: UtcDatetime
+    # Listed only: nothing was removed
+    dry_run: bool
+    # A snapshot readers stopped seeing before this is no longer kept, unless
+    # current or pinned, so a query that started before it keeps its files
+    replaced_before: UtcDatetime
+    pinned: tuple[RunId, ...]
+    # The runs whose snapshots are no longer kept, oldest first
+    snapshots: tuple[RunId, ...]
+    objects: tuple[Removed, ...]
+
+
 def _ref(
     item: PlannedKey | Built | Held | Failed | Skipped | HeldKey | Withdrawn,
 ) -> str:
@@ -336,6 +356,7 @@ Output = (
     | AgainstOutput
     | VerifyOutput
     | RollbackOutput
+    | RetainOutput
 )
 
 
@@ -349,6 +370,7 @@ class Command(StrEnum):
     PLAN_AGAINST = auto()
     VERIFY = auto()
     ROLLBACK = auto()
+    RETAIN = auto()
 
 
 OUTPUTS: Mapping[Command, type[Output]] = {
@@ -360,6 +382,7 @@ OUTPUTS: Mapping[Command, type[Output]] = {
     Command.PLAN_AGAINST: AgainstOutput,
     Command.VERIFY: VerifyOutput,
     Command.ROLLBACK: RollbackOutput,
+    Command.RETAIN: RetainOutput,
 }
 
 

@@ -6,12 +6,18 @@ import pytest
 from polars.testing import assert_frame_equal
 from pydantic import ValidationError
 
+from fryer.core.declaration import ProofKind
 from fryer.core.ids import RunId
 from fryer.store.ledger_export import (
     LedgerExportError,
+    ProbeOutcome,
+    ProbeRow,
     Row,
     RunOutcome,
     RunRow,
+    StepAction,
+    StepOutcome,
+    StepRow,
     Table,
     WaiverRow,
     scan_export,
@@ -298,3 +304,175 @@ def test_reading_refuses_free_text_in_a_fixed_list(tmp_path: Path) -> None:
     runs.write_parquet(tmp_path / "export" / "runs.parquet")
 
     assert "runs.outcome is String, not Enum" in _read_refusal(path=tmp_path / "export")
+
+
+def _rewritten_steps(*, path: Path, steps: pl.DataFrame) -> None:
+    # An export is made read-only, so it is opened up to be written over
+    path.chmod(0o700)
+    (path / "steps.parquet").chmod(0o600)
+    steps.write_parquet(path / "steps.parquet")
+
+
+def _without_probes(*, path: Path) -> dict[Table, pl.DataFrame]:
+    # As the code before step 8.7b wrote it, with no probes table, which then
+    # reads empty; what the sample is to read as
+    path.chmod(0o700)
+    (path / "probes.parquet").unlink()
+    sample = sample_tables()
+    return {**sample, Table.PROBES: sample[Table.PROBES].clear()}
+
+
+def test_an_export_written_before_a_migration_reads_as_today(tmp_path: Path) -> None:
+    # As the code before step 7.8b wrote it, with no proof level on its steps
+    sample = sample_tables()
+    write_export(path=tmp_path / "export", tables=sample)
+    _rewritten_steps(
+        path=tmp_path / "export",
+        steps=sample[Table.STEPS].drop("proof_kind", "proof_keys"),
+    )
+    expected = _without_probes(path=tmp_path / "export")
+
+    frames = scan_export(path=tmp_path / "export")
+
+    for table, frame in frames.items():
+        assert_frame_equal(frame.collect(), expected[table])
+
+
+def test_an_export_written_before_a_table_was_added_reads_as_today(
+    tmp_path: Path,
+) -> None:
+    write_export(path=tmp_path / "export", tables=sample_tables())
+    expected = _without_probes(path=tmp_path / "export")
+
+    frames = scan_export(path=tmp_path / "export")
+
+    assert list(frames) == list(Table)
+    for table, frame in frames.items():
+        assert_frame_equal(frame.collect(), expected[table])
+
+
+def test_an_export_with_a_table_its_version_lacks_is_refused(tmp_path: Path) -> None:
+    # Probes beside steps with no proof level: no version had both
+    sample = sample_tables()
+    write_export(path=tmp_path / "export", tables=sample)
+    _rewritten_steps(
+        path=tmp_path / "export",
+        steps=sample[Table.STEPS].drop("proof_kind", "proof_keys"),
+    )
+
+    assert "steps has no column proof_kind" in _read_refusal(path=tmp_path / "export")
+
+
+def test_an_export_of_no_version_of_the_schema_is_refused(tmp_path: Path) -> None:
+    # Half of a migration's columns is neither the schema before it nor after
+    sample = sample_tables()
+    write_export(path=tmp_path / "export", tables=sample)
+    _rewritten_steps(
+        path=tmp_path / "export", steps=sample[Table.STEPS].drop("proof_keys")
+    )
+
+    assert "steps has no column proof_keys" in _read_refusal(path=tmp_path / "export")
+
+
+def _step(*, action: StepAction, kind: ProofKind | None, keys: int | None) -> StepRow:
+    return StepRow(
+        run=FIRST,
+        action=action,
+        asset="example.sales",
+        key=None,
+        started_at=START,
+        ended_at=START,
+        bytes_written=0,
+        spend_gbp=0.0,
+        outcome=StepOutcome.SUCCEEDED,
+        error=None,
+        proof_kind=kind,
+        proof_keys=keys,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "keys", "named"),
+    [
+        (ProofKind.FULL, None, "full"),
+        (ProofKind.KEYS, 3, "keys:3"),
+        (ProofKind.EXAMPLES, None, "examples"),
+        (None, None, None),
+    ],
+    ids=["full", "keys", "examples", "none"],
+)
+def test_a_promote_step_gives_the_proof_level_it_records(
+    kind: ProofKind | None, keys: int | None, named: str | None
+) -> None:
+    level = _step(action=StepAction.PROMOTE, kind=kind, keys=keys).proof()
+
+    assert (None if level is None else level.named()) == named
+
+
+@pytest.mark.parametrize(
+    ("action", "kind", "keys", "expected"),
+    [
+        (StepAction.BUILD, ProofKind.FULL, None, "a build step decides no promotion"),
+        (StepAction.PROMOTE, ProofKind.KEYS, None, "counts keys when it is keys:N"),
+        (StepAction.PROMOTE, ProofKind.FULL, 3, "counts keys when it is keys:N"),
+        (StepAction.PROMOTE, None, 3, "counts keys when it is keys:N"),
+        (StepAction.PROMOTE, ProofKind.KEYS, 0, "at least one key, not 0"),
+        (StepAction.PROMOTE, ProofKind.KEYS, -1, "at least one key, not -1"),
+    ],
+    ids=[
+        "not a promote step",
+        "keys uncounted",
+        "full counted",
+        "count alone",
+        "no keys",
+        "negative keys",
+    ],
+)
+def test_a_step_refuses_a_proof_level_it_cannot_hold(
+    action: StepAction, kind: ProofKind | None, keys: int | None, expected: str
+) -> None:
+    with pytest.raises(ValidationError) as raised:
+        _step(action=action, kind=kind, keys=keys)
+
+    assert expected in str(raised.value)
+
+
+def _probe(**changed: object) -> ProbeRow:
+    said = {
+        "run": FIRST,
+        "asset": "raw.example.sales",
+        "key": "2024",
+        "probed_at": START,
+        "outcome": ProbeOutcome.UNCHANGED,
+        "url": "https://files.example.test/sales-2024.csv",
+        "etag": '"v1"',
+        "last_modified": None,
+        "size": None,
+        "reason": None,
+    }
+    return ProbeRow.model_validate({**said, **changed})
+
+
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [
+        ({"reason": "its ETag changed"}, "a reason when, and only when"),
+        ({"outcome": ProbeOutcome.STALE}, "a reason when, and only when"),
+        (
+            {"outcome": ProbeOutcome.FAILED, "reason": "answered 503"},
+            "could not be asked said nothing of the file",
+        ),
+        (
+            {"outcome": ProbeOutcome.STALE, "reason": "moved", "url": None},
+            "a stale probe asked for the file at a url",
+        ),
+    ],
+    ids=["unchanged with a reason", "stale without", "failed but said", "no url"],
+)
+def test_a_probe_refuses_what_it_cannot_have_seen(
+    changed: dict[str, object], expected: str
+) -> None:
+    with pytest.raises(ValidationError) as raised:
+        _probe(**changed)
+
+    assert expected in str(raised.value)

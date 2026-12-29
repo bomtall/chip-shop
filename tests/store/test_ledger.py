@@ -10,9 +10,10 @@ import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
+from fryer.core.declaration import ProofKind
 from fryer.core.ids import ContentHash, RunId
 from fryer.store import files as files_module
-from fryer.store import ledger as ledger_module
+from fryer.store import ledger_export as ledger_export_module
 from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER
 from fryer.store.interface import StoreError
 from fryer.store.ledger import (
@@ -286,7 +287,7 @@ def test_a_fixed_list_that_grows_keeps_the_ledger_writable(
 ) -> None:
     ledger = _ledger(tmp_path=tmp_path)
     ledger.record(rows=[_run(run=FIRST)])
-    real_columns = ledger_module.columns
+    real_columns = ledger_export_module.columns
 
     def grown(*, row_type: type[Row]) -> dict[str, Column]:
         defined = real_columns(row_type=row_type)
@@ -296,7 +297,7 @@ def test_a_fixed_list_that_grows_keeps_the_ledger_writable(
             defined["outcome"] = Column(dtype=pl.Enum(categories), nullable=False)
         return defined
 
-    monkeypatch.setattr(ledger_module, "columns", grown)
+    monkeypatch.setattr(ledger_export_module, "columns", grown)
 
     ledger.record(rows=[_run(run=SECOND)])
 
@@ -717,6 +718,8 @@ def _promote_step(*, run: RunId) -> StepRow:
         spend_gbp=0.0,
         outcome=StepOutcome.SUCCEEDED,
         error=None,
+        proof_kind=ProofKind.KEYS,
+        proof_keys=3,
     )
 
 

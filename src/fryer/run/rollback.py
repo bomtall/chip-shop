@@ -4,6 +4,7 @@ from fryer.run.lock import write_lock
 from fryer.run.output import RollbackOutput
 from fryer.run.run_id import new_run_id
 from fryer.run.runner import LEDGER
+from fryer.run.unsettled import refuse_unsettled
 from fryer.run.withdrawn import record_rollback, rejected_back
 from fryer.store.disk import DiskStore
 from fryer.store.ledger import Ledger
@@ -84,6 +85,8 @@ def rollback(
                 spend_gbp=0.0,
                 outcome=StepOutcome.SUCCEEDED,
                 error=None,
+                proof_kind=None,
+                proof_keys=None,
             ),
         )
         ended = RunRow.model_validate(
@@ -106,22 +109,21 @@ def _refuse(
     before: Mapping[KeyRef, ContentHash],
 ) -> None:
     recorded = {entry.run for entry in ledger.read(row_type=SnapshotEntryRow)}
-    # A publish readers see that the ledger missed, as a run killed after its
-    # swap leaves, is settled by the next run, which needs the code's hashes
-    # to tell a promotion; rolled back over, it would be discarded unrecorded
-    unsettled = [
-        each.run
-        for each in ledger.read(row_type=RunRow)
-        if each.run not in recorded and store.is_current(run=each.run)
-    ]
-    if unsettled:
-        msg = (
-            f"readers see what run {unsettled[0]} published, which the ledger"
-            " has not recorded yet; a run records it, so run fryer run first"
-        )
-        raise RollbackError(msg)
+    # Rolled back over, it would be discarded unrecorded
+    refuse_unsettled(
+        runs=ledger.read(row_type=RunRow),
+        recorded=recorded,
+        store=store,
+        refusal=RollbackError,
+    )
     if to not in recorded:
         msg = f"run {to} published no snapshot the ledger records"
+        raise RollbackError(msg)
+    if not store.published(run=to):
+        msg = (
+            f"run {to}'s snapshot is no longer kept, as retention removed it,"
+            " so readers cannot see it again"
+        )
         raise RollbackError(msg)
     after = store.snapshot(at=to)
     if after == before:

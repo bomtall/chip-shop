@@ -14,6 +14,7 @@ from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.fetch.govuk_pages import attachment, content_item
 from tests.fetch.local import Reply, Routes, Sleeper, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_runner import CODE, ROOMY
 
 if TYPE_CHECKING:
@@ -90,7 +91,12 @@ def _run(*, tmp_path: Path, routes: Routes, sleep: Sleeper) -> RunOutput:
         sleep=sleep,
     ) as client:
         return run(
-            settings=Settings(env=Env.DEV, path_write=tmp_path / "space", path_read=()),
+            settings=Settings(
+                env=Env.DEV,
+                path_write=tmp_path / "space",
+                path_read=(),
+                min_free_bytes=HEADROOM,
+            ),
             graph=_graph(tmp_path=tmp_path),
             clock=sleep.clock,
             client=client,
@@ -99,6 +105,7 @@ def _run(*, tmp_path: Path, routes: Routes, sleep: Sleeper) -> RunOutput:
             waivers=(),
             goldens=UNDECLARED,
             asked=EVERY_KEY,
+            free_space=PLENTY,
         )
 
 

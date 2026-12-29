@@ -67,6 +67,7 @@ def _exported(
         snapshot_entries=(),
         checks=checks,
         waivers=waivers,
+        probes=(),
     )
 
 

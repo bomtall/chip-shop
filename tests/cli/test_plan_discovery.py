@@ -9,6 +9,7 @@ from tests.cli.fixture import CODE, USER, WAIVERS, Served, in_space, said
 from tests.examples.golden import DATASETS
 from tests.fetch.local import Routes, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import PLENTY
 from tests.run.test_discovery import (
     COLLISIONS,
     DATA,
@@ -43,6 +44,7 @@ def _machine(*, tmp_path: Path, routes: Routes) -> Machine:
         commits=NO_COMMITS,
         console=CONSOLE,
         serve=Served(),
+        free_space=PLENTY,
     )
 
 
