@@ -65,13 +65,19 @@ def test_each_period_cell_is_a_row_of_its_id_columns_period_and_value(
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_period_is_named_as_its_header_cell_reads(
+def test_a_period_is_named_as_its_header_cell_reads_less_its_notes(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # As one line, as every header cell is, with any note in it
+    # As one line, as every header cell is, and without the notes in square
+    # brackets after it, so a figure marked revised or provisional, or a note
+    # renumbered, is the same period
     headers: list[str | float | date] = [
         2015.0,
-        "2016\n[r] [note 5]",
+        "2016\n[r] [Note 5]",
+        "2017 [p]",
+        "2018[r]",
+        "Q1 2020 [note 3]",
+        "2019 to 2020 [x]",
         "2024-25",
         "2024 Q1",
         date(2024, 1, 31),
@@ -87,11 +93,66 @@ def test_a_period_is_named_as_its_header_cell_reads(
 
     assert list(dict.fromkeys(row["period"] for row in rows)) == [
         "2015",
-        "2016 [r] [note 5]",
+        "2016",
+        "2017",
+        "2018",
+        "Q1 2020",
+        "2019 to 2020",
         "2024-25",
         "2024 Q1",
         "2024-01-31",
     ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "header",
+    [
+        pytest.param("2015 [note 5", id="a note left open"),
+        pytest.param("2015 note 5]", id="a note never opened"),
+        pytest.param("[r] 2015", id="a note before the period"),
+        pytest.param("2019 [to] 2020", id="a bracket within the period"),
+        pytest.param("2015 [r] provisional", id="text after a note"),
+        pytest.param("2015 [[r]]", id="a note within a note"),
+    ],
+)
+def test_a_period_header_whose_brackets_are_not_notes_after_it_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, header: str
+) -> None:
+    # Rather than read into the period, or a part of it left out
+    odd = Column(header=header, cells=(1, 2, 3))
+
+    with pytest.raises(CleanError) as raised:
+        _rows(
+            tmp_path=tmp_path,
+            form=form,
+            columns=(*COLUMNS, odd),
+            table=_table(text=WIDE_SPREADSHEET),
+        )
+
+    assert (
+        f"the table's header has a period {header} whose square brackets are not"
+        " notes after it"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_header_of_notes_alone_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    notes = Column(header="[r] [note 5]", cells=(1, 2, 3))
+
+    with pytest.raises(CleanError) as raised:
+        _rows(
+            tmp_path=tmp_path,
+            form=form,
+            columns=(*COLUMNS, notes),
+            table=_table(text=WIDE_SPREADSHEET),
+        )
+
+    assert "the table's header has a period [r] [note 5] of notes alone" in str(
+        raised.value
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -114,6 +175,29 @@ def test_an_id_column_is_found_by_any_of_its_names(
 
     assert {row["period"] for row in rows} == {"2015", "2016", "2017"}
     assert {row["Area"] for row in rows} == set(NAMES.cells)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_an_id_column_whose_header_gives_a_note_is_read_by_its_name_as_it_is(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its notes are left in, as the declaration names it, and only a period's
+    # are left out
+    header = "Area name [note 1]"
+    text = WIDE_SPREADSHEET.replace(
+        'source_name = "Area name"\n', f'source_name = "{header}"\n'
+    )
+    noted = Column(header=header, cells=NAMES.cells)
+
+    rows = _rows(
+        tmp_path=tmp_path,
+        form=form,
+        columns=(CODES, noted, *YEARS, NOTES),
+        table=_table(text=text),
+    )
+
+    assert {row["period"] for row in rows} == {"2015", "2016", "2017"}
+    assert {row[header] for row in rows} == set(NAMES.cells)
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -151,11 +235,40 @@ def test_two_period_columns_of_one_name_fail_the_build(
 
 
 @pytest.mark.parametrize("form", FORMATS)
-@pytest.mark.parametrize("header", ["period", "value"])
-def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
-    tmp_path: Path, form: WorkbookFormat, header: str
+def test_two_periods_of_one_name_once_their_notes_are_left_out_fail_the_build(
+    tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # As a table already long would, declared as a table of periods
+    # As a year given again, revised, beside the first
+    again = (
+        Column(header="2015 [r]", cells=(1, 2, 3)),
+        Column(header="2016 [p]", cells=(1, 2, 3)),
+        Column(header="2016 [r]", cells=(1, 2, 3)),
+    )
+
+    with pytest.raises(CleanError) as raised:
+        _rows(
+            tmp_path=tmp_path,
+            form=form,
+            columns=(*COLUMNS, *again),
+            table=_table(text=WIDE_SPREADSHEET),
+        )
+
+    assert (
+        "the table's header names more than one period once their notes are left"
+        " out: 2015 from 2015, 2015 [r]; 2016 from 2016, 2016 [p], 2016 [r]"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    ("header", "period"),
+    [("period", "period"), ("value", "value"), ("value [note 2]", "value")],
+)
+def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, header: str, period: str
+) -> None:
+    # As a table already long would, declared as a table of periods, its
+    # notes left out as a period's are
     named = Column(header=header, cells=(1, 2, 3))
 
     with pytest.raises(CleanError) as raised:
@@ -167,8 +280,8 @@ def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
         )
 
     assert (
-        f"the table's header has a period {header}, a name the reader gives a column"
-        " it adds"
+        "the table's header has a period of a name the reader gives a column it"
+        f" adds: {period}, headed {header}"
     ) in str(raised.value)
 
 
