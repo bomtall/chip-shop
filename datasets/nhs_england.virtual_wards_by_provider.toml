@@ -21,10 +21,9 @@ step = "month"
 # added each month, and a month's file is its link of Monthly Virtual Ward
 # and the month, to a spreadsheet; the national time series of each year is
 # passed over. A revised month's file replaces its link, so the key moves to
-# the new file. The start is the first month of 2026-27, NHS England's
-# financial year, so a first backfill is short; every month from April 2025,
-# the first with a sheet of providers, is laid out alike
-listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=101064&_fields=link,content", media_type = "application/json", names = ["Monthly Virtual Ward %B %Y"], suffix = ".xlsx", start = "2026-04" }
+# the new file. The start is April 2025, the first month with a sheet of
+# providers: each month before has one sheet of data, of ICBs
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=101064&_fields=link,content", media_type = "application/json", names = ["Monthly Virtual Ward %B %Y"], suffix = ".xlsx", start = "2025-04" }
 
 [table]
 # The sheet names its columns in its header row, each with the note that
@@ -57,17 +56,17 @@ source_name = "Provider code"
 dtype = "str"
 source_name = "Name"
 
-# Virtual ward beds. England's row held 12,326 to 12,598 in each month from
-# April to November 2026, and the largest provider's 350, so the bounds catch
-# a count below nought, a month in thousands and a month without England's
-# row
+# Virtual ward beds. England's row held 12,326 to 12,725 in each month from
+# April 2025 to November 2026, and the largest provider's 350, so the bounds
+# catch a count below nought, a month in thousands and a month without
+# England's row
 [table.columns.capacity]
 dtype = "i64"
 source_name = "Virtual Ward Capacity (see note 1)"
 bounds = { minimum = [0, 10], maximum = [5_000, 50_000] }
 
 # The patients on a virtual ward at 8am on the Thursday before the month's last
-# report: England's 8,571 to 9,684 in those months, a provider's up to 498
+# report: England's 8,545 to 11,474 in those months, a provider's up to 498
 [table.columns.patients]
 dtype = "i64"
 source_name = "Patients in a Virtual Ward (see notes 1 and 4)"

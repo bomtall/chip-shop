@@ -21,10 +21,9 @@ step = "month"
 # added each month, and a month's file is its link of Monthly Virtual Ward
 # and the month, to a spreadsheet; the national time series of each year is
 # passed over. A revised month's file replaces its link, so the key moves to
-# the new file. The start is the first month of 2026-27, NHS England's
-# financial year, so a first backfill is short; every month from April 2025,
-# when the sheet was named for ICBs, is laid out alike
-listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=101064&_fields=link,content", media_type = "application/json", names = ["Monthly Virtual Ward %B %Y"], suffix = ".xlsx", start = "2026-04" }
+# the new file. The start is April 2025, the first month whose sheet is
+# named for ICBs: the months before name it Virtual Ward Data
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=101064&_fields=link,content", media_type = "application/json", names = ["Monthly Virtual Ward %B %Y"], suffix = ".xlsx", start = "2025-04" }
 
 [table]
 # The sheet names its columns in its header row, each with the note that
@@ -56,8 +55,8 @@ source_name = "ICB code"
 dtype = "str"
 source_name = "Name"
 
-# Virtual ward beds. England's row held 12,326 to 12,598 in each month from
-# April to November 2026, and the ICBs' 82 to 898, so the bounds catch a
+# Virtual ward beds. England's row held 12,326 to 12,725 in each month from
+# April 2025 to November 2026, and the ICBs' 82 to 898, so the bounds catch a
 # count below nought, a month in thousands and a month without England's row
 [table.columns.capacity]
 dtype = "i64"
@@ -72,15 +71,15 @@ source_name = "Virtual Ward Capacity per 100,000 GP registered population (see n
 digits = 15
 
 # The patients registered with a GP, counted in one month the notes name:
-# England's 63.7 million in those months, and the largest ICB's 4.7 million,
-# so the bounds catch a month without England's row
+# England's 63.7 to 63.8 million in those months, and the largest ICB's up
+# to 4.7 million, so the bounds catch a month without England's row
 [table.columns.registered_population]
 dtype = "i64"
 source_name = "GP registered population (see note 3)"
 bounds = { minimum = [0, 1_000_000], maximum = [20_000_000, 100_000_000] }
 
 # The patients on a virtual ward at 8am on the Thursday before the month's last
-# report: England's 8,571 to 9,684 in those months, an ICB's 21 to 952
+# report: England's 8,545 to 11,474 in those months, an ICB's 21 to 952
 [table.columns.patients]
 dtype = "i64"
 source_name = "Patients in a Virtual Ward (see notes 1 and 4)"

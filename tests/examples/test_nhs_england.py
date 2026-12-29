@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
@@ -45,13 +46,21 @@ FAKE_NAME = "FIXTURE"
 ENGLAND = "TOTAL"
 UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
 NOVEMBER = f"{UPLOADS}/2026/12/November-2026-CSV-fixture.csv"
+INCOMPLETE = "nhs_england.rtt_incomplete_pathways"
+ADMITTED = "nhs_england.rtt_admitted_pathways"
 # The referral to treatment measures, each by how its file's name starts
 RTT = {
-    "nhs_england.rtt_incomplete_pathways": "Incomplete-Provider",
-    "nhs_england.rtt_admitted_pathways": "Admitted-Provider",
+    INCOMPLETE: "Incomplete-Provider",
+    ADMITTED: "Admitted-Provider",
     "nhs_england.rtt_non_admitted_pathways": "NonAdmitted-Provider",
     "nhs_england.rtt_new_periods": "New-Periods-Provider",
 }
+# The month of 2023 each measure's listing starts in: every file of April
+# 2023 is an XLS workbook, and admitted pathways' of May 2023 too
+RTT_FIRST_MONTHS = {**dict.fromkeys(RTT, 5), ADMITTED: 6}
+# Months of the incomplete pathways fixture before and after March 2025,
+# when the share waiting over 52 weeks was added
+BEFORE, AFTER = "2025-02", "2026-10"
 PROVIDERS = "nhs_england.virtual_wards_by_provider"
 VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
@@ -241,10 +250,12 @@ def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
 def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
     table = declared_table(asset=asset)
     layout = layout_of(source=declared_source(asset=asset))
-    for raw in fixtures(asset=asset).values():
+    for key, raw in fixtures(asset=asset).items():
         header = read_sheet_table(path=served(raw=raw, into=tmp_path), layout=layout)
 
-        assert header.collect_schema().names() == list(table.source_names().values())
+        assert header.collect_schema().names() == list(
+            table.source_names_in(key=key).values()
+        )
 
 
 @pytest.mark.parametrize(("asset", "file"), RTT.items())
@@ -252,23 +263,25 @@ def test_each_rtt_listing_offers_its_own_measures_months_from_its_start(
     asset: str, file: str
 ) -> None:
     # Not the other measures' files of the same months, the commissioners', the
-    # zips of CSV files or the months of 2025-26
+    # zips of CSV files, the XLS workbooks or March 2023's, before the start
     offers = _offers(asset=asset, text=_listing(asset=asset))
 
     assert set(offers) == _months(
-        first=_Month(year=2026, month=4), last=_Month(year=2026, month=10)
+        first=_Month(year=2023, month=RTT_FIRST_MONTHS[asset]),
+        last=_Month(year=2026, month=10),
     )
     assert all(f"/{file}-" in url for url in offers.values())
 
 
 def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:
-    # Not the national time series of each year, or the months of 2025-26
+    # Not the national time series of each year, or the months of 2024-25,
+    # before the sheet of providers
     provider, icb = (
         _offers(asset=asset, text=_listing(asset=asset)) for asset in VIRTUAL_WARDS
     )
 
     assert set(provider) == _months(
-        first=_Month(year=2026, month=4), last=_Month(year=2026, month=11)
+        first=_Month(year=2025, month=4), last=_Month(year=2026, month=11)
     )
     assert provider == icb
 
@@ -295,6 +308,26 @@ def test_an_occupancy_past_the_capacity_or_not_reported_is_null(asset: str) -> N
     assert all(
         patients > capacity or not capacity
         for patients, capacity in unread.select("patients", "capacity").iter_rows()
+    )
+
+
+def test_the_share_over_52_weeks_is_null_in_the_months_before_it_was_added() -> None:
+    month = collected(
+        asset=INCOMPLETE, key=BEFORE, raw=fixtures(asset=INCOMPLETE)[BEFORE]
+    )
+
+    # The share alone, as the count over 52 weeks is still given
+    assert month["share_over_52_weeks"].is_null().all()
+    assert month["over_52_weeks"].null_count() == 0
+
+
+def test_a_month_before_the_share_over_52_weeks_was_added_must_not_have_it() -> None:
+    # As a later month's file at its link would
+    with pytest.raises(CleanError) as refused:
+        collected(asset=INCOMPLETE, key=BEFORE, raw=fixtures(asset=INCOMPLETE)[AFTER])
+
+    assert f"the source has % 52 plus weeks, declared absent from key {BEFORE}" in str(
+        refused.value
     )
 
 
