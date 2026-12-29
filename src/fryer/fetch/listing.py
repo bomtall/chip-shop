@@ -6,7 +6,12 @@ from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
-from fryer.fetch.wordpress_pages import files_offered, pages_asked
+from fryer.fetch.wordpress_pages import (
+    children_asked,
+    files_offered,
+    lists_parents,
+    pages_asked,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,14 +32,30 @@ def discover(
     nothing.
     """
     listing = keys.listing
-    text = page_text(
+    text = _read(
         client=client,
         source=source,
+        listing=listing,
         url=_asked(listing=listing),
+        into=into,
+    )
+    if isinstance(listing, PageListing) and lists_parents(listing=listing):
+        # The pages answered say only which to ask for next, their children
+        url = children_asked(text=text, listing=listing)
+        text = _read(client=client, source=source, listing=listing, url=url, into=into)
+    return offered(text=text, source=source, keys=keys)
+
+
+def _read(
+    *, client: HttpClient, source: Source, listing: Listing, url: str, into: Path
+) -> str:
+    return page_text(
+        client=client,
+        source=source,
+        url=url,
         media_types=frozenset({listing.media_type}),
         into=into,
     )
-    return offered(text=text, source=source, keys=keys)
 
 
 def _asked(*, listing: Listing) -> str:

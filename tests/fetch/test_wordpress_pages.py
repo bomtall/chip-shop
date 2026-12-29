@@ -5,7 +5,13 @@ import pytest
 from fryer.core.declaration import PageListing
 from fryer.core.period import Step
 from fryer.fetch.errors import FetchError
-from fryer.fetch.wordpress_pages import MOST_PAGES, files_offered, pages_asked
+from fryer.fetch.wordpress_pages import (
+    MOST_PAGES,
+    children_asked,
+    files_offered,
+    lists_parents,
+    pages_asked,
+)
 
 PAGES = "https://www.example.org/wp-json/wp/v2/pages?parent=7"
 SITE = "https://www.example.org/statistics"
@@ -261,3 +267,158 @@ def test_a_page_laid_out_otherwise_is_refused(page: object) -> None:
     assert f"{PAGES} answered with a page without its link and the html" in str(
         raised.value
     )
+
+
+def _quarters(*, url: str) -> PageListing:
+    return PageListing(
+        kind="wordpress_pages",
+        url=url,
+        media_type="application/json",
+        names=("Assessments {financial_year}: Quarter {financial_quarter}",),
+        suffix=".csv",
+        start="2026-Q2",
+    )
+
+
+# The year pages of a work area, each asked for its id alone
+QUARTERS = _quarters(url=f"{PAGES}&_fields=id")
+
+
+def test_a_url_asking_for_ids_alone_lists_the_parents() -> None:
+    # Pages without their html have no links to read, so their children's are
+    assert lists_parents(listing=QUARTERS)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [f"{PAGES}&_fields=id,link,content", f"{PAGES}&_fields=link,content", PAGES],
+    ids=["ids and html", "html", "every field"],
+)
+def test_a_url_asking_for_html_lists_the_pages_that_link(url: str) -> None:
+    assert not lists_parents(listing=_quarters(url=url))
+
+
+def test_the_parents_are_asked_for_as_any_pages_are() -> None:
+    assert pages_asked(listing=QUARTERS) == f"{PAGES}&_fields=id&per_page=100"
+
+
+def test_the_children_of_every_parent_are_asked_for_at_once() -> None:
+    # Each with what the listing reads of it, in place of the parents' ids
+    text = json.dumps([{"id": 812}, {"id": 96}, {"id": 812}])
+
+    assert children_asked(text=text, listing=QUARTERS) == (
+        "https://www.example.org/wp-json/wp/v2/pages?parent=96,812"
+        "&_fields=link,content&per_page=100"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        (_answer(), "answered with no pages, so none has children to ask for"),
+        (_answer({"link": SITE}), "answered with a page without its id"),
+        (_answer({"id": "812"}), "answered with a page without its id"),
+        (_answer({"id": True}), "answered with a page without its id"),
+        (_answer("a page"), "answered with a page without its id"),
+        ("<html>Down for maintenance</html>", "answered with what is not JSON"),
+        (
+            _answer(*[{"id": 1}] * MOST_PAGES),
+            "answered with 100 pages, as many as WordPress gives at once",
+        ),
+    ],
+    ids=[
+        "no pages",
+        "no id",
+        "an id of text",
+        "a flag",
+        "not an object",
+        "not JSON",
+        "a full answer",
+    ],
+)
+def test_pages_whose_children_cannot_be_asked_for_are_refused(
+    text: str, problem: str
+) -> None:
+    with pytest.raises(FetchError) as raised:
+        children_asked(text=text, listing=QUARTERS)
+
+    assert f"{QUARTERS.url} {problem}" in str(raised.value)
+
+
+def test_the_children_link_to_the_quarters_of_financial_years() -> None:
+    # The quarter from January is in the second of the two years named, and
+    # a revision of a quarter before the start, on a page of its own, is
+    # passed over
+    text = _answer(
+        _page(
+            _link(name="q2.csv", text="Assessments 2026-27: Quarter 2 (CSV, 133KB)"),
+            _link(name="q2.png", text="Assessments 2026-27: Quarter 2"),
+            link=f"{SITE}/2026-27/q2/",
+        ),
+        _page(
+            _link(name="q1.csv", text="Assessments 2026-27: Quarter 1 (CSV, 153KB)"),
+            link=f"{SITE}/2026-27/q1/",
+        ),
+        _page(
+            _link(name="q4r.csv", text="Assessments 2025-26: Quarter 4 (revised)"),
+            link=f"{SITE}/2025-26/q4-revised/",
+        ),
+        _page(
+            _link(name="q4.csv", text="Assessments 2025-26: Quarter 4 (CSV, 155KB)"),
+            link=f"{SITE}/2025-26/q4/",
+        ),
+    )
+
+    found = files_offered(text=text, listing=QUARTERS, step=Step.QUARTER)
+
+    assert found == {"2026-Q2": f"{FILES}/q1.csv", "2026-Q3": f"{FILES}/q2.csv"}
+
+
+def test_a_quarter_revised_on_a_page_of_its_own_is_refused() -> None:
+    # Which is the quarter's file is not for a run to guess, as the source
+    # keeps the superseded page beside the revision
+    text = _answer(
+        _page(
+            _link(name="q1r.csv", text="Assessments 2026-27: Quarter 1 (revised)"),
+            link=f"{SITE}/2026-27/q1-revised/",
+        ),
+        _page(
+            _link(name="q1.csv", text="Assessments 2026-27: Quarter 1 (CSV, 153KB)"),
+            link=f"{SITE}/2026-27/q1/",
+        ),
+    )
+
+    with pytest.raises(FetchError) as raised:
+        files_offered(text=text, listing=QUARTERS, step=Step.QUARTER)
+
+    assert (
+        f"{QUARTERS.url} links to more than one file for 2026-Q2: {FILES}/q1r.csv"
+        f" and {FILES}/q1.csv"
+    ) in str(raised.value)
+
+
+def test_a_month_of_a_financial_year_is_the_key_of_its_calendar_month() -> None:
+    listing = PageListing(
+        kind="wordpress_pages",
+        url=PAGES,
+        media_type="application/json",
+        names=("Waiting-lists-{financial_year}-%B",),
+        suffix=".xlsx",
+        start="2026-02",
+    )
+    text = _answer(
+        _page(
+            _link(name="apr.xlsx", text="Waiting-lists-2026-27-April"),
+            _link(name="mar.xlsx", text="Waiting-lists-2025-26-March"),
+            _link(name="feb.xlsx", text="Waiting-lists-2025-26-February-revised"),
+            _link(name="jan.xlsx", text="Waiting-lists-2025-26-January"),
+        )
+    )
+
+    found = files_offered(text=text, listing=listing, step=Step.MONTH)
+
+    assert found == {
+        "2026-02": f"{FILES}/feb.xlsx",
+        "2026-03": f"{FILES}/mar.xlsx",
+        "2026-04": f"{FILES}/apr.xlsx",
+    }

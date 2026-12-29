@@ -813,6 +813,7 @@ def _pages(*, replace: tuple[str, str] = ("", "")) -> str:
     [
         "nhs_england.ae_attendances_and_emergency_admissions",
         "nhs_england.cancelled_elective_operations",
+        "nhs_england.vte_risk_assessment",
     ],
 )
 def test_nhs_englands_statistics_load_with_their_pages(asset: str) -> None:

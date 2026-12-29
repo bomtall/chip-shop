@@ -38,12 +38,14 @@ NONE_OFFERED = {
     "raw.ons.postcode_directory": frozenset[str](),
     "raw.nhs_england.ae_attendances_and_emergency_admissions": frozenset[str](),
     "raw.nhs_england.cancelled_elective_operations": frozenset[str](),
+    "raw.nhs_england.community_health_services_waiting_lists": frozenset[str](),
     "raw.nhs_england.rtt_admitted_pathways": frozenset[str](),
     "raw.nhs_england.rtt_incomplete_pathways": frozenset[str](),
     "raw.nhs_england.rtt_new_periods": frozenset[str](),
     "raw.nhs_england.rtt_non_admitted_pathways": frozenset[str](),
     "raw.nhs_england.virtual_wards_by_icb": frozenset[str](),
     "raw.nhs_england.virtual_wards_by_provider": frozenset[str](),
+    "raw.nhs_england.vte_risk_assessment": frozenset[str](),
 }
 
 

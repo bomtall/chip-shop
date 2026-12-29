@@ -1,0 +1,260 @@
+name = "nhs_england.community_health_services_waiting_lists"
+description = "The patients waiting for each of NHS England's community health services, for adults and for children and young people, at each month's end, for England, each NHS England region, integrated care board (ICB) and provider, from NHS England's monthly community health services waiting lists, one key per month."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Community Health Services Waiting Lists. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each month's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet Table 4 holds the whole waiting list by service, its
+# header in row 5 below the title and three notes; the tables of each wait,
+# 4a to 4h, laid out alike, and the national series are on sheets of their
+# own
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Table 4", header = "A5" }
+
+[keys]
+kind = "discovered"
+step = "month"
+# The work area's own page, from the statistics site's REST API: a month is
+# added each month, under the financial year it is in, and a month's file is
+# its link named Community-health-services-waiting-lists, the financial year
+# and the month, as 2025-26-January for January 2026, to a spreadsheet; a
+# revised month's file replaces its link, as January 2024's did, so the key
+# moves to the new file. The start is the month after January 2025, whose
+# Table 4 has a fourth note above its header, so the header is in row 6,
+# which a declaration of one header cell cannot read with the months around
+# it: every month from August 2023 to December 2024 is laid out as now,
+# though those before February 2024, when community paediatric pathways moved
+# here from referral to treatment, hold too few of them for its bound; June
+# and July 2023 have no column of codes, and the months before are headed in
+# row 6, with no names over the organisation columns
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=95366&_fields=link,content", media_type = "application/json", names = ["Community-health-services-waiting-lists-{financial_year}-%B"], suffix = ".xlsx", start = "2025-02" }
+
+[table]
+# The sheet names its columns in its header row
+header_row = true
+# A row an organisation: England's first, with no code, then each region, ICB
+# and provider, each by its name, as England's row has no code
+primary_key = ["organisation_type", "organisation_name"]
+
+# In the order of the source's columns
+
+# National for England's row, so a row of another kind fails the build
+[table.columns.organisation_type]
+dtype = "str"
+source_name = "Organisation Type"
+map = { National = "National", Region = "Region", ICB = "ICB", Provider = "Provider" }
+
+# The organisation's ODS code, three letters and digits, or five for an ICB
+# formed by a merger in April 2026; England's row has none
+[table.columns.organisation_code]
+dtype = "str"
+source_name = "Organisation Code"
+
+# England for England's row
+[table.columns.organisation_name]
+dtype = "str"
+source_name = "Organisation Name"
+
+# The patients waiting for each service, for adults, (A), then for children
+# and young people, (CYP); null where no organisation submitted for it. The
+# safeguarding services and looked after children teams are given for England
+# alone, so as to disclose nothing of anyone
+[table.columns.adult_safeguarding]
+dtype = "i64"
+source_name = "(A) Adult safeguarding"
+
+[table.columns.adult_audiology]
+dtype = "i64"
+source_name = "(A) Audiology"
+
+[table.columns.adult_clinical_support_to_social_care]
+dtype = "i64"
+source_name = "(A) Clinical support to social care, care homes and domiciliary care"
+
+[table.columns.adult_community_nursing]
+dtype = "i64"
+source_name = "(A) Community nursing services"
+
+[table.columns.adult_home_oxygen_assessment]
+dtype = "i64"
+source_name = "(A) Home oxygen assessment services"
+
+[table.columns.adult_intermediate_care_and_reablement]
+dtype = "i64"
+source_name = "(A) Intermediate care and reablement"
+
+# England's row held 326,619 to 481,616 waiting in each month from February
+# 2025 to October 2026, and a region's or ICB's at most 105,097, so the
+# bounds catch a month without England's row, a month in thousands and a
+# count below nought
+[table.columns.adult_musculoskeletal]
+dtype = "i64"
+source_name = "(A) Musculoskeletal service"
+bounds = { minimum = [0, 1_000], maximum = [200_000, 2_000_000] }
+
+[table.columns.adult_neurorehabilitation]
+dtype = "i64"
+source_name = "(A) Neurorehabilitation (multi-disciplinary)"
+
+[table.columns.adult_ltc_continence_and_colostomy]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Continence/ colostomy"
+
+[table.columns.adult_ltc_diabetes]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Diabetes"
+
+[table.columns.adult_ltc_falls]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Falls"
+
+[table.columns.adult_ltc_heart_failure]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Heart failure"
+
+[table.columns.adult_ltc_lymphoedema]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Lymphoedema"
+
+[table.columns.adult_ltc_motor_neurone_disease]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: MND"
+
+[table.columns.adult_ltc_multiple_sclerosis]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: MS"
+
+[table.columns.adult_ltc_respiratory_and_copd]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Respiratory/COPD"
+
+[table.columns.adult_ltc_stroke]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Stroke"
+
+[table.columns.adult_ltc_tuberculosis]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: TB"
+
+[table.columns.adult_ltc_tissue_viability]
+dtype = "i64"
+source_name = "(A) Nursing and Therapy support for LTCs: Tissue viability"
+
+[table.columns.adult_podiatry]
+dtype = "i64"
+source_name = "(A) Podiatry and podiatric surgery"
+
+[table.columns.adult_bed_based_rehabilitation]
+dtype = "i64"
+source_name = "(A) Rehabilitation bed-based care"
+
+[table.columns.adult_integrated_rehabilitation]
+dtype = "i64"
+source_name = "(A) Rehabilitation services (integrated)"
+
+[table.columns.adult_dietetics]
+dtype = "i64"
+source_name = "(A) Therapy interventions: Dietetics"
+
+[table.columns.adult_occupational_therapy]
+dtype = "i64"
+source_name = "(A) Therapy interventions: Occupational therapy"
+
+[table.columns.adult_orthotics]
+dtype = "i64"
+source_name = "(A) Therapy interventions: Orthotics"
+
+[table.columns.adult_physiotherapy]
+dtype = "i64"
+source_name = "(A) Therapy interventions: Physiotherapy"
+
+[table.columns.adult_speech_and_language_therapy]
+dtype = "i64"
+source_name = "(A) Therapy interventions: Speech and language"
+
+[table.columns.adult_urgent_community_response]
+dtype = "i64"
+source_name = "(A) Urgent Community Response/Rapid Response team"
+
+[table.columns.adult_weight_management]
+dtype = "i64"
+source_name = "(A) Weight management and obesity services"
+
+[table.columns.adult_wheelchair_and_equipment]
+dtype = "i64"
+source_name = "(A) Wheelchair, orthotics, prosthetics and equipment"
+
+[table.columns.cyp_screening_and_immunisation]
+dtype = "i64"
+source_name = "(CYP) Antenatal, new-born and children screening and immunisation services"
+
+[table.columns.cyp_audiology]
+dtype = "i64"
+source_name = "(CYP) Audiology"
+
+[table.columns.cyp_child_health_information]
+dtype = "i64"
+source_name = "(CYP) Child health information service"
+
+[table.columns.cyp_community_nursing]
+dtype = "i64"
+source_name = "(CYP) Community nursing services (planned care and rapid response teams)"
+
+# England's row held 162,618 to 184,810 in those months, and a region's or
+# ICB's at most 47,281
+[table.columns.cyp_community_paediatrics]
+dtype = "i64"
+source_name = "(CYP) Community paediatric service"
+bounds = { minimum = [0, 1_000], maximum = [100_000, 1_000_000] }
+
+[table.columns.cyp_looked_after_children]
+dtype = "i64"
+source_name = "(CYP) Looked after children teams"
+
+[table.columns.cyp_newborn_hearing_screening]
+dtype = "i64"
+source_name = "(CYP) New-born hearing screening"
+
+[table.columns.cyp_ltc_nursing_and_therapy]
+dtype = "i64"
+source_name = "(CYP) Nursing and Therapy teams support for long term conditions"
+
+[table.columns.cyp_rapid_response]
+dtype = "i64"
+source_name = "(CYP) Rapid Response Services"
+
+[table.columns.cyp_safeguarding]
+dtype = "i64"
+source_name = "(CYP) Safeguarding"
+
+[table.columns.cyp_dietetics]
+dtype = "i64"
+source_name = "(CYP) Therapy interventions: Dietetics"
+
+[table.columns.cyp_occupational_therapy]
+dtype = "i64"
+source_name = "(CYP) Therapy interventions: Occupational therapy"
+
+[table.columns.cyp_orthotics]
+dtype = "i64"
+source_name = "(CYP) Therapy interventions: Orthotics"
+
+[table.columns.cyp_physiotherapy]
+dtype = "i64"
+source_name = "(CYP) Therapy interventions: Physiotherapy"
+
+[table.columns.cyp_speech_and_language_therapy]
+dtype = "i64"
+source_name = "(CYP) Therapy interventions: Speech and language"
+
+[table.columns.cyp_vision_screening]
+dtype = "i64"
+source_name = "(CYP) Vision screening"
+
+[table.columns.cyp_wheelchair_and_equipment]
+dtype = "i64"
+source_name = "(CYP) Wheelchair, orthotics, prosthetics and equipment"

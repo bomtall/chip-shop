@@ -1,0 +1,99 @@
+name = "nhs_england.vte_risk_assessment"
+description = "The admissions of patients aged 16 and over to each acute NHS trust and independent provider in England, those risk assessed for venous thromboembolism (VTE), and their share, by month, from NHS England's quarterly VTE risk assessment statistics, one key per quarter."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each quarter's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# A key is a quarter, of the calendar, as 2026-Q3 for July to September 2026,
+# the second quarter of 2026-27, as no key is written as a financial quarter
+[keys]
+kind = "discovered"
+step = "quarter"
+# The year pages under VTE risk assessment, from the statistics site's REST
+# API, each asked for its id alone, as its own links are not read, then the
+# pages under all of them at once, a page a quarter, with their links and
+# html. A quarter's file is its link of VTE risk assessment, the financial
+# year and the quarter, to a CSV; the figures are passed over. The start is
+# the first quarter of 2026-27, as every quarter before was republished on a
+# page of its own, its revision, beside the page it supersedes, so two files
+# are linked for it, which the listing refuses, as it will the next revision
+# of 2026-27's until a rule says which is a quarter's. No quarter was
+# published from 2020-21 to 2023-24, and those of 2019-20 and before are
+# files named otherwise, linked on the year pages themselves
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&_fields=id", media_type = "application/json", names = ["VTE risk assessment {financial_year}: Quarter {financial_quarter}"], suffix = ".csv", start = "2026-Q2" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# A row a provider and month
+primary_key = ["org_code", "month"]
+
+# In the order of the source's columns
+
+# The provider's ODS code, three letters and digits for an NHS trust and five
+# for an independent provider's site
+[table.columns.org_code]
+dtype = "str"
+
+# The provider's name, its ICB's and its NHS England region's, as the source
+# writes them, in capitals in one quarter and not in the next
+[table.columns.org_name]
+dtype = "str"
+
+[table.columns.icb_name]
+dtype = "str"
+
+[table.columns.region]
+dtype = "str"
+
+# The company that runs an independent provider; NA where the source names
+# none, as for an NHS trust
+[table.columns.operated_by]
+dtype = "str"
+nulls = ["NA"]
+
+[table.columns.org_type]
+dtype = "str"
+map = { "Independent provider" = "Independent provider", "NHS acute care provider" = "NHS acute care provider" }
+
+# The admissions of patients aged 16 and over that were risk assessed for
+# VTE, and every such admission: a provider's largest from 32,255 to 32,504
+# assessed and 35,298 to 35,629 admitted in each quarter from April 2026 to
+# September 2026, and England's 1.08 to 1.30 million a month, so the bounds
+# catch a row of England's total, a quarter in thousands and a count below
+# nought
+[table.columns.assessed_admissions]
+dtype = "i64"
+source_name = "number_of_vte_assessed_admissions"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.total_admissions]
+dtype = "i64"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+# The share of admissions risk assessed, from 0 to 1, though headed
+# percentage, so the bounds catch one written as a percentage
+[table.columns.assessed_share]
+dtype = "f64"
+source_name = "percentage_of_admitted_patients_risk_assessed_for_vte"
+digits = 15
+bounds = { minimum = [0, 0.9], maximum = [0.5, 1] }
+
+# Whether the share met the standard of 95% in the NHS Standard Contract
+[table.columns.standard_met]
+dtype = "str"
+source_name = "operational_standard_met"
+map = { yes = "yes", no = "no" }
+
+# The month, by its first day
+[table.columns.month]
+dtype = "date"
+source_name = "date"

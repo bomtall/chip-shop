@@ -329,12 +329,17 @@ class PageListing(FrozenModel):
     # with the html of its content, which links to the files: a link is a
     # key's file when its text names the key's period, so a new release is
     # found as a new link, on a page listed already or on a new one. A file's
-    # url names no key, so each key's url is the one its link gives
+    # url names no key, so each key's url is the one its link gives. A url that
+    # asks for each page's id alone, with _fields=id, gives no html to read,
+    # so it names the pages under which the pages that link to the files are,
+    # as a work area's year pages each have a page a quarter under them
     kind: Literal["wordpress_pages"]
     url: Annotated[str, AfterValidator(_unpaged)]
     media_type: str = Field(min_length=1)
-    # How a file's link starts, in strftime codes, such as Monthly A&E %B %Y;
-    # what follows, such as the file's type and size, is passed over
+    # How a file's link starts, in strftime codes, such as Monthly A&E %B %Y,
+    # with fryer.fetch.released's own for a financial year and its quarters,
+    # such as Quarter {financial_quarter} {financial_year}; what follows, such
+    # as the file's type and size, is passed over
     names: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
     # How a file's url ends, such as .csv, so a spreadsheet of the same period
     # is passed over
