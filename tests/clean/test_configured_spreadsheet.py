@@ -203,6 +203,22 @@ def test_a_table_of_period_columns_is_built_as_a_row_for_each_id_and_period(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_notes_is_built_without_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # So its years are cast as declared, as a release that marks a figure
+    # revised or provisional builds as the one before it
+    noted = ("2015 [r] [Note 5]", "2016 [p]", "2017\n[note 3]")
+    years = tuple(
+        Column(header=header, cells=year.cells)
+        for header, year in zip(noted, YEARS, strict=True)
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_period_column_added_gives_new_rows_not_a_failure(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
