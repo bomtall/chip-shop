@@ -133,12 +133,16 @@ def test_a_run_finds_the_file_through_its_page_and_publishes_it(
     tmp_path: Path,
 ) -> None:
     routes = _first(tmp_path=tmp_path)
+    sleep = sleeper()
 
-    output = _run(tmp_path=tmp_path, routes=routes, sleep=sleeper())
+    output = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
 
     assert output.run.outcome == RunOutcome.SUCCEEDED
     assert _built(output=output) == {(RAW, KEY), (FLIGHTS, KEY)}
     assert routes.downloads() == [PAGE, FILE]
+    # robots.txt, the page and the file, each two seconds after the one before,
+    # as the policy paces the ONS's site for every source
+    assert sleep.waits == [timedelta(seconds=2)] * 2
     store = DiskStore(location=tmp_path / "space")
     assert store.resolve(asset=FLIGHTS)[KEY] == read_golden(asset=FLIGHTS).content[KEY]
 

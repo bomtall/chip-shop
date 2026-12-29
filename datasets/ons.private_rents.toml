@@ -1,0 +1,281 @@
+name = "ons.private_rents"
+description = "Private rents in the UK each month since January 2015, in all of it, Great Britain, each of its countries and of England's regions, each local authority of England and Wales, and each broad rental market area of Scotland and Northern Ireland: the Price Index of Private Rents, January 2023 being 100, its monthly and annual changes in per cent, and the average rent in pounds a month, for all homes and by bedrooms and by type, not seasonally adjusted, from the ONS's monthly price statistics, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is an edition of its own, named for its day, holding one file
+# named for the dataset, with a number after it in some, so the file is found
+# by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "priceindexofprivaterentsukmonthlypricestatistics"
+filename_suffix = ".xlsx"
+# Its one table, headed in row 3 below its title and its notes' sentence, a row
+# an area a month: about 51,000 rows, a file of 19 MB
+sheet = "Table 1"
+header = "A3"
+
+# One key, all, as the file holds the whole series, from 2015, and each release
+# replaces it with one a month longer, as a new edition: the probe finds the
+# new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+# Each area by its name, as Northern Ireland's areas have no code
+primary_key = ["time_period", "area_name"]
+# Every month from the first to the last
+suites = ["monthly_series"]
+
+# The month, as its first day
+[table.columns.time_period]
+dtype = "date"
+kind = "event_date"
+source_name = "Time period"
+
+# The area's GSS code, as K02000001 for the UK, and [z] for each of Northern
+# Ireland's broad rental market areas, which have none
+[table.columns.area_code]
+dtype = "str"
+source_name = "Area code"
+nulls = ["[z]"]
+
+[table.columns.area_name]
+dtype = "str"
+source_name = "Area name"
+
+# The region or country a local area is in, and [z] for the UK, Great Britain,
+# its countries and the regions themselves
+[table.columns.region_or_country_name]
+dtype = "str"
+source_name = "Region or country name"
+nulls = ["[z]"]
+
+# The index for all homes, rounded to six decimal places, and [x] where the
+# month has no figure, as Northern Ireland's latest two. Hashed to 15
+# significant digits, every digit a double holds for certain, so each is kept
+# as written. It has run from 65.5 to 150.3, so a file of shares of one, or of
+# changes in per cent, is caught
+[table.columns.index]
+dtype = "f64"
+source_name = "Index"
+digits = 15
+nulls = ["[x]"]
+bounds = { minimum = [10, 100], maximum = [100, 1_000] }
+
+# Each change in per cent, [x] too where there is no month or year before to
+# compare with, as for the annual change of each month of 2015
+[table.columns.monthly_change]
+dtype = "f64"
+source_name = "Monthly change"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change]
+dtype = "f64"
+source_name = "Annual change"
+digits = 15
+nulls = ["[x]"]
+
+# The average rent for all homes, rounded to the pound. It has run from 405 to
+# 3,765 a month, so a file in pence, or in thousands, is caught
+[table.columns.rental_price]
+dtype = "i64"
+source_name = "Rental price"
+nulls = ["[x]"]
+bounds = { minimum = [100, 1_000], maximum = [1_000, 20_000] }
+
+# The same four for each size and type of home
+
+[table.columns.index_one_bed]
+dtype = "f64"
+source_name = "Index one bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_one_bed]
+dtype = "f64"
+source_name = "Monthly change one bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_one_bed]
+dtype = "f64"
+source_name = "Annual change one bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_one_bed]
+dtype = "i64"
+source_name = "Rental price one bed"
+nulls = ["[x]"]
+
+[table.columns.index_two_bed]
+dtype = "f64"
+source_name = "Index two bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_two_bed]
+dtype = "f64"
+source_name = "Monthly change two bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_two_bed]
+dtype = "f64"
+source_name = "Annual change two bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_two_bed]
+dtype = "i64"
+source_name = "Rental price two bed"
+nulls = ["[x]"]
+
+[table.columns.index_three_bed]
+dtype = "f64"
+source_name = "Index three bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_three_bed]
+dtype = "f64"
+source_name = "Monthly change three bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_three_bed]
+dtype = "f64"
+source_name = "Annual change three bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_three_bed]
+dtype = "i64"
+source_name = "Rental price three bed"
+nulls = ["[x]"]
+
+[table.columns.index_four_or_more_bed]
+dtype = "f64"
+source_name = "Index four or more bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_four_or_more_bed]
+dtype = "f64"
+source_name = "Monthly change four or more bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_four_or_more_bed]
+dtype = "f64"
+source_name = "Annual change four or more bed"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_four_or_more_bed]
+dtype = "i64"
+source_name = "Rental price four or more bed"
+nulls = ["[x]"]
+
+[table.columns.index_detached]
+dtype = "f64"
+source_name = "Index detached"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_detached]
+dtype = "f64"
+source_name = "Monthly change detached"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_detached]
+dtype = "f64"
+source_name = "Annual change detached"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_detached]
+dtype = "i64"
+source_name = "Rental price detached"
+nulls = ["[x]"]
+
+[table.columns.index_semidetached]
+dtype = "f64"
+source_name = "Index semidetached"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_semidetached]
+dtype = "f64"
+source_name = "Monthly change semidetached"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_semidetached]
+dtype = "f64"
+source_name = "Annual change semidetached"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_semidetached]
+dtype = "i64"
+source_name = "Rental price semidetached"
+nulls = ["[x]"]
+
+[table.columns.index_terraced]
+dtype = "f64"
+source_name = "Index terraced"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_terraced]
+dtype = "f64"
+source_name = "Monthly change terraced"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_terraced]
+dtype = "f64"
+source_name = "Annual change terraced"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_terraced]
+dtype = "i64"
+source_name = "Rental price terraced"
+nulls = ["[x]"]
+
+[table.columns.index_flat_maisonette]
+dtype = "f64"
+source_name = "Index flat maisonette"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.monthly_change_flat_maisonette]
+dtype = "f64"
+source_name = "Monthly change flat maisonette"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.annual_change_flat_maisonette]
+dtype = "f64"
+source_name = "Annual change flat maisonette"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.rental_price_flat_maisonette]
+dtype = "i64"
+source_name = "Rental price flat maisonette"
+nulls = ["[x]"]

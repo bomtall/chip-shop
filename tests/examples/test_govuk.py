@@ -1,13 +1,18 @@
 import csv
 import io
 import shutil
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.sheet_layout import HEADER, cell_at
+from fryer.core.sheet_layout import HEADER, SHEET, cell_at
+from fryer.core.workbook import WorkbookFormat, open_workbook
+from fryer.fetch.http_file import MEDIA_TYPE
+from fryer.fetch.named_file import FILENAME_SUFFIX
+from tests.clean.visits import MEDIA_TYPES
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -18,6 +23,7 @@ from tests.examples.golden import (
     fixtures,
     read_golden,
 )
+from tests.examples.zipped import served
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -89,8 +95,10 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
+def test_the_fifteen_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
+        "defra.bat_populations",
+        "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
         "desnz.eu_diesel_prices_monthly",
@@ -101,6 +109,9 @@ def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
         "desnz.non_domestic_fuel_prices_quarterly",
         "desnz.petroleum_product_prices_monthly",
         "desnz.power_producer_fuel_prices_quarterly",
+        "dft.bus_journeys_by_region",
+        "dft.local_bus_fares_index_quarterly",
+        "dft.public_ev_chargers_by_region",
     ]
 
 
@@ -249,8 +260,17 @@ COUNTRIES = [
     "slovakia",
     "slovenia",
 ]
-# The table's sheet in each fixture, after its contents sheet
+# The table's sheet in each XLSX fixture, after its contents sheet; an ODS
+# fixture's every sheet is in its content
 TABLE_SHEET = "xl/worksheets/sheet2.xml"
+ODS_CONTENT = "content.xml"
+ODS_MIMETYPE = "mimetype"
+# What each DfT and Defra workbook's fixture names, every one invented
+FAKE_NAMED = {
+    "dft.public_ev_chargers_by_region": "area_name",
+    "defra.wild_bird_populations": "group",
+}
+EV_CHARGERS = "dft.public_ev_chargers_by_region"
 
 
 @pytest.mark.parametrize("asset", QUARTERLY)
@@ -272,6 +292,72 @@ def test_each_eu_table_declares_a_country_alike() -> None:
             assert columns[country] == first[country], country
 
 
+def _format_of(*, raw: Path, into: Path) -> WorkbookFormat:
+    # As fryer tells them apart, of the fixture as it is served
+    return open_workbook(data=served(raw=raw, into=into).read_bytes()).format
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_each_workbook_is_named_and_served_as_its_fixture_is_written(
+    tmp_path: Path, asset: str
+) -> None:
+    raw = fixtures(asset=asset)[KEY]
+    form = _format_of(raw=raw, into=tmp_path)
+    params = declared_source(asset=asset).params
+
+    assert str(params[FILENAME_SUFFIX]).endswith(form)
+    assert params[MEDIA_TYPE] == MEDIA_TYPES[form]
+    if form == WorkbookFormat.ODS:
+        # Ended with a line, as the repo's text files are, which is read past
+        mimetype = (raw / ODS_MIMETYPE).read_text(encoding="utf-8")
+        assert mimetype == f"{MEDIA_TYPES[form]}\n"
+
+
+@pytest.mark.parametrize(("asset", "column"), FAKE_NAMED.items())
+def test_nothing_a_workbook_fixture_names_is_real(asset: str, column: str) -> None:
+    built = every_key(asset=asset)
+
+    assert all(each.startswith(FAKE_NAME) for each in built[column])
+
+
+def test_no_area_code_of_the_ev_chargers_fixture_is_real() -> None:
+    built = every_key(asset=EV_CHARGERS)
+
+    assert all(each[1:3] == FAKE_CODE for each in built["area_code"])
+
+
+@dataclass(frozen=True, kw_only=True)
+class Written:
+    # Where a number's value is written in a fixture's part
+    part: Path
+    start: int
+    end: int
+
+
+def _last_number_of_first_row(
+    *, raw: Path, asset: str, form: WorkbookFormat
+) -> Written:
+    params = declared_source(asset=asset).params
+    header = cell_at(reference=str(params[HEADER]))
+    if form == WorkbookFormat.XLSX:
+        part = raw / TABLE_SHEET
+        text = part.read_text(encoding="utf-8")
+        row = text.index(f'<row r="{header.row + 1}">')
+        opening, closing, row_end = "<v>", "</v>", "</row>"
+    else:
+        part = raw / ODS_CONTENT
+        text = part.read_text(encoding="utf-8")
+        # An ODS file numbers no row, so they are counted from the sheet's
+        # start, none repeated above the table's end
+        row = text.index(f'table:name="{params[SHEET]}"')
+        for _ in range(header.row + 1):
+            row = text.index("<table:table-row", row + 1)
+        opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
+    # One row to a line
+    start = text.rindex(opening, row, text.index(row_end, row)) + len(opening)
+    return Written(part=part, start=start, end=text.index(closing, start))
+
+
 @pytest.mark.parametrize("asset", WORKBOOKS)
 def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     tmp_path: Path, asset: str
@@ -279,16 +365,13 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     raw = fixtures(asset=asset)["all"]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    sheet = changed / TABLE_SHEET
-    header = cell_at(reference=str(declared_source(asset=asset).params[HEADER]))
-    text = sheet.read_text(encoding="utf-8")
-    # The last number of the table's first row, one row to a line
-    row = text.index(f'<row r="{header.row + 1}">')
-    value = text.rindex("<v>", row, text.index("</row>", row)) + len("<v>")
-    end = text.index("</v>", value)
-    number = text[value:end]
-    sheet.write_text(
-        text[:value] + str(float(number) + 1) + text[end:], encoding="utf-8"
+    number = _last_number_of_first_row(
+        raw=changed, asset=asset, form=_format_of(raw=raw, into=tmp_path)
+    )
+    text = number.part.read_text(encoding="utf-8")
+    value = str(float(text[number.start : number.end]) + 1)
+    number.part.write_text(
+        text[: number.start] + value + text[number.end :], encoding="utf-8"
     )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")

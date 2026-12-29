@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>33</v></c></row>
+<row r="2"><c r="A2" t="s"><v>17</v></c></row>
+<row r="3"><c r="A3" t="s"><v>18</v></c></row>
+<row r="4"><c r="A4" t="s"><v>19</v></c></row>
+<row r="5"><c r="A5" t="s"><v>20</v></c></row>
+<row r="6"><c r="A6" t="s"><v>21</v></c><c r="B6" t="s"><v>22</v></c><c r="C6" t="s"><v>23</v></c><c r="D6" t="s"><v>24</v></c><c r="E6" t="s"><v>25</v></c><c r="F6" t="s"><v>26</v></c><c r="G6" t="s"><v>27</v></c><c r="H6" t="s"><v>28</v></c></row>
+<row r="7"><c r="A7" s="1"><v>40999</v></c><c r="C7"><v>25802114</v></c><c r="D7"><v>16502371</v></c><c r="E7"><v>4630558</v></c><c r="F7"><v>2598701</v></c><c r="G7"><v>2003318</v></c><c r="H7"><v>67166</v></c></row>
+</sheetData>
+</worksheet>
