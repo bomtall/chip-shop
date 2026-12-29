@@ -1,0 +1,74 @@
+name = "home_office.actions_against_sponsors"
+description = "The licences of sponsors of workers and students in the United Kingdom suspended or revoked each quarter since the start of 2012, by route: skilled worker licences suspended and revoked, student licences given notice of revocation and revoked, and temporary worker licences suspended and revoked, a licence of more than one route counted in each, from UK Visas and Immigration's sponsorship transparency data, its table SC_01; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# sponsorship-transparency-data-jul-to-sep-2026.ods, so the file is found by
+# its name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/migration-transparency-data"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/migration-transparency-data"
+
+# The workbook, an ODS file, holds the table on its sheet SC_01, under its
+# title, a link back to the contents and two blank rows, so a release that adds
+# a line above it moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "sponsorship-transparency-data-"
+filename_suffix = ".ods"
+sheet = "SC_01"
+header = "A5"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The workbook's sponsor
+# licence applications are home_office.sponsor_licence_applications
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. A row a quarter: the real sheet, of 59
+# rows, holds no quarter twice
+header_row = true
+primary_key = ["quarter"]
+
+# The year and its quarter, as 2026 Q3, kept as written, so the quarters sort
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+
+# Each a count of licences. Since the second quarter of 2016 they count
+# administrative revocations, and a suspension ended by a revocation at once,
+# so are not to be compared with those before
+
+# Up to about 1,700 a quarter, so a file in thousands is caught
+[table.columns.skilled_worker_suspended]
+dtype = "i64"
+source_name = "Skilled Worker Suspended"
+bounds = { maximum = [100, 100_000] }
+
+[table.columns.skilled_worker_revoked]
+dtype = "i64"
+source_name = "Skilled Worker Revoked"
+
+[table.columns.student_intention_to_revoke]
+dtype = "i64"
+source_name = "Student Intention to Revoke"
+
+[table.columns.student_revoked]
+dtype = "i64"
+source_name = "Student Revoked"
+
+[table.columns.temporary_worker_suspended]
+dtype = "i64"
+source_name = "Temporary Worker Suspended"
+
+[table.columns.temporary_worker_revoked]
+dtype = "i64"
+source_name = "Temporary Worker Revoked"
