@@ -1,3 +1,4 @@
+import html
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -25,13 +26,16 @@ from fryer.ui.collisions_page import (
     circumstances_text,
     collisions,
     collisions_page,
+    lost_text,
     ratios_table,
     region_picker,
     reporting_text,
+    unplaced_text,
     year_picker,
     year_text,
     years_text,
 )
+from fryer.ui.dashboard import dashboard_reads
 from fryer.ui.published import Outcome
 from fryer.ui.regions import GREAT_BRITAIN
 from fryer.ui.snapshot import newest_snapshot, published
@@ -39,10 +43,21 @@ from tests.run.test_discovery import COLLISIONS, POSTCODES
 from tests.ui.collisions_space import HAPPENED, collisions_space
 from tests.ui.dashboard_space import without_objects
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
+from tests.ui.test_collisions import (
+    BY_REGION as REGIONS_COUNTED,
+)
+from tests.ui.test_collisions import (
+    FIRST_READ,
+    REVISED,
+    aggregate_of,
+)
 from tests.ui.test_dashboard import Address
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+
+    from fryer.core.ids import ContentHash
 
 # The newest year of the examples' collisions, which the page sums up first
 NEWEST = max(HAPPENED)
@@ -157,7 +172,7 @@ def test_a_year_s_adjusted_share_is_set_against_the_year_before(
         numbers=_numbers(share_before=share_before),
         named="London",
         year=2024,
-        unplaced=0,
+        left_out="",
     )
 
     assert "## London in 2024" in text
@@ -176,7 +191,7 @@ def test_collisions_placed_in_no_region_are_said_to_be_left_out() -> None:
         numbers=_numbers(share_before=None),
         named="Great Britain",
         year=2024,
-        unplaced=4,
+        left_out=lost_text(unplaced=4),
     )
 
     assert text.endswith(
@@ -187,7 +202,7 @@ def test_collisions_placed_in_no_region_are_said_to_be_left_out() -> None:
 
 
 def test_a_year_without_collisions_in_the_region_says_so() -> None:
-    text = year_text(numbers=None, named="Scotland", year=2024, unplaced=0)
+    text = year_text(numbers=None, named="Scotland", year=2024, left_out="")
 
     assert text == "## Scotland in 2024\n\nNo collision of 2024 is published here."
 
@@ -368,3 +383,104 @@ def test_the_monthly_table_rounds_adjusted_counts_as_the_tooltip_does(
 
     for each in fractional.iter_rows(named=True):
         assert f"<td>{round(each['collisions']):,}</td>" in page
+
+
+# 16 collisions of 2024 the circumstances count, and 14 the regions place
+CIRCUMSTANCES_COUNTED = pl.LazyFrame({"year": [2024, 2024], "collisions": [9, 7]})
+
+
+# What the year text says of the collisions placed in no region, by whether
+# the two keys of the year count alike
+COUNTED = (
+    "2 more were reported in a district and LSOA the newest postcode directory"
+    " places in no region"
+)
+UNPUBLISHED = (
+    f"Key 2024 of <code>{BY_CIRCUMSTANCE}</code> is not published here, as a"
+    " check may hold it, so nothing of it is shown."
+)
+APART = (
+    f"Key 2024 of <code>{BY_CIRCUMSTANCE}</code> and of <code>{BY_REGION}</code>"
+    " were built from different versions of <code>dft.road_collisions</code>"
+)
+
+
+@pytest.mark.parametrize(
+    ("circumstances", "regions", "said"),
+    [
+        # Both keys of the year built from one version of its collisions
+        ({"2024": FIRST_READ}, {"2024": FIRST_READ}, COUNTED),
+        # A check holds the circumstances' key, so none of its collisions are
+        # counted, and one less the other would be negative
+        ({}, {"2024": FIRST_READ}, UNPUBLISHED),
+        # A check holds the newest version of one, built from a revision
+        ({"2024": FIRST_READ}, {"2024": REVISED}, APART),
+    ],
+)
+def test_the_collisions_in_no_region_are_counted_only_from_keys_alike(
+    circumstances: Mapping[str, ContentHash],
+    regions: Mapping[str, ContentHash],
+    said: str,
+) -> None:
+    text = unplaced_text(
+        by_circumstance=aggregate_of(
+            asset=BY_CIRCUMSTANCE,
+            frame=CIRCUMSTANCES_COUNTED.filter(pl.lit(value=bool(circumstances))),
+            read=circumstances,
+        ),
+        by_region=aggregate_of(asset=BY_REGION, frame=REGIONS_COUNTED, read=regions),
+        year=2024,
+    )
+
+    # As a person reads it, and never a count below nothing
+    assert said in html.unescape(text)
+    assert "-" not in html.unescape(text)
+
+
+def test_a_year_whose_circumstances_a_check_holds_says_so_not_a_count(
+    space: Path,
+) -> None:
+    # The newest key of the circumstances held, its rows with it
+    roads_read = collisions(root=space, datasets=DATASETS)
+    assert roads_read is not None
+    circumstances = roads_read.by_circumstance
+    held = replace(
+        roads_read,
+        by_circumstance=replace(
+            circumstances,
+            keys={
+                key: each for key, each in circumstances.keys.items() if key != NEWEST
+            },
+            frame=circumstances.frame.filter(pl.col("year") != int(NEWEST)),
+        ),
+    )
+
+    page = read(drawn=_drawn(roads_read=held, asked=Address()))
+
+    assert f"Great Britain in {NEWEST}" in page
+    assert (
+        f"Key {NEWEST} of <code>{BY_CIRCUMSTANCE}</code> is not published here" in page
+    )
+    assert "more were reported in a district and LSOA" not in page
+
+
+def test_a_page_without_a_map_reads_no_outlines(space: Path) -> None:
+    # As a dashboard that draws no map, which neither reads the outlines nor
+    # gives their licence, though the snapshot holds them
+    mapped, unmapped = (
+        dashboard_reads(
+            root=space, datasets=DATASETS, aggregates=AGGREGATES, mapped=each
+        )
+        for each in (True, False)
+    )
+
+    assert mapped is not None
+    assert unmapped is not None
+    assert mapped.outlines is not None
+    assert (unmapped.outlines, unmapped.areas) == (None, None)
+    assert [each.name for each in mapped.declarations] == [*AGGREGATES, REGIONS]
+    assert [each.name for each in unmapped.declarations] == list(AGGREGATES)
+    # Each aggregate by its name, whatever order it was asked in
+    assert {name: each.asset for name, each in unmapped.aggregates.items()} == dict(
+        zip(AGGREGATES, AGGREGATES, strict=True)
+    )

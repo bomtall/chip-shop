@@ -4,10 +4,7 @@ from typing import TYPE_CHECKING
 import marimo as mo
 import polars as pl
 
-from fryer.core.load import load_declaration
 from fryer.derive.money import BIS_EURO_AREA
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import money as m
 from fryer.ui.charts import (
     QUARTER,
@@ -22,17 +19,15 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
 from fryer.ui.html import shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
 from fryer.ui.written import (
     fine_percent,
-    hundredths,
     month_text,
     percent,
     tenths,
@@ -46,6 +41,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Money, prices and property"
 # The address's query names the view, so it can be bookmarked or sent
@@ -73,28 +70,23 @@ class Money:
 
 
 def money(*, root: Path, datasets: Path) -> Money | None:
-    # None until every panel is published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
-        return None
-    rates, property_, europe = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in ASSETS
+    # None until every panel is published; no map is drawn, so no outlines
+    # are read
+    reads = dashboard_reads(
+        root=root, datasets=datasets, aggregates=ASSETS, mapped=False
     )
-    if rates is None or property_ is None or europe is None:
+    if reads is None:
         return None
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml") for asset in ASSETS
-    }
+    rates = reads.aggregates[m.RATES]
+    europe = reads.aggregates[m.EUROPE]
     return Money(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         rates=rates,
-        property_=property_,
+        property_=reads.aggregates[m.PROPERTY],
         europe=europe,
-        declarations=tuple(declarations.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
         economies=m.economies(rates=rates.frame),
         members=m.members(europe=europe.frame),
     )
@@ -296,7 +288,7 @@ def property_text(*, cycle: m.PropertyCycle | None, named: str) -> str:
         side = "above" if cycle.credit_gap > 0 else "below"
         said += (
             " Credit to households and firms stood"
-            f" {hundredths(value=abs(cycle.credit_gap))} points of GDP {side} its"
+            f" {tenths(value=abs(cycle.credit_gap))} points of GDP {side} its"
             " long-run trend, the newest quarter given."
         )
     return said
@@ -355,7 +347,7 @@ def _credit(*, money: Money) -> list[object]:
         ),
         ranked_bars(
             frame=gaps,
-            measure=Measure(column="value", title="Points of GDP", unit=Unit.POINTS),
+            measure=Measure(column="value", title="Points of GDP", unit=Unit.TENTHS),
             reference=Reference(
                 value=m.FULL_BUFFER_GAP, label="The Basel Committee's full buffer"
             ),
@@ -370,7 +362,7 @@ def _credit(*, money: Money) -> list[object]:
         table_view(
             frame=gaps,
             title=f"Credit-to-GDP gaps in {when}",
-            units={"value": Unit.POINTS},
+            units={"value": Unit.TENTHS},
         ),
     ]
 

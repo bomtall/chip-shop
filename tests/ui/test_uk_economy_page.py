@@ -8,6 +8,7 @@ from fryer.cli.checkout import DATASETS
 from fryer.derive.uk_economy import Indicator
 from fryer.store.exported import exported
 from fryer.store.interface import StoreError
+from fryer.ui.areas import REGIONS
 from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from fryer.ui.uk_economy import (
@@ -32,7 +33,7 @@ from fryer.ui.uk_economy_page import (
     uk_economy_page,
     work_text,
 )
-from tests.ui.dashboard_space import without_objects
+from tests.ui.dashboard_space import assets_read, without_objects
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
 from tests.ui.uk_economy_space import READ, uk_economy_space
@@ -366,3 +367,18 @@ def test_the_page_reads_the_aggregates_and_never_the_series_they_choose_from(
 
     assert "In the 12 months to November 2026" in page
     assert "the UK's net worth was £13.5 trillion" in page
+
+
+def test_the_page_maps_nothing_so_reads_no_outlines(
+    space: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Through the loader every dashboard shares, which reads the outlines
+    # only for a page that maps the regions, and gives their licence only then
+    asked = assets_read(monkeypatch=monkeypatch)
+
+    economy = uk_economy(root=space, datasets=DATASETS)
+
+    assert economy is not None
+    assert asked == [BY_MONTH, BY_YEAR]
+    assert REGIONS not in asked
+    assert [each.name for each in economy.declarations] == [BY_MONTH, BY_YEAR]

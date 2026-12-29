@@ -4,10 +4,7 @@ from typing import TYPE_CHECKING
 
 import marimo as mo
 
-from fryer.core.load import load_declaration
 from fryer.derive.uk_economy import Indicator
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import uk_economy as figures
 from fryer.ui.charts import (
     OTHER,
@@ -22,13 +19,12 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
 from fryer.ui.written import hundredths, month_text, percent, pounds, tenths, whole
 
 if TYPE_CHECKING:
@@ -40,6 +36,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# The UK economy"
 # The address's query names the view, so it can be bookmarked or sent
@@ -82,31 +80,26 @@ class UkEconomy:
 
 
 def uk_economy(*, root: Path, datasets: Path) -> UkEconomy | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until both aggregates are published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
-        return None
-    by_month, by_year = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in (figures.BY_MONTH, figures.BY_YEAR)
+    # None until both aggregates are published; the page maps nothing, so
+    # reads no outlines
+    reads = dashboard_reads(
+        root=root,
+        datasets=datasets,
+        aggregates=(figures.BY_MONTH, figures.BY_YEAR),
+        mapped=False,
     )
-    if by_month is None or by_year is None:
+    if reads is None:
         return None
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in (figures.BY_MONTH, figures.BY_YEAR)
-    }
+    by_month = reads.aggregates[figures.BY_MONTH]
     # The months the CPI's rate is held for, which the text is picked by
     months = figures.months_held(by_month=by_month.frame, indicator=Indicator.CPI_RATE)
     return UkEconomy(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         by_month=by_month,
-        by_year=by_year,
-        declarations=tuple(declarations.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        by_year=reads.aggregates[figures.BY_YEAR],
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
         months=months,
         since=figures.since_choices(months=months),
     )

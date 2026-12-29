@@ -4,9 +4,6 @@ from typing import TYPE_CHECKING
 import marimo as mo
 import polars as pl
 
-from fryer.core.load import load_declaration
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import world as w
 from fryer.ui.charts import (
     AxisScale,
@@ -21,14 +18,13 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
 from fryer.ui.html import shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
 from fryer.ui.written import count_of, percent, tenths, times, whole
 
 if TYPE_CHECKING:
@@ -36,6 +32,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Development and health around the world"
 # The address's query names the view, so it can be bookmarked or sent
@@ -72,29 +70,22 @@ class World:
 
 
 def world(*, root: Path, datasets: Path) -> World | None:
-    # None until every panel is published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
+    # None until every panel is published; no map of the world is drawn, so
+    # no outlines are read
+    reads = dashboard_reads(
+        root=root, datasets=datasets, aggregates=ASSETS, mapped=False
+    )
+    if reads is None:
         return None
-    read = [
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in ASSETS
-    ]
-    development, health, emissions = read
-    if development is None or health is None or emissions is None:
-        return None
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml") for asset in ASSETS
-    }
+    development = reads.aggregates[w.DEVELOPMENT]
     return World(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         development=development,
-        health=health,
-        emissions=emissions,
-        declarations=tuple(declarations.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        health=reads.aggregates[w.HEALTH],
+        emissions=reads.aggregates[w.EMISSIONS],
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
         places=w.places(development=development.frame),
         years=tuple(str(year) for year in w.years(development=development.frame)),
     )

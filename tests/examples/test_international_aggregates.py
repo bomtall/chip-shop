@@ -143,3 +143,17 @@ def test_an_aggregate_taken_for_an_economy_is_caught(tmp_path: Path) -> None:
     assert (ValidatorName.PARTS_WITHIN_WHOLE, "population") in _failed(
         subject=subject, data=taken
     )
+
+
+def test_a_quarter_of_the_property_panel_given_twice_fails_its_key(
+    tmp_path: Path,
+) -> None:
+    # As a join that multiplied the panel would give it, which its primary key
+    # refuses, so it needs no check of its rows against an input's
+    subject = derived_subject(asset=PROPERTY, key=ALL_KEY, location=tmp_path)
+    doubled = pl.concat([subject.data, subject.data.head(1)])
+
+    assert _failed(subject=subject, data=subject.data) == set()
+    assert (ValidatorName.PRIMARY_KEY_UNIQUE, None) in _failed(
+        subject=subject, data=doubled
+    )

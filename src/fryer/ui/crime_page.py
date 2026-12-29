@@ -22,11 +22,12 @@ from fryer.ui.dashboard import (
     checked_section,
     dashboard_reads,
     licence_text,
+    not_published,
     picker,
     table_view,
     version_text,
 )
-from fryer.ui.html import code, shown
+from fryer.ui.html import shown
 from fryer.ui.regions import (
     ENGLAND_AND_WALES,
     REGION_NAMES,
@@ -128,10 +129,14 @@ class StreetCrime:
 
 def street_crime(*, root: Path, datasets: Path) -> StreetCrime | None:
     # None until every aggregate is published
-    reads = dashboard_reads(root=root, datasets=datasets, aggregates=crime.AGGREGATES)
+    reads = dashboard_reads(
+        root=root, datasets=datasets, aggregates=crime.AGGREGATES, mapped=True
+    )
     if reads is None:
         return None
-    by_region, by_lsoa, by_outcome = reads.aggregates
+    by_region = reads.aggregates[crime.BY_REGION]
+    by_lsoa = reads.aggregates[crime.BY_LSOA]
+    by_outcome = reads.aggregates[crime.BY_OUTCOME]
     held = by_region.frame.select(pl.col("region_code").unique()).collect()
     words = words_of(datasets=datasets)
     return StreetCrime(
@@ -265,15 +270,6 @@ def months_built(*, published: Published, year: int) -> int | None:
     # newest, is said by its own; None where no key of the year is published
     inputs = published.built_from.get(str(year))
     return None if inputs is None else len(inputs.get(crime.STREET_CRIME, ()))
-
-
-def not_published(*, asset: str, year: int) -> str:
-    # Said where the page would draw an aggregate's year, so a key a check
-    # holds, or one not built yet, is not read as a year with none in it
-    return (
-        f"Key {year} of {code(text=asset)} is not published here, as a check may"
-        " hold it, so nothing of it is shown."
-    )
 
 
 def coverage_of(*, months: int, newest: bool) -> Coverage:

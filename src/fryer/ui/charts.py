@@ -62,8 +62,8 @@ class Unit(StrEnum):
     # A share written to hundredths of a point, as a policy rate set in
     # quarter points is, so 5.25% is never written 5.3%
     FINE_SHARE = auto()
-    # A measure written to a tenth, as years of life, deaths per 1,000 or an
-    # index are
+    # A measure written to a tenth, as years of life, deaths per 1,000, an
+    # index or a credit gap are, the last as the BIS says to show it
     TENTHS = auto()
     # Percentage points written to hundredths, as the ONS gives what each
     # group of prices adds to a rate; never a share, which holds a fraction

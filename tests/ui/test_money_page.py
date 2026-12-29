@@ -10,6 +10,7 @@ from fryer.derive.money import BIS_EURO_AREA
 from fryer.store.exported import exported
 from fryer.store.interface import StoreError
 from fryer.ui import money as m
+from fryer.ui.areas import REGIONS
 from fryer.ui.money_page import (
     ASSETS,
     TITLE,
@@ -27,7 +28,7 @@ from fryer.ui.money_page import (
 from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from tests.examples.golden import declaration
-from tests.ui.dashboard_space import without_objects
+from tests.ui.dashboard_space import assets_read, without_objects
 from tests.ui.international_space import money_space
 from tests.ui.space import Page, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
@@ -244,9 +245,9 @@ def test_a_property_cycle_is_told_from_its_peak_with_its_credit_gap() -> None:
 
     assert "peaked at 150.0 in Q1 2007, 2010 being 100" in text
     assert "120.0 in Q2 2024, 20.0% below the peak" in text
-    # Percentage points, written to hundredths as every page writes them
-    assert "3.00 points of GDP below its long-run trend" in text
-    assert "3.00 points of GDP above" in property_text(
+    # To a tenth, as the BIS says to show the gaps
+    assert "3.0 points of GDP below its long-run trend" in text
+    assert "3.0 points of GDP above" in property_text(
         cycle=replace(cycle, credit_gap=3.0), named="Synthetic"
     )
     assert "points of GDP" not in property_text(
@@ -272,3 +273,17 @@ def test_the_euro_area_s_peak_is_told_with_its_members_furthest_apart() -> None:
         " highest in Estonia, 22.5%, and lowest in France, 7.1%."
     )
     assert spread_text(spread=None) == ""
+
+
+def test_the_page_maps_nothing_so_reads_no_outlines(
+    space: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Through the loader every dashboard shares, as no map is drawn
+    asked = assets_read(monkeypatch=monkeypatch)
+
+    read = money(root=space, datasets=DATASETS)
+
+    assert read is not None
+    assert asked == list(ASSETS)
+    assert REGIONS not in asked
+    assert [each.name for each in read.declarations] == list(ASSETS)

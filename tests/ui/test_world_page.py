@@ -8,6 +8,7 @@ from fryer.cli.checkout import DATASETS
 from fryer.store.exported import exported
 from fryer.store.interface import StoreError
 from fryer.ui import world as w
+from fryer.ui.areas import REGIONS
 from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from fryer.ui.world_page import (
@@ -25,7 +26,7 @@ from fryer.ui.world_page import (
     year_picker,
 )
 from tests.examples.golden import declaration
-from tests.ui.dashboard_space import without_objects
+from tests.ui.dashboard_space import assets_read, without_objects
 from tests.ui.international_space import world_space
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
@@ -397,3 +398,17 @@ def test_an_older_year_is_never_said_to_be_short(panels: World) -> None:
     curve = chart_specs(drawn=drawn)["Life expectancy against GDP per head in 2023"]
     assert "are given for only" not in curve["title"]["subtitle"]
     assert "Figures for 2023 are given" not in read(drawn=drawn)
+
+
+def test_the_page_maps_nothing_so_reads_no_outlines(
+    space: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Through the loader every dashboard shares, as no map is drawn
+    asked = assets_read(monkeypatch=monkeypatch)
+
+    read = world(root=space, datasets=DATASETS)
+
+    assert read is not None
+    assert asked == list(ASSETS)
+    assert REGIONS not in asked
+    assert [each.name for each in read.declarations] == list(ASSETS)
