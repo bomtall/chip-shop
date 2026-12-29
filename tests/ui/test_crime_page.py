@@ -572,6 +572,7 @@ def test_a_year_only_one_aggregate_publishes_is_offered() -> None:
             keys=dict.fromkeys(keys, CONTENT),
             frame=pl.LazyFrame(),
             built_from={},
+            built_with={},
         )
 
     offered = years_offered(

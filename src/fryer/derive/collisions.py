@@ -7,9 +7,9 @@ from fryer.derive.regions import CENSUS_LSOAS, REGION, majority_regions
 UNKNOWN = "unknown"
 # The severity of a collision in which someone died within 30 days
 FATAL = "fatal"
-# The directory's codes of the areas a collision is placed in a region by:
-# its district's, and its LSOA's of either census, which DfT gives by the
-# census of the year
+# The directory's code of a collision's district, which places it first; its
+# LSOA, which DfT gives by the census of the year, is looked up by both
+# censuses' codes, CENSUS_LSOAS
 DISTRICT_CODES = ("local_authority_district_code",)
 
 

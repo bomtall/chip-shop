@@ -64,11 +64,15 @@ class HousePrices:
 def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
     # None until both aggregates are published
     reads = dashboard_reads(
-        root=root, datasets=datasets, aggregates=(prices.BY_REGION, prices.BY_BAND)
+        root=root,
+        datasets=datasets,
+        aggregates=(prices.BY_REGION, prices.BY_BAND),
+        mapped=True,
     )
     if reads is None:
         return None
-    by_region, by_band = reads.aggregates
+    by_region = reads.aggregates[prices.BY_REGION]
+    by_band = reads.aggregates[prices.BY_BAND]
     years = by_band.frame.select(pl.col("year").unique()).collect()["year"]
     return HousePrices(
         snapshot=reads.snapshot,

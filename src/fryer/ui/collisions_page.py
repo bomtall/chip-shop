@@ -21,11 +21,12 @@ from fryer.ui.dashboard import (
     checked_section,
     dashboard_reads,
     licence_text,
+    not_published,
     picker,
     table_view,
     version_text,
 )
-from fryer.ui.html import html_table, shown
+from fryer.ui.html import code, html_table, shown
 from fryer.ui.regions import GREAT_BRITAIN, name_of, region_choices, year_options
 from fryer.ui.written import percent, times, whole
 
@@ -77,10 +78,13 @@ class Collisions:
 
 def collisions(*, root: Path, datasets: Path) -> Collisions | None:
     # None until both aggregates are published
-    reads = dashboard_reads(root=root, datasets=datasets, aggregates=roads.AGGREGATES)
+    reads = dashboard_reads(
+        root=root, datasets=datasets, aggregates=roads.AGGREGATES, mapped=True
+    )
     if reads is None:
         return None
-    by_circumstance, by_region = reads.aggregates
+    by_circumstance = reads.aggregates[roads.BY_CIRCUMSTANCE]
+    by_region = reads.aggregates[roads.BY_REGION]
     held = by_region.frame.select(
         pl.col("month").dt.year().unique().implode(),
         pl.col("region_code").unique().implode(),
@@ -146,13 +150,13 @@ def _shown(*, collisions: Collisions, region: str, year: int) -> list[object]:
         by_region=collisions.by_region.frame, region=region, year=year
     )
     left_out = (
-        roads.unplaced(
-            by_circumstance=collisions.by_circumstance.frame,
-            by_region=collisions.by_region.frame,
+        unplaced_text(
+            by_circumstance=collisions.by_circumstance,
+            by_region=collisions.by_region,
             year=year,
         )
         if region == GREAT_BRITAIN
-        else 0
+        else ""
     )
     return [
         mo.md(
@@ -170,7 +174,7 @@ def _shown(*, collisions: Collisions, region: str, year: int) -> list[object]:
                 ),
             )
         ),
-        mo.md(year_text(numbers=numbers, named=named, year=year, unplaced=left_out)),
+        mo.md(year_text(numbers=numbers, named=named, year=year, left_out=left_out)),
         *_across_regions(collisions=collisions, year=year),
         *_over_time(collisions=collisions, region=region, named=named),
         *_circumstances(collisions=collisions),
@@ -183,8 +187,10 @@ def _shown(*, collisions: Collisions, region: str, year: int) -> list[object]:
 
 
 def year_text(
-    *, numbers: roads.YearInNumbers | None, named: str, year: int, unplaced: int
+    *, numbers: roads.YearInNumbers | None, named: str, year: int, left_out: str
 ) -> str:
+    # left_out is what is said of Great Britain's collisions placed in no
+    # region, after the year's figures
     heading = f"## {shown(text=named)} in {year}\n\n"
     if numbers is None:
         return f"{heading}No collision of {year} is published here."
@@ -192,15 +198,6 @@ def year_text(
         ""
         if numbers.share_before is None
         else f", against {percent(value=numbers.share_before)} in {year - 1}"
-    )
-    left_out = (
-        ""
-        if not unplaced
-        else (
-            f" {whole(value=unplaced)} more were reported in a district and LSOA"
-            " the newest postcode directory places in no region, and are counted"
-            " only in the circumstances below."
-        )
     )
     return (
         heading
@@ -210,7 +207,49 @@ def year_text(
         " As DfT adjusts them for how each force records injuries,"
         f" {whole(value=round(numbers.adjusted))} were fatal or serious,"
         f" {percent(value=numbers.share)} of them all{before}; as the police"
-        f" recorded them, {whole(value=numbers.recorded)}.{left_out}"
+        f" recorded them, {whole(value=numbers.recorded)}."
+        + ("" if not left_out else f" {left_out}")
+    )
+
+
+def unplaced_text(
+    *, by_circumstance: Published, by_region: Published, year: int
+) -> str:
+    # The collisions of the year placed in no region, only where both
+    # aggregates' keys of it count the same collisions: otherwise one less
+    # the other is no count of anything
+    match roads.alike(by_circumstance=by_circumstance, by_region=by_region, year=year):
+        case roads.Alike.UNPUBLISHED:
+            return " ".join(
+                not_published(asset=each.asset, year=year)
+                for each in (by_circumstance, by_region)
+                if str(year) not in each.keys
+            )
+        case roads.Alike.APART:
+            return (
+                f"Key {year} of {code(text=roads.BY_CIRCUMSTANCE)} and of"
+                f" {code(text=roads.BY_REGION)} were built from different"
+                f" versions of {code(text=roads.ROAD_COLLISIONS)}, as a check may"
+                " hold the newest of one, so the collisions of the year placed in"
+                " no region are not counted."
+            )
+        case _:  # roads.Alike.ALIKE
+            return lost_text(
+                unplaced=roads.unplaced(
+                    by_circumstance=by_circumstance.frame,
+                    by_region=by_region.frame,
+                    year=year,
+                )
+            )
+
+
+def lost_text(*, unplaced: int) -> str:
+    if not unplaced:
+        return ""
+    return (
+        f"{whole(value=unplaced)} more were reported in a district and LSOA the"
+        " newest postcode directory places in no region, and are counted only in"
+        " the circumstances below."
     )
 
 
