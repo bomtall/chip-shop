@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="69" uniqueCount="69">
+<si><t>Title:</t></si>
+<si><t>Mixed-Sex Accommodation</t></si>
+<si><t>Summary:</t></si>
+<si><t>Breaches of mixed sex accommodation guidance</t></si>
+<si><t>Period:</t></si>
+<si><t>August 2025</t></si>
+<si><t>Sources:</t></si>
+<si><t>MSA, collected via SDCS, NHS England</t></si>
+<si><t>Hospital Episode Statistics (HES) (FCE data)</t></si>
+<si><t>Basis:</t></si>
+<si><t>Provider</t></si>
+<si><t>Published:</t></si>
+<si><t>9th October 2025</t></si>
+<si><t>Revised:</t></si>
+<si><t>-</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Provider by Site Data</t></si>
+<si><t>Region Code</t></si>
+<si><t>Region Name</t></si>
+<si><t>Organisation Code</t></si>
+<si><t>Organisation Name</t></si>
+<si><t>Hospital Code</t></si>
+<si><t>Hospital Site Name</t></si>
+<si><t>MSA Breaches1,2</t></si>
+<si><t>England</t></si>
+<si><t>0Y1</t></si>
+<si><t>FIXTURE NORTH COMMISSIONING REGION</t></si>
+<si><t>0A1</t></si>
+<si><t>FIXTURE NORTH HOSPITALS NHS FOUNDATION TRUST</t></si>
+<si><t>0A1AA</t></si>
+<si><t>FIXTURE NORTH GENERAL HOSPITAL - 0A1AA</t></si>
+<si><t>0A1AB</t></si>
+<si><t>FIXTURE NORTH INFIRMARY - 0A1AB</t></si>
+<si><t>0C3</t></si>
+<si><t>FIXTURE MOOR NHS TRUST</t></si>
+<si><t>0C301</t></si>
+<si><t>FIXTURE MOOR HOSPITAL - 0C301</t></si>
+<si><t>0D4</t></si>
+<si><t>FIXTURE VALLEY HEALTHCARE NHS TRUST</t></si>
+<si><t>0D402</t></si>
+<si><t>FIXTURE VALLEY ROYAL HOSPITAL - 0D402</t></si>
+<si><t>0Y2</t></si>
+<si><t>FIXTURE SOUTH COMMISSIONING REGION</t></si>
+<si><t>0E5</t></si>
+<si><t>FIXTURE COAST HOSPITALS NHS TRUST</t></si>
+<si><t>0E501</t></si>
+<si><t>FIXTURE COAST GENERAL HOSPITAL - 0E501</t></si>
+<si><t>0F6</t></si>
+<si><t>FIXTURE DOWNS UNIVERSITY HOSPITALS NHS FOUNDATION TRUST</t></si>
+<si><t>0F6DW</t></si>
+<si><t>FIXTURE DOWNS HOSPITAL - 0F6DW</t></si>
+<si><t>0F612</t></si>
+<si><t>FIXTURE ST HELEN'S HOSPITAL - 0F612</t></si>
+<si><t>Notes:</t></si>
+<si><t>1.   Only the provider sites that reported one or more breaches are shown; sites of none, and organisations that made no return, are left out.</t></si>
+<si><t>2.   No breach rate is given by site, as no count of episodes by site is held to divide by.</t></si>
+<si><t>Provider Level Data</t></si>
+<si><t>MSA Breaches</t></si>
+<si><t>Finished Consultant Episodes¹‚²&#10;(from Aug-24)</t></si>
+<si><t>Breach Rate2,3</t></si>
+<si><t>0H8</t></si>
+<si><t>FIXTURE HILLS COMMUNITY HEALTH NHS TRUST</t></si>
+<si><t>N/A</t></si>
+<si><t>Notes</t></si>
+<si><t>The following acute providers made no return this month:</t></si>
+<si><t>0G7 - FIXTURE WEALD HOSPITALS NHS TRUST</t></si>
+</sst>

@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_header_written_in_lower_case"
+key = "all"
+# Week ending, as other real-time indicators head theirs
+build_error = "Week Ending not in the table"
+
+[[variants]]
+name = "a_week_held_back_in_wales"
+key = "all"
+# [x], which only Northern Ireland's column has held, so is read as null there
+# alone
+build_error = "conversion from `str` to `f64` failed in column 'wales'"
+
+# The built key
+
+[[variants]]
+name = "every_index_a_share_of_one"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "uk_total" },
+    { validator = "maximum", column_name = "uk_total" },
+]

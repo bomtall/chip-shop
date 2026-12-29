@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="49" uniqueCount="49">
+<si><t xml:space="preserve">Synthetic UK Retail Footfall</t></si>
+<si><t xml:space="preserve">This workbook contains six data tables</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Data coverage: Jul 2024 - Sep 2024</t></si>
+<si><t xml:space="preserve">Date of publication: 17 December 2026</t></si>
+<si><t xml:space="preserve">Date of next publication: to be confirmed</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">1.Weekly by region</t></si>
+<si><t xml:space="preserve">Synthetic weekly retail footfall by region, United Kingdom, non-seasonally adjusted, [Index: 2023 average = 100]</t></si>
+<si><t xml:space="preserve">2.Weekly by site type</t></si>
+<si><t xml:space="preserve">Synthetic weekly retail footfall by site type, United Kingdom, non-seasonally adjusted, [Index: 2023 average = 100]</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Applies to</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">Local residents that reside within any of the three site types are excluded from footfall counts</t></si>
+<si><t xml:space="preserve">All tables</t></si>
+<si><t xml:space="preserve">2</t></si>
+<si><t xml:space="preserve">Values for Northern Ireland in two weeks have been suppressed subject to further checks</t></si>
+<si><t xml:space="preserve">Tables 1 and 3</t></si>
+<si><t xml:space="preserve">Table 1: Synthetic weekly retail footfall by region, United Kingdom, non-seasonally adjusted, Index: 2023 average = 100</t></si>
+<si><t xml:space="preserve">Back to Notes</t></si>
+<si><t xml:space="preserve">Back to Contents</t></si>
+<si><t xml:space="preserve">Week Ending</t></si>
+<si><t xml:space="preserve">UK total</t></si>
+<si><t xml:space="preserve">England</t></si>
+<si><t xml:space="preserve">Northern Ireland</t></si>
+<si><t xml:space="preserve">Scotland</t></si>
+<si><t xml:space="preserve">Wales</t></si>
+<si><t xml:space="preserve">East of England</t></si>
+<si><t xml:space="preserve">East Midlands</t></si>
+<si><t xml:space="preserve">London</t></si>
+<si><t xml:space="preserve">North East</t></si>
+<si><t xml:space="preserve">North West</t></si>
+<si><t xml:space="preserve">South East</t></si>
+<si><t xml:space="preserve">South West</t></si>
+<si><t xml:space="preserve">West Midlands</t></si>
+<si><t xml:space="preserve">Yorkshire and The Humber</t></si>
+<si><t xml:space="preserve">[x]</t></si>
+<si><t xml:space="preserve">Table 2: Synthetic weekly retail footfall by site type, United Kingdom, non-seasonally adjusted, Index: 2023 average = 100</t></si>
+<si><t xml:space="preserve">This worksheet contains one table</t></si>
+<si><t xml:space="preserve">District or Local Centre</t></si>
+<si><t xml:space="preserve">Retail Parks</t></si>
+<si><t xml:space="preserve">Town and City Centres</t></si>
+<si><t xml:space="preserve">Week ending</t></si>
+</sst>

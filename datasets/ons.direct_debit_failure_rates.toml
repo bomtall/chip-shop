@@ -1,0 +1,91 @@
+name = "ons.direct_debit_failure_rates"
+description = "The share of Direct Debits attempted in the UK each month since January 2021 that failed for want of funds, as a percentage, in all and in each of seven categories of bill, not seasonally adjusted, from a sample of Bacs payments made by people's accounts that Pay.UK and Vocalink give the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from Pay.UK's and Vocalink's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is a file named for its day, in an edition of its year, so
+# the file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/monthlydirectdebitfailurerateandaveragetransactionamount"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/monthlydirectdebitfailurerateandaveragetransactionamount"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "directdebittransactionsandfailuresdataset"
+filename_suffix = ".xlsx"
+# Its table of failure rates by category, headed in row 5 below its title, its
+# notes' sentence and two links; the workbook's other fourteen tables, of rates
+# seasonally adjusted, by salary or by benefit, of average amounts and of
+# counts, are not read
+sheet = "2.DD Failure Rates Total NSA"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2021, and each release
+# replaces it with one a month longer, a new year's edition too: the probe finds
+# the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["month"]
+# A rate every month from the first to the last
+suites = ["monthly_series"]
+
+# The month's first day
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Month"
+
+# Each a percentage of the Direct Debits attempted, to two decimals, written as
+# the double nearest it, to as many as 17 digits, and hashed to 15, every digit
+# a double holds for certain, so each is kept as written. All bills' have run
+# from about 1.2 to 2.6, so a file of shares of one, as the seasonally adjusted
+# table is written, is caught
+[table.columns.total]
+dtype = "f64"
+source_name = "Total"
+digits = 15
+bounds = { minimum = [0.2, 1.5], maximum = [2, 20] }
+
+[table.columns.electricity_and_gas]
+dtype = "f64"
+source_name = "Electricity and gas"
+digits = 15
+
+[table.columns.fitness_facilities]
+dtype = "f64"
+source_name = "Fitness facilities"
+digits = 15
+
+[table.columns.loans]
+dtype = "f64"
+source_name = "Loans"
+digits = 15
+
+[table.columns.mortgages]
+dtype = "f64"
+source_name = "Mortgages"
+digits = 15
+
+[table.columns.telecoms]
+dtype = "f64"
+source_name = "Telecoms"
+digits = 15
+
+[table.columns.water]
+dtype = "f64"
+source_name = "Water"
+digits = 15
+
+# Every bill not of the six above, as credit cards, rent, council tax and
+# insurance
+[table.columns.other]
+dtype = "f64"
+source_name = "Other"
+digits = 15
