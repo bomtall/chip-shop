@@ -16,6 +16,7 @@ from fryer.ui.crime import (
     CHARGED,
     GROUPS,
     HALF_YEAR,
+    NO_FURTHER_ACTION,
     NO_SUSPECT,
     OUTCOME_GROUPS,
     RECORDED,
@@ -506,7 +507,7 @@ def test_every_outcome_grouped_is_one_the_aggregate_allows() -> None:
     assert {
         "Offender given a caution",
         "Local resolution",
-        "No further action at this time",
+        NO_FURTHER_ACTION,
     } < others
 
 
@@ -536,3 +537,30 @@ def test_court_results_and_unknown_outcomes_are_grouped() -> None:
     )
 
     assert found.shares == {CHARGED: 0.5, UNABLE: 0.25, OTHER: 0.25}
+    assert found.unsplit == 0
+
+
+def test_crimes_of_no_further_action_are_counted_in_other() -> None:
+    # As police.uk wrote, until March 2014, what it split three ways since
+    by_outcome = pl.LazyFrame(
+        {
+            "year": [2014] * 3,
+            "region_code": [LONDON, LONDON, WALES],
+            "crime_type": ["robbery", "drugs", "robbery"],
+            "last_outcome_category": [NO_FURTHER_ACTION] * 3,
+            "crimes": [3, 2, 9],
+        }
+    )
+    # Of every type, in the region alone
+    in_london = 3 + 2
+
+    found = outcomes(
+        by_outcome=by_outcome,
+        region=LONDON,
+        year=2014,
+        crime_type="robbery",
+        types=TYPES,
+    )
+
+    assert found.shares == {OTHER: 1.0}
+    assert found.unsplit == in_london
