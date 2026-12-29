@@ -2,12 +2,17 @@ import csv
 import io
 import shutil
 from typing import TYPE_CHECKING
+from xml.sax.saxutils import quoteattr
 
 import pytest
 
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.sheet_layout import HEADER, cell_at
+from fryer.core.sheet_layout import HEADER, SHEET, cell_at
+from fryer.core.workbook import XLSX_WORKBOOK, WorkbookFormat
+from fryer.fetch.http_file import MEDIA_TYPE
+from fryer.fetch.named_file import FILENAME_SUFFIX
+from tests.clean.visits import MEDIA_TYPES
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -89,7 +94,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
+def test_the_eighteen_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
@@ -101,6 +106,14 @@ def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
         "desnz.non_domestic_fuel_prices_quarterly",
         "desnz.petroleum_product_prices_monthly",
         "desnz.power_producer_fuel_prices_quarterly",
+        "mhclg.council_tax_receipts_by_year",
+        "mhclg.dwellings_started_and_completed_by_quarter",
+        "mhclg.fire_incidents_by_authority",
+        "mhclg.fire_incidents_by_nation",
+        "mhclg.fire_response_times",
+        "mhclg.planning_quality_county_decisions",
+        "mhclg.planning_quality_major_decisions",
+        "mhclg.planning_quality_non_major_decisions",
     ]
 
 
@@ -249,8 +262,40 @@ COUNTRIES = [
     "slovakia",
     "slovenia",
 ]
-# The table's sheet in each fixture, after its contents sheet
+# The table's sheet in each XLSX fixture, after its contents sheet
 TABLE_SHEET = "xl/worksheets/sheet2.xml"
+# The part of each fixture holding the table's sheet, an ODS workbook's content
+# holding every sheet
+TABLE_PART = {
+    WorkbookFormat.XLSX: TABLE_SHEET,
+    WorkbookFormat.ODS: "content.xml",
+}
+# What each format writes before and after a cell's number
+NUMBER_IN = {
+    WorkbookFormat.XLSX: ("<v>", "</v>"),
+    WorkbookFormat.ODS: ('office:value="', '"'),
+}
+
+
+def _form(*, asset: str) -> WorkbookFormat:
+    # As fryer tells a workbook's format, by the parts it holds
+    parts = fixtures(asset=asset)[KEY]
+    if (parts / XLSX_WORKBOOK).is_file():
+        return WorkbookFormat.XLSX
+    return WorkbookFormat.ODS
+
+
+def _row(*, form: WorkbookFormat, text: str, sheet: str, row: int) -> slice:
+    # Where a row of the table's sheet is in its part
+    if form == WorkbookFormat.XLSX:
+        # By its number, one row to a line
+        start = text.index(f'<row r="{row}">')
+        return slice(start, text.index("</row>", start))
+    # Counted from the sheet's start, as an ODS file numbers no row
+    start = text.index(f"<table:table table:name={quoteattr(sheet)}>")
+    for _ in range(row):
+        start = text.index("<table:table-row", start + 1)
+    return slice(start, text.index("</table:table-row>", start))
 
 
 @pytest.mark.parametrize("asset", QUARTERLY)
@@ -273,24 +318,109 @@ def test_each_eu_table_declares_a_country_alike() -> None:
 
 
 @pytest.mark.parametrize("asset", WORKBOOKS)
+def test_each_workbook_fixture_is_of_the_format_its_source_names(asset: str) -> None:
+    form = _form(asset=asset)
+    params = declared_source(asset=asset).params
+
+    assert params[FILENAME_SUFFIX] == f".{form}"
+    assert params[MEDIA_TYPE] == MEDIA_TYPES[form]
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
 def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     tmp_path: Path, asset: str
 ) -> None:
     raw = fixtures(asset=asset)["all"]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    sheet = changed / TABLE_SHEET
-    header = cell_at(reference=str(declared_source(asset=asset).params[HEADER]))
-    text = sheet.read_text(encoding="utf-8")
-    # The last number of the table's first row, one row to a line
-    row = text.index(f'<row r="{header.row + 1}">')
-    value = text.rindex("<v>", row, text.index("</row>", row)) + len("<v>")
-    end = text.index("</v>", value)
+    form = _form(asset=asset)
+    part = changed / TABLE_PART[form]
+    params = declared_source(asset=asset).params
+    header = cell_at(reference=str(params[HEADER]))
+    text = part.read_text(encoding="utf-8")
+    # The last number of the table's first row
+    row = _row(form=form, text=text, sheet=str(params[SHEET]), row=header.row + 1)
+    before, after = NUMBER_IN[form]
+    value = text.rindex(before, row.start, row.stop) + len(before)
+    end = text.index(after, value)
     number = text[value:end]
-    sheet.write_text(
+    part.write_text(
         text[:value] + str(float(number) + 1) + text[end:], encoding="utf-8"
     )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
     assert content != read_golden(asset=asset).content[KEY]
+
+
+# MHCLG's tables of an authority, each naming it and giving its code
+BY_AUTHORITY = [
+    asset
+    for asset in WORKBOOKS
+    if asset.startswith("mhclg.")
+    and "authority_code" in declared_table(asset=asset).columns
+]
+FIRE_INCIDENTS = "mhclg.fire_incidents_by_authority"
+RESPONSE_TIMES = "mhclg.fire_response_times"
+ENGLAND = "England"
+# The planning quality tables, each of a kind of decision, which each count's
+# header names
+COUNTY = "mhclg.planning_quality_county_decisions"
+PLANNING = {
+    "mhclg.planning_quality_major_decisions": "major",
+    COUNTY: "county",
+    "mhclg.planning_quality_non_major_decisions": "non-major",
+}
+KIND = "<kind>"
+
+
+@pytest.mark.parametrize("asset", BY_AUTHORITY)
+def test_no_authority_of_an_mhclg_fixture_is_real(asset: str) -> None:
+    built = every_key(asset=asset)
+
+    assert all(each.startswith(FAKE_NAME) for each in built["authority"])
+    assert all(each[1:3] == FAKE_CODE for each in built["authority_code"])
+
+
+def test_the_response_times_group_authorities_as_the_incidents_class_them() -> None:
+    # An area is England, an authority, or a class of authorities, written as
+    # the incidents' table writes each class before keeping it in lower case
+    columns = declared_table(asset=FIRE_INCIDENTS).columns
+    classes = {ENGLAND}
+    for name in ("metropolitan", "urban_rural"):
+        codes = columns[name].map
+        assert codes is not None
+        classes |= set(codes)
+    areas = set(every_key(asset=RESPONSE_TIMES)["area"])
+
+    assert classes <= areas
+    assert all(each in classes or each.startswith(FAKE_NAME) for each in areas)
+
+
+def _planning_columns(*, asset: str) -> dict[str, tuple[DType, str]]:
+    # Each column's dtype and header, the kind of decision it names put aside
+    kind = PLANNING[asset]
+    return {
+        name: (column.dtype, (column.source_name or name).lower().replace(kind, KIND))
+        for name, column in declared_table(asset=asset).columns.items()
+    }
+
+
+def test_each_planning_quality_table_declares_its_columns_alike() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the others
+    first, *rest = (_planning_columns(asset=asset) for asset in PLANNING)
+
+    for columns in rest:
+        assert columns == first
+
+
+def test_only_the_county_planning_table_keys_an_authority_by_its_name_too() -> None:
+    # As it lists an authority twice in a quarter, under two spellings of its
+    # name, each with figures of its own, which its fixture does too
+    pairs = every_key(asset=COUNTY).select("authority_code", "quarter")
+
+    assert pairs.is_duplicated().any()
+    for asset in PLANNING:
+        key = declared_table(asset=asset).primary_key
+        assert ("authority" in key) == (asset == COUNTY), asset
