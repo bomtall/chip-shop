@@ -55,6 +55,8 @@ def _step(  # noqa: PLR0913 - a step is all of these
         spend_gbp=0.0,
         outcome=outcome,
         error=error,
+        proof_kind=None,
+        proof_keys=None,
     )
 
 

@@ -1,12 +1,14 @@
 from fryer.cli.tables import SHORT_HASH, human
 from fryer.run.output import Expected, RunOutput
 from tests.run.sample_output import (
+    KILLED,
     PULL_REQUEST,
     SALES_2025_REBUILT,
     THIRD_RUN,
     held_postcodes,
     sample_against,
     sample_plan,
+    sample_retain,
     sample_run,
     sample_status,
 )
@@ -166,3 +168,30 @@ def test_a_plan_against_lists_what_rebuilds_for_what_it_reads() -> None:
     assert reader.expected == Expected.UNCHANGED
     assert lines[4] == f"{reader.asset} unchanged full nothing reads it"
     assert lines[5:] == ["0 of 3 assets unchanged"]
+
+
+def test_retention_lists_each_snapshot_and_object_it_removed() -> None:
+    lines = _lines(text=human(output=sample_retain()))
+
+    assert lines == [
+        (
+            "retained at 2026-12-05T02:00:00Z, keeping what readers saw since"
+            " 2026-11-05T02:00:00Z; pinned: none"
+        ),
+        "removed snapshots: 1, objects: 2, bytes: 2,100",
+        "removed name bytes",
+        "snapshot sample-run-1",
+        f"object {SALES_2024[:SHORT_HASH]} 1,200",
+        f"object {KILLED[:SHORT_HASH]} 900",
+    ]
+
+
+def test_a_dry_run_says_what_would_go_and_what_is_pinned() -> None:
+    listed = sample_retain().model_copy(
+        update={"dry_run": True, "pinned": (THIRD_RUN.run, "sample-run-4")}
+    )
+
+    lines = _lines(text=human(output=listed))
+
+    assert lines[0].endswith(f"pinned: {THIRD_RUN.run}, sample-run-4")
+    assert lines[1] == "would remove snapshots: 1, objects: 2, bytes: 2,100"

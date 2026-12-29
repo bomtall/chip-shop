@@ -23,6 +23,7 @@ from fryer.store.ledger_export import (
 )
 from fryer.store.lookup import ACCESS_CLASS
 from tests.fetch.local import sleeper
+from tests.run.headroom import HEADROOM
 from tests.run.test_runner import (
     CODE,
     FIXTURES,
@@ -376,7 +377,9 @@ def test_a_rollback_that_would_publish_what_one_withdrew_is_refused(
 def test_a_rollback_needs_a_write_location() -> None:
     with pytest.raises(RollbackError) as refused:
         rollback(
-            settings=Settings(env=Env.DEV, path_write=None, path_read=()),
+            settings=Settings(
+                env=Env.DEV, path_write=None, path_read=(), min_free_bytes=HEADROOM
+            ),
             clock=sleeper().clock,
             code=CODE,
             to=RunId("20261101T020000Z-0000"),

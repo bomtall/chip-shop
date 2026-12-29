@@ -19,6 +19,7 @@ from fryer.cli.console import serve_console
 from fryer.core.clock import SystemClock
 from fryer.core.settings import current_user
 from fryer.fetch.wait import system_sleep
+from fryer.run.headroom import disk_free
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from fryer.fetch.wait import Sleep
     from fryer.run.code import Code
     from fryer.run.declared import Goldens
+    from fryer.run.headroom import FreeSpace
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,6 +58,8 @@ class Machine:
     # The console's pages, served only by fryer ui, until it is stopped
     console: Path
     serve: Serve
+    # Read only by a run, before it writes, so a test need not fill a disk
+    free_space: FreeSpace
 
 
 def production_machine() -> Machine:
@@ -72,4 +76,5 @@ def production_machine() -> Machine:
         commits=CheckoutCommits(checkout=CHECKOUT),
         console=CONSOLE,
         serve=serve_console,
+        free_space=disk_free,
     )

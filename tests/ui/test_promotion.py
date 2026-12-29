@@ -47,7 +47,12 @@ def promotion_space(*, folder: Path) -> Path:
 
 
 def _decided(
-    *, asset: str, state: PromotionState, trusted: int, proof: str | None
+    *,
+    asset: str,
+    state: PromotionState,
+    trusted: int,
+    decided_under: str | None,
+    proof: str | None,
 ) -> AssetPromotion:
     return AssetPromotion(
         asset=asset,
@@ -57,14 +62,33 @@ def _decided(
         rebuilt=0,
         differ=0,
         trusted=trusted,
+        decided_under=decided_under,
         proof=proof,
     )
 
 
 PROMOTIONS = (
-    _decided(asset=ALIASED, state=PromotionState.ALIASED, trusted=1, proof="keys:1"),
-    _decided(asset=ENDED, state=PromotionState.HOLD_ENDED, trusted=0, proof=None),
-    _decided(asset=PROMOTED, state=PromotionState.PROMOTED, trusted=0, proof=None),
+    _decided(
+        asset=ALIASED,
+        state=PromotionState.ALIASED,
+        trusted=1,
+        decided_under="keys:1",
+        proof="keys:1",
+    ),
+    _decided(
+        asset=ENDED,
+        state=PromotionState.HOLD_ENDED,
+        trusted=0,
+        decided_under=None,
+        proof=None,
+    ),
+    _decided(
+        asset=PROMOTED,
+        state=PromotionState.PROMOTED,
+        trusted=0,
+        decided_under="full",
+        proof=None,
+    ),
     AssetPromotion(
         asset=WAITING,
         state=PromotionState.WAITING,
@@ -73,6 +97,7 @@ PROMOTIONS = (
         rebuilt=1,
         differ=1,
         trusted=0,
+        decided_under=None,
         proof=None,
     ),
     AssetPromotion(
@@ -83,6 +108,7 @@ PROMOTIONS = (
         rebuilt=2,
         differ=1,
         trusted=0,
+        decided_under="keys:2",
         proof="full",
     ),
 )
@@ -211,6 +237,8 @@ def test_a_promotion_a_rollback_withdrew_is_not_shown_promoted(
                 spend_gbp=0.0,
                 outcome=StepOutcome.SUCCEEDED,
                 error=None,
+                proof_kind=None,
+                proof_keys=None,
             ),
         ],
         run=fifth,

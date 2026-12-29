@@ -1,0 +1,33 @@
+name = "report.price_paid_by_year"
+description = "Sales of residential property in England and Wales lodged with HM Land Registry, counted, with their median price, per year of sale, by the notebook src/fryer/report/price_paid_by_year.py, one key per year of sale."
+licence = "OGL-3.0"
+attribution = "Contains HM Land Registry data © Crown copyright and database right. This data is licensed under the Open Government Licence v3.0."
+build = "fryer.report.price_paid:by_year"
+
+# A report is a notebook run as a build: each year's key is what the notebook
+# makes of that year's sales, given the objects its data id names, so the
+# ledger's inputs of the key and the run that built it say which snapshot the
+# notebook read, and the notebook pinned to that run reads the same rows
+[reads]
+"land_registry.price_paid" = "same"
+
+[table]
+primary_key = ["year"]
+
+[table.columns.year]
+dtype = "i64"
+
+[table.columns.sales]
+dtype = "i64"
+
+# Half way between the two middle prices where the sales are even in number
+[table.columns.median_price]
+dtype = "f64"
+kind = "money_gbp"
+digits = 15
+
+# The notebook counts every sale of the year it reads, none lost or counted
+# twice
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "sales", base = "land_registry.price_paid", max_change = 0, change = "amount" }
