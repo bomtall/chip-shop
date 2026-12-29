@@ -6,7 +6,7 @@ import pytest
 
 from fryer.fetch.client import MOST_REDIRECTS, HttpClient
 from fryer.fetch.errors import FetchError
-from fryer.fetch.policy import POLITE
+from fryer.fetch.policy import POLITE, Policy
 from fryer.fetch.probed import Probed
 from fryer.fetch.robots import LARGEST, USER_AGENT
 from tests.fetch.local import (
@@ -35,6 +35,7 @@ ELSEWHERE = "elsewhere.example.test"
 URL = f"https://{FILES}/data/a.csv"
 ROBOTS = f"https://{FILES}/robots.txt"
 SECOND = timedelta(seconds=1)
+SLOWER = 2 * SECOND
 
 
 def _moved(*, to: str) -> Reply:
@@ -579,6 +580,59 @@ def test_a_crawl_delay_spaces_requests_further(tmp_path: Path) -> None:
         )
 
     assert sleep.waits == [timedelta(seconds=10)]
+
+
+def _slowed(*, routes: Routes, sleep: Sleeper) -> HttpClient:
+    # FILES paced as the ONS's site is, every other host at the run's interval
+    return HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=Policy.model_validate(POLITE.model_dump() | {"slower": {FILES: SLOWER}}),
+        clock=sleep.clock,
+        sleep=sleep,
+    )
+
+
+def test_a_slower_host_is_spaced_by_its_interval_whichever_source_asks(
+    tmp_path: Path,
+) -> None:
+    on_mirror = f"https://{MIRROR}/data/a.csv"
+    routes = Routes(replies={URL: [FILE], on_mirror: [FILE]})
+    sleep = sleeper()
+
+    with _slowed(routes=routes, sleep=sleep) as client:
+        for hosts in ((FILES,), (MIRROR, FILES)):
+            _download(
+                client=client, url=URL, hosts=hosts, obey_robots=False, into=tmp_path
+            )
+        for _ in range(2):
+            _download(
+                client=client,
+                url=on_mirror,
+                hosts=(MIRROR,),
+                obey_robots=False,
+                into=tmp_path,
+            )
+
+    # The second file from FILES waits out its host's interval, though another
+    # source asked for it; the second from MIRROR only the run's
+    assert sleep.waits == [SLOWER, SECOND]
+
+
+@pytest.mark.parametrize(("delay", "spaced"), [(1, SLOWER), (3, 3 * SECOND)])
+def test_a_crawl_delay_only_lengthens_a_slower_hosts_interval(
+    tmp_path: Path, delay: int, spaced: timedelta
+) -> None:
+    robots = Reply(status=200, body=f"User-agent: *\nCrawl-delay: {delay}\n".encode())
+    routes = Routes(replies={ROBOTS: [robots], URL: [FILE]})
+    sleep = sleeper()
+
+    with _slowed(routes=routes, sleep=sleep) as client:
+        _download(
+            client=client, url=URL, hosts=(FILES,), obey_robots=True, into=tmp_path
+        )
+
+    # robots.txt, then the file, at least the host's interval after it
+    assert sleep.waits == [spaced]
 
 
 def test_a_crawl_delay_longer_than_a_run_waits_is_given_up_on(tmp_path: Path) -> None:

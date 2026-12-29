@@ -6,7 +6,8 @@
 # build with the text given
 
 # The defects every GOV.UK workbook could have are shown once, on
-# desnz.petroleum_product_prices_monthly; these are this table's own
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own
 
 # The build
 

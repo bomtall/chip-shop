@@ -1,8 +1,8 @@
 import csv
 import io
 import shutil
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from xml.sax.saxutils import quoteattr
 
 import pytest
 
@@ -95,8 +95,10 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_eighteen_workbooks_a_govuk_page_attaches() -> None:
+def test_the_twenty_three_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
+        "defra.bat_populations",
+        "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
         "desnz.eu_diesel_prices_monthly",
@@ -107,6 +109,9 @@ def test_the_eighteen_workbooks_a_govuk_page_attaches() -> None:
         "desnz.non_domestic_fuel_prices_quarterly",
         "desnz.petroleum_product_prices_monthly",
         "desnz.power_producer_fuel_prices_quarterly",
+        "dft.bus_journeys_by_region",
+        "dft.local_bus_fares_index_quarterly",
+        "dft.public_ev_chargers_by_region",
         "mhclg.council_tax_receipts_by_year",
         "mhclg.dwellings_started_and_completed_by_quarter",
         "mhclg.fire_incidents_by_authority",
@@ -263,38 +268,17 @@ COUNTRIES = [
     "slovakia",
     "slovenia",
 ]
-# The table's sheet in each XLSX fixture, after its contents sheet
+# The table's sheet in each XLSX fixture, after its contents sheet; an ODS
+# fixture's every sheet is in its content
 TABLE_SHEET = "xl/worksheets/sheet2.xml"
-# The part of each fixture holding the table's sheet, an ODS workbook's content
-# holding every sheet
-TABLE_PART = {
-    WorkbookFormat.XLSX: TABLE_SHEET,
-    WorkbookFormat.ODS: "content.xml",
+ODS_CONTENT = "content.xml"
+ODS_MIMETYPE = "mimetype"
+# What each DfT and Defra workbook's fixture names, every one invented
+FAKE_NAMED = {
+    "dft.public_ev_chargers_by_region": "area_name",
+    "defra.wild_bird_populations": "group",
 }
-# What each format writes before and after a cell's number
-NUMBER_IN = {
-    WorkbookFormat.XLSX: ("<v>", "</v>"),
-    WorkbookFormat.ODS: ('office:value="', '"'),
-}
-
-
-def _form(*, asset: str, into: Path) -> WorkbookFormat:
-    # As fryer tells it, from the fixture served as its source serves it
-    data = served(raw=fixtures(asset=asset)[KEY], into=into).read_bytes()
-    return open_workbook(data=data).format
-
-
-def _row(*, form: WorkbookFormat, text: str, sheet: str, row: int) -> slice:
-    # Where a row of the table's sheet is in its part
-    if form == WorkbookFormat.XLSX:
-        # By its number, one row to a line
-        start = text.index(f'<row r="{row}">')
-        return slice(start, text.index("</row>", start))
-    # Counted from the sheet's start, as an ODS file numbers no row
-    start = text.index(f"<table:table table:name={quoteattr(sheet)}>")
-    for _ in range(row):
-        start = text.index("<table:table-row", start + 1)
-    return slice(start, text.index("</table:table-row>", start))
+EV_CHARGERS = "dft.public_ev_chargers_by_region"
 
 
 @pytest.mark.parametrize("asset", QUARTERLY)
@@ -316,15 +300,70 @@ def test_each_eu_table_declares_a_country_alike() -> None:
             assert columns[country] == first[country], country
 
 
+def _format_of(*, raw: Path, into: Path) -> WorkbookFormat:
+    # As fryer tells them apart, of the fixture as it is served
+    return open_workbook(data=served(raw=raw, into=into).read_bytes()).format
+
+
 @pytest.mark.parametrize("asset", WORKBOOKS)
-def test_each_workbook_fixture_is_of_the_format_its_source_names(
+def test_each_workbook_is_named_and_served_as_its_fixture_is_written(
     tmp_path: Path, asset: str
 ) -> None:
-    form = _form(asset=asset, into=tmp_path)
+    raw = fixtures(asset=asset)[KEY]
+    form = _format_of(raw=raw, into=tmp_path)
     params = declared_source(asset=asset).params
 
-    assert params[FILENAME_SUFFIX] == f".{form}"
+    assert str(params[FILENAME_SUFFIX]).endswith(form)
     assert params[MEDIA_TYPE] == MEDIA_TYPES[form]
+    if form == WorkbookFormat.ODS:
+        # Ended with a line, as the repo's text files are, which is read past
+        mimetype = (raw / ODS_MIMETYPE).read_text(encoding="utf-8")
+        assert mimetype == f"{MEDIA_TYPES[form]}\n"
+
+
+@pytest.mark.parametrize(("asset", "column"), FAKE_NAMED.items())
+def test_nothing_a_workbook_fixture_names_is_real(asset: str, column: str) -> None:
+    built = every_key(asset=asset)
+
+    assert all(each.startswith(FAKE_NAME) for each in built[column])
+
+
+def test_no_area_code_of_the_ev_chargers_fixture_is_real() -> None:
+    built = every_key(asset=EV_CHARGERS)
+
+    assert all(each[1:3] == FAKE_CODE for each in built["area_code"])
+
+
+@dataclass(frozen=True, kw_only=True)
+class Written:
+    # Where a number's value is written in a fixture's part
+    part: Path
+    start: int
+    end: int
+
+
+def _last_number_of_first_row(
+    *, raw: Path, asset: str, form: WorkbookFormat
+) -> Written:
+    params = declared_source(asset=asset).params
+    header = cell_at(reference=str(params[HEADER]))
+    if form == WorkbookFormat.XLSX:
+        part = raw / TABLE_SHEET
+        text = part.read_text(encoding="utf-8")
+        row = text.index(f'<row r="{header.row + 1}">')
+        opening, closing, row_end = "<v>", "</v>", "</row>"
+    else:
+        part = raw / ODS_CONTENT
+        text = part.read_text(encoding="utf-8")
+        # An ODS file numbers no row, so they are counted from the sheet's
+        # start, none repeated above the table's end
+        row = text.index(f'table:name="{params[SHEET]}"')
+        for _ in range(header.row + 1):
+            row = text.index("<table:table-row", row + 1)
+        opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
+    # One row to a line
+    start = text.rindex(opening, row, text.index(row_end, row)) + len(opening)
+    return Written(part=part, start=start, end=text.index(closing, start))
 
 
 @pytest.mark.parametrize("asset", WORKBOOKS)
@@ -334,19 +373,13 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     raw = fixtures(asset=asset)["all"]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    form = _form(asset=asset, into=tmp_path)
-    part = changed / TABLE_PART[form]
-    params = declared_source(asset=asset).params
-    header = cell_at(reference=str(params[HEADER]))
-    text = part.read_text(encoding="utf-8")
-    # The last number of the table's first row
-    row = _row(form=form, text=text, sheet=str(params[SHEET]), row=header.row + 1)
-    before, after = NUMBER_IN[form]
-    value = text.rindex(before, row.start, row.stop) + len(before)
-    end = text.index(after, value)
-    number = text[value:end]
-    part.write_text(
-        text[:value] + str(float(number) + 1) + text[end:], encoding="utf-8"
+    number = _last_number_of_first_row(
+        raw=changed, asset=asset, form=_format_of(raw=raw, into=tmp_path)
+    )
+    text = number.part.read_text(encoding="utf-8")
+    value = str(float(text[number.start : number.end]) + 1)
+    number.part.write_text(
+        text[: number.start] + value + text[number.end :], encoding="utf-8"
     )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
