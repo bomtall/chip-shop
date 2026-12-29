@@ -55,6 +55,7 @@ RECORDED, TREND = "Recorded", "Trend"
 # the files' wording until March 2014, which April's split into no suspect
 # identified, mostly, unable to prosecute and formal action not in the
 # public interest, so it is no one group of these
+NO_FURTHER_ACTION = "No further action at this time"
 UNDER_INVESTIGATION = "Under investigation"
 NO_SUSPECT = "No suspect identified"
 UNABLE = "Unable to prosecute"
@@ -154,10 +155,12 @@ class Held:
 
 @dataclass(frozen=True, kw_only=True)
 class Outcomes:
-    # Each type's crimes by the group of their outcome, as shares of them
+    # Each type's crimes by the group of their outcome, as shares of them,
+    # and the crimes of every type of no further action, in Other
     frame: pl.DataFrame
     crimes: int
     shares: Mapping[str, float]
+    unsplit: int
 
 
 def of_type(*, frame: pl.LazyFrame, crime_type: str) -> pl.LazyFrame:
@@ -505,10 +508,11 @@ def outcomes(
 ) -> Outcomes:
     # Each type's outcomes as first published, the most crimes first, and the
     # shares of the type picked
+    of_year = in_region(
+        frame=by_outcome, region=region, whole=ENGLAND_AND_WALES
+    ).filter(pl.col("year") == year)
     grouped = (
-        in_region(frame=by_outcome, region=region, whole=ENGLAND_AND_WALES)
-        .filter(pl.col("year") == year)
-        .group_by(
+        of_year.group_by(
             "crime_type",
             series=pl.col("last_outcome_category").replace_strict(
                 OUTCOME_GROUPS, default=OTHER
@@ -536,8 +540,15 @@ def outcomes(
         .collect()
     )
     crimes = picked.select(pl.col("crimes").sum()).item()
+    unsplit = (
+        of_year.filter(pl.col("last_outcome_category") == NO_FURTHER_ACTION)
+        .select(pl.col("crimes").sum())
+        .collect()
+        .item()
+    )
     return Outcomes(
         frame=frame,
         crimes=crimes,
         shares={series: counted / crimes for series, counted in picked.iter_rows()},
+        unsplit=unsplit,
     )
