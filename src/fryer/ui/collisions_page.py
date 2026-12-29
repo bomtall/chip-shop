@@ -17,6 +17,7 @@ from fryer.ui.charts import (
     yearly_lines,
 )
 from fryer.ui.dashboard import (
+    NO_VALUE,
     Params,
     checked_section,
     dashboard_reads,
@@ -480,4 +481,4 @@ def ratios_table(*, contrasts: list[roads.Ratios]) -> str:
 
 
 def _maybe(*, value: float | None, written: Callable[..., str]) -> str:
-    return "—" if value is None else written(value=value)
+    return NO_VALUE if value is None else written(value=value)

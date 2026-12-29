@@ -6,9 +6,10 @@ from fryer.ui.house_prices import BY_BAND, BY_REGION
 from tests.cli.fixture import SALES
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
+    CONSERVED,
     derived_checks,
     figure_keys,
-    reconciled_nothing,
+    measured_nothing,
 )
 from tests.examples.golden import derived_keys, fixtures, input_fixtures
 from tests.run.test_discovery import POSTCODES
@@ -71,4 +72,4 @@ def test_each_key_of_the_example_passes_every_check_against_its_inputs(
     checks = derived_checks(asset=asset, key=key, location=tmp_path)
 
     assert [check for check in checks if not check.passed] == []
-    assert reconciled_nothing(checks=checks) == []
+    assert measured_nothing(checks=checks, of=CONSERVED) == []

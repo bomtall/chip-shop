@@ -49,6 +49,7 @@ class Page(StrEnum):
     HOUSE_PRICES = "dashboards/house_prices.py"
     CRIME = "dashboards/crime.py"
     COLLISIONS = "dashboards/collisions.py"
+    SCHOOLS = "dashboards/schools.py"
 
 
 def sample_space(*, folder: Path) -> Path:

@@ -1,0 +1,50 @@
+name = "derived.key_stage_4_percentiles_by_area"
+description = "The median percentile within its year of the state-funded mainstream schools of each council and region of England on each headline key stage 4 measure, from the DfE's performance tables, each council placed in its region by the newest ONS Postcode Directory, one key per version of the data set."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0, from the Department for Education. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.schools:by_area"
+
+# As derived.key_stage_4_percentiles reads them, whose ranks these sum up
+[reads]
+"dfe.key_stage_4_school_performance" = "same"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["year", "area_code", "measure"]
+
+# The summer the year's exams were sat, as 2026 for 2025/26
+[table.columns.year]
+dtype = "i64"
+
+# local_authority or region, as a council's code and a region's are of
+# different kinds and never the same
+[table.columns.level]
+dtype = "str"
+
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+
+# attainment8, progress8, engmath_5 or engmath_4, as
+# derived.key_stage_4_percentiles names them
+[table.columns.measure]
+dtype = "str"
+
+# The schools ranked on the measure that year, at least one
+[table.columns.schools]
+dtype = "i64"
+
+# The middle one of an odd count, and the mean of the two middle ones of an
+# even count
+[table.columns.median_percentile]
+dtype = "f64"
+kind = "share"
+digits = 15
+
+[[table.validators]]
+name = "allowed_values"
+params = { column = "level", allowed = ["local_authority", "region"] }
+
+[[table.validators]]
+name = "allowed_values"
+params = { column = "measure", allowed = ["attainment8", "progress8", "engmath_5", "engmath_4"] }

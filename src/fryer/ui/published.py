@@ -68,11 +68,15 @@ def compared(
 
 def unit_of(*, figure: PublishedFigure, table: Table) -> Unit | None:
     # A share is a share whatever it counts; any other figure has the unit
-    # of the column it is of, as money has
+    # of the column it is of, as money has, and a share has, as a mean of
+    # each school's share of its pupils
     if isinstance(figure, PublishedShare):
         return Unit.SHARE
     column = table.columns.get(figure.column)
-    if column is not None and column.kind == ColumnKind.MONEY_GBP:
+    kind = None if column is None else column.kind
+    if kind == ColumnKind.SHARE:
+        return Unit.SHARE
+    if kind == ColumnKind.MONEY_GBP:
         return Unit.POUNDS
     return None
 

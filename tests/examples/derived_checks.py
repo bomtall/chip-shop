@@ -5,6 +5,7 @@ from fryer.validate.attached import table_validators
 from fryer.validate.kinds import identifier_columns
 from fryer.validate.profiler import profile_data
 from fryer.validate.published import PublishedFigure
+from fryer.validate.registry import VALIDATORS
 from fryer.validate.validator import Baseline, Subject, ValidatorName
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
@@ -24,6 +25,10 @@ if TYPE_CHECKING:
 
 # The reconciliations, which judge a derived key against what it was built from
 CONSERVED = frozenset({ValidatorName.ROWS_CONSERVED, ValidatorName.TOTAL_CONSERVED})
+# The published figures, which judge a key against what was published of it
+FIGURES = frozenset(
+    name for name, kind in VALIDATORS.items() if issubclass(kind, PublishedFigure)
+)
 
 
 def derived_checks(*, asset: str, key: Key, location: Path) -> list[Check]:
@@ -57,12 +62,13 @@ def checks_of(
     ]
 
 
-def reconciled_nothing(*, checks: list[Check]) -> list[Check]:
-    # A reconciliation that measured nothing passed by judging nothing
+def measured_nothing(
+    *, checks: list[Check], of: frozenset[ValidatorName]
+) -> list[Check]:
+    # The checks of those validators that passed by judging nothing: a
+    # reconciliation of no rows, or a figure of another key
     return [
-        check
-        for check in checks
-        if check.validator in CONSERVED and check.measured is None
+        check for check in checks if check.validator in of and check.measured is None
     ]
 
 

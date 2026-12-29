@@ -8,10 +8,11 @@ from fryer.ui.crime import AGGREGATES, BY_OUTCOME, BY_REGION, STREET_CRIME
 from fryer.validate.validator import ValidatorName
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
+    CONSERVED,
     checks_of,
     derived_checks,
     figure_keys,
-    reconciled_nothing,
+    measured_nothing,
 )
 from tests.examples.golden import (
     collected,
@@ -106,7 +107,7 @@ def test_each_key_of_the_example_passes_every_check_against_its_inputs(
     checks = derived_checks(asset=asset, key=key, location=tmp_path)
 
     assert [check for check in checks if not check.passed] == []
-    assert reconciled_nothing(checks=checks) == []
+    assert measured_nothing(checks=checks, of=CONSERVED) == []
 
 
 def test_an_outcome_given_as_empty_rather_than_as_none_fails_the_key(

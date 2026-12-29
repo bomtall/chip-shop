@@ -37,6 +37,9 @@ if TYPE_CHECKING:
 # reads last changed, what that was built from, and its licence and
 # attribution; and the figures it is checked against
 
+# How a table writes a figure it has no value for
+NO_VALUE = "—"
+
 
 @dataclass(frozen=True, kw_only=True)
 class DashboardReads:
@@ -184,7 +187,7 @@ def compared_table(*, compared: Sequence[Compared]) -> str:
             each.figure.label,
             f"{each.figure.key} of {each.asset}",
             _figure(value=each.figure.published, unit=each.unit),
-            "—"
+            NO_VALUE
             if each.measured is None
             else _figure(value=each.measured, unit=each.unit),
             _allowed(compared=each),
