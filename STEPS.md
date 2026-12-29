@@ -295,7 +295,7 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 
 ## Phase 17: Questions
 
-Decided 2026-12-29: the data is for answering questions, theme by theme, as the plan's [Objective](PLAN.md#objective-what-the-data-is-for) sets out. 17.0 first, then 17.1 and 17.2 in order. 17.3, the survey of the wanted sources, can run beside them, and so can 17.4 to 17.7, each built from data already held. The themes with no step yet, bringing up children, an ageing population, the weather, technology and business, are cut into steps once 17.3 has found what they need.
+Decided 2026-12-29: the data is for answering questions, theme by theme, as the plan's [Objective](PLAN.md#objective-what-the-data-is-for) sets out. 17.0 first, then 17.1 and 17.2 in order. 17.3, the survey of the wanted sources, can run beside them, and so can 17.4 to 17.7, each built from data already held. The themes with no step yet, bringing up children, an ageing population, the weather, technology and starting a business, are cut into steps once 17.3 has found what they need.
 
 | | Id | Step | Done when |
 |---|---|---|---|
