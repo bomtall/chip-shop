@@ -21,6 +21,10 @@ PERIOD_COLUMNS = "period_columns"
 PERIOD = "period"
 VALUE = "value"
 ADDED = (PERIOD, VALUE)
+# And, for a table whose totals a blank row parts from its rows, the number of
+# the row its rows start in: the rows between its header and that row are its
+# totals, then the blank row. Right below the header when not given
+FIRST_ROW = "first_row"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -41,9 +45,11 @@ class Cell(FrozenModel):
 
 class SheetLayout(FrozenModel):
     # Where the config-driven build finds a key's table in its workbook: on the
-    # sheet of this name, its header starting at this cell
+    # sheet of this name, its header starting at this cell, and its rows
+    # starting in the row of this number
     sheet: str = Field(min_length=1)
     header: Cell
+    first_row: int = Field(ge=2)
 
 
 def layout_of(*, source: Source) -> SheetLayout:
@@ -55,7 +61,29 @@ def layout_of(*, source: Source) -> SheetLayout:
             " key's table is on, and the first cell of the table's header, as A6"
         )
         raise LayoutError(msg)
-    return SheetLayout(sheet=sheet, header=cell_at(reference=header))
+    cell = cell_at(reference=header)
+    return SheetLayout(
+        sheet=sheet, header=cell, first_row=_first_row(source=source, header=cell)
+    )
+
+
+def _first_row(*, source: Source, header: Cell) -> int:
+    # Right below the header when not given, so a source that does not give it
+    # reads its table as every one did before
+    if FIRST_ROW not in source.params:
+        return header.row + 1
+    first = source.params[FIRST_ROW]
+    # Past the blank row below the header at least, so a row is passed over;
+    # true is no number, though Python takes it for 1
+    if isinstance(first, bool) or not isinstance(first, int) or first < header.row + 2:
+        msg = (
+            f"params.{FIRST_ROW} is the number of the row the table's rows start"
+            " in, below its totals and the blank row that parts them from its"
+            f" rows: a whole number, from {header.row + 2} for a header in row"
+            f" {header.row}"
+        )
+        raise LayoutError(msg)
+    return first
 
 
 def period_columns_of(*, source: Source) -> bool:

@@ -43,7 +43,8 @@ def _rows(
 ) -> list[dict[str, str | None]]:
     path = tmp_path / f"book.{form}"
     path.write_bytes(homes(form=form, columns=columns))
-    read = read_sheet_table(path=path, layout=SheetLayout(sheet=SHEET, header=HEADER))
+    layout = SheetLayout(sheet=SHEET, header=HEADER, first_row=HEADER.row + 1)
+    read = read_sheet_table(path=path, layout=layout)
     return period_rows(table=table, raw=read).collect().to_dicts()
 
 

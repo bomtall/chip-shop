@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -13,6 +15,9 @@ from fryer.core.sheet_layout import (
     period_columns_of,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 FETCH = {
     "fetch": "http_spreadsheet",
     "url": "https://data.example.org/visits-{key}.ods",
@@ -20,9 +25,12 @@ FETCH = {
     "terms": "https://data.example.org/terms",
 }
 NEEDS = "http_spreadsheet needs params.sheet and params.header"
+# The first row of a table headed in row 6, below a row of totals and a blank
+# row
+BELOW_TOTALS = 9
 
 
-def _source(*, params: dict[str, str | int | bool]) -> Source:
+def _source(*, params: Mapping[str, str | float | bool]) -> Source:
     return Source.model_validate({**FETCH, "params": params})
 
 
@@ -75,9 +83,45 @@ def test_a_layout_is_the_sheet_and_the_header_its_source_names() -> None:
         params={"media_type": "text/csv", "sheet": "Table 1", "header": "B6"}
     )
 
+    # Its rows start right below the header, as the source names no first row
     assert layout_of(source=source) == SheetLayout(
-        sheet="Table 1", header=Cell(row=6, column=2)
+        sheet="Table 1", header=Cell(row=6, column=2), first_row=7
     )
+
+
+def test_a_layout_starts_its_rows_at_the_first_row_its_source_names() -> None:
+    # Below the header, a row of totals and the blank row that parts them
+    source = _source(
+        params={"sheet": "Table 1", "header": "B6", "first_row": BELOW_TOTALS}
+    )
+
+    assert layout_of(source=source).first_row == BELOW_TOTALS
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        pytest.param(7, id="right below the header"),
+        pytest.param(6, id="the header's own row"),
+        pytest.param(2, id="above the header"),
+        pytest.param("9", id="text"),
+        pytest.param(9.0, id="a float"),
+        pytest.param(True, id="a flag"),
+    ],
+)
+def test_a_first_row_that_passes_no_row_over_or_is_no_number_is_refused(
+    *, first: str | float | bool
+) -> None:
+    source = _source(params={"sheet": "Table 1", "header": "B6", "first_row": first})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert (
+        "params.first_row is the number of the row the table's rows start in, below"
+        " its totals and the blank row that parts them from its rows: a whole"
+        " number, from 8 for a header in row 6"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize(

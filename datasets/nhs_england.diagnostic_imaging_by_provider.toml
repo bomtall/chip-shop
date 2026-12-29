@@ -1,0 +1,148 @@
+name = "nhs_england.diagnostic_imaging_by_provider"
+description = "Diagnostic imaging tests carried out on NHS patients in England, by provider and modality, in each month of a financial year and the year, from table 1 of NHS England's final annual statistics of the Diagnostic Imaging Dataset, one key per financial year."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Diagnostic Imaging Dataset. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each year's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook of a title page and the providers' sheet, whose header is in row
+# 13 from column B, below the title and the source's notes, then England's
+# row for each of the nine modalities and a blank row, so the providers' rows
+# start in row 24
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Provider", header = "B13", first_row = 24 }
+
+# A key is a financial year, by the year it starts in, as 2025 for 2025-26,
+# as no key is written as a financial year. Its final tables are published
+# eight or nine months after it ends
+[keys]
+kind = "discovered"
+step = "year"
+# The work area's pages, one a year, from the statistics site's REST API,
+# every one in one answer: a year's file is its link of table 1 and the year,
+# to a spreadsheet, named DID Table 1 some years and Table 1 others; the other
+# twelve tables, and the provisional tables of the year under way, named by
+# the day they are published, are passed over. The start is 2018-19, the
+# first year of one table 1: 2017-18 and the years before it give theirs as
+# tables 1a to 1l
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39831&_fields=link,content", media_type = "application/json", names = ["DID Table 1 %Y-", "Table 1 %Y-"], suffix = ".xlsx", start = "2018" }
+
+[table]
+# The sheet names its columns in its header row, a column a month
+header_row = true
+# A row a modality of a provider in a region: an independent provider is
+# listed under each region it has sites in
+primary_key = ["region_code", "provider_code", "modality"]
+
+# In the order of the source's columns
+
+# The NHS England region, by its code, as Y56: the seven of today from
+# 2019-20, and the five before them in 2018-19
+[table.columns.region_code]
+dtype = "str"
+source_name = "Region"
+
+# The provider's ODS code, three letters and digits, and its name
+[table.columns.provider_code]
+dtype = "str"
+source_name = "Org Code"
+
+[table.columns.provider_name]
+dtype = "str"
+source_name = "Provider name"
+
+# The kind of imaging, one of nine, as Magnetic Resonance Imaging
+[table.columns.modality]
+dtype = "str"
+source_name = "Modality"
+
+# The tests in each month, April first, rounded to 5. A count below 3 is
+# suppressed, written *, and a month a provider submitted nothing for is
+# written . to 2021-22 and left blank since: each is read as null. The
+# largest of a month was 17,445 to 44,000 from 2018-19 to 2025-26, and
+# England's row of each of the four commonest modalities at least 100,585,
+# so the bounds catch a count below nought, counts in thousands and a row of
+# those totals; each month's are April's
+[table.columns.april]
+dtype = "i64"
+source_name = "Apr"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.may]
+dtype = "i64"
+source_name = "May"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.june]
+dtype = "i64"
+source_name = "Jun"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.july]
+dtype = "i64"
+source_name = "Jul"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.august]
+dtype = "i64"
+source_name = "Aug"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.september]
+dtype = "i64"
+source_name = "Sep"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.october]
+dtype = "i64"
+source_name = "Oct"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.november]
+dtype = "i64"
+source_name = "Nov"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.december]
+dtype = "i64"
+source_name = "Dec"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.january]
+dtype = "i64"
+source_name = "Jan"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.february]
+dtype = "i64"
+source_name = "Feb"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+[table.columns.march]
+dtype = "i64"
+source_name = "Mar"
+nulls = ["*", "."]
+bounds = { minimum = [0, 10], maximum = [5_000, 100_000] }
+
+# The year's tests, the months' together: the largest was 332,915 to 480,095,
+# and England's row of each of the four commonest modalities at least
+# 3,008,970
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+nulls = ["*"]
+bounds = { minimum = [0, 10], maximum = [50_000, 1_000_000] }

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
 from fryer.clean.sheet_table import read_sheet_table
@@ -57,6 +58,14 @@ VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
 # England's row of the virtual ward workbooks, its region and codes -
 ENGLANDS = {"-", "ENGLAND*", "England"}
+# The tables whose totals a blank row parts from their rows, each read from
+# the row below them that its source names
+SITES = "nhs_england.mixed_sex_accommodation_breaches_by_site"
+IMAGING = "nhs_england.diagnostic_imaging_by_provider"
+CENTRES = "nhs_england.community_diagnostic_centre_activity"
+BELOW_TOTALS = [SITES, IMAGING, CENTRES]
+# How their total rows name what they total
+TOTALS = {"England", "ENGLAND", "Total"}
 
 
 def _listing(*, asset: str) -> str:
@@ -215,7 +224,7 @@ def test_pages_that_name_no_month_fail_the_listing() -> None:
     assert "links to no file named as a month key" in str(raised.value)
 
 
-@pytest.mark.parametrize("asset", WORKBOOKS)
+@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS])
 def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
     built = every_key(asset=asset)
     # A treatment function's code is the national list's, as C_100, not an
@@ -337,3 +346,117 @@ def test_examples_of_one_source_file_hold_the_same_copy(copy: _Copy) -> None:
     held = _held(path=EXAMPLES / copy.asset / copy.part)
 
     assert held == _held(path=EXAMPLES / copy.of / copy.part)
+
+
+def _headings(*, asset: str, into: Path) -> list[list[str]]:
+    # The header of each key's table, as the build reads it
+    layout = layout_of(source=declared_source(asset=asset))
+    return [
+        read_sheet_table(path=served(raw=raw, into=into), layout=layout)
+        .collect_schema()
+        .names()
+        for raw in fixtures(asset=asset).values()
+    ]
+
+
+@pytest.mark.parametrize("asset", BELOW_TOTALS)
+def test_each_table_below_its_totals_is_headed_as_the_source_is(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each header cell is one of the names its column is read by
+    names = declared_table(asset=asset).read_names().values()
+    for heading in _headings(asset=asset, into=tmp_path):
+        assert all(cell in each for cell, each in zip(heading, names, strict=True)), (
+            heading
+        )
+
+
+@pytest.mark.parametrize(
+    ("asset", "column"), [(SITES, "breaches"), (CENTRES, "year_to_date")]
+)
+def test_a_column_one_release_heads_otherwise_is_read_by_either_name(
+    tmp_path: Path, asset: str, column: str
+) -> None:
+    # August 2025 writes the notes defining its breaches as digits, not
+    # superscripts, and a year once over heads its sum Year, not Year to date
+    last = {heading[-1] for heading in _headings(asset=asset, into=tmp_path)}
+
+    assert last == set(declared_table(asset=asset).read_names()[column])
+
+
+@pytest.mark.parametrize("asset", BELOW_TOTALS)
+def test_no_total_above_the_rows_is_read_as_a_row(asset: str) -> None:
+    built = every_key(asset=asset)
+    texts = [name for name, dtype in built.schema.items() if dtype == pl.String]
+
+    assert built.height
+    assert not [name for name in texts if TOTALS & set(built[name])]
+
+
+def test_the_mixed_sex_accommodation_listing_offers_every_month_from_june_2025() -> (
+    None
+):
+    # Not May 2025's, linked to a macro-enabled workbook, the months before
+    # it, or the time series
+    offers = _offers(asset=SITES, text=_listing(asset=SITES))
+
+    assert set(offers) == _months(
+        first=_Month(year=2025, month=6), last=_Month(year=2026, month=10)
+    )
+    assert all("/MSA-" in url and "Time-Series" not in url for url in offers.values())
+
+
+def test_the_imaging_listing_offers_each_year_from_2018_by_either_name() -> None:
+    # Table 1 is linked as DID Table 1 some years and Table 1 others; not the
+    # other tables, the provisional ones of 2026-27, named by their day, or
+    # 2017-18's tables 1a to 1l
+    offers = _offers(asset=IMAGING, text=_listing(asset=IMAGING))
+
+    assert set(offers) == {str(year) for year in range(2018, 2026)}
+    assert all("Table-1-20" in url for url in offers.values())
+
+
+def test_the_centres_listing_offers_each_year_from_2025() -> None:
+    # Not the CSV files of the same years, the time series, the summaries of
+    # submissions, or the one file of 2021-22 to 2024-25
+    offers = _offers(asset=CENTRES, text=_listing(asset=CENTRES))
+
+    assert set(offers) == {"2025", "2026"}
+    assert all(
+        "/CDC-Activity-by-Provider-202" in url and url.endswith(".xlsx")
+        for url in offers.values()
+    )
+
+
+def test_the_year_under_way_is_found_at_each_months_new_file() -> None:
+    # The centres' file of 2026-27 is replaced each month under a new name
+    october = f"{UPLOADS}/2026/12/CDC-Activity-by-Provider-2026-27_October-fixture.xlsx"
+    november = october.replace("2026/12", "2027/01").replace("October", "November")
+    text = _listing(asset=CENTRES)
+    assert october in text
+
+    offers = _offers(asset=CENTRES, text=text.replace(october, november, 1))
+
+    assert offers["2026"] == november
+
+
+def test_the_months_still_to_come_are_null() -> None:
+    # 2026-27's file holds April to October, and 2025-26's every month
+    to_come = ["november", "december", "january", "february", "march"]
+    for key, raw in fixtures(asset=CENTRES).items():
+        year = collected(asset=CENTRES, key=key, raw=raw)
+        empty = [name for name in year.columns if year[name].null_count()]
+
+        assert empty == (to_come if key == "2026" else [])
+
+
+def test_a_suppressed_count_and_a_month_without_data_are_null() -> None:
+    # A count below 3 is written *, and a month a provider sent nothing for
+    # . to 2021-22 and left blank since
+    for key, raw in fixtures(asset=IMAGING).items():
+        year = collected(asset=IMAGING, key=key, raw=raw)
+        once = year.filter(year["modality"].str.starts_with("Single Photon"))
+        suppressed = year.filter(year["modality"].str.starts_with("Positron"))
+
+        assert once.select("april", "may", "march", "year").row(0) == (5, None, None, 5)
+        assert suppressed.select("may", "august").row(0) == (None, None)
