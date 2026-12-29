@@ -1,0 +1,36 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects an ODS workbook shows its own way are shown once, on
+# dft.bus_journeys_by_region; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_month_spelt_anew"
+key = "all"
+# June for Jun, a spelling the declaration does not map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_year_marked_revised"
+key = "all"
+# 2006 [r], as the sheet's shorthand marks a revision, in the year's cell
+build_error = "conversion from `str` to `i64` failed in column 'year'"
+
+# The built key
+
+[[variants]]
+name = "a_quarter_given_twice"
+key = "all"
+# The latest quarter's row pasted again below the table
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_index_with_1_for_100"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "great_britain_index" }]

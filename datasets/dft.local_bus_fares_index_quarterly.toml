@@ -1,0 +1,114 @@
+name = "dft.local_bus_fares_index_quarterly"
+description = "An index of local bus fares at the prices of the day each quarter since March 2005, March 2005 being 100, in London, England's metropolitan and non-metropolitan areas, England, England outside London, Scotland, Wales and Great Britain, beside the retail prices index, the consumer prices index and CPIH on the same base, from the Department for Transport's bus statistics, its table BUS0415a; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its price indices are the Office for National Statistics's."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/bus-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/bus-statistics-data-tables"
+
+# The workbook's sheet BUS0415a holds the table under its title and seven lines
+# of notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "bus0415"
+filename_suffix = ".ods"
+sheet = "BUS0415a"
+header = "A9"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The fares in real terms,
+# on the workbook's sheet BUS0415b, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, each cell's line breaks made spaces and its
+# runs of spaces one, and its spaces at either end dropped, as after Month
+header_row = true
+primary_key = ["year", "quarter"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The fares are surveyed in each quarter's last month, written as its name,
+# Mar, Jun, Sep or Dec, once Dec with a space after it, and kept as Q1 to Q4,
+# as the other quarterly tables keep theirs, so a month spelt anew fails the
+# build
+[table.columns.quarter]
+dtype = "str"
+source_name = "Month"
+map = { "Mar" = "Q1", "Jun" = "Q2", "Sep" = "Q3", "Dec" = "Q4", "Dec " = "Q4" }
+
+# Each index as the table gives it, March 2005 being 100, written to one
+# decimal place but for a few quarters written in full. A rebase is said only
+# in the line above the header, which is not read. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written
+
+# Not National Statistics, as the notes say
+[table.columns.retail_prices_index]
+dtype = "f64"
+source_name = "All items Retail Prices Index [note 2]"
+digits = 15
+
+[table.columns.consumer_prices_index]
+dtype = "f64"
+source_name = "All items Consumer Prices Index (CPI)"
+digits = 15
+
+[table.columns.cpih_index]
+dtype = "f64"
+source_name = "CPIH (CPI incl owner occupiers’ housing costs)"
+digits = 15
+
+[table.columns.london_index]
+dtype = "f64"
+source_name = "London"
+digits = 15
+
+[table.columns.english_metropolitan_areas_index]
+dtype = "f64"
+source_name = "English metropolitan areas"
+digits = 15
+
+[table.columns.english_non_metropolitan_areas_index]
+dtype = "f64"
+source_name = "English non metropolitan areas"
+digits = 15
+
+[table.columns.england_index]
+dtype = "f64"
+source_name = "England"
+digits = 15
+
+[table.columns.scotland_index]
+dtype = "f64"
+source_name = "Scotland"
+digits = 15
+
+[table.columns.wales_index]
+dtype = "f64"
+source_name = "Wales"
+digits = 15
+
+# Up to about 211, so an index with 1 for 100 is caught
+[table.columns.great_britain_index]
+dtype = "f64"
+source_name = "Great Britain"
+digits = 15
+bounds = { maximum = [100, 1_000] }
+
+[table.columns.england_outside_london_index]
+dtype = "f64"
+source_name = "England outside London"
+digits = 15
