@@ -30,11 +30,12 @@ Decided 2026-12-29. The pipeline the goal describes is the means. The end is ins
 - an ageing population;
 - the weather;
 - the economy, in the UK and the world;
+- saving and investing for the long term;
 - the latest technology, and starting a business.
 
 Deriving data starts from a question. A derived asset is built because it answers one of the questions below, a dashboard shows the answers to a theme's questions, and a source is taken up because a question needs it. A source can still be collected before a question needs it, as the catalogue's are, but nothing is derived from it until one does.
 
-The questions are about everyday life, families, health and public services. None is about financial markets: trading, investing, pricing and market forecasts are [not in scope](#not-in-scope).
+The questions are about everyday life, families, health, public services and long-term personal finances. Any public data can help answer them, financial data such as BIS's included; short-term and systematic trading is [not in scope](#not-in-scope).
 
 Phase 17 in [STEPS.md](STEPS.md) does the work. Step 17.1 moves the themes into config, where a test can check them, and they go from here then.
 
@@ -76,7 +77,7 @@ Each theme has its questions; the data **held**, already declared in `datasets/`
 **Money going in and out**
 
 - *Questions.* For a household: how does pay, in real terms, compare with what goes out on housing, energy, fuel, food, transport and council tax? For the country: what comes in as tax against what goes out as spending, what comes in from exports against what goes out on imports, and what is owned against what is owed?
-- *Held.* `derived.economic_indicators_by_month`, with prices and real pay; `ons.consumer_price_inflation` and `ons.labour_market_statistics`; `ons.private_rents`; `desnz.household_energy_expenditure`, `desnz.consumer_fuel_price_indices_monthly` and `desnz.petroleum_product_prices_monthly`; `defra.wholesale_fruit_and_vegetable_prices`; `mhclg.council_tax_receipts_by_year` and `dft.local_bus_fares_index_quarterly`; and for the country, `ons.subnational_trade`, and `ons.national_balance_sheet` with `derived.balance_sheet_by_year`.
+- *Held.* `derived.economic_indicators_by_month`, with prices and real pay; `ons.consumer_price_inflation` and `ons.labour_market_statistics`; `ons.private_rents`; `desnz.household_energy_expenditure`, `desnz.consumer_fuel_price_indices_monthly` and `desnz.petroleum_product_prices_monthly`; `defra.wholesale_fruit_and_vegetable_prices`; `ons.retail_sales` and `ons.revolut_card_spending_by_sector`, for where spending goes; `mhclg.council_tax_receipts_by_year` and `dft.local_bus_fares_index_quarterly`; `bis.debt_service_ratios`, the share of income households spend on interest and repayments; and for the country, `ons.subnational_trade`, `ons.national_balance_sheet` with `derived.balance_sheet_by_year`, and `bis.credit_to_the_non_financial_sector`, what households, companies and government owe.
 - *Wanted.* The public sector finances (ONS); tax receipts (HMRC); government spending by function (HM Treasury's PESA tables); household income by area and family spending (ONS); benefit spending (DWP); Direct Debit failures (16.1c); and public opinions on household finances (16.1h).
 - *To build.* A household budget in real terms, what comes in beside what goes out, for the UK and by region where the data has one; and the country's accounts, in against out.
 
@@ -94,18 +95,25 @@ Each theme has its questions; the data **held**, already declared in `datasets/`
 - *Wanted.* The Met Office's historic station data and its gridded observations, HadUK-Grid; and climate summaries by country, the World Bank's Climate Change Knowledge Portal being one candidate. NOAA's files are disallowed by its `robots.txt` (16.5d), and OWID's energy file waits on the Energy Institute's terms.
 - *To build.* Climate averages for each UK area and each country, and how each has moved, for the area profile and for countries compared.
 
+**Saving and investing for the long term**
+
+- *Questions.* What do savings, government bonds and fixed income funds yield, and what is that after inflation? How has each paid over the long run? How do the UK's yields compare with other countries'?
+- *Held.* `bis.central_bank_policy_rates` with `derived.real_policy_rates` and the money, prices and property dashboard; `bis.long_consumer_prices`; and `ons.consumer_price_inflation`, with `derived.economic_indicators_by_month`.
+- *Wanted.* Gilt yields and yield curves (the Bank of England, and the Debt Management Office); savings and mortgage rates (the Bank of England's statistics); government bond yields abroad (Eurostat, among others); and the yields of fixed income funds as their issuers publish them, where their terms allow.
+- *To build.* Yields in real terms over time, savings beside gilts beside funds, here and abroad.
+
 **Where to live in the world**
 
 - *Questions.* Which countries are healthy, safe, prosperous, fair and affordable, with a climate one would like, and how is each changing?
-- *Held.* The World Bank's indicators, among them `world_bank.gdp_per_capita_ppp`, `world_bank.intentional_homicides`, `world_bank.unemployment`, `world_bank.gini_index`, `world_bank.consumer_price_inflation` and `world_bank.fixed_broadband_subscriptions`; WHO's `who.healthy_life_expectancy`, `who.uhc_service_coverage_index` and `who.fine_particulate_air_pollution`; `derived.europe_prices_and_jobs`; and `derived.world_development`, `derived.world_health` and `derived.world_emissions`, with the world dashboard.
+- *Held.* The World Bank's indicators, among them `world_bank.gdp_per_capita_ppp`, `world_bank.intentional_homicides`, `world_bank.unemployment`, `world_bank.gini_index`, `world_bank.consumer_price_inflation` and `world_bank.fixed_broadband_subscriptions`; WHO's `who.healthy_life_expectancy`, `who.uhc_service_coverage_index` and `who.fine_particulate_air_pollution`; `derived.europe_prices_and_jobs`; BIS's house prices by country; and `derived.world_development`, `derived.world_health` and `derived.world_emissions`, with the world dashboard.
 - *Wanted.* Price levels, to compare what money buys (the World Bank's and Eurostat's); climate, as under The weather; well-being across countries; and a world map.
 - *To build.* Countries compared: each measure ranked within its year, so one country reads across health, wealth, safety, prices, air and climate, with two countries side by side.
 
 **The economy, in the UK and the world**
 
-- *Questions.* Is the economy growing? Are jobs and pay keeping up with prices? How do the UK's jobs, pay and prices compare with other countries'?
-- *Held.* The UK economy and world dashboards, with their aggregates, and the ONS's time series.
-- *Wanted.* The ONS's labour market tables (16.1h).
+- *Questions.* Is the economy growing? Are jobs and pay keeping up with prices? What does borrowing cost, and how heavy are households' and governments' debts? How does the UK compare with other countries?
+- *Held.* The UK economy, world, and money, prices and property dashboards, with their aggregates; the ONS's time series and real-time indicators; and the BIS and Eurostat data sets.
+- *Wanted.* The ONS's labour market tables (16.1h); the IMF's figures (16.5h); and the rest of the catalogue.
 - *To build.* The UK economy and world dashboards, grown as the data arrives.
 
 **The latest technology**
@@ -118,7 +126,7 @@ Each theme has its questions; the data **held**, already declared in `datasets/`
 **Starting a business**
 
 - *Questions.* What does an area lack that the people living there would use? Which kinds of small business open there and last, and which close? What does it cost to start one, in premises, staff and energy?
-- *Held.* Little yet: `desnz.non_domestic_fuel_prices_quarterly` for the cost of energy, `ons.labour_market_statistics` for pay, and `ons.postcode_directory` to place a business in its area.
+- *Held.* `desnz.non_domestic_fuel_prices_quarterly` for the cost of energy; `ons.labour_market_statistics` for pay; `ons.retail_sales` and `ons.revolut_card_spending_by_sector` for what people spend on; and `ons.postcode_directory` to place a business in its area.
 - *Wanted.* Businesses started and closed, by area and kind (Companies House, and the ONS's business demography); insolvencies (the Insolvency Service); business premises and their rateable values (the Valuation Office Agency); and population by area, as under Where to live in the UK.
 - *To build.* For an area, the kinds of small business that open and last, and those that close, beside who lives there and what it costs to start one.
 
@@ -182,7 +190,7 @@ Fixed now so that steps written in parallel agree:
 - Public access or a login system. Access is through the tailnet.
 - A UI that changes production, at first. The console starts read-only and gains a fixed set of admin actions in phase 14.
 - Builds written in SQL. Builds are Python functions, so there is one way to write one and one way to hash it. DuckDB is used for querying.
-- Financial markets. The data is not used for trading, investment research, pricing or forecasting markets.
+- Short-term and systematic trading: trading signals, strategies run by code, and pricing models. Any public data may still be collected and shown, financial and market data included, and longer-term research for personal saving and investing, such as the yields of fixed income funds, is in scope.
 - Parallel builds, at first. Keys are independent, so bounded parallelism can be added later without a design change.
 
 ## Principles
