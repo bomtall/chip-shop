@@ -1,0 +1,101 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_tests_by_type_alone"
+key = "2026"
+# The sheets of the tests by type and the guidance, and none of centres
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build: a row dropped above the centres' rows fails, rather than a
+# centre being passed over
+
+[[variants]]
+name = "the_total_dropped"
+key = "2026"
+# The blank row right below the header, the centres' rows below it
+build_error = "row 14 holds values, where a blank row parts the totals of the table headed at B12 from its rows, from row 15"
+
+[[variants]]
+name = "a_month_headed_with_its_year"
+key = "2026"
+# April 2026 for April
+build_error = "April not in the table"
+
+[[variants]]
+name = "an_error_in_a_count"
+key = "2026"
+build_error = "1 cells of sheet By CDC, the first I16, hold an error"
+
+# The table
+
+[[variants]]
+name = "a_centre_listed_twice"
+key = "2026"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_centre_without_its_code"
+key = "2026"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2026"
+caught_by = [{ validator = "minimum", column_name = "april" }]
+
+[[variants]]
+name = "the_total_among_the_centres"
+key = "2026"
+# Every centre's total, as if read as a centre's row; the months still to
+# come are empty in it too
+caught_by = [
+    { validator = "maximum", column_name = "april" },
+    { validator = "maximum", column_name = "may" },
+    { validator = "maximum", column_name = "june" },
+    { validator = "maximum", column_name = "july" },
+    { validator = "maximum", column_name = "august" },
+    { validator = "maximum", column_name = "september" },
+    { validator = "maximum", column_name = "october" },
+    { validator = "maximum", column_name = "year_to_date" },
+]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "2026"
+caught_by = [
+    { validator = "maximum", column_name = "april" },
+    { validator = "maximum", column_name = "may" },
+    { validator = "maximum", column_name = "june" },
+    { validator = "maximum", column_name = "july" },
+    { validator = "maximum", column_name = "august" },
+    { validator = "maximum", column_name = "september" },
+    { validator = "maximum", column_name = "october" },
+    { validator = "maximum", column_name = "year_to_date" },
+]
