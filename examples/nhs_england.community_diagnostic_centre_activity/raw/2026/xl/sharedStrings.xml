@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="57" uniqueCount="57">
+<si><t>Title:</t></si>
+<si><t>Monthly Diagnostics for Community Diagnostic Centres</t></si>
+<si><t>Summary:</t></si>
+<si><t>Activity for diagnostic tests and procedures in community diagnostic centres</t></si>
+<si><t>Period:</t></si>
+<si><t>2026-27</t></si>
+<si><t>Source:</t></si>
+<si><t>Monthly management information data submissions</t></si>
+<si><t>Published:</t></si>
+<si><t>10th December 2026</t></si>
+<si><t>Status:</t></si>
+<si><t>Provisional</t></si>
+<si><t>Revised:</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>2026/27</t></si>
+<si><t>Region Code</t></si>
+<si><t>Regional Name</t></si>
+<si><t>ICB Name</t></si>
+<si><t>CDC Code</t></si>
+<si><t>CDC Name</t></si>
+<si><t>April</t></si>
+<si><t>May</t></si>
+<si><t>June</t></si>
+<si><t>July</t></si>
+<si><t>August</t></si>
+<si><t>September</t></si>
+<si><t>October</t></si>
+<si><t>November</t></si>
+<si><t>December</t></si>
+<si><t>January</t></si>
+<si><t>February</t></si>
+<si><t>March</t></si>
+<si><t>Year to date</t></si>
+<si><t>Total</t></si>
+<si><t>0Y1</t></si>
+<si><t>FIXTURE NORTH</t></si>
+<si><t>NHS FIXTURE NORTH ICB</t></si>
+<si><t>0A1B2</t></si>
+<si><t>FIXTURE MARKET HALL CDC</t></si>
+<si><t>0C3D4</t></si>
+<si><t>FIXTURE MILL LANE CDC</t></si>
+<si><t>NHS FIXTURE WOLDS ICB</t></si>
+<si><t>0E5F6</t></si>
+<si><t>FIXTURE RIVERSIDE CDC</t></si>
+<si><t>0Y2</t></si>
+<si><t>FIXTURE SOUTH</t></si>
+<si><t>NHS FIXTURE SOUTH ICB</t></si>
+<si><t>0G7H8</t></si>
+<si><t>FIXTURE HARBOUR CDC</t></si>
+<si><t>0J9K1</t></si>
+<si><t>FIXTURE DOWNS CDC</t></si>
+<si><t>0L2M3</t></si>
+<si><t>FIXTURE QUAYSIDE CDC</t></si>
+<si><t>Test</t></si>
+<si><t>Computerised Tomography</t></si>
+<si><t>A community diagnostic centre is counted by the tests it carries out.</t></si>
+</sst>

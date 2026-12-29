@@ -1,0 +1,137 @@
+name = "ons.business_insights_trading_status"
+description = "The share of UK businesses trading fully, partly or not at all, in each wave of the Business Insights and Conditions Survey since its seventh, in June 2020, about a fortnight each, in each of fourteen industries and five bands of employees, in all but the smallest band and in all, weighted by count, from the ONS's weighted time series, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, Business Insights and Conditions Survey, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# wave's release is an edition of its own, named for the wave, holding one file
+# named for it too, so the file is found by how its name starts and ends, in
+# the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/businessinsightsandimpactontheukeconomy"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/businessinsightsandimpactontheukeconomy"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "bicswave"
+filename_suffix = ".xlsx"
+# The weighted series of trading status, the one question asked in every wave
+# since the seventh, headed in row 6 below the question, its base, a sentence,
+# its notes and a link. The workbook's other 82 sheets, the wave's own results,
+# the other weighted series, each asked in fewer waves, and the unweighted
+# results, are not read
+sheet = "Trading Status TS (WTD)"
+header = "A6"
+
+# One key, all, as each wave's file holds the whole series, from the seventh
+# wave: the probe finds the new file by its url, and the key is fetched and
+# built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["wave", "industry_or_size_band"]
+
+# The days the wave's businesses answered in, as text, 30 November 2026 to 13
+# December 2026, which no time_format reads, so no column is a date and no
+# suite judges the gaps
+[table.columns.dates]
+dtype = "str"
+source_name = "Dates"
+
+# As text, Wave 170, and Wave 07 to Wave 09 with a nought, kept as written:
+# the source writes a space after a few, one row of wave 84 and every row of
+# wave 139
+[table.columns.wave]
+dtype = "str"
+source_name = "Wave"
+
+# Each industry, size band of employees, or all businesses, each read to one
+# name, as a band the source writes with a space after it, 0 - 9 in the waves
+# from 139, is one band. A release that adds one fails the build until it is
+# declared
+[table.columns.industry_or_size_band]
+dtype = "str"
+source_name = "Industry/Size Band"
+
+[table.columns.industry_or_size_band.map]
+"Manufacturing" = "manufacturing"
+"Water supply, sewerage, waste management and remediation activities" = "water_supply_sewerage_waste_management_and_remediation_activities"
+"Construction" = "construction"
+"Wholesale and retail trade; repair of motor vehicles and motorcycles" = "wholesale_and_retail_trade_repair_of_motor_vehicles_and_motorcycles"
+"Transportation and storage" = "transportation_and_storage"
+"Accommodation and food service activities" = "accommodation_and_food_service_activities"
+"Information and communication" = "information_and_communication"
+"Real estate activities" = "real_estate_activities"
+"Professional, scientific and technical activities" = "professional_scientific_and_technical_activities"
+"Administrative and support service activities" = "administrative_and_support_service_activities"
+"Education" = "education"
+"Human health and social work activities" = "human_health_and_social_work_activities"
+"Arts, entertainment and recreation" = "arts_entertainment_and_recreation"
+"Other service activities" = "other_service_activities"
+"0 - 9" = "0_to_9"
+"0 - 9 " = "0_to_9"
+"10 - 49" = "10_to_49"
+"50 - 99" = "50_to_99"
+"100 - 249" = "100_to_249"
+"250 +" = "250_plus"
+"All size bands excluding 0 - 9" = "all_size_bands_excluding_0_to_9"
+"All businesses" = "all_businesses"
+
+# Each a share of businesses, from 0 to 1, to three decimals, written as the
+# double nearest it, and hashed to 15 significant digits, so each is kept as
+# written; [c] for one held back, a share under 1% or of ten businesses or
+# fewer, and [x] for an answer the wave did not offer. Waves 7 to 40 offered
+# the last two answers in place of the first two
+[table.columns.currently_fully_trading]
+dtype = "f64"
+kind = "share"
+source_name = "Currently fully trading"
+digits = 15
+nulls = ["[c]", "[x]"]
+
+[table.columns.currently_partially_trading]
+dtype = "f64"
+kind = "share"
+source_name = "Currently partially trading"
+digits = 15
+nulls = ["[c]", "[x]"]
+
+[table.columns.paused_but_intends_to_restart]
+dtype = "f64"
+kind = "share"
+source_name = "Paused trading but intends to restart in the next two weeks"
+digits = 15
+nulls = ["[c]", "[x]"]
+
+[table.columns.paused_and_does_not_intend_to_restart]
+dtype = "f64"
+kind = "share"
+source_name = "Paused trading and does not intend to restart in the next two weeks"
+digits = 15
+nulls = ["[c]", "[x]"]
+
+[table.columns.permanently_ceased_trading]
+dtype = "f64"
+kind = "share"
+source_name = "Permanently ceased trading"
+digits = 15
+nulls = ["[c]", "[x]"]
+
+[table.columns.trading_for_more_than_the_last_two_weeks]
+dtype = "f64"
+kind = "share"
+source_name = "Currently trading and has been for more than the last two weeks"
+digits = 15
+nulls = ["[c]", "[x]"]
+
+[table.columns.started_trading_after_a_pause]
+dtype = "f64"
+kind = "share"
+source_name = "Started trading within the last two weeks after a pause in trading"
+digits = 15
+nulls = ["[c]", "[x]"]

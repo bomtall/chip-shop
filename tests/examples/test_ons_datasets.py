@@ -1,6 +1,8 @@
 import shutil
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
 from fryer.clean.sheet_cells import sheet_cells
@@ -32,10 +34,60 @@ DATASETS = [
 ]
 KEY = "all"
 SITE = "https://www.ons.gov.uk/"
-# Every fixture's cover is of a synthetic workbook, invented for these tests
-COVER, FAKE = "Cover", "Synthetic "
+# Every fixture's first sheet, its cover or its contents, is of a synthetic
+# workbook, invented for these tests
+FAKE = "Synthetic "
 FAKE_SOURCE = "Source: synthetic data"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Sheets:
+    # How a fixture lays out its workbook's sheets, named and ordered as the
+    # real one's, though some of its tables are left out: every sheet before
+    # the table read, the first its cover or its contents, and how many follow
+    # it
+    first: tuple[str, ...]
+    after: int
+
+
+# The real-time indicators laid out as 16.1b's eight are: a cover, contents
+# and notes, then the table read and another beside it
+COVER = "Cover"
+REAL_TIME = Sheets(first=(COVER, "Contents", "Notes"), after=1)
+# Each of the others by every sheet before the table read
+LAYOUTS = {
+    "ons.automotive_fuel_spending": REAL_TIME,
+    "ons.business_insights_trading_status": Sheets(
+        first=("Read me", "Table of Contents", "Notes (3)"), after=1
+    ),
+    "ons.direct_debit_failure_rates": REAL_TIME,
+    "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
+    "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
+    "ons.gas_system_average_price": REAL_TIME,
+    "ons.potential_redundancies": REAL_TIME,
+    "ons.private_rents": Sheets(first=("Cover sheet", "Contents", "Notes"), after=0),
+    "ons.producer_price_indices": Sheets(
+        first=("Cover sheet", "Contents", "Notes", "Description", "Weights"), after=0
+    ),
+    "ons.region_to_region_payment_flows": Sheets(
+        first=("Cover Sheet", "Contents"), after=1
+    ),
+    "ons.retail_footfall_by_region": REAL_TIME,
+    "ons.revolut_card_spending_by_sector": REAL_TIME,
+    "ons.rightmove_new_listings": REAL_TIME,
+    "ons.ship_visits_to_major_ports": REAL_TIME,
+    "ons.subnational_trade": Sheets(
+        first=("Cover Notes", "Data Notes", "Table of Contents", "Table 1 Total Trade"),
+        after=1,
+    ),
+    "ons.textkernel_new_online_job_adverts_by_region": REAL_TIME,
+    "ons.uk_flights": REAL_TIME,
+}
 GAS = "ons.gas_system_average_price"
+BICS = "ons.business_insights_trading_status"
+# The survey's smallest band of size, which it writes with a space after it in
+# the waves from 139, and the one name it is read to
+SMALLEST, SPACED, BAND = ">0 - 9<", ">0 - 9 <", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
 
@@ -45,17 +97,35 @@ def _workbook(*, asset: str, tmp_path: Path) -> Workbook:
     return open_workbook(data=zipped.read_bytes())
 
 
-def test_the_eight_datasets_an_ons_page_links_to() -> None:
+def _sheets(*, asset: str, tmp_path: Path) -> list[str]:
+    return _workbook(asset=asset, tmp_path=tmp_path).reader.sheet_names
+
+
+def _sheet_read(*, asset: str) -> str:
+    return layout_of(source=declared_source(asset=asset)).sheet
+
+
+def test_the_datasets_an_ons_page_links_to() -> None:
     assert DATASETS == [
         "ons.automotive_fuel_spending",
+        "ons.business_insights_trading_status",
+        "ons.direct_debit_failure_rates",
+        "ons.dwelling_stock_by_tenure",
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
         "ons.potential_redundancies",
+        "ons.private_rents",
+        "ons.producer_price_indices",
+        "ons.region_to_region_payment_flows",
+        "ons.retail_footfall_by_region",
         "ons.revolut_card_spending_by_sector",
         "ons.rightmove_new_listings",
         "ons.ship_visits_to_major_ports",
+        "ons.subnational_trade",
+        "ons.textkernel_new_online_job_adverts_by_region",
         "ons.uk_flights",
     ]
+    assert list(LAYOUTS) == DATASETS
 
 
 @pytest.mark.parametrize("asset", DATASETS)
@@ -79,7 +149,10 @@ def test_each_reads_an_xlsx_file(asset: str) -> None:
 
 @pytest.mark.parametrize("asset", DATASETS)
 def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
-    cover = sheet_cells(workbook=_workbook(asset=asset, tmp_path=tmp_path), sheet=COVER)
+    cover = sheet_cells(
+        workbook=_workbook(asset=asset, tmp_path=tmp_path),
+        sheet=LAYOUTS[asset].first[0],
+    )
 
     title = cover.text(cell=Cell(row=1, column=1))
     source = cover.text(cell=Cell(row=3, column=1))
@@ -93,12 +166,13 @@ def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
 def test_each_fixture_holds_its_table_among_others_as_the_ons_lays_one_out(
     asset: str, tmp_path: Path
 ) -> None:
-    # A cover, contents and notes, then the table read and another beside it
-    sheets = _workbook(asset=asset, tmp_path=tmp_path).reader.sheet_names
-    sheet = layout_of(source=declared_source(asset=asset)).sheet
+    # So the table read is found by its name among others, not by its place
+    sheets = _sheets(asset=asset, tmp_path=tmp_path)
+    expected = LAYOUTS[asset]
+    read = sheets.index(_sheet_read(asset=asset))
 
-    assert sheets[:3] == [COVER, "Contents", "Notes"]
-    assert sheets.index(sheet) == len(sheets) - 2
+    assert sheets[:read] == list(expected.first)
+    assert len(sheets) - 1 - read == expected.after
 
 
 def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
@@ -109,12 +183,27 @@ def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
     assert built["sap_pence_per_kwh"][1] == READ
 
 
+def test_a_band_the_survey_writes_with_a_space_after_it_is_one_band() -> None:
+    raw = fixtures(asset=BICS)[KEY]
+    strings = (raw / "xl/sharedStrings.xml").read_text(encoding="utf-8")
+    built = collected(asset=BICS, key=KEY, raw=raw)
+
+    assert SMALLEST in strings
+    assert SPACED in strings
+    # One row of it a wave, under one name
+    assert built.filter(pl.col("industry_or_size_band") == BAND).height == (
+        built["wave"].n_unique()
+    )
+
+
 @pytest.mark.parametrize("asset", DATASETS)
 def test_a_change_to_one_value_changes_the_hash(asset: str, tmp_path: Path) -> None:
     raw = fixtures(asset=asset)[KEY]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    sheet = changed / "xl/worksheets/sheet4.xml"
+    # Each fixture's sheets are its parts in order, sheet1.xml the first
+    place = _sheets(asset=asset, tmp_path=tmp_path).index(_sheet_read(asset=asset)) + 1
+    sheet = changed / f"xl/worksheets/sheet{place}.xml"
     lines = sheet.read_text(encoding="utf-8").splitlines(keepends=True)
     # The last number of the last row: a cell of a value, not of a string
     last = next(at for at in reversed(range(len(lines))) if "<row " in lines[at])

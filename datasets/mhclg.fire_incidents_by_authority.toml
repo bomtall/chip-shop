@@ -1,0 +1,96 @@
+name = "mhclg.fire_incidents_by_authority"
+description = "How many incidents each fire and rescue authority in England attended each quarter since April 2010, by type: primary fires in dwellings, other buildings, road vehicles and outdoors, secondary and chimney fires, fire false alarms due to apparatus, of good intent and malicious, and non-fire incidents and non-fire false alarms, with whether each authority is metropolitan and how rural it is, from the Ministry of Housing, Communities and Local Government's fire statistics data tables, its table FIRE0102; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/fire-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/fire-statistics-data-tables"
+
+# The workbook's sheet Data holds the table from its first cell, a row an
+# authority, quarter and type of incident. The sheets FIRE0102 and
+# FIRE0102_Quarterly show it a year or a quarter a row, for the one authority
+# picked from a list, under a header that names Total three times, which the
+# reader refuses, so Data is read. Old Data, a hidden sheet of England's years
+# before 2010 whose rows are narrower than its header, is not
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "FIRE0102"
+filename_suffix = ".xlsx"
+sheet = "Data"
+header = "A1"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The page's other files,
+# a hundred tables and datasets, are not read, but for FIRE0101 and FIRE1001,
+# mhclg.fire_incidents_by_nation and mhclg.fire_response_times
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. An authority that attended no incident of a
+# type in a quarter has no row for it
+header_row = true
+primary_key = ["quarter", "authority_code", "incident_type"]
+
+# April to March, as 2025/26
+[table.columns.financial_year]
+dtype = "str"
+source_name = "FINANCIAL_YEAR"
+
+# The year of four quarters a quarter falls in, each year ending in the latest
+# quarter's month, as Year ending June 2026 for July 2025 to June 2026
+[table.columns.year_ending]
+dtype = "str"
+source_name = "YE_QUARTER"
+
+# The financial year, its quarter and the quarter's months, as 2025/26 Q1 Apr,
+# May, Jun
+[table.columns.quarter]
+dtype = "str"
+source_name = "QUARTER"
+
+[table.columns.authority]
+dtype = "str"
+source_name = "FRS_NAME"
+
+[table.columns.authority_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "E_CODE"
+
+# Each authority's kind and how rural it is, as the workbook's sheet FRS
+# geographical categories classes it, kept in lower case, so a class added
+# fails the build
+[table.columns.metropolitan]
+dtype = "str"
+source_name = "IS_MET_NON_MET"
+map = { "Metropolitan" = "metropolitan", "Non-metropolitan" = "non-metropolitan" }
+
+[table.columns.urban_rural]
+dtype = "str"
+source_name = "URBAN_RURAL"
+map = { "Urban" = "urban", "Intermediate urban" = "intermediate urban", "Intermediate rural" = "intermediate rural", "Majority rural" = "majority rural" }
+
+# Primary fires in dwellings, other buildings, road vehicles and outdoors,
+# secondary and chimney fires, fire false alarms due to apparatus, of good
+# intent and malicious, and non-fire incidents, the special services, and
+# non-fire false alarms, kept in lower case, so a type added fails the build
+[table.columns.incident_type]
+dtype = "str"
+source_name = "INCIDENT_TYPE"
+map = { "Dwellings" = "dwellings", "Other Buildings" = "other buildings", "Road Vehicles" = "road vehicles", "Other Outdoors" = "other outdoors", "Secondary Fires" = "secondary fires", "Chimney Fires" = "chimney fires", "Due to apparatus" = "due to apparatus", "Good intent" = "good intent", "Malicious" = "malicious", "Non-fire incidents" = "non-fire incidents", "Non-fire false alarms" = "non-fire false alarms" }
+
+# Up to about 16,000 a quarter, Greater London's non-fire incidents, so a file
+# in thousands is caught
+[table.columns.incidents]
+dtype = "i64"
+source_name = "TOTAL_INCIDENTS"
+bounds = { maximum = [1_000, 100_000] }

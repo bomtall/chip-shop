@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>43</v></c></row>
+<row r="2"><c r="A2" t="s"><v>44</v></c></row>
+<row r="3"><c r="A3" t="s"><v>25</v></c></row>
+<row r="4"><c r="A4" t="s"><v>26</v></c></row>
+<row r="5"><c r="A5" t="s"><v>27</v></c><c r="B5" t="s"><v>45</v></c><c r="C5" t="s"><v>46</v></c><c r="D5" t="s"><v>47</v></c></row>
+<row r="6"><c r="A6" s="1"><v>45480</v></c><c r="B6"><v>103.1415926535898</v></c><c r="C6"><v>97.271828182845908</v></c><c r="D6"><v>98.414213562373092</v></c></row>
+</sheetData>
+</worksheet>

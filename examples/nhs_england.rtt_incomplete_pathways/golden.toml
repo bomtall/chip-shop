@@ -2,5 +2,6 @@
 # to the data; it is made only by python -m tests.examples.regenerate
 
 [content]
+"2025-02" = "a99920e177ef0951336434a8c58c11351c8d7685470adea9a8593fbfee709607"
 "2026-09" = "feda96914c36106ae18b63801faba904b402063ff994d9b26736069c0b1f4558"
 "2026-10" = "d2bd160cc99c27afda46582bf86ca533fc5057828dcf0b9912ae81766b193bec"

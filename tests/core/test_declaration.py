@@ -1120,6 +1120,12 @@ def test_a_table_on_a_sheet_loads(tmp_path: Path) -> None:
             id="a header that is no cell",
         ),
         pytest.param(
+            'header = "A4"\n',
+            'header = "A4"\nfirst_row = 5\n',
+            "source.params: params.first_row is the number of the row",
+            id="a first row that passes no row over",
+        ),
+        pytest.param(
             "header_row = true\n",
             "",
             "table: http_spreadsheet reads a table by the names in its header",
@@ -1142,6 +1148,26 @@ def test_a_table_on_a_sheet_needs_its_layout(
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
 
     assert expected in _problems(path=path)
+
+
+# The first row of SPREADSHEET's table, were a row of totals and a blank row
+# below its header
+FIRST_ROW = 7
+
+
+def test_a_table_whose_totals_a_blank_row_parts_from_its_rows_loads(
+    tmp_path: Path,
+) -> None:
+    text = SPREADSHEET.replace(
+        'header = "A4"\n', f'header = "A4"\nfirst_row = {FIRST_ROW}\n', 1
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["first_row"] == FIRST_ROW
 
 
 def test_a_table_of_period_columns_loads(tmp_path: Path) -> None:

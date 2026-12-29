@@ -1,0 +1,87 @@
+name = "ons.dwelling_stock_by_tenure"
+description = "The number of dwellings in the United Kingdom at 31 March each year since 2001, in all and by tenure: owner occupied, rented privately, from housing associations or from local authorities, and other public sector dwellings, with whether a year's figures are revised or provisional, from the ONS's dwelling stock by tenure, its UK table, put together from the estimates of England's, Wales's, Scotland's and Northern Ireland's governments; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from the Ministry of Housing, Communities and Local Government's, the Welsh Government's, the Scottish Government's and Northern Ireland's Department of Finance's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for its year, holding one file
+# named for that year too, so the file is found by how its name starts and
+# ends, in the newest edition
+url = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/dwellingstockbytenureuk"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/dwellingstockbytenureuk"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "ukdwellingstock"
+filename_suffix = ".xlsx"
+# Its UK table, headed in row 6 below its title, its notes' sentence and three
+# links asking for feedback; the workbook's tables of Great Britain and of each
+# country, and its metadata, are not read
+sheet = "1_UK"
+header = "A6"
+
+# One key, all, as the file holds the whole series, from 2001, and each release
+# replaces it with one a year longer, as a new edition: the probe finds the new
+# file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["as_at"]
+# A count every year from the first to the last
+suites = ["yearly_series"]
+
+# The 31 March the dwellings are counted at, headed Year
+[table.columns.as_at]
+dtype = "date"
+kind = "event_date"
+source_name = "Year"
+
+# r where the year's figures are revised since the last release, p where they
+# are provisional, until the next census settles them, r,p where both, and
+# empty otherwise
+[table.columns.revised]
+dtype = "str"
+source_name = "Revised"
+
+# Each a count of dwellings, and [x] where one of the countries has no figure,
+# as for all of 2001 and for each tenure but the other public sector's since
+# 2015, as Northern Ireland has none. All dwellings have run from about 25.6
+# million to 30.9 million, so a file in thousands is caught
+[table.columns.all_dwellings]
+dtype = "i64"
+source_name = "All Dwellings"
+nulls = ["[x]"]
+bounds = { minimum = [10_000_000, 30_000_000], maximum = [20_000_000, 50_000_000] }
+
+[table.columns.owner_occupied]
+dtype = "i64"
+source_name = "Owner Occupied"
+nulls = ["[x]"]
+
+[table.columns.rented_privately]
+dtype = "i64"
+source_name = "Rented Privately or with a job or business"
+nulls = ["[x]"]
+
+[table.columns.rented_from_housing_associations]
+dtype = "i64"
+source_name = "Rented from Housing Associations or other Private Registered Providers"
+nulls = ["[x]"]
+
+[table.columns.rented_from_local_authorities]
+dtype = "i64"
+source_name = "Rented from Local Authorities"
+nulls = ["[x]"]
+
+# Dwellings of other public bodies, as the Ministry of Defence and the NHS,
+# counted in England alone
+[table.columns.other_public_sector]
+dtype = "i64"
+source_name = "Other public sector dwellings"
+nulls = ["[x]"]

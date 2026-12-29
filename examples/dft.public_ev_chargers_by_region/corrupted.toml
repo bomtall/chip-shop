@@ -1,0 +1,44 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects an ODS workbook shows its own way are shown once, on
+# dft.bus_journeys_by_region; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_measure_added"
+key = "all"
+# Ultra-rapid chargers counted from now on, a measure the declaration does
+# not name
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_date_written_as_text"
+key = "all"
+# 1 April 2026 typed as text, not entered as a date
+build_error = "conversion from `str` to `date` failed in column 'date'"
+
+# The built key
+
+[[variants]]
+name = "an_area_named_for_its_code"
+key = "all"
+# The region's name in its code's cell
+caught_by = [{ validator = "text_format", column_name = "area_code" }]
+
+[[variants]]
+name = "a_row_given_twice"
+key = "all"
+# The last row pasted again below the table
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count of chargers in thousands, the rates as they were
+caught_by = [{ validator = "maximum", column_name = "value" }]
