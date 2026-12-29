@@ -200,7 +200,7 @@ class HttpClient:
         # carries its credential in its query
         host = declared_host(url=url, asked=asked, hosts=source.hosts)
         shown = recorded(url=url, asked=asked)
-        interval = self._policy.interval
+        interval = self._policy.interval_for(host=host)
         if obey_robots:
             robots = self._robots_for(url=url, source=source)
             if not robots.allows(url=url):

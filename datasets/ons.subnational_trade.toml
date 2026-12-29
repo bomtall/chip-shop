@@ -1,0 +1,96 @@
+name = "ons.subnational_trade"
+description = "The UK's exports and imports of goods, of services and of both each year since 2016, in pounds million, for the UK, its countries and each area of its International Territorial Levels 1 to 3, by industry group and by partner country, the EU and the rest of the world, from the ONS's subnational trade time series, statistics in development, its table of all the data; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for the years it runs over,
+# as 2016to2024, holding one file named for them too, so the file is found by
+# how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/businessindustryandtrade/internationaltrade/datasets/subnationaltradetimeseries"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/businessindustryandtrade/internationaltrade/datasets/subnationaltradetimeseries"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "subnationaltradetimeseries"
+filename_suffix = ".xlsx"
+# Its table of all the data, a row a value, headed in row 6 below its title and
+# four lines of notes; the workbook's nine other tables, of the same values a
+# column a year, are not read
+sheet = "Table 10 All data"
+header = "A6"
+
+# One key, all, as the file holds the whole series, from 2016, and each release
+# replaces it with one a year longer, as a new edition: the probe finds the new
+# file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = [
+    "trade_type",
+    "itl_code",
+    "industry_grouping",
+    "country",
+    "direction_of_trade",
+    "year",
+]
+
+# Total Trade, Trade in Goods or Trade in Services
+[table.columns.trade_type]
+dtype = "str"
+source_name = "Trade Type"
+
+# ITL1, ITL2 or ITL3. The UK and England are given as ITL1, as are two areas of
+# no region: Unknown, of trade no region can be given, and Extra regio, of
+# trade offshore
+[table.columns.itl_level]
+dtype = "str"
+source_name = "ITL level"
+
+# The area's code, as TLC for the North East, or its GSS code, as K02000001 for
+# the UK
+[table.columns.itl_code]
+dtype = "str"
+source_name = "ITL code"
+
+[table.columns.itl_area_name]
+dtype = "str"
+source_name = "ITL area name"
+
+# All industries or a group of SIC 2007's sections, grouped otherwise at each
+# level so fewer values are withheld
+[table.columns.industry_grouping]
+dtype = "str"
+source_name = "Industry Grouping"
+
+# Worldwide, the EU, the rest of the world, or one of the 20 partner countries
+# most exported to in 2023
+[table.columns.country]
+dtype = "str"
+source_name = "Country"
+
+# Exports or Imports
+[table.columns.direction_of_trade]
+dtype = "str"
+source_name = "Direction of trade"
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Pounds million, rounded to the million, [c] where a value is withheld so as
+# not to disclose a business's trade, and [z] where none applies, as a region's
+# exports of the Unknown industry group. The UK's imports, of goods and
+# services together, were about 906,000 in 2022, the most of any year, so a
+# file in pounds thousand, or billion, is caught
+[table.columns.value_gbp_million]
+dtype = "i64"
+source_name = "Value"
+nulls = ["[c]", "[z]"]
+bounds = { maximum = [100_000, 10_000_000] }

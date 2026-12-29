@@ -1,0 +1,91 @@
+name = "defra.wild_bird_populations"
+description = "An index of the populations of wild birds in England each year since 1970, a group's first year being 100, for all species and for the birds of farmland, woodland, wetland and the uplands, seabirds and wintering waterbirds, some split into specialists and generalists, wet meadow birds, or waders and wildfowl, unsmoothed and smoothed, with the smoothed index's 95% credible interval, from the Department for Environment, Food & Rural Affairs's England biodiversity indicators, its birds of the wider countryside and at sea, worksheet 1, accredited official statistics; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its indices are from the surveys of the Royal Society for the Protection of Birds, the British Trust for Ornithology, the Wildfowl and Wetlands Trust and the Joint Nature Conservation Committee."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own,
+# under a name with the year of its release at its end, as
+# England_BDI_Birds_of_the_wider_countryside_2026.ods, so the file is found by
+# its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/env09-england-biodiversity-indicators"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/env09-england-biodiversity-indicators"
+
+# The workbook's sheet 1 holds the table under its title and three lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "England_BDI_Birds_of_the_wider_countryside_"
+filename_suffix = ".ods"
+sheet = "1"
+header = "A5"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. Each species' trends and
+# the trends at a glance, on the workbook's sheets 2 and 3, and the page's
+# sixteen other indicators, the bats' aside, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, a row a year of each group of birds
+header_row = true
+primary_key = ["country", "group", "subgroup", "year"]
+
+# England, the one country the indicators cover
+[table.columns.country]
+dtype = "str"
+source_name = "Country"
+
+# The group, as Farmland, and the birds within it, as Specialists, or All
+[table.columns.group]
+dtype = "str"
+source_name = "Group"
+
+[table.columns.subgroup]
+dtype = "str"
+source_name = "Subgroup"
+
+# The wintering waterbirds' years are winters, written as 1975 here and as
+# 1975/76 on sheet 3
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Each index as the table gives it, [x] where it is not available, as most
+# groups' unsmoothed index in 2001 and 2020 and the wintering waterbirds'
+# credible interval in every year. Each is hashed to 15 significant digits,
+# every digit a double holds for certain, so it is kept as written
+
+[table.columns.unsmoothed_index]
+dtype = "f64"
+source_name = "Unsmoothed index"
+digits = 15
+nulls = ["[x]"]
+
+# Up to about 250, as wintering wildfowl's in 2002, so an index with 1 for 100
+# is caught
+[table.columns.smoothed_index]
+dtype = "f64"
+source_name = "Smoothed index"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [100, 1_000] }
+
+[table.columns.smoothed_index_lower]
+dtype = "f64"
+source_name = "Smoothed 2.5% CI"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.smoothed_index_upper]
+dtype = "f64"
+source_name = "Smoothed 97.5% CI"
+digits = 15
+nulls = ["[x]"]
