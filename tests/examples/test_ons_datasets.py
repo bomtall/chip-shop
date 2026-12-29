@@ -1,4 +1,5 @@
 import shutil
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -32,10 +33,46 @@ DATASETS = [
 ]
 KEY = "all"
 SITE = "https://www.ons.gov.uk/"
-# Every fixture's first sheet, a cover or its contents, is of a synthetic
+# Every fixture's first sheet, its cover or its contents, is of a synthetic
 # workbook, invented for these tests
 FAKE = "Synthetic "
 FAKE_SOURCE = "Source: synthetic data"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Sheets:
+    # How a fixture lays out its workbook's sheets, named and ordered as the
+    # real one's, though some of its tables are left out: the sheets it starts
+    # with, the first its cover or its contents, and how many follow the table
+    # read
+    first: tuple[str, ...]
+    after: int
+
+
+# 16.1b's eight real-time indicators: a cover, contents and notes, then the
+# table read and another beside it
+COVER = "Cover"
+REAL_TIME = Sheets(first=(COVER, "Contents", "Notes"), after=1)
+# Each of the others by every sheet before the table read
+LAYOUTS = {
+    "ons.automotive_fuel_spending": REAL_TIME,
+    "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
+    "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
+    "ons.gas_system_average_price": REAL_TIME,
+    "ons.potential_redundancies": REAL_TIME,
+    "ons.private_rents": Sheets(first=("Cover sheet", "Contents", "Notes"), after=0),
+    "ons.producer_price_indices": Sheets(
+        first=("Cover sheet", "Contents", "Notes", "Description", "Weights"), after=0
+    ),
+    "ons.revolut_card_spending_by_sector": REAL_TIME,
+    "ons.rightmove_new_listings": REAL_TIME,
+    "ons.ship_visits_to_major_ports": REAL_TIME,
+    "ons.subnational_trade": Sheets(
+        first=("Cover Notes", "Data Notes", "Table of Contents", "Table 1 Total Trade"),
+        after=1,
+    ),
+    "ons.uk_flights": REAL_TIME,
+}
 GAS = "ons.gas_system_average_price"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
@@ -69,6 +106,7 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.subnational_trade",
         "ons.uk_flights",
     ]
+    assert list(LAYOUTS) == DATASETS
 
 
 @pytest.mark.parametrize("asset", DATASETS)
@@ -92,8 +130,10 @@ def test_each_reads_an_xlsx_file(asset: str) -> None:
 
 @pytest.mark.parametrize("asset", DATASETS)
 def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
-    workbook = _workbook(asset=asset, tmp_path=tmp_path)
-    cover = sheet_cells(workbook=workbook, sheet=workbook.reader.sheet_names[0])
+    cover = sheet_cells(
+        workbook=_workbook(asset=asset, tmp_path=tmp_path),
+        sheet=LAYOUTS[asset].first[0],
+    )
 
     title = cover.text(cell=Cell(row=1, column=1))
     source = cover.text(cell=Cell(row=3, column=1))
@@ -107,15 +147,12 @@ def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
 def test_each_fixture_holds_its_table_among_others_as_the_ons_lays_one_out(
     asset: str, tmp_path: Path
 ) -> None:
-    # As the ONS lays a workbook out: its contents, beside a cover or notes,
-    # before its tables, so the table read is found by its name and not by its
-    # place
+    # So the table read is found by its name among others, not by its place
     sheets = _sheets(asset=asset, tmp_path=tmp_path)
-    before = sheets[: sheets.index(_sheet_read(asset=asset))]
-    contents = [each for each in before if "Contents" in each]
+    expected = LAYOUTS[asset]
 
-    assert contents
-    assert set(before) - set(contents)
+    assert sheets[: len(expected.first)] == list(expected.first)
+    assert sheets.index(_sheet_read(asset=asset)) == len(sheets) - 1 - expected.after
 
 
 def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
