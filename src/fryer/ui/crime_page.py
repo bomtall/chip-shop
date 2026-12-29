@@ -158,19 +158,27 @@ def street_crime(*, root: Path, datasets: Path) -> StreetCrime | None:
         types=words.types,
         forces=words.forces,
         regions=region_choices(regions=held["region_code"]),
-        # Every year any aggregate publishes a key of, so a year whose key of
-        # one a check holds is offered, and the page says what it lacks
-        years=year_options(
-            years={
-                int(key)
-                for aggregate in (by_region, by_lsoa, by_outcome)
-                for key in aggregate.keys
-            }
+        years=years_offered(
+            by_region=by_region, by_lsoa=by_lsoa, by_outcome=by_outcome
         ),
         outlines=outlines,
         areas=None
         if outlines is None
         else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+    )
+
+
+def years_offered(
+    *, by_region: Published, by_lsoa: Published, by_outcome: Published
+) -> tuple[str, ...]:
+    # Every year any aggregate publishes a key of, so a year whose key of one
+    # a check holds is offered, and the page says what it lacks
+    return year_options(
+        years={
+            int(key)
+            for aggregate in (by_region, by_lsoa, by_outcome)
+            for key in aggregate.keys
+        }
     )
 
 
@@ -738,6 +746,19 @@ def held_text(*, held: crime.Concentration, picked: Picked) -> str:
     )
 
 
+def unsplit_note(*, outcomes: crime.Outcomes) -> str:
+    # After the outcomes' subtitle of a year with crimes of police.uk's
+    # wording to March 2014, so Other's meaning does not seem to change
+    if not outcomes.unsplit:
+        return ""
+    return (
+        f"; Other holds {count_of(value=outcomes.unsplit, noun='crime')} of"
+        f" \u201c{crime.NO_FURTHER_ACTION}\u201d, police.uk's wording to March"
+        " 2014, most of which it later split out as \u201cInvestigation"
+        " complete; no suspect identified\u201d"
+    )
+
+
 def _outcomes(*, street: StreetCrime, picked: Picked) -> list[object]:
     about = (
         "## Outcomes as first published\n\nEach crime's outcome as police.uk"
@@ -782,6 +803,7 @@ def _outcomes(*, street: StreetCrime, picked: Picked) -> list[object]:
                 subtitle=(
                     f"In {picked.region_name}, each type's crimes by outcome"
                     + _after(picked=picked, asset=crime.BY_OUTCOME, months=months)
+                    + unsplit_note(outcomes=found)
                 ),
             ),
         ),
