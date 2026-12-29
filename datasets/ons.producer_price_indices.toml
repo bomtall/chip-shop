@@ -1,0 +1,99 @@
+name = "ons.producer_price_indices"
+description = "The UK's producer price indices each month since December 2008, 2015 being 100: nearly 500 indices, each by its CDID, of the prices manufacturers pay for materials and fuels, of the prices of what they make, and of import and export prices, each with its 1-month and 12-month inflation rate and the markers of a figure provisional, revised or withheld, from the ONS's producer price inflation statistics dataset, its Index sheet; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is an edition of its own, named for the months it runs over,
+# as december2008tonovember2026, holding one file named for its last month, so
+# the file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/producerpriceinflationstatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/producerpriceinflationstatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "ppistatistics"
+filename_suffix = ".xlsx"
+# Its table of index values, headed in row 1, a row an index a month; the
+# workbook's sheets of each index's description and of the weights of the
+# headline indices' components are not read
+sheet = "Index"
+header = "A1"
+
+# One key, all, as the file holds the whole series, from December 2008, and
+# each release replaces it with one a month longer, as a new edition: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["cdid", "data_period"]
+# A month of some index from the first to the last
+suites = ["monthly_series"]
+
+# The latest month the release holds, its bulletin's, the same in every row,
+# written as text, as 2026-11, and kept as its first day
+[table.columns.bulletin_period]
+dtype = "date"
+source_name = "Bulletin Period"
+time_format = "%Y-%m"
+
+# The month the prices are of, written as the bulletin's is
+[table.columns.data_period]
+dtype = "date"
+kind = "event_date"
+source_name = "Data Period"
+time_format = "%Y-%m"
+
+# The index's four-character identifier in the ONS's database, as GHIP, the
+# prices of materials and fuels bought by manufacturers
+[table.columns.cdid]
+dtype = "str"
+source_name = "CDID"
+
+# The index, to one decimal place, and NA where its value is withheld, marked
+# C, as are its rates. Hashed to 15 significant digits, every digit a double
+# holds for certain, so each is kept as written. Indices have run from 43.4 to
+# 594.4, so a file of shares of one, or of changes in per cent, is caught
+[table.columns.index_value]
+dtype = "f64"
+source_name = "Index Value"
+digits = 15
+nulls = ["NA"]
+bounds = { minimum = [10, 100], maximum = [100, 1_000] }
+
+# Each a change in per cent, to one decimal place, NA too for an index too new
+# to have the month or the year before it
+[table.columns.inflation_rate_1_month]
+dtype = "f64"
+source_name = "Inflation Rate (1-month)"
+digits = 15
+nulls = ["NA"]
+
+[table.columns.inflation_rate_12_month]
+dtype = "f64"
+source_name = "Inflation Rate (12-month)"
+digits = 15
+nulls = ["NA"]
+
+# P for each of the latest two months, provisional, and empty otherwise
+[table.columns.provisional_marker]
+dtype = "str"
+source_name = "Provisional Marker"
+
+# R for a month whose index differs from the one published before, and empty
+# otherwise, as for a provisional month
+[table.columns.revision_marker]
+dtype = "str"
+source_name = "Revision Marker"
+
+# C for a month withheld, as it would disclose a business's prices, and empty
+# otherwise; the notes say other letters may come to mean less coverage
+[table.columns.publication_marker]
+dtype = "str"
+source_name = "Publication Marker"

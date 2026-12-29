@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="34" uniqueCount="34">
+<si><t xml:space="preserve">Synthetic dwelling stock by tenure, United Kingdom: 2017</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Table 1 - United Kingdom</t></si>
+<si><t xml:space="preserve">Synthetic dwelling stock by tenure, United Kingdom, as at 31 March</t></si>
+<si><t xml:space="preserve">Table 2 - Great Britain</t></si>
+<si><t xml:space="preserve">Synthetic dwelling stock by tenure, Great Britain, as at 31 March</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Note 1</t></si>
+<si><t xml:space="preserve">[p] - Provisional, expected to be finalised by data providers.</t></si>
+<si><t xml:space="preserve">Note 2</t></si>
+<si><t xml:space="preserve">[r] - Revised from previous publication.</t></si>
+<si><t xml:space="preserve">Note 3</t></si>
+<si><t xml:space="preserve">[x] - Data not available - or in UK - one or more components not available.</t></si>
+<si><t xml:space="preserve">Table 1 - Synthetic dwelling stock by tenure, United Kingdom, as at 31 March</t></si>
+<si><t xml:space="preserve">Notes 1 to 3 apply to this table. The note text can be found on the Notes worksheet.</t></si>
+<si><t xml:space="preserve">This met my needs, please produce it in future</t></si>
+<si><t xml:space="preserve">I need something slightly different (please specify)</t></si>
+<si><t xml:space="preserve">This is not what I need at all (please specify)</t></si>
+<si><t xml:space="preserve">Year</t></si>
+<si><t xml:space="preserve">Revised</t></si>
+<si><t xml:space="preserve">All Dwellings</t></si>
+<si><t xml:space="preserve">Owner Occupied</t></si>
+<si><t xml:space="preserve">Rented Privately or with a job or business</t></si>
+<si><t xml:space="preserve">Rented from Housing Associations or other Private Registered Providers</t></si>
+<si><t xml:space="preserve">Rented from Local Authorities</t></si>
+<si><t xml:space="preserve">Other public sector dwellings</t></si>
+<si><t xml:space="preserve">[x]</t></si>
+<si><t xml:space="preserve">r</t></si>
+<si><t xml:space="preserve">p</t></si>
+<si><t xml:space="preserve">r,p</t></si>
+<si><t xml:space="preserve">Table 2 - Synthetic dwelling stock by tenure, Great Britain, as at 31 March</t></si>
+</sst>
