@@ -4,8 +4,8 @@ from fryer.core.declaration import (
     KEY_FIELD,
     ItemListing,
     NewestKeys,
-    NewestListing,
     PageListing,
+    WordPressListing,
 )
 from fryer.core.keys import ALL_KEY
 from fryer.core.period import KeyFormatError, first_day
@@ -19,7 +19,13 @@ from fryer.fetch.wordpress_pages import files_offered, pages_asked
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fryer.core.declaration import DiscoveredKeys, Key, Listing, Source
+    from fryer.core.declaration import (
+        Key,
+        ListedKeys,
+        Listing,
+        NewestListing,
+        Source,
+    )
     from fryer.core.period import Step
     from fryer.fetch.client import HttpClient
 
@@ -28,7 +34,7 @@ def discover(
     *,
     client: HttpClient,
     source: Source,
-    keys: DiscoveredKeys | NewestKeys,
+    keys: ListedKeys,
     into: Path,
 ) -> dict[Key, str]:
     """List the keys a source offers now, each with its file's url.
@@ -52,14 +58,12 @@ def discover(
 
 def _asked(*, listing: Listing | NewestListing) -> str:
     # A listing of pages asks for as many as WordPress gives itself
-    if isinstance(listing, PageListing | NewestListing):
+    if isinstance(listing, WordPressListing):
         return pages_asked(listing=listing)
     return listing.url
 
 
-def offered(
-    *, text: str, source: Source, keys: DiscoveredKeys | NewestKeys
-) -> dict[Key, str]:
+def offered(*, text: str, source: Source, keys: ListedKeys) -> dict[Key, str]:
     # What a listing's text offers, each key with its file's url
     if isinstance(keys, NewestKeys):
         return {ALL_KEY: newest_file(text=text, listing=keys.listing)}

@@ -5,7 +5,7 @@ from fryer.core.declaration import (
     AssetName,
     DiscoveredKeys,
     Key,
-    NewestKeys,
+    ListedKeys,
     Source,
 )
 from fryer.core.frozen import FrozenModel
@@ -41,7 +41,7 @@ class _Lister(FrozenModel):
     # file is the newest its source links to
     asset: AssetName
     source: Source
-    keys: DiscoveredKeys | NewestKeys
+    keys: ListedKeys
 
 
 def _listers(*, graph: Graph) -> list[_Lister]:
@@ -52,7 +52,7 @@ def _listers(*, graph: Graph) -> list[_Lister]:
         if asset.startswith(RAW_PREFIX)
         and (declaration := graph.declarations[asset.removeprefix(RAW_PREFIX)])
         and declaration.source is not None
-        and isinstance(declaration.keys, DiscoveredKeys | NewestKeys)
+        and isinstance(declaration.keys, ListedKeys)
     ]
 
 

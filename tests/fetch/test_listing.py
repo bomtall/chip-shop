@@ -7,6 +7,7 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     ItemListing,
     LinkListing,
+    ListedKeys,
     NewestKeys,
     NewestListing,
     PageListing,
@@ -220,9 +221,7 @@ NEWEST = NewestKeys(
 )
 
 
-def _discover_pages(
-    *, html: str, into: Path, keys: DiscoveredKeys | NewestKeys
-) -> dict[str, str]:
+def _discover_pages(*, html: str, into: Path, keys: ListedKeys) -> dict[str, str]:
     body = json.dumps(
         [{"link": "https://www.example.org/sales/", "content": {"rendered": html}}]
     )

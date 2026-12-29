@@ -415,6 +415,12 @@ class NewestKeys(FrozenModel):
     listing: NewestListing
 
 
+# The listings of a WordPress site's pages, each asked for every page at once
+WordPressListing = PageListing | NewestListing
+# The keys whose source's listing is asked after each run
+ListedKeys = DiscoveredKeys | NewestKeys
+
+
 Keys = Annotated[
     RangeKeys | DiscoveredKeys | StaticKeys | CollectedKeys | NewestKeys,
     Field(discriminator="kind"),
@@ -669,9 +675,7 @@ class Declaration(FrozenModel):
 
     @model_validator(mode="after")
     def _listed_where_fetched(self) -> Self:
-        if self.source is None or not isinstance(
-            self.keys, DiscoveredKeys | NewestKeys
-        ):
+        if self.source is None or not isinstance(self.keys, ListedKeys):
             return self
         listing = self.keys.listing
         _refuse_off_hosts(
@@ -680,7 +684,7 @@ class Declaration(FrozenModel):
         if isinstance(listing, ItemListing):
             _items_located(listing=listing, source=self.source)
             return self
-        if isinstance(listing, PageListing | NewestListing):
+        if isinstance(listing, WordPressListing):
             _refuse_second_place(source=self.source, listing="pages", place="link")
             return self
         url = self.source.url or ""

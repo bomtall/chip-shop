@@ -4,6 +4,7 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     ItemListing,
     LinkListing,
+    ListedKeys,
     NewestKeys,
     NewestListing,
     PageListing,
@@ -103,7 +104,7 @@ def test_a_key_in_a_source_url_is_quoted_whole() -> None:
     ids=["listed and fetched before", "listed alone", "fetched before alone"],
 )
 def test_a_listed_file_is_where_it_was_listed_last(
-    keys: DiscoveredKeys | NewestKeys, listed: str | None, fetched: str | None, url: str
+    keys: ListedKeys, listed: str | None, fetched: str | None, url: str
 ) -> None:
     # Where the listing says now, if it said this run; else where it was fetched
     located = locate(
@@ -121,7 +122,7 @@ def test_a_listed_file_is_where_it_was_listed_last(
     "keys", [ITEMS, PAGES, NEWEST], ids=["items", "pages", "the newest file"]
 )
 def test_a_file_neither_listed_nor_fetched_has_no_url(
-    keys: DiscoveredKeys | NewestKeys,
+    keys: ListedKeys,
 ) -> None:
     with pytest.raises(FetchError) as raised:
         locate(

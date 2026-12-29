@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import date
 
-    from fryer.core.declaration import Key, NewestListing, PageListing
+    from fryer.core.declaration import Key, PageListing, WordPressListing
     from fryer.core.period import Step
 
 # The most pages the WordPress REST API answers with at once, which the listing
@@ -44,7 +44,7 @@ class NamedFile:
     url: str
 
 
-def pages_asked(*, listing: PageListing | NewestListing) -> str:
+def pages_asked(*, listing: WordPressListing) -> str:
     # Every page at once, as many as WordPress gives, which the declared url
     # leaves out, so the most is said here alone
     parts = urlsplit(listing.url)
@@ -81,9 +81,7 @@ def _linked(
             yield _File(period=period, url=file.url)
 
 
-def named_files(
-    *, text: str, listing: PageListing | NewestListing
-) -> Iterator[NamedFile]:
+def named_files(*, text: str, listing: WordPressListing) -> Iterator[NamedFile]:
     # Every file the pages link to whose url ends as the listing says and
     # whose link's text starts with what one of its names reads
     for page in _pages(text=text, url=listing.url):
