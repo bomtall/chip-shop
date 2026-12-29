@@ -7,7 +7,10 @@ import pytest
 
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.sheet_layout import HEADER, cell_at
+from fryer.core.sheet_layout import HEADER, SHEET, cell_at
+from fryer.core.workbook import WorkbookFormat, open_workbook
+from fryer.fetch.http_file import MEDIA_TYPE
+from tests.core.workbooks import ODS_MIMETYPE
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -18,6 +21,7 @@ from tests.examples.golden import (
     fixtures,
     read_golden,
 )
+from tests.examples.zipped import served
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -89,7 +93,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
+def test_the_fifteen_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
@@ -101,6 +105,11 @@ def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
         "desnz.non_domestic_fuel_prices_quarterly",
         "desnz.petroleum_product_prices_monthly",
         "desnz.power_producer_fuel_prices_quarterly",
+        "home_office.actions_against_sponsors",
+        "home_office.asylum_claims_by_prior_route",
+        "home_office.asylum_initial_decisions",
+        "home_office.citizenship_grants",
+        "home_office.sponsor_licence_applications",
     ]
 
 
@@ -249,8 +258,42 @@ COUNTRIES = [
     "slovakia",
     "slovenia",
 ]
-# The table's sheet in each fixture, after its contents sheet
+# The workbooks served as ODS, each fixture an ODS file's parts, and the rest,
+# each an XLSX file's
+ODS_WORKBOOKS = [
+    asset
+    for asset in WORKBOOKS
+    if declared_source(asset=asset).params[MEDIA_TYPE] == ODS_MIMETYPE
+]
+XLSX_WORKBOOKS = [asset for asset in WORKBOOKS if asset not in ODS_WORKBOOKS]
+# The table's sheet in each XLSX fixture, after its contents sheet, and the
+# part of each ODS fixture that holds every sheet's cells, a number's value
+# among a cell's attributes
 TABLE_SHEET = "xl/worksheets/sheet2.xml"
+ODS_CONTENT = "content.xml"
+ODS_VALUE = 'office:value="'
+# The Home Office's tables, a row a quarter, and those of them by nationality,
+# the detailed datasets a pivot table reads
+HOME_OFFICE = [asset for asset in WORKBOOKS if asset.startswith("home_office.")]
+BY_NATIONALITY = [
+    asset
+    for asset in HOME_OFFICE
+    if "nationality" in declared_table(asset=asset).columns
+]
+# The nationality and region of the claims by prior route before 2020, which
+# are not counted by nationality
+NOT_BY_NATIONALITY = "Total (pre-2020)"
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_each_workbook_fixture_is_of_the_type_it_is_served_as(
+    tmp_path: Path, asset: str
+) -> None:
+    raw = served(raw=fixtures(asset=asset)[KEY], into=tmp_path)
+
+    form = open_workbook(data=raw.read_bytes()).format
+
+    assert (form == WorkbookFormat.ODS) == (asset in ODS_WORKBOOKS)
 
 
 @pytest.mark.parametrize("asset", QUARTERLY)
@@ -272,7 +315,39 @@ def test_each_eu_table_declares_a_country_alike() -> None:
             assert columns[country] == first[country], country
 
 
-@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_each_home_office_table_keys_by_its_quarter_first_declared_alike() -> None:
+    # Written as 2026 Q3 and kept so, a copy in each declaration, as a
+    # declaration cannot leave its columns to another; so a change to one is
+    # made to the others
+    tables = [declared_table(asset=asset) for asset in HOME_OFFICE]
+
+    for table in tables:
+        assert table.primary_key[0] == "quarter"
+        assert table.columns["quarter"] == tables[0].columns["quarter"]
+
+
+def test_each_table_by_nationality_declares_its_year_and_place_alike() -> None:
+    first, *rest = (declared_table(asset=asset).columns for asset in BY_NATIONALITY)
+
+    for columns in rest:
+        for name in ("year", "nationality", "region"):
+            assert columns[name] == first[name], name
+
+
+@pytest.mark.parametrize("asset", BY_NATIONALITY)
+def test_no_nationality_or_region_of_a_home_office_fixture_is_real(
+    asset: str,
+) -> None:
+    built = every_key(asset=asset)
+
+    for name in ("nationality", "region"):
+        assert all(
+            each.startswith(FAKE_NAME) or each == NOT_BY_NATIONALITY
+            for each in built[name]
+        ), name
+
+
+@pytest.mark.parametrize("asset", XLSX_WORKBOOKS)
 def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     tmp_path: Path, asset: str
 ) -> None:
@@ -288,6 +363,35 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     end = text.index("</v>", value)
     number = text[value:end]
     sheet.write_text(
+        text[:value] + str(float(number) + 1) + text[end:], encoding="utf-8"
+    )
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert content != read_golden(asset=asset).content[KEY]
+
+
+@pytest.mark.parametrize("asset", ODS_WORKBOOKS)
+def test_a_change_to_one_value_of_an_ods_workbook_changes_the_hash(
+    tmp_path: Path, asset: str
+) -> None:
+    raw = fixtures(asset=asset)[KEY]
+    changed = tmp_path / raw.name
+    shutil.copytree(raw, changed)
+    part = changed / ODS_CONTENT
+    sheet = declared_source(asset=asset).params[SHEET]
+    first = next(iter(declared_table(asset=asset).source_names().values()))
+    text = part.read_text(encoding="utf-8")
+    # The last number of the table's first row, one row to a line: the row
+    # after its header's, which its first column's name starts
+    table = text.index(f'table:name="{sheet}"')
+    header = text.index(f"<text:p>{first}</text:p>", table)
+    row = text.index("<table:table-row>", header)
+    end_of_row = text.index("</table:table-row>", row)
+    value = text.rindex(ODS_VALUE, row, end_of_row) + len(ODS_VALUE)
+    end = text.index('"', value)
+    number = text[value:end]
+    part.write_text(
         text[:value] + str(float(number) + 1) + text[end:], encoding="utf-8"
     )
 

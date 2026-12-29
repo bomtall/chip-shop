@@ -1,0 +1,119 @@
+name = "home_office.asylum_claims_by_prior_route"
+description = "People claiming asylum in the United Kingdom each quarter since the start of 2018, main applicants and their dependants, by how they came to the country, by an illegal entry route, as a small boat, on a visa or other leave, as a study or work visa, or otherwise, and by nationality, with its world region, from the Home Office's immigration system statistics, its asylum detailed dataset Asy_D01a, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# asylum-claims-datasets-sep-2026.xlsx, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Data_Asy_D01a holds the table a pivot table reads,
+# under its title, so a release that adds a line above it moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "asylum-claims-datasets-"
+filename_suffix = ".xlsx"
+sheet = "Data_Asy_D01a"
+header = "A2"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The workbook's
+# initial decisions are home_office.asylum_initial_decisions. Its claims by
+# age, sex and location, on the sheet Data_Asy_D01, are not read: of its
+# 87,449 rows, six keys are each held twice, by rows alike in every column but
+# their count, so no column tells them apart, and a row is not summed or
+# dropped unseen
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. A row a quarter, nationality and route, as
+# a pivot table's source may hold a key twice: the real sheet, of 15,911 rows,
+# holds none twice. The subgroup is the type of a work visa and otherwise the
+# route itself, and the route and its group are labels of it, so add nothing
+# to the key
+header_row = true
+primary_key = ["quarter", "nationality", "route_subgroup"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The year and its quarter, as 2026 Q3, kept as written, so the quarters sort
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+
+# Kept as written, as a country renamed is renamed for every quarter. The
+# claims of 2018 and 2019 are not counted by nationality, so their rows are of
+# the nationality Total (pre-2020), and of that region too
+[table.columns.nationality]
+dtype = "str"
+source_name = "Nationality"
+
+# The Home Office's world region of the nationality, as EU 14 or Asia South,
+# kept as written, as the nationality is
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+# Each level of the route kept in lower case, so a route added fails the build
+
+[table.columns.route_group]
+dtype = "str"
+source_name = "Route prior to claim group"
+map = { "Illegal Entry Routes" = "illegal_entry_routes", "Other" = "other", "Visas and Other Leave" = "visas_and_other_leave" }
+
+# The way an illegal entry was made, or the latest leave held before the claim
+[table.columns.route]
+dtype = "str"
+source_name = "Route prior to claim"
+
+[table.columns.route.map]
+"Clandestine" = "clandestine"
+"Entered Without Relevant Documentation" = "entered_without_relevant_documentation"
+"Other" = "other"
+"Other Leave" = "other_leave"
+"Small Boat" = "small_boat"
+"Study Visa" = "study_visa"
+"Visitor Visa" = "visitor_visa"
+"Work Visa" = "work_visa"
+
+# The work visa held, by its type since 2020 and as one before
+[table.columns.route_subgroup]
+dtype = "str"
+source_name = "Route prior to claim subgroup"
+
+[table.columns.route_subgroup.map]
+"Clandestine" = "clandestine"
+"Entered Without Relevant Documentation" = "entered_without_relevant_documentation"
+"Graduate" = "graduate"
+"Health and Care Worker" = "health_and_care_worker"
+"Other" = "other"
+"Other Leave" = "other_leave"
+"Other Work Visas" = "other_work_visas"
+"Skilled Worker" = "skilled_worker"
+"Small Boat" = "small_boat"
+"Study Visa" = "study_visa"
+"Temporary Worker - Other" = "temporary_worker_other"
+"Temporary Worker - Seasonal Worker" = "temporary_worker_seasonal_worker"
+"Visitor Visa" = "visitor_visa"
+"Work Visa Total (pre-2020)" = "work_visa_total_pre_2020"
+
+# People claiming, main applicants and dependants, those of 2018 and 2019
+# rounded to the nearest 100, or 10 below 100. Up to about 7,300 a row, so a
+# file in thousands is caught
+[table.columns.claims]
+dtype = "i64"
+source_name = "Claims"
+bounds = { maximum = [1_000, 100_000] }
