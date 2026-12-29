@@ -1,0 +1,89 @@
+name = "mhclg.dwellings_started_and_completed_by_quarter"
+description = "How many new permanent dwellings were started and how many completed in England each quarter since the start of 1978, by building control's reports, rounded to the nearest ten and not seasonally adjusted, by who built them, private enterprise, housing associations or local authorities, with all of them, and whether a quarter's figures are provisional or revised, from the Ministry of Housing, Communities and Local Government's live tables on housing supply: indicators of new supply, its table 213 by quarter; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-house-building"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-house-building"
+
+# The workbook's sheet LT_213_quarterly holds the table under its title and
+# three lines of notes, so a release that adds a note moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "LiveTable213"
+filename_suffix = ".ods"
+sheet = "LT_213_quarterly"
+header = "A5"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer, the eight quarters before revised: the
+# probe finds the new workbook by its url, and the key is fetched and built
+# again whole. The same counts by financial year, on the workbook's next sheet,
+# and the page's other tables, by region, district and season, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["quarter"]
+
+# The calendar year and its quarter, as 2026 Q3 for July to September
+[table.columns.quarter]
+dtype = "str"
+source_name = "Period"
+
+# Each a count of dwellings, rounded to the nearest ten
+
+[table.columns.private_enterprise_starts]
+dtype = "i64"
+source_name = "Private Enterprise Starts"
+
+[table.columns.housing_association_starts]
+dtype = "i64"
+source_name = "Housing Association Starts"
+
+[table.columns.local_authority_starts]
+dtype = "i64"
+source_name = "Local Authority Starts"
+
+# Up to about 73,000 a quarter, in 2023's second, so a file in thousands is
+# caught
+[table.columns.all_starts]
+dtype = "i64"
+source_name = "All Starts"
+bounds = { maximum = [10_000, 1_000_000] }
+
+[table.columns.private_enterprise_completions]
+dtype = "i64"
+source_name = "Private Enterprise Completions"
+
+[table.columns.housing_association_completions]
+dtype = "i64"
+source_name = "Housing Association Completions"
+
+[table.columns.local_authority_completions]
+dtype = "i64"
+source_name = "Local Authority Completions"
+
+# Up to about 70,000 a quarter, in 1979's last
+[table.columns.all_completions]
+dtype = "i64"
+source_name = "All Completions"
+bounds = { maximum = [10_000, 1_000_000] }
+
+# The quarter's note, as the workbook's sheet Notes explains it: [p] for
+# provisional, [r] for revised and [note 2] for October 2005 to March 2007,
+# whose figures miss some dwellings inspected by independent approved
+# inspectors; empty for none
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"

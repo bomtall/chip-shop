@@ -1,0 +1,83 @@
+name = "mhclg.planning_quality_non_major_decisions"
+description = "How many non-major planning applications, minor, householder and change of use, each local planning authority in England decided each quarter since the start of 2016, of the district matters it decides, as the districts, unitary authorities, national parks and development corporations do, with the appeals against its not deciding one in time, the appeals the Planning Inspectorate decided and how many of its decisions were overturned, by which the quality of its decisions is judged, from the Ministry of Housing, Communities and Local Government's planning quality open data, its live table P154; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its appeal figures are the Planning Inspectorate's."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# and under a name of its month, as Planning_quality_-_open_data_-_202606.ods,
+# so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-planning-application-statistics"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-planning-application-statistics"
+
+# The workbook's sheet P154 holds the table under its title and a blank line,
+# so a release that adds a line moves the header and fails the build, to be
+# declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Planning_quality_-_open_data_-_"
+filename_suffix = ".ods"
+sheet = "P154"
+header = "A3"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it with one longer: the probe finds the new workbook by its url, and the key
+# is fetched and built again whole. The workbook's other sheets are
+# mhclg.planning_quality_major_decisions and
+# mhclg.planning_quality_county_decisions, and the page's other files, of the
+# speed of decisions and of applications, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["authority_code", "quarter"]
+
+# As the table names it that quarter, some names ending in a note's number, as
+# Folkestone & Hythe 5, and an authority renamed under its code, as Shepway
+# became Folkestone and Hythe
+[table.columns.authority]
+dtype = "str"
+source_name = "LADNM"
+
+[table.columns.authority_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "LADCD"
+
+# The calendar year and its quarter, as 2025 Q3 for July to September
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+
+# Each a count of the quarter, the appeals as the Planning Inspectorate gives
+# them
+
+[table.columns.decisions]
+dtype = "i64"
+source_name = "Total non-major application decisions"
+
+# The appeals against a non-major application's not being decided in time
+[table.columns.not_determined]
+dtype = "i64"
+source_name = "Non-major applications not determined"
+
+# The two before, added
+[table.columns.decisions_and_not_determined]
+dtype = "i64"
+source_name = "Total non-major decisions and non-determined cases"
+
+# Appeals against the quarter's decisions, and those not determined, that the
+# Inspectorate decided
+[table.columns.appeal_decisions]
+dtype = "i64"
+source_name = "Total non-major appeal decisions"
+
+[table.columns.overturned_at_appeal]
+dtype = "i64"
+source_name = "Non-major decisions overturned at appeal"

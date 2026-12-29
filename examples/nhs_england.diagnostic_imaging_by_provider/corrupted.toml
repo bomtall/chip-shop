@@ -1,0 +1,92 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2025"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2025"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_tables_1a_to_1l_layout"
+key = "2025"
+# A sheet a table, as 2017-18 and the years before give their counts, and
+# none named Provider
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build: a row added above the providers' rows fails, rather than a total
+# being read as a provider's
+
+[[variants]]
+name = "a_modality_added_to_englands_rows"
+key = "2025"
+# A tenth modality, so England's rows run to row 23 and the blank row is 24
+build_error = "row 23 holds values, where a blank row parts the totals of the table headed at B13 from its rows, from row 24"
+
+[[variants]]
+name = "a_month_renamed"
+key = "2025"
+# April written in full
+build_error = "Apr not in the table"
+
+[[variants]]
+name = "a_count_written_with_a_comma"
+key = "2025"
+build_error = "conversion from `str` to `i64` failed in column 'april'"
+
+# The table
+
+[[variants]]
+name = "a_provider_listed_twice"
+key = "2025"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_row_without_its_provider_code"
+key = "2025"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2025"
+caught_by = [{ validator = "minimum", column_name = "april" }]
+
+[[variants]]
+name = "englands_row_among_the_providers"
+key = "2025"
+# England's plain radiography, as if read as a provider's row
+caught_by = [
+    { validator = "maximum", column_name = "april" },
+    { validator = "maximum", column_name = "may" },
+    { validator = "maximum", column_name = "june" },
+    { validator = "maximum", column_name = "july" },
+    { validator = "maximum", column_name = "august" },
+    { validator = "maximum", column_name = "september" },
+    { validator = "maximum", column_name = "october" },
+    { validator = "maximum", column_name = "november" },
+    { validator = "maximum", column_name = "december" },
+    { validator = "maximum", column_name = "january" },
+    { validator = "maximum", column_name = "february" },
+    { validator = "maximum", column_name = "march" },
+    { validator = "maximum", column_name = "year" },
+]
