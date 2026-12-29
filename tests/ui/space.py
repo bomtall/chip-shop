@@ -2,7 +2,6 @@ import html
 import importlib.util
 import json
 import os
-import shutil
 import socket
 import sys
 import time
@@ -15,10 +14,8 @@ import httpx
 
 from fryer.cli.checkout import CONSOLE
 from fryer.cli.console import HOST, Console, start_console
-from fryer.store.exported import exported
 from fryer.store.ledger import Ledger
 from fryer.store.lookup import ACCESS_CLASS
-from fryer.ui.snapshot import newest_snapshot
 from tests.store.sample_export import SECOND, sample_rows
 
 if TYPE_CHECKING:
@@ -28,7 +25,6 @@ if TYPE_CHECKING:
     import marimo as mo
     import pytest
 
-    from fryer.core.declaration import AssetName
     from fryer.core.ids import RunId
     from fryer.store.ledger_export import Row
 
@@ -52,6 +48,7 @@ class Page(StrEnum):
     # The subject dashboards, in a folder of their own within the console's
     HOUSE_PRICES = "dashboards/house_prices.py"
     CRIME = "dashboards/crime.py"
+    COLLISIONS = "dashboards/collisions.py"
 
 
 def sample_space(*, folder: Path) -> Path:
@@ -72,24 +69,6 @@ def exported_space(*, folder: Path, rows: Sequence[Row], run: RunId) -> Path:
     root = folder / "space" / ACCESS_CLASS
     ledger.export(root=root, run=run)
     return root
-
-
-def shown_only(*, space: Path, folder: Path, assets: Sequence[AssetName]) -> Path:
-    # The space again, in folder, without the objects of every asset of its
-    # newest snapshot but those a page shows, so a page that read any other
-    # would fail
-    snapshot = newest_snapshot(exported=exported(root=space))
-    assert snapshot is not None
-    shown = {content for asset in assets for content in snapshot.keys[asset].values()}
-    unshown = {
-        content for keys in snapshot.keys.values() for content in keys.values()
-    } - shown
-    return shutil.copytree(
-        space,
-        folder / "space",
-        symlinks=True,
-        ignore=shutil.ignore_patterns(*unshown),
-    )
 
 
 def read(*, drawn: mo.Html) -> str:

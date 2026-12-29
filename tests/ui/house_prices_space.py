@@ -1,35 +1,31 @@
 from typing import TYPE_CHECKING
 
-from fryer.store.lookup import ACCESS_CLASS
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from tests.cli.fixture import LAND_REGISTRY, RANGE, SALES
 from tests.examples.golden import DATASETS, input_fixtures
-from tests.fetch.local import CSV, Reply, Routes
-from tests.ui.night import declare_placed, night_run, placed_replies, tagged
+from tests.fetch.local import CSV, Reply
+from tests.ui.dashboard_space import (
+    dashboard_space,
+    placed_datasets,
+    placed_replies,
+    tagged,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from fryer.run.output import RunOutput
 
 # The examples of both aggregates bring the same years of sales
 SOLD = input_fixtures(asset=BY_REGION, read=SALES)
 
 
-def house_prices_run(*, folder: Path) -> RunOutput:
-    # A night's run of what the dashboard reads: the aggregates' examples,
-    # built from the sales they bring and the directory example
-    return night_run(
+def house_prices_space(*, folder: Path) -> Path:
+    # The aggregates' examples, built from the sales they bring and the
+    # directory example, in the tree fryer ui would name
+    return dashboard_space(
         folder=folder,
         datasets=_datasets(folder=folder / "datasets"),
-        routes=_routes(folder=folder),
+        replies={**placed_replies(folder=folder), **_sold()},
     )
-
-
-def house_prices_space(*, folder: Path) -> Path:
-    # The tree fryer ui would name, once the run has published
-    house_prices_run(folder=folder)
-    return folder / "space" / ACCESS_CLASS
 
 
 def _datasets(*, folder: Path) -> Path:
@@ -43,20 +39,17 @@ def _datasets(*, folder: Path) -> Path:
         sales.replace(RANGE, f'kind = "static"\nvalues = [{listed}]\n'),
         encoding="utf-8",
     )
-    declare_placed(folder=folder)
-    for asset in (BY_REGION, BY_BAND):
-        declared = DATASETS / f"{asset}.toml"
-        (folder / declared.name).write_bytes(declared.read_bytes())
+    placed_datasets(folder=folder, assets=(BY_REGION, BY_BAND))
     return folder
 
 
-def _routes(*, folder: Path) -> Routes:
-    replies = placed_replies(folder=folder)
+def _sold() -> dict[str, list[Reply]]:
     # Each year at its published url, which moves it to prod1, as the source does
+    replies: dict[str, list[Reply]] = {}
     for key, path in SOLD.items():
         moved = f"http://prod1.{LAND_REGISTRY}/pp-{key}.csv"
         replies[f"http://prod.{LAND_REGISTRY}/pp-{key}.csv"] = [
             Reply(status=301, headers={"location": moved})
         ]
         replies[moved] = [tagged(data=path.read_bytes(), media_type=CSV)]
-    return Routes(replies=replies)
+    return replies

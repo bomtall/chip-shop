@@ -24,6 +24,7 @@ from fryer.ui.written import (
     fine_percent,
     percent,
     pounds,
+    times,
     whole,
 )
 from tests.cli.fixture import SALES
@@ -80,6 +81,7 @@ def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> N
         keys={"2024": CONTENT},
         frame=pl.LazyFrame(),
         built_from={"2024": {SALES: ("2024",)}},
+        built_with={"2024": {SALES: frozenset({CONTENT})}},
     )
     fresh = AssetFreshness(
         asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)
@@ -179,6 +181,21 @@ def test_a_table_view_writes_each_measure_by_its_unit() -> None:
     assert "<td>£1 to £1,000</td><td>1,200</td><td>25.0%</td><td>£1,500</td>" in text
 
 
+def test_a_table_view_rounds_a_count_of_fractions_as_a_tooltip_does() -> None:
+    # As DfT's adjusted severity counts a collision by its chance of being
+    # serious, so a month's count is seldom whole
+    frame = pl.DataFrame({"month": ["May", "June"], "collisions": [1_999.7, 2_000.3]})
+
+    drawn = table_view(
+        frame=frame, title="Each month", units={"collisions": Unit.COUNT}
+    )
+
+    text = read(drawn=drawn)
+    assert "<td>May</td><td>2,000</td>" in text
+    assert "<td>June</td><td>2,000</td>" in text
+    assert "1,999" not in text
+
+
 def test_numbers_are_written_as_people_read_them() -> None:
     assert pounds(value=290_500.4) == "£290,500"
     assert whole(value=1_234_567) == "1,234,567"
@@ -188,6 +205,7 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert figure_text(value=0.149779) == "0.1498"
     # Never in powers of ten, as four significant digits would write it
     assert figure_text(value=104_153.742) == "104,154"
+    assert times(value=2.8134) == "2.8 times"
 
 
 @pytest.mark.parametrize(

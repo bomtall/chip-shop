@@ -4,12 +4,9 @@ from typing import TYPE_CHECKING
 import marimo as mo
 import polars as pl
 
-from fryer.core.load import load_declaration
 from fryer.derive.house_prices import BAND
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import house_prices as prices
-from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
+from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import (
     Measure,
     Titled,
@@ -22,15 +19,14 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
 from fryer.ui.html import shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.regions import name_of, region_choices, year_options
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
+from fryer.ui.regions import ENGLAND_AND_WALES, name_of, region_choices, year_options
 from fryer.ui.written import percent, pounds, whole
 
 if TYPE_CHECKING:
@@ -38,6 +34,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# House prices in England and Wales"
 # The address's query names the view, so it can be bookmarked or sent
@@ -64,43 +62,31 @@ class HousePrices:
 
 
 def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until both aggregates are published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
-        return None
-    by_region, by_band = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in (prices.BY_REGION, prices.BY_BAND)
+    # None until both aggregates are published
+    reads = dashboard_reads(
+        root=root,
+        datasets=datasets,
+        aggregates=(prices.BY_REGION, prices.BY_BAND),
+        mapped=True,
     )
-    if by_region is None or by_band is None:
+    if reads is None:
         return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in (prices.BY_REGION, prices.BY_BAND)
-    }
-    shown = (
-        dict(declarations)
-        if outlines is None
-        else declarations
-        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
-    )
+    by_region = reads.aggregates[prices.BY_REGION]
+    by_band = reads.aggregates[prices.BY_BAND]
     years = by_band.frame.select(pl.col("year").unique()).collect()["year"]
     return HousePrices(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         by_region=by_region,
         by_band=by_band,
-        declarations=tuple(shown.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
-        regions=region_choices(regions=prices.held_regions(by_band=by_band.frame)),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
+        regions=region_choices(
+            regions=prices.held_regions(by_band=by_band.frame), whole=ENGLAND_AND_WALES
+        ),
         years=year_options(years=years),
-        outlines=outlines,
-        areas=None
-        if outlines is None
-        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+        outlines=reads.outlines,
+        areas=reads.areas,
     )
 
 

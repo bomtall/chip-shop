@@ -11,7 +11,7 @@ import pytest
 from fryer.cli.checkout import DATASETS
 from fryer.store.exported import exported
 from fryer.store.interface import StoreError
-from fryer.ui import crime, crime_page
+from fryer.ui import crime, dashboard
 from fryer.ui.areas import OUTLINES, REGIONS
 from fryer.ui.crime_page import (
     COVERAGE_WORDS,
@@ -42,14 +42,8 @@ from fryer.ui.published import Outcome
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
 from tests.derive.regions import LONDON, WALES
 from tests.ui.crime_space import YEARS, crime_space
-from tests.ui.space import (
-    Page,
-    chart_specs,
-    page_text,
-    read,
-    sample_space,
-    shown_only,
-)
+from tests.ui.dashboard_space import without_objects
+from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_crime import TYPES, Counted, busy_julys, by_region_of
 from tests.ui.test_dashboard import CONTENT, Address
 
@@ -549,7 +543,8 @@ def _held_by_a_check(
             return found
         return _without(published=found, year=int(NEWEST))
 
-    monkeypatch.setattr(crime_page, "published", published_but_held)
+    # As the loader every dashboard shares reads each asset
+    monkeypatch.setattr(dashboard, "published", published_but_held)
     street = street_crime(root=space, datasets=DATASETS)
     assert street is not None
     return street
@@ -577,6 +572,7 @@ def test_a_year_only_one_aggregate_publishes_is_offered() -> None:
             keys=dict.fromkeys(keys, CONTENT),
             frame=pl.LazyFrame(),
             built_from={},
+            built_with={},
         )
 
     offered = years_offered(
@@ -703,7 +699,9 @@ def test_the_page_reads_the_aggregates_and_never_the_crimes_they_count(
 ) -> None:
     # The space again, without the objects of what the page does not show,
     # the crimes and the directory among them, so a read of any would fail
-    root = shown_only(space=space, folder=tmp_path, assets=(*crime.AGGREGATES, REGIONS))
+    root = without_objects(
+        space=space, kept=(*crime.AGGREGATES, REGIONS), to=tmp_path / "space"
+    )
     found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     assert snapshot is not None

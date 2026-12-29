@@ -1,0 +1,75 @@
+name = "derived.road_collisions_by_region"
+description = "Personal injury collisions on public roads in Great Britain reported to the police and recorded in STATS19, counted per region of England, and Wales and Scotland, month and severity, with DfT's count of them adjusted for how each police force records injuries and the casualties in them, each placed by its district or LSOA in the newest ONS Postcode Directory, one key per year of final data."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.collisions:by_region"
+
+# Each year of collisions by the newest directory, as the house price
+# aggregates read it
+[reads]
+"dft.road_collisions" = "same"
+"ons.postcode_directory" = "latest"
+
+[table]
+primary_key = ["region_code", "month", "collision_severity"]
+
+# A region of England, or Wales or Scotland, by its GSS code
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The first day of the month of the collision
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+
+# The labels of dft.road_collisions, which judges them
+[table.columns.collision_severity]
+dtype = "str"
+
+[table.columns.collisions]
+dtype = "i64"
+
+# As derived.road_collisions_by_circumstance counts them, and to the same
+# digits
+[table.columns.fatal_or_serious_adjusted]
+dtype = "f64"
+digits = 10
+
+# Everyone killed or hurt in the collisions
+[table.columns.casualties]
+dtype = "i64"
+
+# A collision lost to a district the newest directory no longer names and an
+# LSOA it does not hold, as Scotland's collisions have none, moves the counts
+# away from the collisions they count. On the real data, 2021 to 2025, 4
+# collisions were lost in 2021 and 8 in 2022, all in districts of North
+# Yorkshire and Somerset merged in 2023, under 0.01% of a year's, and none
+# since; by the district alone 3.6% of 2021's would be. Within 0.1%, which
+# catches a district lost, as Sheffield's, about 0.75% of a year's collisions
+[[table.validators]]
+name = "rows_conserved"
+params = { column = "collisions", base = "dft.road_collisions", max_change = 0.001, change = "share" }
+
+[[table.validators]]
+name = "total_conserved"
+params = { column = "casualties", base = "dft.road_collisions", base_column = "number_of_casualties", max_change = 0.001, change = "share" }
+
+# DfT's own counts by region and country, in RAS0402, which places each
+# collision as this does: on the real data every region's count of every year
+# is as published, but for Yorkshire and The Humber in 2021 and 2022 and the
+# South West in 2022, which lose the few collisions placed in no region,
+# Yorkshire's 9,515 in 2022 against 9,522, 0.07% below; and every other
+# adjusted count is within half a collision of DfT's, Wales's in 2023 1,162.6
+# against 1,163. Within 0.1%, as for Great Britain's. Yorkshire is cited as
+# the region the placing loses most in, so the figure checks that it loses
+# little; that leaves about 2.5 collisions of room, so DfT revising
+# Yorkshire's 2022 up by more holds the key, the signal meant for a figure
+# that moved, and a wider tolerance is for the owners to choose
+[[table.validators]]
+name = "published_total"
+params = { key = "2022", label = "The collisions reported in Yorkshire and The Humber in 2022, in the Collisions sheet's row E12000003 All collisions, column 2022", column = "collisions", where = ["region_code=E12000003"], published = 9522, max_change = 0.001, change = "share", source = "https://assets.publishing.service.gov.uk/media/6a63995f2dc18ebe4c3b2bcc/ras0402.ods", quote = "Reported road collisions by severity, region and country, United Kingdom, 10 years up to 2025" }
+
+[[table.validators]]
+name = "published_total"
+params = { key = "2023", label = "The fatal or serious collisions in Wales in 2023, adjusted for how each force records injuries, in the Collisions sheet's row W92000004 FSC (adjusted), column 2023", column = "fatal_or_serious_adjusted", where = ["region_code=W92000004"], published = 1163, max_change = 0.001, change = "share", source = "https://assets.publishing.service.gov.uk/media/6a63995f2dc18ebe4c3b2bcc/ras0402.ods", quote = "Reported road collisions by severity, region and country, United Kingdom, 10 years up to 2025" }

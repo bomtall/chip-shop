@@ -8,12 +8,15 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 # The regions a subject dashboard is picked by, as the aggregates place their
-# rows in them. England and Wales together, by the code the ONS gives the two
+# rows in them, and the whole a dashboard's regions make together: England
+# and Wales, or Great Britain, by the codes the ONS gives them
 ENGLAND_AND_WALES = "K04000001"
-# As the ONS names its areas: England's nine regions, and Wales and Scotland
-# by their countries, as they have none
+GREAT_BRITAIN = "K03000001"
+# As the ONS names its areas: the wholes, England's nine regions, and Wales
+# and Scotland by their countries, as they have none
 REGION_NAMES: Mapping[str, str] = {
     ENGLAND_AND_WALES: "England and Wales",
+    GREAT_BRITAIN: "Great Britain",
     "E12000001": "North East",
     "E12000002": "North West",
     "E12000003": "Yorkshire and The Humber",
@@ -33,15 +36,15 @@ def name_of(*, region: str) -> str:
     return REGION_NAMES.get(region, region)
 
 
-def region_choices(*, regions: Iterable[str]) -> dict[str, str]:
-    # By name, England and Wales first and the rest in the order of their codes
-    codes = [ENGLAND_AND_WALES, *sorted(set(regions) - {ENGLAND_AND_WALES})]
+def region_choices(*, regions: Iterable[str], whole: str) -> dict[str, str]:
+    # By name, the whole first and the rest in the order of their codes
+    codes = [whole, *sorted(set(regions) - {whole})]
     return {name_of(region=code): code for code in codes}
 
 
-def in_region(*, frame: pl.LazyFrame, region: str) -> pl.LazyFrame:
-    # England and Wales together is every row
-    if region == ENGLAND_AND_WALES:
+def in_region(*, frame: pl.LazyFrame, region: str, whole: str) -> pl.LazyFrame:
+    # The whole the regions make is every row
+    if region == whole:
         return frame
     return frame.filter(pl.col(REGION) == region)
 

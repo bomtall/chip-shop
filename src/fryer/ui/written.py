@@ -39,3 +39,8 @@ def figure_text(*, value: float) -> str:
     if value.is_integer() or abs(value) >= WRITTEN_WHOLE:
         return f"{value:,.0f}"
     return f"{value:.4g}"
+
+
+def times(*, value: float) -> str:
+    # A ratio, as one figure is so many times another
+    return f"{value:.1f} times"

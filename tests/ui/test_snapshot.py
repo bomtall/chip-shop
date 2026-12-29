@@ -52,9 +52,18 @@ def test_an_asset_is_read_as_readers_see_it_with_what_it_was_built_from(
         SALES: tuple(SOLD),
         POSTCODES: ("2026-11",),
     }
-    # Each key by what it was built from
+    # Each key by what it was built from, and by the versions of them it read,
+    # those readers see, as no check held any
     assert by_region.built_from == {
         key: {SALES: (key,), POSTCODES: ("2026-11",)} for key in SOLD
+    }
+    directory = snapshot.keys[POSTCODES]["2026-11"]
+    assert by_region.built_with == {
+        key: {
+            SALES: frozenset({snapshot.keys[SALES][key]}),
+            POSTCODES: frozenset({directory}),
+        }
+        for key in SOLD
     }
 
 

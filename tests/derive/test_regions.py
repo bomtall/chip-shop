@@ -1,7 +1,6 @@
-from fryer.derive.regions import REGION, majority_regions
+from fryer.derive.regions import CENSUS_LSOAS, REGION, majority_regions
 from tests.derive.regions import (
     LONDON,
-    LSOA_COLUMNS,
     SOUTH_EAST,
     WALES,
     WALES_PSEUDO,
@@ -15,7 +14,7 @@ CODE = "area_code"
 def _placed(*, postcodes: list[Postcode]) -> dict[str, str]:
     placed = majority_regions(
         postcode_directory=directory_of(postcodes=postcodes),
-        columns=LSOA_COLUMNS,
+        columns=CENSUS_LSOAS,
         code=CODE,
     ).collect()
     assert placed.columns == [CODE, REGION]

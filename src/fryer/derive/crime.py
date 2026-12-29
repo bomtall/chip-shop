@@ -1,12 +1,11 @@
 import polars as pl
 
-from fryer.derive.regions import REGION, majority_regions
+from fryer.derive.regions import CENSUS_LSOAS, REGION, majority_regions
 
 # police.uk places a crime in the LSOA its map point is in, of the census of
 # 2011 in its older months and of 2021 in its newer, so an area is looked up
-# by the code of either; an LSOA the two share is the same area
+# by the code of either
 LSOA = "lsoa_code"
-CENSUS_AREAS = ("lsoa_2021_code", "lsoa_2011_code")
 OUTCOME = "last_outcome_category"
 
 
@@ -67,6 +66,6 @@ def _placed(
     # or one the directory does not place, is left out, which the
     # declaration bounds by the share of crimes it may lose
     regions = majority_regions(
-        postcode_directory=postcode_directory, columns=CENSUS_AREAS, code=LSOA
+        postcode_directory=postcode_directory, columns=CENSUS_LSOAS, code=LSOA
     )
     return street_crime.join(regions, on=LSOA, how="inner")
