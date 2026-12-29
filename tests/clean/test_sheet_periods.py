@@ -178,6 +178,29 @@ def test_an_id_column_is_found_by_any_of_its_names(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_an_id_column_whose_header_gives_a_note_is_read_by_its_name_as_it_is(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its notes are left in, as the declaration names it, and only a period's
+    # are left out
+    header = "Area name [note 1]"
+    text = WIDE_SPREADSHEET.replace(
+        'source_name = "Area name"\n', f'source_name = "{header}"\n'
+    )
+    noted = Column(header=header, cells=NAMES.cells)
+
+    rows = _rows(
+        tmp_path=tmp_path,
+        form=form,
+        columns=(CODES, noted, *YEARS, NOTES),
+        table=_table(text=text),
+    )
+
+    assert {row["period"] for row in rows} == {"2015", "2016", "2017"}
+    assert {row[header] for row in rows} == set(NAMES.cells)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_header_of_id_columns_alone_fails_the_build(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -257,8 +280,8 @@ def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
         )
 
     assert (
-        f"the table's header has a period {period}, a name the reader gives a column"
-        " it adds"
+        "the table's header has a period of a name the reader gives a column it"
+        f" adds: {period}, headed {header}"
     ) in str(raised.value)
 
 

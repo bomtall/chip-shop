@@ -66,11 +66,15 @@ def _periods(*, heading: Sequence[str], ids: frozenset[str]) -> dict[str, str]:
         raise CleanError(msg)
     periods = {header: _period(header=header) for header in headers}
     # A table already long, with a column of each, is no table of periods
-    clashing = [period for period in periods.values() if period in ADDED]
+    clashing = [
+        f"{period}, headed {header}"
+        for header, period in periods.items()
+        if period in ADDED
+    ]
     if clashing:
         msg = (
-            f"the table's header has a period {', '.join(clashing)}, a name the"
-            " reader gives a column it adds"
+            "the table's header has a period of a name the reader gives a column"
+            f" it adds: {'; '.join(clashing)}"
         )
         raise CleanError(msg)
     _refuse_repeated(periods=periods)
