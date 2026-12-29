@@ -1,0 +1,108 @@
+name = "ons.textkernel_new_online_job_adverts_by_region"
+description = "The number of job adverts that first went online in the UK each month since January 2018, in all, in each of its four countries and in each region of England, and those Textkernel could place nowhere, not seasonally adjusted, from Textkernel's scraping of job boards in the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from Textkernel's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is a file named for its day in the edition current, so the
+# file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/textkernelnewonlinejobadverts"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/textkernelnewonlinejobadverts"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "newonlinejobadvertsdatasetbytextkernel"
+filename_suffix = ".xlsx"
+# Its table by region, headed in row 5 below its title, its notes' sentence
+# and two links; the workbook's two tables by occupation, of its two-digit and
+# its four-digit groups, are not read
+sheet = "1.Region NSA"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2018, and each release
+# replaces it with one a month longer, revised back to 2018 as Textkernel's
+# methods change: the probe finds the new file by its url, and the key is
+# fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["month"]
+# A count every month from the first to the last
+suites = ["monthly_series"]
+
+# The month's first day
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Month"
+
+# Each a count of adverts. The UK's months have run from about 400,000 to 1.3
+# million, so a file in thousands is caught. Its regions do not sum to England,
+# as an advert that names its country alone is placed in no region
+[table.columns.total_uk]
+dtype = "i64"
+source_name = "Total UK"
+bounds = { minimum = [10_000, 600_000], maximum = [600_000, 10_000_000] }
+
+[table.columns.east_midlands]
+dtype = "i64"
+source_name = "East Midlands"
+
+[table.columns.east_of_england]
+dtype = "i64"
+source_name = "East of England"
+
+[table.columns.london]
+dtype = "i64"
+source_name = "London"
+
+[table.columns.north_east]
+dtype = "i64"
+source_name = "North East"
+
+[table.columns.north_west]
+dtype = "i64"
+source_name = "North West"
+
+[table.columns.south_east]
+dtype = "i64"
+source_name = "South East"
+
+[table.columns.south_west]
+dtype = "i64"
+source_name = "South West"
+
+[table.columns.west_midlands]
+dtype = "i64"
+source_name = "West Midlands"
+
+[table.columns.yorkshire_and_the_humber]
+dtype = "i64"
+source_name = "Yorkshire and The Humber"
+
+[table.columns.england]
+dtype = "i64"
+source_name = "England"
+
+[table.columns.scotland]
+dtype = "i64"
+source_name = "Scotland"
+
+[table.columns.wales]
+dtype = "i64"
+source_name = "Wales"
+
+[table.columns.northern_ireland]
+dtype = "i64"
+source_name = "Northern Ireland"
+
+# The adverts Textkernel could place in no country
+[table.columns.unknown]
+dtype = "i64"
+source_name = "Unknown"
