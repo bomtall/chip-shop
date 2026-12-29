@@ -51,9 +51,9 @@ map = { "Mar" = "Q1", "Jun" = "Q2", "Sep" = "Q3", "Dec" = "Q4", "Dec " = "Q4" }
 
 # Each index as the table gives it, March 2005 being 100, written to one
 # decimal place but for a few quarters written in full. A rebase is said only
-# in the line above the header, which is not read. Each is hashed to 15
-# significant digits, every digit a double holds for certain, so it is kept as
-# written
+# in the line above the header, which is not read, so Great Britain's index is
+# bounded below too. Each is hashed to 15 significant digits, every digit a
+# double holds for certain, so it is kept as written
 
 # Not National Statistics, as the notes say
 [table.columns.retail_prices_index]
@@ -101,12 +101,14 @@ dtype = "f64"
 source_name = "Wales"
 digits = 15
 
-# Up to about 211, so an index with 1 for 100 is caught
+# Up to about 211, so an index with 1 for 100 is caught. Never below its base,
+# 100 in March 2005, the next lowest being 101.2, so a rebase to any quarter
+# since 2007, which would put March 2005 below 95, is caught too
 [table.columns.great_britain_index]
 dtype = "f64"
 source_name = "Great Britain"
 digits = 15
-bounds = { maximum = [100, 1_000] }
+bounds = { minimum = [95, 100], maximum = [100, 1_000] }
 
 [table.columns.england_outside_london_index]
 dtype = "f64"

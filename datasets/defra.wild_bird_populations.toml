@@ -28,7 +28,7 @@ header = "A5"
 # replaces it with one a year longer: the probe finds the new workbook by its
 # url, and the key is fetched and built again whole. Each species' trends and
 # the trends at a glance, on the workbook's sheets 2 and 3, and the page's
-# seventeen other indicators, are not read
+# sixteen other indicators, the bats' aside, are not read
 [keys]
 kind = "static"
 values = ["all"]

@@ -9,7 +9,7 @@ import pytest
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import HEADER, SHEET, cell_at
-from fryer.core.workbook import XLSX_WORKBOOK, WorkbookFormat
+from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
 from fryer.fetch.named_file import FILENAME_SUFFIX
 from tests.clean.visits import MEDIA_TYPES
@@ -23,6 +23,7 @@ from tests.examples.golden import (
     fixtures,
     read_golden,
 )
+from tests.examples.zipped import served
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -291,19 +292,17 @@ def test_each_eu_table_declares_a_country_alike() -> None:
             assert columns[country] == first[country], country
 
 
-def _format_of(*, raw: Path) -> WorkbookFormat:
-    # As fryer tells them apart: an XLSX file lists its sheets
-    return (
-        WorkbookFormat.XLSX if (raw / XLSX_WORKBOOK).is_file() else WorkbookFormat.ODS
-    )
+def _format_of(*, raw: Path, into: Path) -> WorkbookFormat:
+    # As fryer tells them apart, of the fixture as it is served
+    return open_workbook(data=served(raw=raw, into=into).read_bytes()).format
 
 
 @pytest.mark.parametrize("asset", WORKBOOKS)
 def test_each_workbook_is_named_and_served_as_its_fixture_is_written(
-    asset: str,
+    tmp_path: Path, asset: str
 ) -> None:
     raw = fixtures(asset=asset)[KEY]
-    form = _format_of(raw=raw)
+    form = _format_of(raw=raw, into=tmp_path)
     params = declared_source(asset=asset).params
 
     assert str(params[FILENAME_SUFFIX]).endswith(form)
@@ -335,10 +334,12 @@ class Written:
     end: int
 
 
-def _last_number_of_first_row(*, raw: Path, asset: str) -> Written:
+def _last_number_of_first_row(
+    *, raw: Path, asset: str, form: WorkbookFormat
+) -> Written:
     params = declared_source(asset=asset).params
     header = cell_at(reference=str(params[HEADER]))
-    if _format_of(raw=raw) == WorkbookFormat.XLSX:
+    if form == WorkbookFormat.XLSX:
         part = raw / TABLE_SHEET
         text = part.read_text(encoding="utf-8")
         row = text.index(f'<row r="{header.row + 1}">')
@@ -364,7 +365,9 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     raw = fixtures(asset=asset)["all"]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    number = _last_number_of_first_row(raw=changed, asset=asset)
+    number = _last_number_of_first_row(
+        raw=changed, asset=asset, form=_format_of(raw=raw, into=tmp_path)
+    )
     text = number.part.read_text(encoding="utf-8")
     value = str(float(text[number.start : number.end]) + 1)
     number.part.write_text(

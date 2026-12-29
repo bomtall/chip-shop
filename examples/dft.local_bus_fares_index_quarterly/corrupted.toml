@@ -33,4 +33,14 @@ caught_by = [{ validator = "primary_key_unique" }]
 [[variants]]
 name = "every_index_with_1_for_100"
 key = "all"
-caught_by = [{ validator = "maximum", column_name = "great_britain_index" }]
+caught_by = [
+    { validator = "minimum", column_name = "great_britain_index" },
+    { validator = "maximum", column_name = "great_britain_index" },
+]
+
+[[variants]]
+name = "the_index_rebased"
+key = "all"
+# Each index on March 2006 as 100, said only in the line above the header,
+# which puts March 2005 below its floor
+caught_by = [{ validator = "minimum", column_name = "great_britain_index" }]
