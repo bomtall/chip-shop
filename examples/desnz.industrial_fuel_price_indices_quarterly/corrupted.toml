@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects every DESNZ workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_formula_whose_value_is_not_kept"
+key = "all"
+# A real index's formula with no value, as a program that does not work
+# formulas out writes one, which fastexcel would read as empty
+build_error = "1 cells of sheet 3.3.1, the first J11, hold an error or a formula whose value"
+
+[[variants]]
+name = "a_quarter_spelt_anew"
+key = "all"
+# Apr - Jun, a spelling the declaration does not map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "every_index_with_1_for_100"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "total_fuel_current" }]

@@ -1,0 +1,104 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The defects every workbook an ONS dataset's page links to can have are shown
+# here, once; each other example shows its own
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# The ONS's page for a file it does not hold, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_csv_in_place_of_the_workbook"
+key = "all"
+# The table as text, as a release published as CSV would be
+caught_by = [{ validator = "raw_workbook" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_sheet_renamed"
+key = "all"
+# 1.Daily SAP Gas NSA, as the ONS names its other real-time indicators' sheets
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_line_added_above_the_header"
+key = "all"
+# A note put in row 5, so the header is in row 6 and the declared cell holds
+# the note, with values beside it in the table's rows
+build_error = "column B holds values in the table's rows, below B5, a blank cell of its header"
+
+[[variants]]
+name = "a_column_renamed"
+key = "all"
+build_error = "SAP actual day not in the table"
+
+[[variants]]
+name = "a_column_added"
+key = "all"
+build_error = "the source has columns that are not declared: SAP 30-day rolling average"
+
+[[variants]]
+name = "an_error_in_a_cell"
+key = "all"
+# #N/A, which fastexcel reads as an empty cell
+build_error = "1 cells of sheet 1.Daily SAP Gas, the first B9, hold an error"
+
+[[variants]]
+name = "a_price_written_as_text"
+key = "all"
+build_error = "conversion from `str` to `f64` failed in column 'sap_pence_per_kwh'"
+
+[[variants]]
+name = "a_date_written_as_text"
+key = "all"
+# 03/01/2018 as text, where every other day is an Excel date
+build_error = "conversion from `str` to `date` failed in column 'date'"
+
+# The built key
+
+[[variants]]
+name = "a_day_given_twice"
+key = "all"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_day_missing"
+key = "all"
+# 5 January 2018 left out
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "every_price_in_pounds_a_kilowatt_hour"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "sap_pence_per_kwh" }]
+
+[[variants]]
+name = "every_price_in_pence_a_therm"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "sap_pence_per_kwh" },
+    { validator = "maximum", column_name = "sap_pence_per_kwh" },
+]

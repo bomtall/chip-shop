@@ -1,11 +1,13 @@
 import csv
 import io
+import shutil
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.sheet_layout import HEADER, cell_at
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -20,12 +22,18 @@ from tests.examples.golden import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-GOVUK = [
-    asset
-    for asset in ASSETS
-    if (source := declaration(asset=asset).source) is not None
-    and source.fetch == FetchPattern.GOVUK_ATTACHMENT
-]
+
+def _fetched_by(*, pattern: FetchPattern) -> list[str]:
+    return [
+        asset
+        for asset in ASSETS
+        if (source := declaration(asset=asset).source) is not None
+        and source.fetch == pattern
+    ]
+
+
+GOVUK = _fetched_by(pattern=FetchPattern.GOVUK_ATTACHMENT)
+WORKBOOKS = _fetched_by(pattern=FetchPattern.GOVUK_SPREADSHEET)
 KEY = "all"
 SITE = "https://www.gov.uk/"
 CONTENT_API = f"{SITE}api/content/"
@@ -81,7 +89,22 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-@pytest.mark.parametrize("asset", GOVUK)
+def test_the_ten_workbooks_a_govuk_page_attaches() -> None:
+    assert WORKBOOKS == [
+        "desnz.consumer_fuel_price_indices_monthly",
+        "desnz.energy_supplier_switching_quarterly",
+        "desnz.eu_diesel_prices_monthly",
+        "desnz.eu_domestic_electricity_prices_annual",
+        "desnz.eu_non_domestic_electricity_prices_annual",
+        "desnz.household_energy_expenditure",
+        "desnz.industrial_fuel_price_indices_quarterly",
+        "desnz.non_domestic_fuel_prices_quarterly",
+        "desnz.petroleum_product_prices_monthly",
+        "desnz.power_producer_fuel_prices_quarterly",
+    ]
+
+
+@pytest.mark.parametrize("asset", GOVUK + WORKBOOKS)
 def test_each_reads_the_page_its_terms_are_on(asset: str) -> None:
     # The Content API's item of the page, so the file is found where the
     # licence it is under is stated
@@ -185,6 +208,88 @@ def test_a_change_to_one_price_or_measure_changes_the_hash(
     fields[column] = str(float(fields[column]) + 1).encode("utf-8")
     changed = tmp_path / raw.name
     changed.write_bytes(mark + ending.join([header, b",".join(fields), *rest]))
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert content != read_golden(asset=asset).content[KEY]
+
+
+# The tables of a quarter a row, which keep it as Q1 to Q4 however each writes it
+QUARTERLY = [asset for asset in WORKBOOKS if asset.endswith("_quarterly")]
+QUARTERS = {"Q1", "Q2", "Q3", "Q4"}
+# The tables of a column a country of the European Union, which declare each
+# country alike
+EU = [asset for asset in WORKBOOKS if asset.startswith("desnz.eu_")]
+COUNTRIES = [
+    "austria",
+    "belgium",
+    "denmark",
+    "finland",
+    "france",
+    "germany",
+    "greece",
+    "ireland",
+    "italy",
+    "luxembourg",
+    "netherlands",
+    "portugal",
+    "spain",
+    "sweden",
+    "bulgaria",
+    "croatia",
+    "cyprus",
+    "czechia",
+    "estonia",
+    "hungary",
+    "latvia",
+    "lithuania",
+    "malta",
+    "poland",
+    "romania",
+    "slovakia",
+    "slovenia",
+]
+# The table's sheet in each fixture, after its contents sheet
+TABLE_SHEET = "xl/worksheets/sheet2.xml"
+
+
+@pytest.mark.parametrize("asset", QUARTERLY)
+def test_each_quarterly_table_keeps_its_quarters_alike(asset: str) -> None:
+    table = declared_table(asset=asset)
+
+    assert table.primary_key == ("year", "quarter")
+    assert table.columns["quarter"].map is not None
+    assert set(table.columns["quarter"].map.values()) == QUARTERS
+
+
+def test_each_eu_table_declares_a_country_alike() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the others
+    first, *rest = (declared_table(asset=asset).columns for asset in EU)
+
+    for columns in rest:
+        for country in COUNTRIES:
+            assert columns[country] == first[country], country
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
+    tmp_path: Path, asset: str
+) -> None:
+    raw = fixtures(asset=asset)["all"]
+    changed = tmp_path / raw.name
+    shutil.copytree(raw, changed)
+    sheet = changed / TABLE_SHEET
+    header = cell_at(reference=str(declared_source(asset=asset).params[HEADER]))
+    text = sheet.read_text(encoding="utf-8")
+    # The last number of the table's first row, one row to a line
+    row = text.index(f'<row r="{header.row + 1}">')
+    value = text.rindex("<v>", row, text.index("</row>", row)) + len("<v>")
+    end = text.index("</v>", value)
+    number = text[value:end]
+    sheet.write_text(
+        text[:value] + str(float(number) + 1) + text[end:], encoding="utf-8"
+    )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 

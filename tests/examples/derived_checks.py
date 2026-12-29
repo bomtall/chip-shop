@@ -14,9 +14,12 @@ from tests.examples.golden import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from fryer.core.declaration import Key
+    import polars as pl
+
+    from fryer.core.declaration import AssetName, Key
     from fryer.validate.validator import Check
 
 # The reconciliations, which judge a derived key against what it was built from
@@ -26,8 +29,18 @@ CONSERVED = frozenset({ValidatorName.ROWS_CONSERVED, ValidatorName.TOTAL_CONSERV
 def derived_checks(*, asset: str, key: Key, location: Path) -> list[Check]:
     # Every check of one key of a derived example, built from its inputs'
     # fixtures and judged against them, as a run judges it
+    return checks_of(
+        asset=asset,
+        key=key,
+        inputs=derived_inputs(asset=asset, key=key, location=location),
+    )
+
+
+def checks_of(
+    *, asset: str, key: Key, inputs: Mapping[AssetName, pl.LazyFrame]
+) -> list[Check]:
+    # Every check the declaration attaches, of the key built from inputs
     table = declared_table(asset=asset)
-    inputs = derived_inputs(asset=asset, key=key, location=location)
     data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
     subject = Subject(
         asset=asset,

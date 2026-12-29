@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects every DESNZ workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_country_joining"
+key = "all"
+# Montenegro's column, put before the United Kingdom's ranks
+build_error = "the source has columns that are not declared: Montenegro"
+
+[[variants]]
+name = "a_year_with_a_fraction"
+key = "all"
+# 2026.31818181818 for 2026, as the petrol prices with tax hold for July
+# to September 2026, shown as 2026
+build_error = "conversion from `str` to `i64` failed in column 'year'"
+
+# The built key
+
+[[variants]]
+name = "every_price_in_pounds_a_litre"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "united_kingdom" }]

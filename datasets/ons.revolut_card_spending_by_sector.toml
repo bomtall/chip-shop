@@ -1,0 +1,98 @@
+name = "ons.revolut_card_spending_by_sector"
+description = "Spending on Revolut debit cards in the UK each day since January 2020, in all and in each of nine sectors, betting left out, as a seven-day rolling average a card account, an index of 100 for the 2023 average, not seasonally adjusted, from the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from Revolut's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is a file named for its day, in an edition of its year, so the
+# file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/revolutspendingondebitcards"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/revolutspendingondebitcards"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "revolutspendingondebitcardsdataset"
+filename_suffix = ".xlsx"
+# Its daily table by sector, headed in row 5 below its title, its notes'
+# sentence and two links; the workbook's other five tables, by age, of the
+# share spent online and by month, are not read
+sheet = "1.Spending by Sector NSA"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2020, and each release
+# replaces it with one a week longer, a new year's edition too: the probe finds
+# the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["date"]
+# An index every day from the first to the last; a day Revolut has not got is
+# filled in by the ONS, as its notes say
+suites = ["daily_series"]
+
+# Written as text, the day without a nought before it, as 1 Jan 2020
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+time_format = "%-d %b %Y"
+
+# Each an index, written to 15 significant digits, and hashed to 15, every
+# digit a double holds for certain, so each is kept as written. All spending
+# has run from about 26 to 139, so a file of shares of one is caught
+[table.columns.total]
+dtype = "f64"
+source_name = "Total"
+digits = 15
+bounds = { minimum = [5, 100], maximum = [100, 1_000] }
+
+[table.columns.entertainment]
+dtype = "f64"
+source_name = "Entertainment"
+digits = 15
+
+[table.columns.groceries]
+dtype = "f64"
+source_name = "Groceries"
+digits = 15
+
+[table.columns.health]
+dtype = "f64"
+source_name = "Health"
+digits = 15
+
+[table.columns.restaurants]
+dtype = "f64"
+source_name = "Restaurants"
+digits = 15
+
+[table.columns.services]
+dtype = "f64"
+source_name = "Services"
+digits = 15
+
+[table.columns.shopping]
+dtype = "f64"
+source_name = "Shopping"
+digits = 15
+
+[table.columns.transport]
+dtype = "f64"
+source_name = "Transport"
+digits = 15
+
+[table.columns.travel]
+dtype = "f64"
+source_name = "Travel"
+digits = 15
+
+[table.columns.utilities]
+dtype = "f64"
+source_name = "Utilities"
+digits = 15

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="52" uniqueCount="52">
+<si><t xml:space="preserve">Synthetic UK Spending on Revolut Debit Cards</t></si>
+<si><t xml:space="preserve">This workbook contains six data tables.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Data coverage: Jan 2020 - Jan 2020</t></si>
+<si><t xml:space="preserve">Date of publication: 17 December 2026</t></si>
+<si><t xml:space="preserve">Date of next publication: to be confirmed</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">1.Spending by Sector NSA</t></si>
+<si><t xml:space="preserve">Synthetic daily card spending by sector, UK</t></si>
+<si><t xml:space="preserve">2.Spending by Age NSA</t></si>
+<si><t xml:space="preserve">Synthetic daily card spending by age, UK</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Applies to</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">Revolut data are presented on a per-account basis.</t></si>
+<si><t xml:space="preserve">All data tables</t></si>
+<si><t xml:space="preserve">2</t></si>
+<si><t xml:space="preserve">Some shorthand is used in this workbook, [x] = Data are unavailable.</t></si>
+<si><t xml:space="preserve">Table 1: Synthetic daily card spending by sector, UK, 7-day rolling average, index: 100 = 2023 average, non-seasonally adjusted</t></si>
+<si><t xml:space="preserve">This worksheet contains one table. See Notes worksheet for notes related to this table.</t></si>
+<si><t xml:space="preserve">Back to Notes</t></si>
+<si><t xml:space="preserve">Back to Contents</t></si>
+<si><t xml:space="preserve">Date</t></si>
+<si><t xml:space="preserve">Total</t></si>
+<si><t xml:space="preserve">Entertainment</t></si>
+<si><t xml:space="preserve">Groceries</t></si>
+<si><t xml:space="preserve">Health</t></si>
+<si><t xml:space="preserve">Restaurants</t></si>
+<si><t xml:space="preserve">Services</t></si>
+<si><t xml:space="preserve">Shopping</t></si>
+<si><t xml:space="preserve">Transport</t></si>
+<si><t xml:space="preserve">Travel</t></si>
+<si><t xml:space="preserve">Utilities</t></si>
+<si><t xml:space="preserve">1 Jan 2020</t></si>
+<si><t xml:space="preserve">2 Jan 2020</t></si>
+<si><t xml:space="preserve">3 Jan 2020</t></si>
+<si><t xml:space="preserve">4 Jan 2020</t></si>
+<si><t xml:space="preserve">5 Jan 2020</t></si>
+<si><t xml:space="preserve">6 Jan 2020</t></si>
+<si><t xml:space="preserve">7 Jan 2020</t></si>
+<si><t xml:space="preserve">8 Jan 2020</t></si>
+<si><t xml:space="preserve">9 Jan 2020</t></si>
+<si><t xml:space="preserve">10 Jan 2020</t></si>
+<si><t xml:space="preserve">Table 2: Synthetic daily card spending by age, UK, 7-day rolling average, index: 100 = 2023 average, non-seasonally adjusted</t></si>
+<si><t xml:space="preserve">18-34</t></si>
+<si><t xml:space="preserve">35-54</t></si>
+<si><t xml:space="preserve">55+</t></si>
+</sst>

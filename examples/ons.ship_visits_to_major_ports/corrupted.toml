@@ -1,0 +1,33 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_week_ending_written_without_its_nought"
+key = "all"
+# 6 January 2019, where every other week is written with its nought
+build_error = "week_ending: 6 January 2019 is not written as %d %B %Y"
+
+[[variants]]
+name = "a_port_added"
+key = "all"
+# A 17th port, Synthetic Haven, which the build reads only once it is declared
+build_error = "the source has columns that are not declared: Synthetic Haven"
+
+# The built key
+
+[[variants]]
+name = "a_week_numbered_54"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "week" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Written as whole thousands, which an i64 column reads
+caught_by = [{ validator = "maximum", column_name = "all_of_uk" }]

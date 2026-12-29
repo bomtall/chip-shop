@@ -1,0 +1,174 @@
+import shutil
+from datetime import timedelta
+from typing import TYPE_CHECKING
+
+from fryer.core.graph import Graph, load_graph
+from fryer.core.settings import Env, Settings
+from fryer.fetch.client import HttpClient
+from fryer.fetch.policy import POLITE
+from fryer.run.key_filter import EVERY_KEY
+from fryer.run.output import Built
+from fryer.run.runner import run
+from fryer.store.disk import DiskStore
+from fryer.store.ledger_export import RunOutcome
+from tests.clean.visits import MEDIA_TYPES
+from tests.examples.golden import DATASETS, fixtures, read_golden
+from tests.examples.test_govuk import TABLE_SHEET
+from tests.examples.zipped import zip_folder
+from tests.fetch.govuk_pages import content_item, workbook
+from tests.fetch.local import Reply, Routes, Sleeper, mock_transport, sleeper
+from tests.run.goldens import UNDECLARED
+from tests.run.test_runner import CODE, ROOMY
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from fryer.run.output import RunOutput
+
+USE = "desnz.household_energy_expenditure"
+RAW = f"raw.{USE}"
+KEY = "all"
+PAGE = (
+    "https://www.gov.uk/api/content/government/statistical-data-sets/"
+    "annual-domestic-energy-price-statistics"
+)
+MEDIA = "https://assets.publishing.service.gov.uk/media"
+XLSX = MEDIA_TYPES["xlsx"]
+# Each upload at a folder of its own id, under the same name each time
+FILENAME = "table_261.xlsx"
+FILE = f"{MEDIA}/0a1b2c3d4e5f60718293a4b5/{FILENAME}"
+RELEASED = f"{MEDIA}/0b2c3d4e5f60718293a4b5c6/{FILENAME}"
+# Another workbook the page attaches, which this dataset does not read
+OTHER_FILENAME = "table_262.xlsx"
+OTHER = f"{MEDIA}/0c3d4e5f60718293a4b5c6d7/{OTHER_FILENAME}"
+# The fixture's last year, and the year the release adds
+LAST, ADDED = 2025, 2026
+
+
+def _workbook(*, folder: Path, into: Path) -> bytes:
+    return zip_folder(folder=folder, to=into / f"{folder.name}.xlsx").read_bytes()
+
+
+def _fixture(*, into: Path) -> bytes:
+    return _workbook(folder=fixtures(asset=USE)[KEY], into=into)
+
+
+def _release(*, into: Path) -> bytes:
+    # A year more: the last year's row again, as the next
+    folder = into / "released"
+    shutil.copytree(fixtures(asset=USE)[KEY], folder)
+    sheet = folder / TABLE_SHEET
+    rows = sheet.read_text(encoding="utf-8").split("\n")
+    at, last = next(
+        (place, row) for place, row in enumerate(rows) if f"<v>{LAST}</v>" in row
+    )
+    number = last.partition('<row r="')[2].partition('"')[0]
+    added = last.replace(f'{number}"', f'{int(number) + 1}"').replace(
+        f"<v>{LAST}</v>", f"<v>{ADDED}</v>", 1
+    )
+    rows.insert(at + 1, added)
+    sheet.write_text("\n".join(rows), encoding="utf-8")
+    return _workbook(folder=folder, into=into)
+
+
+def _routes(*, attached: str, files: dict[str, bytes]) -> Routes:
+    page = content_item(
+        attachments=[
+            workbook(filename=OTHER_FILENAME, url=OTHER, size=999),
+            workbook(filename=FILENAME, url=attached, size=len(files[attached])),
+        ],
+        updated="2026-06-29T09:30:00+00:00",
+    )
+    replies = {
+        url: [Reply(status=200, headers={"content-type": XLSX}, body=body)]
+        for url, body in files.items()
+    }
+    return Routes(replies={PAGE: [page], **replies})
+
+
+def _graph(*, tmp_path: Path) -> Graph:
+    # The one dataset, so no other source is asked
+    folder = tmp_path / "datasets"
+    folder.mkdir(exist_ok=True)
+    name = f"{USE}.toml"
+    (folder / name).write_bytes((DATASETS / name).read_bytes())
+    return load_graph(directory=folder)
+
+
+def _run(*, tmp_path: Path, routes: Routes, sleep: Sleeper) -> RunOutput:
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        return run(
+            settings=Settings(env=Env.DEV, path_write=tmp_path / "space", path_read=()),
+            graph=_graph(tmp_path=tmp_path),
+            clock=sleep.clock,
+            client=client,
+            code=CODE,
+            budget=ROOMY,
+            waivers=(),
+            goldens=UNDECLARED,
+            asked=EVERY_KEY,
+        )
+
+
+def _built(*, output: RunOutput) -> set[tuple[str, str]]:
+    return {
+        (result.asset, result.key)
+        for result in output.results
+        if isinstance(result, Built)
+    }
+
+
+def _first(*, tmp_path: Path) -> Routes:
+    return _routes(attached=FILE, files={FILE: _fixture(into=tmp_path)})
+
+
+def test_a_run_finds_the_workbook_through_its_page_and_publishes_its_table(
+    tmp_path: Path,
+) -> None:
+    routes = _first(tmp_path=tmp_path)
+
+    output = _run(tmp_path=tmp_path, routes=routes, sleep=sleeper())
+
+    assert output.run.outcome == RunOutcome.SUCCEEDED
+    assert _built(output=output) == {(RAW, KEY), (USE, KEY)}
+    assert routes.downloads() == [PAGE, FILE]
+    store = DiskStore(location=tmp_path / "space")
+    assert store.resolve(asset=USE)[KEY] == read_golden(asset=USE).content[KEY]
+
+
+def test_a_page_that_attaches_the_same_workbook_is_only_asked(
+    tmp_path: Path,
+) -> None:
+    sleep = sleeper()
+    _run(tmp_path=tmp_path, routes=_first(tmp_path=tmp_path), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    routes = _first(tmp_path=tmp_path)
+
+    again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
+
+    assert again.results == ()
+    assert routes.downloads() == [PAGE]
+
+
+def test_a_release_is_found_by_its_new_url_and_published(tmp_path: Path) -> None:
+    sleep = sleeper()
+    _run(tmp_path=tmp_path, routes=_first(tmp_path=tmp_path), sleep=sleep)
+    sleep.clock.advance(by=timedelta(days=1))
+    routes = _routes(attached=RELEASED, files={RELEASED: _release(into=tmp_path)})
+
+    again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
+
+    assert again.run.outcome == RunOutcome.SUCCEEDED
+    assert _built(output=again) == {(RAW, KEY), (USE, KEY)}
+    # The page asked by the probe, then by the fetch, then the new workbook
+    assert routes.downloads() == [PAGE, PAGE, RELEASED]
+    store = DiskStore(location=tmp_path / "space")
+    published = store.resolve(asset=USE)[KEY]
+    assert published != read_golden(asset=USE).content[KEY]
+    years = store.scan_object(content=published).collect()["year"]
+    assert years.max() == ADDED

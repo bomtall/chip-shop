@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.ui.charts import OTHER
-from fryer.ui.house_prices import ENGLAND_AND_WALES
+from fryer.ui.regions import in_region
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -26,9 +26,9 @@ ALL_CRIMES_NAME = "All crimes"
 # The commonest types drawn each month, the rest folded into Other, as a
 # chart has five colours
 SHOWN_TYPES = 4
-# The Home Office's trend, a centred average of the twelve months about each:
-# the mean of the year from six months before it and of the year from five
-# before, so its weights are even about the month
+# The trend, a centred average of the twelve months about each: the mean of
+# the year from six months before it and of the year from five before, so
+# its weights are even about the month
 HALF_YEAR = 6
 YEAR_OF_MONTHS = 12
 MONTH_NAMES = (
@@ -46,20 +46,37 @@ MONTH_NAMES = (
     "December",
 )
 RECORDED, TREND = "Recorded", "Trend"
-# A crime's outcome as first published, in five groups, the rest of
-# police.uk's in Other, as a local resolution or a caution is
+# A crime's outcome as first published, in five groups, by the names of
+# police.uk's outcome categories, which derived.street_crime_by_outcome
+# allows alone: a suspect charged and every court's result in one, and the
+# police's own disposals, as a caution, a local resolution or a penalty
+# notice, in Other, with any category a waived key holds that is none of these
 UNDER_INVESTIGATION = "Under investigation"
 NO_SUSPECT = "No suspect identified"
+UNABLE = "Unable to prosecute"
 CHARGED = "Charged or at court"
+GROUPS = (UNDER_INVESTIGATION, NO_SUSPECT, UNABLE, CHARGED, OTHER)
 OUTCOME_GROUPS: Mapping[str, str] = {
     "Under investigation": UNDER_INVESTIGATION,
     "Investigation complete; no suspect identified": NO_SUSPECT,
-    "Unable to prosecute suspect": "Unable to prosecute",
-    "Awaiting court outcome": CHARGED,
+    "Unable to prosecute suspect": UNABLE,
+    "Suspect charged": CHARGED,
     "Suspect charged as part of another case": CHARGED,
+    "Awaiting court outcome": CHARGED,
     "Court result unavailable": CHARGED,
+    "Court case unable to proceed": CHARGED,
+    "Defendant sent to Crown Court": CHARGED,
+    "Defendant found not guilty": CHARGED,
+    "Offender sent to prison": CHARGED,
+    "Offender given suspended prison sentence": CHARGED,
+    "Offender given community sentence": CHARGED,
+    "Offender fined": CHARGED,
+    "Offender ordered to pay compensation": CHARGED,
+    "Offender given conditional discharge": CHARGED,
+    "Offender given absolute discharge": CHARGED,
+    "Offender deprived of property": CHARGED,
+    "Offender otherwise dealt with": CHARGED,
 }
-GROUPS = (*dict.fromkeys(OUTCOME_GROUPS.values()), OTHER)
 # How concentrated a type is: the fewest areas holding half its crimes, and
 # what the hundredth of areas holding the most of it hold
 HALF = 0.5
@@ -86,15 +103,17 @@ class YearInNumbers:
     crimes: int
     every: int
     asb: int
-    # The months of the year published, and the forces with crimes in them
+    # The months of the year held, and the forces with crimes in them
     months: int
     forces: int
     # The commonest type of crime; None where only anti-social behaviour was
     # recorded
     commonest: Commonest | None
-    # Against the same months of the year before, of the forces that
-    # supplied every one of them in both; None without such months or forces
+    # Against the same months of the year before, as many as both years
+    # hold, of the forces that supplied every one of them in both; None
+    # without such months or forces
     change: float | None
+    months_compared: int
     forces_compared: int
 
 
@@ -129,12 +148,6 @@ class Outcomes:
     frame: pl.DataFrame
     crimes: int
     shares: Mapping[str, float]
-
-
-def in_region(*, frame: pl.LazyFrame, region: str) -> pl.LazyFrame:
-    if region == ENGLAND_AND_WALES:
-        return frame
-    return frame.filter(pl.col("region_code") == region)
 
 
 def of_type(*, frame: pl.LazyFrame, crime_type: str) -> pl.LazyFrame:
@@ -240,9 +253,12 @@ def trend_lines(*, days: pl.DataFrame) -> pl.DataFrame:
 def seasonal_factors(*, days: pl.DataFrame) -> pl.DataFrame | None:
     """Give each calendar month's crimes per day against the trend, as shares.
 
-    The median of the years, so a month a force did not supply, which reads
-    low, moves it little, scaled so the twelve average the trend; None until
-    each month has a year about it, as two years of months give.
+    Each month's ratio to the trend, the median of a calendar month's over
+    the years it has a trend in, with how many, scaled so the twelve average
+    the trend. Two years of months give each calendar month a trend in one
+    year alone, so a month a force did not supply, which reads low, moves its
+    factor as far; only from three ratios a month does the median pass it
+    over. None until each month has a trend.
     """
     factors = (
         days.filter(pl.col("trend") > 0)
@@ -277,8 +293,8 @@ def regional_counts(
     )
 
 
-def months_published(*, by_region: pl.LazyFrame, year: int) -> int:
-    # The months of the year police.uk has published, of any force
+def months_held(*, by_region: pl.LazyFrame, year: int) -> int:
+    # The months of the year held here, of any force
     return (
         by_region.filter(pl.col("month").dt.year() == year)
         .select(pl.col("month").n_unique())
@@ -355,6 +371,7 @@ def year_in_numbers(
         forces=forces,
         commonest=_commonest(of_year=of_year, every=every) if every else None,
         change=compared.change,
+        months_compared=compared.months,
         forces_compared=compared.forces,
     )
 
@@ -374,6 +391,7 @@ def _commonest(*, of_year: pl.LazyFrame, every: int) -> Commonest:
 @dataclass(frozen=True, kw_only=True)
 class _Compared:
     change: float | None
+    months: int
     forces: int
 
 
@@ -412,6 +430,7 @@ def _compared(
     before = totals.get(year - 1, 0)
     return _Compared(
         change=totals.get(year, 0) / before - 1 if before else None,
+        months=common.len(),
         forces=supplied.len(),
     )
 

@@ -1,0 +1,128 @@
+name = "desnz.non_domestic_fuel_prices_quarterly"
+description = "The average price non-domestic consumers in the United Kingdom paid for electricity and for gas each quarter since the start of 2004, in pence a kWh with the Climate Change Levy, by the size of the consumer, from very small to extra large, and on average, from the Department for Energy Security and Net Zero's gas and electricity prices in the non-domestic sector, its table 3.4.2; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/gas-and-electricity-prices-in-the-non-domestic-sector"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/gas-and-electricity-prices-in-the-non-domestic-sector"
+
+# The workbook's sheet 3.4.2 (incl CCL) holds the table under its title and
+# four lines of notes, so a release that adds a note moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_341"
+filename_suffix = ".xlsx"
+sheet = "3.4.2 (incl CCL)"
+header = "A6"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The same prices
+# without the levy, by year, and the levy paid, on the workbook's other
+# sheets, are not read; nor is its chart_data sheet, whose formulas keep no
+# values
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["year", "quarter"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Written as 1st to 4th, and kept as Q1 to Q4, as the other quarterly tables
+# keep theirs, so a quarter written anew fails the build
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+map = { "1st" = "Q1", "2nd" = "Q2", "3rd" = "Q3", "4th" = "Q4" }
+
+# Each price in pence a kWh, by the consumer's size, empty where a size was not
+# priced, as extra large electricity before 2007. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written
+
+[table.columns.electricity_very_small_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Very Small (Pence per kWh)"
+digits = 15
+
+[table.columns.electricity_small_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Small (Pence per kWh)"
+digits = 15
+
+[table.columns.electricity_small_medium_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Small/Medium (Pence per kWh)"
+digits = 15
+
+[table.columns.electricity_medium_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Medium (Pence per kWh)"
+digits = 15
+
+[table.columns.electricity_large_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Large (Pence per kWh)"
+digits = 15
+
+[table.columns.electricity_very_large_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Very Large (Pence per kWh)"
+digits = 15
+
+[table.columns.electricity_extra_large_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Extra Large (Pence per kWh)"
+digits = 15
+
+# Up to about 28p a kWh, so a file in pounds a kWh is caught
+[table.columns.electricity_average_pence_per_kwh]
+dtype = "f64"
+source_name = "Electricity: Average (Pence per kWh)"
+digits = 15
+bounds = { maximum = [10, 200] }
+
+[table.columns.gas_very_small_pence_per_kwh]
+dtype = "f64"
+source_name = "Gas: Very Small (Pence per kWh)"
+digits = 15
+
+[table.columns.gas_small_pence_per_kwh]
+dtype = "f64"
+source_name = "Gas: Small (Pence per kWh)"
+digits = 15
+
+[table.columns.gas_medium_pence_per_kwh]
+dtype = "f64"
+source_name = "Gas: Medium (Pence per kWh)"
+digits = 15
+
+[table.columns.gas_large_pence_per_kwh]
+dtype = "f64"
+source_name = "Gas: Large (Pence per kWh)"
+digits = 15
+
+[table.columns.gas_very_large_pence_per_kwh]
+dtype = "f64"
+source_name = "Gas: Very Large (Pence per kWh)"
+digits = 15
+
+# Up to about 7p a kWh, so a file in pounds a kWh is caught
+[table.columns.gas_average_pence_per_kwh]
+dtype = "f64"
+source_name = "Gas: Average (Pence per kWh)"
+digits = 15
+bounds = { maximum = [3, 100] }

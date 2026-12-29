@@ -1,0 +1,63 @@
+name = "ons.automotive_fuel_spending"
+description = "Three weekly indices of road fuel in the UK since January 2021, each 100 for the same week a year before: the average pump price of petrol and diesel at six fuel retailers and average road fuel sales, both from the Department for Energy Security and Net Zero, and the quantity of fuel an average transaction buys, the ONS's experimental measure of demand once prices are allowed for, from the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from its own calculations and the Department for Energy Security and Net Zero's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is an edition of its own, named for its day, holding one file
+# named for that day too, so the file is found by how its name starts and ends,
+# in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/automotivefuelspending"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/automotivefuelspending"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "automotivefuelinsightsdataset"
+filename_suffix = ".xlsx"
+# Its weekly table, headed in row 5 below its title, its notes' sentence and
+# two links; the workbook's monthly table is the weekly one averaged
+sheet = "1.Weekly Fuel Insights"
+header = "A5"
+
+# One key, all, as each week's file holds the whole series, from 2021: the
+# probe finds the new file by its url, and the key is fetched and built again
+# whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["week_ending"]
+
+# The Sunday a week ends on. No suite judges the gaps, as none is weekly
+[table.columns.week_ending]
+dtype = "date"
+kind = "event_date"
+source_name = "Week ending"
+
+# Each an index, kept as Excel works it out, to as many as 17 digits, and
+# hashed to 15, every digit a double holds for certain. Prices have run from
+# about 74 to 147, so a file of shares of one, or of changes in per cent, is
+# caught
+[table.columns.average_fuel_price]
+dtype = "f64"
+source_name = "Average fuel price"
+digits = 15
+bounds = { minimum = [10, 100], maximum = [100, 1_000] }
+
+[table.columns.estimated_quantity_demand_per_transaction]
+dtype = "f64"
+source_name = "Estimated quantity demand per transaction"
+digits = 15
+
+# [x] for the newest weeks, as the department publishes sales a quarter at a
+# time. Headed with a space after it, which the build drops
+[table.columns.average_road_fuel_sales]
+dtype = "f64"
+source_name = "Average road fuel sales"
+digits = 15
+nulls = ["[x]"]

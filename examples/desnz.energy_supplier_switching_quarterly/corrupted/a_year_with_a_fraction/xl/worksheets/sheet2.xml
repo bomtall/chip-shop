@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>Table 2.7.1 Synthetic transfer statistics in the domestic gas and electricity markets, quarterly</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>Transfer statistics refer to the number of customers switching from one energy supplier to another.</t></is></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>Figures do not include switching payment method when staying with the same company.</t></is></c></row>
+<row r="4"><c r="A4" t="inlineStr"><is><t>Synthetic data, invented for fryer's tests.</t></is></c></row>
+<row r="5"><c r="A5" t="inlineStr"><is><t>All figures have been rounded to the nearest thousand.</t></is></c></row>
+<row r="6"><c r="A6" t="inlineStr"><is><t>Freeze panes are turned on. To turn off freeze panes select the 'View' ribbon then 'Freeze Panes' then 'Unfreeze Panes' or use [Alt,W,F].</t></is></c></row>
+<row r="7"><c r="A7" t="inlineStr"><is><t>Year</t></is></c><c r="B7" t="inlineStr"><is><t xml:space="preserve">Quarter&#10;[Note 1, 2] </t></is></c><c r="C7" t="inlineStr"><is><t>Electricity Transfers</t></is></c><c r="D7" t="inlineStr"><is><t>Gas Transfers [Note 3]</t></is></c><c r="E7" t="inlineStr"><is><t xml:space="preserve">Total Electricity&#10;Customers [Note 4, 5]</t></is></c><c r="F7" t="inlineStr"><is><t xml:space="preserve">Total Gas&#10;Customers [Note 3, 4, 6]</t></is></c><c r="G7" t="inlineStr"><is><t>Year / Quarter</t></is></c></row>
+<row r="8"><c r="A8"><v>2010</v></c><c r="B8" t="inlineStr"><is><t>Jan to Mar</t></is></c><c r="C8"><v>1097000</v></c><c r="D8"><v>985000</v></c><c r="G8" t="inlineStr"><is><t>2010 Jan to Mar</t></is></c></row>
+<row r="9"><c r="A9"><v>2010</v></c><c r="B9" t="inlineStr"><is><t>Apr to Jun</t></is></c><c r="C9"><v>1032000</v></c><c r="D9"><v>823000</v></c><c r="G9" t="inlineStr"><is><t>2010 Apr to Jun</t></is></c></row>
+<row r="10"><c r="A10"><v>2010</v></c><c r="B10" t="inlineStr"><is><t>Jul to Sep</t></is></c><c r="C10"><v>1196000</v></c><c r="D10"><v>739000</v></c><c r="G10" t="inlineStr"><is><t>2010 Jul to Sep</t></is></c></row>
+<row r="11"><c r="A11"><v>2010</v></c><c r="B11" t="inlineStr"><is><t>Oct to Dec</t></is></c><c r="C11"><v>1040000</v></c><c r="D11"><v>919000</v></c><c r="E11"><v>27470000</v></c><c r="F11"><v>22342000</v></c><c r="G11" t="inlineStr"><is><t>2010 Oct to Dec</t></is></c></row>
+<row r="12"><c r="A12"><v>2011</v></c><c r="B12" t="inlineStr"><is><t>Jan to Mar</t></is></c><c r="C12"><v>1095000</v></c><c r="D12"><v>701000</v></c><c r="E12"><v>27409000</v></c><c r="F12"><v>22337000</v></c><c r="G12" t="inlineStr"><is><t>2011 Jan to Mar</t></is></c></row>
+<row r="13"><c r="A13"><v>2011</v></c><c r="B13" t="inlineStr"><is><t>Apr to Jun</t></is></c><c r="C13"><v>1264000</v></c><c r="D13"><v>861000</v></c><c r="E13"><v>27413000</v></c><c r="F13"><v>22215000</v></c><c r="G13" t="inlineStr"><is><t>2011 Apr to Jun</t></is></c></row>
+<row r="14"><c r="A14"><v>2011</v></c><c r="B14" t="inlineStr"><is><t>July to Sep</t></is></c><c r="C14"><v>1176000</v></c><c r="D14"><v>707000</v></c><c r="E14"><v>27504000</v></c><c r="F14"><v>22181000</v></c><c r="G14" t="inlineStr"><is><t>2011 July to Sep</t></is></c></row>
+<row r="15"><c r="A15"><v>2011</v></c><c r="B15" t="inlineStr"><is><t>Oct to Dec</t></is></c><c r="C15"><v>1249000</v></c><c r="D15"><v>871000</v></c><c r="E15"><v>27411000</v></c><c r="F15"><v>22163000</v></c><c r="G15" t="inlineStr"><is><t>2011 Oct to Dec</t></is></c></row>
+<row r="16"><c r="A16"><v>2012</v></c><c r="B16" t="inlineStr"><is><t xml:space="preserve">Jan to Mar </t></is></c><c r="C16"><v>1002000</v></c><c r="D16"><v>723000</v></c><c r="E16"><v>27478000</v></c><c r="F16"><v>22370000</v></c><c r="G16" t="inlineStr"><is><t xml:space="preserve">2012 Jan to Mar </t></is></c></row>
+<row r="17"><c r="A17"><v>2012</v></c><c r="B17" t="inlineStr"><is><t>Apr to Jun</t></is></c><c r="C17"><v>1091000</v></c><c r="D17"><v>680000</v></c><c r="E17"><v>27506000</v></c><c r="F17"><v>22244000</v></c><c r="G17" t="inlineStr"><is><t>2012 Apr to Jun</t></is></c></row>
+<row r="18"><c r="A18"><v>2012.4000000000001</v></c><c r="B18" t="inlineStr"><is><t>Jul to Sep</t></is></c><c r="C18"><v>992000</v></c><c r="D18"><v>671000</v></c><c r="E18"><v>27502000</v></c><c r="F18"><v>22282000</v></c><c r="G18" t="inlineStr"><is><t>2012 Jul to Sep</t></is></c></row>
+<row r="19"><c r="A19"><v>2012</v></c><c r="B19" t="inlineStr"><is><t>Oct to Dec</t></is></c><c r="C19"><v>925000</v></c><c r="D19"><v>851000</v></c><c r="E19"><v>27410000</v></c><c r="F19"><v>22046000</v></c><c r="G19" t="inlineStr"><is><t>2012 Oct to Dec</t></is></c></row>
+</sheetData>
+</worksheet>

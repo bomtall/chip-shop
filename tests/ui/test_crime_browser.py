@@ -72,7 +72,5 @@ def test_a_region_and_type_picked_are_drawn_and_kept_in_the_address_in_a_browser
     expect(
         page.get_by_role("heading", name=f"E12999001 in {max(YEARS)}", exact=True)
     ).to_be_visible(timeout=DRAWN_MS)
-    expect(page.get_by_text("crimes of burglary were recorded")).to_be_visible(
-        timeout=DRAWN_MS
-    )
+    expect(page.get_by_text("crimes of burglary, ")).to_be_visible(timeout=DRAWN_MS)
     page.wait_for_url("**type=burglary**", timeout=DRAWN_MS)

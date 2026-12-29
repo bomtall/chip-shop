@@ -1,0 +1,59 @@
+name = "ons.gas_system_average_price"
+description = "The System Average Price of gas traded in Great Britain over the On-the-Day Commodity Market each day since January 2018, in pence a kilowatt hour, and its seven-day rolling average, from National Gas Transmission's data in the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from National Gas Transmission's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is a file named for its day, in an edition of its year, so the
+# file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/systemaveragepricesapofgas"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/systemaveragepricesapofgas"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "systemaveragepriceofgasdataset"
+filename_suffix = ".xlsx"
+# Its daily table, headed in row 5 below its title, its notes' sentence and two
+# links; the workbook's monthly table is the daily one averaged
+sheet = "1.Daily SAP Gas"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2018, and each release
+# replaces it with one a week longer, a new year's edition too: the probe finds
+# the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["date"]
+# A price every day from the first to the last
+suites = ["daily_series"]
+
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+
+# Pence a kilowatt hour, to four decimals. Prices have run from about 0.3 to
+# 19.4, so a file in pounds a kilowatt hour, or in pence a therm, is caught.
+# Hashed to 15 significant digits, every digit a double holds for certain, so
+# each is kept as written
+[table.columns.sap_pence_per_kwh]
+dtype = "f64"
+source_name = "SAP actual day"
+digits = 15
+bounds = { minimum = [0, 2], maximum = [5, 100] }
+
+# The mean of the seven days to the day, and [x] for the first six, which have
+# no seven before them. Kept as Excel works it out, to 16 or 17 digits, and
+# hashed to 15
+[table.columns.sap_seven_day_average_pence_per_kwh]
+dtype = "f64"
+source_name = "SAP seven-day rolling average"
+digits = 15
+nulls = ["[x]"]

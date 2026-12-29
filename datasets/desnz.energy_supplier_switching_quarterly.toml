@@ -1,0 +1,82 @@
+name = "desnz.energy_supplier_switching_quarterly"
+description = "How many domestic customers in Great Britain moved their electricity and their gas to another supplier each quarter since the start of 2003, to the nearest thousand, with how many customers each market had since the end of 2010, from the Department for Energy Security and Net Zero's quarterly domestic energy switching statistics, its table 2.7.1 by quarter; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/quarterly-domestic-energy-switching-statistics"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/quarterly-domestic-energy-switching-statistics"
+
+# The workbook's sheet 2.7.1 (Quarterly) holds the table under its title and
+# five lines of notes, so a release that adds a note moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_271"
+filename_suffix = ".xlsx"
+sheet = "2.7.1 (Quarterly)"
+header = "A7"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The same counts by
+# month are not read: the months from April to September 2022 hold the dates
+# of 2021, shown as a month's name alone, and the months of 2026 since April
+# are given the year 2026.4, shown as 2026; nor are the sums by year, which the
+# quarters hold
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, each cell's line breaks made spaces and its
+# spaces at either end dropped
+header_row = true
+primary_key = ["year", "quarter"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Written as its months, the same quarter spelt more than one way, as Jul to
+# Sep and July to Sep, or Jan to Mar with a space after it, and kept as Q1 to
+# Q4, so a key is one quarter however it is spelt, and a quarter spelt anew
+# fails the build
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter [Note 1, 2]"
+map = { "Jan to Mar" = "Q1", "Jan to Mar " = "Q1", "Apr to Jun" = "Q2", "Jul to Sep" = "Q3", "July to Sep" = "Q3", "Oct to Dec" = "Q4" }
+
+# Customers who moved, to the nearest thousand. Up to about 1.5 million a
+# quarter, so a file in thousands is caught
+[table.columns.electricity_transfers]
+dtype = "i64"
+source_name = "Electricity Transfers"
+bounds = { maximum = [100_000, 10_000_000] }
+
+# Gas moved between the six largest suppliers alone before 2014
+[table.columns.gas_transfers]
+dtype = "i64"
+source_name = "Gas Transfers [Note 3]"
+
+# Each market's customers, empty before the last quarter of 2010. About 30.7
+# million for electricity, so a file in thousands is caught
+[table.columns.electricity_customers]
+dtype = "i64"
+source_name = "Total Electricity Customers [Note 4, 5]"
+bounds = { maximum = [10_000_000, 100_000_000] }
+
+[table.columns.gas_customers]
+dtype = "i64"
+source_name = "Total Gas Customers [Note 3, 4, 6]"
+
+# The year and the quarter as one label, as 2026 Jul to Sep, spelt as the
+# quarter is
+[table.columns.year_and_quarter]
+dtype = "str"
+source_name = "Year / Quarter"
