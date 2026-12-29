@@ -48,9 +48,13 @@ MONTH_NAMES = (
 RECORDED, TREND = "Recorded", "Trend"
 # A crime's outcome as first published, in five groups, by the names of
 # police.uk's outcome categories, which derived.street_crime_by_outcome
-# allows alone: a suspect charged and every court's result in one, and the
-# police's own disposals, as a caution, a local resolution or a penalty
-# notice, in Other, with any category a waived key holds that is none of these
+# allows alone, older wordings among them: a suspect charged and every
+# court's result in one, and the police's own disposals, as a caution, a
+# local resolution or a penalty notice, in Other, with any category a waived
+# key holds that is none of these. So is "No further action at this time",
+# the files' wording until March 2014, which April's split into no suspect
+# identified, mostly, unable to prosecute and formal action not in the
+# public interest, so it is no one group of these
 UNDER_INVESTIGATION = "Under investigation"
 NO_SUSPECT = "No suspect identified"
 UNABLE = "Unable to prosecute"
@@ -76,6 +80,12 @@ OUTCOME_GROUPS: Mapping[str, str] = {
     "Offender given absolute discharge": CHARGED,
     "Offender deprived of property": CHARGED,
     "Offender otherwise dealt with": CHARGED,
+    "Offender imprisoned": CHARGED,
+    "Offender given community penalty": CHARGED,
+    "Offender sentenced as part of another case": CHARGED,
+    "Suspect sent to Crown Court": CHARGED,
+    "Suspect found not guilty": CHARGED,
+    "Offender required to pay compensation": CHARGED,
 }
 # How concentrated a type is: the fewest areas holding half its crimes, and
 # what the hundredth of areas holding the most of it hold
@@ -290,16 +300,6 @@ def regional_counts(
         .sort("code")
         .collect()
         .select("code", region=pl.col("code").replace(regions), crimes="crimes")
-    )
-
-
-def months_held(*, by_region: pl.LazyFrame, year: int) -> int:
-    # The months of the year held here, of any force
-    return (
-        by_region.filter(pl.col("month").dt.year() == year)
-        .select(pl.col("month").n_unique())
-        .collect()
-        .item()
     )
 
 
