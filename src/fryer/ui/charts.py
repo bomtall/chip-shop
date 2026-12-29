@@ -53,8 +53,11 @@ class Unit(StrEnum):
     POUNDS = auto()
     COUNT = auto()
     SHARE = auto()
-    # A number written to a tenth, as an index or percentage points
+    # A number written to a tenth, as an index
     DECIMAL = auto()
+    # Percentage points written to hundredths, as the ONS gives what each
+    # group of prices adds to a rate
+    POINTS = auto()
 
 
 # d3's formats, with the pound as the currency the chart's locale gives. A
@@ -65,12 +68,14 @@ _AXIS_FORMAT: Mapping[Unit, str] = {
     Unit.COUNT: "~s",
     Unit.SHARE: "~%",
     Unit.DECIMAL: "~f",
+    Unit.POINTS: "~f",
 }
 _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$,.0f",
     Unit.COUNT: ",.0f",
     Unit.SHARE: ".1%",
     Unit.DECIMAL: ".1f",
+    Unit.POINTS: ".2f",
 }
 # Months are shown as people write them
 MONTH_FORMAT = "%B %Y"

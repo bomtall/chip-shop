@@ -1,9 +1,11 @@
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
 
+from fryer.clean.ons_time_series import PERIOD, VALUE
 from fryer.derive.uk_economy import (
     BALANCE_SHEET,
     CLAIMANTS_AND_VACANCIES,
@@ -16,33 +18,35 @@ from fryer.derive.uk_economy import (
     by_month,
     by_year,
 )
+from fryer.ui.uk_economy import BY_MONTH, BY_YEAR
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-BY_MONTH = "derived.economic_indicators_by_month"
-BY_YEAR = "derived.balance_sheet_by_year"
 
-
-# A series id, a period as the ONS reader keys it, and its value
-type Value = tuple[str, str, float]
+@dataclass(frozen=True, kw_only=True)
+class Value:
+    # A value of a series, by its id, at a period as the ONS reader keys it
+    series: str
+    period: str
+    value: float
 
 
 def _series(*, values: Sequence[Value]) -> pl.LazyFrame:
     # The columns of an ONS time series table the builds read
     return pl.LazyFrame(
         {
-            "series_id": [series for series, _, _ in values],
-            "period": [period for _, period, _ in values],
-            "value": [value for _, _, value in values],
+            "series_id": [each.series for each in values],
+            PERIOD: [each.period for each in values],
+            VALUE: [each.value for each in values],
         },
-        schema={"series_id": pl.String, "period": pl.String, "value": pl.Float64},
+        schema={"series_id": pl.String, PERIOD: pl.String, VALUE: pl.Float64},
     )
 
 
 def _every(*, series: Mapping[str, object], period: str) -> list[Value]:
-    return [(each, period, 1.0) for each in series]
+    return [Value(series=each, period=period, value=1.0) for each in series]
 
 
 def _monthly(
@@ -67,7 +71,7 @@ def _monthly(
             producer_price_inflation=_series(
                 values=producer
                 or [
-                    (each, period, 100.0)
+                    Value(series=each, period=period, value=100.0)
                     for each in PRODUCER_PRICES
                     for period in ("2024-01", month)
                 ]
@@ -89,9 +93,9 @@ def test_each_series_chosen_is_kept_by_what_it_measures_at_its_month() -> None:
 def test_only_the_months_of_a_series_are_kept() -> None:
     consumer = [
         *_every(series=CONSUMER_PRICES, period="2025-01"),
-        ("D7G7", "2025", 3.4),
-        ("D7G7", "2025-Q1", 3.1),
-        ("D7G7", "2025-02", 3.0),
+        Value(series="D7G7", period="2025", value=3.4),
+        Value(series="D7G7", period="2025-Q1", value=3.1),
+        Value(series="D7G7", period="2025-02", value=3.0),
     ]
 
     built = _monthly(consumer=consumer).filter(pl.col("indicator") == "cpi_rate")
@@ -105,7 +109,7 @@ def test_only_the_months_of_a_series_are_kept() -> None:
 def test_a_series_not_chosen_is_left_out() -> None:
     consumer = [
         *_every(series=CONSUMER_PRICES, period="2025-01"),
-        ("0A2B", "2025-01", 9),
+        Value(series="0A2B", period="2025-01", value=9.0),
     ]
 
     built = _monthly(consumer=consumer)
@@ -124,9 +128,9 @@ def test_a_series_the_release_lacks_is_a_row_of_no_month(
         *(
             value
             for value in _every(series=CONSUMER_PRICES, period="2025-01")
-            if value[0] != "D7G7"
+            if value.series != "D7G7"
         ),
-        *(("D7G7", period, 3.0) for period in periods),
+        *(Value(series="D7G7", period=period, value=3.0) for period in periods),
     ]
 
     built = _monthly(consumer=consumer).filter(pl.col("indicator") == "cpi_rate")
@@ -136,12 +140,12 @@ def test_a_series_the_release_lacks_is_a_row_of_no_month(
 
 def test_producer_prices_are_given_as_rates_over_twelve_months() -> None:
     producer = [
-        ("GHIP", "2024-01", 120.0),
-        ("GHIP", "2024-02", 125.0),
-        ("GHIP", "2025-01", 132.0),
-        ("GB7S", "2024-12", 100.0),
-        ("GB7S", "2025-01", 95.0),
-        ("GB7S", "2025-12", 103.0),
+        Value(series="GHIP", period="2024-01", value=120.0),
+        Value(series="GHIP", period="2024-02", value=125.0),
+        Value(series="GHIP", period="2025-01", value=132.0),
+        Value(series="GB7S", period="2024-12", value=100.0),
+        Value(series="GB7S", period="2025-01", value=95.0),
+        Value(series="GB7S", period="2025-12", value=103.0),
     ]
 
     built = _monthly(producer=producer).filter(
@@ -158,10 +162,10 @@ def test_producer_prices_are_given_as_rates_over_twelve_months() -> None:
 
 def test_the_balance_sheet_keeps_each_year_of_the_series_chosen() -> None:
     sheet = [
-        *((each, "2025", 2.0) for each in BALANCE_SHEET),
-        ("CGDA", "2024", 1.5),
-        ("CGDA", "2025-Q1", 1.0),
-        ("0N2B", "2025", 9.0),
+        *(Value(series=each, period="2025", value=2.0) for each in BALANCE_SHEET),
+        Value(series="CGDA", period="2024", value=1.5),
+        Value(series="CGDA", period="2025-Q1", value=1.0),
+        Value(series="0N2B", period="2025", value=9.0),
     ]
 
     built = by_year(national_balance_sheet=_series(values=sheet)).collect()

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -5,10 +6,10 @@ import polars as pl
 import pytest
 
 from fryer.derive.uk_economy import Holding, Indicator
+from fryer.ui.charts import OTHER
 from fryer.ui.uk_economy import (
     CONTRIBUTIONS,
     FOLDED,
-    OTHER,
     PAY_SERIES,
     PERCENT,
     PRICES,
@@ -37,28 +38,42 @@ from fryer.ui.uk_economy import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-# An indicator, a month and its value, as the monthly aggregate holds them
-type Row = tuple[Indicator, date, float]
 JANUARY, FEBRUARY = date(2024, 1, 1), date(2024, 2, 1)
 
 
-def _by_month(*, rows: Sequence[Row]) -> pl.LazyFrame:
+@dataclass(frozen=True, kw_only=True)
+class Monthly:
+    # A row of the monthly aggregate
+    indicator: Indicator
+    month: date
+    value: float
+
+
+@dataclass(frozen=True, kw_only=True)
+class Yearly:
+    # A row of the yearly aggregate
+    holding: Holding
+    year: int
+    value: float
+
+
+def _by_month(*, rows: Sequence[Monthly]) -> pl.LazyFrame:
     return pl.LazyFrame(
         {
-            "indicator": [str(indicator) for indicator, _, _ in rows],
-            "month": [month for _, month, _ in rows],
-            "value": [value for _, _, value in rows],
+            "indicator": [str(row.indicator) for row in rows],
+            "month": [row.month for row in rows],
+            "value": [row.value for row in rows],
         },
         schema={"indicator": pl.String, "month": pl.Date, "value": pl.Float64},
     )
 
 
-def _by_year(*, rows: Sequence[tuple[Holding, int, float]]) -> pl.LazyFrame:
+def _by_year(*, rows: Sequence[Yearly]) -> pl.LazyFrame:
     return pl.LazyFrame(
         {
-            "indicator": [str(holding) for holding, _, _ in rows],
-            "year": [year for _, year, _ in rows],
-            "value": [value for _, _, value in rows],
+            "indicator": [str(row.holding) for row in rows],
+            "year": [row.year for row in rows],
+            "value": [row.value for row in rows],
         },
         schema={"indicator": pl.String, "year": pl.Int64, "value": pl.Float64},
     )
@@ -67,10 +82,10 @@ def _by_year(*, rows: Sequence[tuple[Holding, int, float]]) -> pl.LazyFrame:
 def test_series_are_drawn_by_name_from_the_month_given_and_scaled() -> None:
     frame = _by_month(
         rows=[
-            (Indicator.CPI_RATE, date(2023, 12, 1), 4.0),
-            (Indicator.CPI_RATE, JANUARY, 4.2),
-            (Indicator.RPI_RATE, JANUARY, 5.0),
-            (Indicator.VACANCIES, JANUARY, 900.0),
+            Monthly(indicator=Indicator.CPI_RATE, month=date(2023, 12, 1), value=4.0),
+            Monthly(indicator=Indicator.CPI_RATE, month=JANUARY, value=4.2),
+            Monthly(indicator=Indicator.RPI_RATE, month=JANUARY, value=5.0),
+            Monthly(indicator=Indicator.VACANCIES, month=JANUARY, value=900.0),
         ]
     )
 
@@ -86,11 +101,11 @@ def test_the_divisions_not_drawn_apart_are_summed_as_other() -> None:
     folded = sorted(FOLDED)
     frame = _by_month(
         rows=[
-            (Indicator.HOUSING_CONTRIBUTION, JANUARY, 1.5),
-            (Indicator.FOOD_CONTRIBUTION, JANUARY, 0.8),
-            (Indicator(folded[0]), JANUARY, 0.25),
-            (Indicator(folded[1]), JANUARY, -0.05),
-            (Indicator.CPI_RATE, JANUARY, 2.5),
+            Monthly(indicator=Indicator.HOUSING_CONTRIBUTION, month=JANUARY, value=1.5),
+            Monthly(indicator=Indicator.FOOD_CONTRIBUTION, month=JANUARY, value=0.8),
+            Monthly(indicator=Indicator(folded[0]), month=JANUARY, value=0.25),
+            Monthly(indicator=Indicator(folded[1]), month=JANUARY, value=-0.05),
+            Monthly(indicator=Indicator.CPI_RATE, month=JANUARY, value=2.5),
         ]
     )
 
@@ -108,9 +123,11 @@ def test_the_divisions_not_drawn_apart_are_summed_as_other() -> None:
 def test_a_month_s_parts_are_given_largest_first() -> None:
     frame = _by_month(
         rows=[
-            (Indicator.FOOD_CONTRIBUTION, JANUARY, 0.8),
-            (Indicator.TRANSPORT_CONTRIBUTION, JANUARY, 1.1),
-            (Indicator.FOOD_CONTRIBUTION, FEBRUARY, 2.0),
+            Monthly(indicator=Indicator.FOOD_CONTRIBUTION, month=JANUARY, value=0.8),
+            Monthly(
+                indicator=Indicator.TRANSPORT_CONTRIBUTION, month=JANUARY, value=1.1
+            ),
+            Monthly(indicator=Indicator.FOOD_CONTRIBUTION, month=FEBRUARY, value=2.0),
         ]
     )
 
@@ -123,9 +140,13 @@ def test_a_month_s_parts_are_given_largest_first() -> None:
 def test_the_newest_figure_at_a_month_and_the_one_a_year_before() -> None:
     frame = _by_month(
         rows=[
-            (Indicator.UNEMPLOYMENT_RATE, date(2023, 1, 1), 4.0),
-            (Indicator.UNEMPLOYMENT_RATE, JANUARY, 4.2),
-            (Indicator.UNEMPLOYMENT_RATE, date(2024, 3, 1), 4.4),
+            Monthly(
+                indicator=Indicator.UNEMPLOYMENT_RATE, month=date(2023, 1, 1), value=4.0
+            ),
+            Monthly(indicator=Indicator.UNEMPLOYMENT_RATE, month=JANUARY, value=4.2),
+            Monthly(
+                indicator=Indicator.UNEMPLOYMENT_RATE, month=date(2024, 3, 1), value=4.4
+            ),
         ]
     )
 
@@ -153,17 +174,21 @@ def test_the_newest_figure_at_a_month_and_the_one_a_year_before() -> None:
 
 
 def test_the_beveridge_curve_sets_both_against_the_labour_force_by_period() -> None:
-    rows: list[Row] = []
-    for month, rate, vacancies in (
-        (date(2000, 6, 1), 5.0, 600.0),
-        (date(2006, 6, 1), 5.5, 620.0),
-        (date(2022, 6, 1), 3.8, 1300.0),
-        (date(2023, 6, 1), 4.2, None),
-    ):
-        rows.append((Indicator.UNEMPLOYMENT_RATE, month, rate))
-        rows.append((Indicator.LABOUR_FORCE, month, 32_000.0))
-        if vacancies is not None:
-            rows.append((Indicator.VACANCIES, month, vacancies))
+    june = [date(2000, 6, 1), date(2006, 6, 1), date(2022, 6, 1), date(2023, 6, 1)]
+    rows = [
+        *(
+            Monthly(indicator=Indicator.UNEMPLOYMENT_RATE, month=month, value=rate)
+            for month, rate in zip(june, [5.0, 5.5, 3.8, 4.2], strict=True)
+        ),
+        *(
+            Monthly(indicator=Indicator.LABOUR_FORCE, month=month, value=32_000.0)
+            for month in june
+        ),
+        *(
+            Monthly(indicator=Indicator.VACANCIES, month=month, value=vacancies)
+            for month, vacancies in zip(june[:3], [600.0, 620.0, 1300.0], strict=True)
+        ),
+    ]
 
     curve = beveridge(by_month=_by_month(rows=rows), since=date(1990, 1, 1))
 
@@ -179,14 +204,18 @@ def test_the_beveridge_curve_sets_both_against_the_labour_force_by_period() -> N
     assert tightest(curve=curve.clear()) is None
 
 
+def _real_pay(*, month: date, value: float) -> Monthly:
+    return Monthly(indicator=Indicator.REAL_REGULAR_PAY, month=month, value=value)
+
+
 def test_real_pay_s_trend_is_its_growth_before_2008_carried_on() -> None:
     # Pay growing by 1% a month to 2007, then flat
     grown = [
-        (Indicator.REAL_REGULAR_PAY, date(2000 + n // 12, n % 12 + 1, 1), 400 * 1.01**n)
+        _real_pay(month=date(2000 + n // 12, n % 12 + 1, 1), value=400 * 1.01**n)
         for n in range(0, 96, 12)
     ]
     later = date(2010, 1, 1)
-    frame = _by_month(rows=[*grown, (Indicator.REAL_REGULAR_PAY, later, 400.0)])
+    frame = _by_month(rows=[*grown, _real_pay(month=later, value=400.0)])
 
     trend = pay_trend(by_month=frame, since=date(2000, 1, 1))
 
@@ -195,15 +224,29 @@ def test_real_pay_s_trend_is_its_growth_before_2008_carried_on() -> None:
         PAY_SERIES: 400.0,
         TREND_SERIES: pytest.approx(400 * 1.01**120),
     }
-    assert trend_gap(trend=trend, month=later) == pytest.approx(1 / 1.01**120 - 1)
-    assert trend_gap(trend=trend, month=date(2011, 1, 1)) is None
+    assert trend_gap(by_month=frame, month=later) == pytest.approx(1 / 1.01**120 - 1)
+    assert trend_gap(by_month=frame, month=date(2011, 1, 1)) is None
+
+
+def test_real_pay_s_gap_from_its_trend_is_of_any_month_held() -> None:
+    # Pay flat before 2008, then 10% below it. Worked out from every month
+    # held, as the text's month may be before the year the charts start at
+    frame = _by_month(
+        rows=[
+            _real_pay(month=date(2000, 1, 1), value=400.0),
+            _real_pay(month=date(2001, 1, 1), value=400.0),
+            _real_pay(month=JANUARY, value=360.0),
+        ]
+    )
+
+    assert trend_gap(by_month=frame, month=JANUARY) == pytest.approx(-0.1)
 
 
 def test_without_two_months_before_2008_real_pay_has_no_trend() -> None:
     frame = _by_month(
         rows=[
-            (Indicator.REAL_REGULAR_PAY, date(2007, 1, 1), 450.0),
-            (Indicator.REAL_REGULAR_PAY, JANUARY, 480.0),
+            _real_pay(month=date(2007, 1, 1), value=450.0),
+            _real_pay(month=JANUARY, value=480.0),
         ]
     )
 
@@ -215,10 +258,10 @@ def test_without_two_months_before_2008_real_pay_has_no_trend() -> None:
 def test_each_sector_s_net_worth_is_drawn_in_pounds() -> None:
     frame = _by_year(
         rows=[
-            (Holding.HOUSEHOLDS, 2024, 10_000_000.0),
-            (Holding.GOVERNMENT, 2024, -500_000.0),
-            (Holding.GOVERNMENT, 2019, -400_000.0),
-            (Holding.LAND, 2024, 6_000_000.0),
+            Yearly(holding=Holding.HOUSEHOLDS, year=2024, value=10_000_000.0),
+            Yearly(holding=Holding.GOVERNMENT, year=2024, value=-500_000.0),
+            Yearly(holding=Holding.GOVERNMENT, year=2019, value=-400_000.0),
+            Yearly(holding=Holding.LAND, year=2024, value=6_000_000.0),
         ]
     )
 
@@ -233,18 +276,51 @@ def test_each_sector_s_net_worth_is_drawn_in_pounds() -> None:
 def test_the_newest_year_s_net_worth_and_land_s_share_of_it() -> None:
     frame = _by_year(
         rows=[
-            (Holding.NET_WORTH, 2024, 12_000_000.0),
-            (Holding.NET_WORTH, 2025, 13_500_000.0),
-            (Holding.HOUSEHOLDS, 2025, 11_000_000.0),
-            (Holding.LAND, 2025, 6_750_000.0),
+            Yearly(holding=Holding.NET_WORTH, year=2024, value=12_000_000.0),
+            Yearly(holding=Holding.NET_WORTH, year=2025, value=13_500_000.0),
+            Yearly(holding=Holding.HOUSEHOLDS, year=2025, value=11_000_000.0),
+            Yearly(holding=Holding.LAND, year=2025, value=6_750_000.0),
         ]
     )
 
-    assert net_worth(by_year=frame) == NetWorth(
+    assert net_worth(by_year=frame, month=date(2026, 11, 1)) == NetWorth(
         year=2025, total=1.35e13, households=1.1e13, land_share=0.5
     )
-    assert net_worth(by_year=frame.clear()) is None
+    assert net_worth(by_year=frame.clear(), month=date(2026, 11, 1)) is None
     assert trillions(value=1.35e13) == "£13.5 trillion"
+
+
+@pytest.mark.parametrize(
+    ("month", "year"),
+    [
+        (date(2026, 12, 1), 2025),
+        (date(2025, 12, 1), 2025),
+        (date(2025, 11, 1), 2024),
+        (date(2024, 11, 1), None),
+    ],
+)
+def test_the_net_worth_is_of_the_newest_year_ended_by_the_month(
+    month: date, year: int | None
+) -> None:
+    # A year is of its end, and the newest held with all three figures, so
+    # 2026's total alone is not said
+    frame = _by_year(
+        rows=[
+            *(
+                Yearly(holding=Holding.NET_WORTH, year=held, value=10.0)
+                for held in (2024, 2025, 2026)
+            ),
+            *(
+                Yearly(holding=holding, year=held, value=5.0)
+                for holding in (Holding.HOUSEHOLDS, Holding.LAND)
+                for held in (2024, 2025)
+            ),
+        ]
+    )
+
+    worth = net_worth(by_year=frame, month=month)
+
+    assert (None if worth is None else worth.year) == year
 
 
 def test_a_series_peak_is_its_first_month_at_its_highest() -> None:

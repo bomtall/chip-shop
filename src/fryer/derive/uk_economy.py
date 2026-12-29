@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.clean.ons_time_series import PERIOD, VALUE
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -126,11 +128,11 @@ BALANCE_SHEET: Mapping[str, Holding] = {
 }
 # A period as the ONS reader keys it: a month as 2024-01, a quarter as
 # 2024-Q1 and a year as 2024
-PERIOD = pl.col("period")
-IS_MONTH = PERIOD.str.contains("-", literal=True) & ~PERIOD.str.contains(
+KEYED = pl.col(PERIOD)
+IS_MONTH = KEYED.str.contains("-", literal=True) & ~KEYED.str.contains(
     "Q", literal=True
 )
-IS_YEAR = ~PERIOD.str.contains("-", literal=True)
+IS_YEAR = ~KEYED.str.contains("-", literal=True)
 
 
 def by_month(
@@ -166,7 +168,7 @@ def by_month(
 def by_year(*, national_balance_sheet: pl.LazyFrame) -> pl.LazyFrame:
     rows = national_balance_sheet.filter(
         pl.col("series_id").is_in(list(BALANCE_SHEET)), IS_YEAR
-    ).select("series_id", year=PERIOD.cast(pl.Int64), value="value")
+    ).select("series_id", year=KEYED.cast(pl.Int64), value=VALUE)
     return _named(rows=rows, series=BALANCE_SHEET)
 
 
@@ -175,8 +177,8 @@ def _months(*, table: pl.LazyFrame, series: Mapping[str, StrEnum]) -> pl.LazyFra
     # figure of three months is kept at the month the ONS writes it at
     return table.filter(pl.col("series_id").is_in(list(series)), IS_MONTH).select(
         "series_id",
-        month=(PERIOD + "-01").str.to_date("%Y-%m-%d"),
-        value="value",
+        month=(KEYED + "-01").str.to_date("%Y-%m-%d"),
+        value=VALUE,
     )
 
 

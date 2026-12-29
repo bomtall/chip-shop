@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.derive.uk_economy import Holding, Indicator
+from fryer.ui.charts import OTHER
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -17,10 +18,10 @@ BY_YEAR = "derived.balance_sheet_by_year"
 PERCENT = 0.01
 THOUSAND = 1_000
 MILLION = 1_000_000
-OTHER = "Other"
 
 # The series each chart draws, by the name it is shown by, in the order of
-# the palette's slots
+# the palette's slots; one drawn on two charts takes one slot on both, so
+# keeps its colour
 PRICES: Mapping[Indicator, str] = {
     Indicator.CPIH_RATE: "CPIH",
     Indicator.CPI_RATE: "CPI",
@@ -32,9 +33,10 @@ GOODS_AND_SERVICES: Mapping[Indicator, str] = {
     Indicator.CPI_CORE_RATE: "Without energy, food, alcohol and tobacco",
 }
 # The divisions that hold energy, food and the services most bought, drawn
-# apart; every other division's part, and the rounding, is Other
+# apart, each by the ONS's name; every other division's part, and the
+# rounding, is Other. The CPI's housing leaves out owner occupiers' costs
 CONTRIBUTIONS: Mapping[Indicator, str] = {
-    Indicator.HOUSING_CONTRIBUTION: "Housing",
+    Indicator.HOUSING_CONTRIBUTION: "Housing and household services",
     Indicator.FOOD_CONTRIBUTION: "Food and soft drinks",
     Indicator.TRANSPORT_CONTRIBUTION: "Transport",
     Indicator.RESTAURANTS_CONTRIBUTION: "Restaurants and hotels",
@@ -52,11 +54,12 @@ RETAIL: Mapping[Indicator, str] = {
     Indicator.RETAIL_VOLUME: "Volume",
     Indicator.RETAIL_VALUE: "Value",
 }
-# What factories pay and charge, and what shops charge for goods
+# What shops charge for goods, first as it is in GOODS_AND_SERVICES, and
+# what factories pay and charge
 PRODUCERS: Mapping[Indicator, str] = {
+    Indicator.CPI_GOODS_RATE: "Consumer prices of goods",
     Indicator.PPI_INPUT_RATE: "Producers' input prices",
     Indicator.PPI_OUTPUT_RATE: "Producers' output prices",
-    Indicator.CPI_GOODS_RATE: "Consumer prices of goods",
 }
 SECTORS: Mapping[Holding, str] = {
     Holding.HOUSEHOLDS: "Households",
@@ -79,6 +82,9 @@ PAY_SERIES, TREND_SERIES = "Real regular pay", "Its 2000 to 2007 trend"
 # The months a line is fitted to, at the fewest
 LINE = 2
 TEN_YEARS = 10
+# A year's balance sheet is of its end, so a month before its December is
+# of the year before
+DECEMBER = 12
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -239,6 +245,14 @@ def tightest(*, curve: pl.DataFrame) -> Tightest | None:
     )
 
 
+@dataclass(frozen=True, kw_only=True)
+class Growth:
+    # A constant growth fitted to the logarithm of pay: where it is in
+    # January 2000, and how far it rises a month
+    start: float
+    monthly: float
+
+
 def pay_trend(*, by_month: pl.LazyFrame, since: date) -> pl.DataFrame:
     # Real regular pay and the trend of its months before 2008, a constant
     # growth fitted to them by least squares, carried on; without two months
@@ -247,19 +261,19 @@ def pay_trend(*, by_month: pl.LazyFrame, since: date) -> pl.DataFrame:
     held = pay.filter(pl.col("month") >= since).select(
         "month", series=pl.lit(PAY_SERIES), pay="value"
     )
-    fitted = _growth(pay=pay.filter(pl.col("month") < TREND_ENDS))
-    if fitted is None:
+    growth = _growth(pay=pay.filter(pl.col("month") < TREND_ENDS))
+    if growth is None:
         return held
-    start, growth = fitted
+    since_2000 = _months_since_2000(month=pl.col("month"))
     trend = held.select(
         "month",
         series=pl.lit(TREND_SERIES),
-        pay=(start + growth * _months_since_2000(month=pl.col("month"))).exp(),
+        pay=(growth.start + growth.monthly * since_2000).exp(),
     )
     return pl.concat([held, trend]).sort("month", "series")
 
 
-def _growth(*, pay: pl.DataFrame) -> tuple[float, float] | None:
+def _growth(*, pay: pl.DataFrame) -> Growth | None:
     # The intercept and slope of the logarithm of pay against its month
     if pay.height < LINE:
         return None
@@ -269,22 +283,27 @@ def _growth(*, pay: pl.DataFrame) -> tuple[float, float] | None:
     )
     month, logged = pl.col("month"), pl.col("logged")
     slope = pl.cov(month, logged) / month.var()
-    fitted = fit.select(start=logged.mean() - slope * month.mean(), growth=slope)
-    return fitted.row(0)
+    fitted = fit.select(start=logged.mean() - slope * month.mean(), monthly=slope)
+    row = fitted.row(0, named=True)
+    return Growth(start=row["start"], monthly=row["monthly"])
 
 
 def _months_since_2000(*, month: pl.Expr) -> pl.Expr:
     return (month.dt.year() - 2000) * 12 + month.dt.month() - 1
 
 
-def trend_gap(*, trend: pl.DataFrame, month: date) -> float | None:
-    # Real pay against its trend at a month, as a share of the trend; None
-    # where the trend or the pay is not drawn there
-    at = trend.filter(pl.col("month") == month)
-    values = dict(zip(at["series"], at["pay"], strict=True))
-    if not {PAY_SERIES, TREND_SERIES} <= set(values):
+def trend_gap(*, by_month: pl.LazyFrame, month: date) -> float | None:
+    # Real pay against its trend at a month, as a share of the trend, worked
+    # out whichever year the charts start at; None where the pay is not held
+    # then, or no trend is fitted
+    at = pay_trend(by_month=by_month, since=month).filter(pl.col("month") == month)
+    pay, trend = (
+        at.filter(pl.col("series") == series)["pay"]
+        for series in (PAY_SERIES, TREND_SERIES)
+    )
+    if pay.is_empty() or trend.is_empty():
         return None
-    return values[PAY_SERIES] / values[TREND_SERIES] - 1
+    return pay.item() / trend.item() - 1
 
 
 def sectors(*, by_year: pl.LazyFrame, since: int) -> pl.DataFrame:
@@ -307,28 +326,44 @@ def sectors(*, by_year: pl.LazyFrame, since: int) -> pl.DataFrame:
 
 @dataclass(frozen=True, kw_only=True)
 class NetWorth:
-    # The newest year's balance sheet, in pounds
+    # A year's balance sheet, in pounds
     year: int
     total: float
     households: float
     land_share: float
 
 
-def net_worth(*, by_year: pl.LazyFrame) -> NetWorth | None:
-    held = by_year.filter(
-        pl.col("indicator").is_in([Holding.NET_WORTH, Holding.HOUSEHOLDS, Holding.LAND])
-    ).collect()
-    if held.is_empty():
+def net_worth(*, by_year: pl.LazyFrame, month: date) -> NetWorth | None:
+    # The newest year ended by the month, of those holding the total, the
+    # households' part and land; None of none
+    ended = by_year.filter(
+        pl.col("year") <= (month.year if month.month == DECEMBER else month.year - 1)
+    )
+    newest = (
+        _holding(frame=ended, holding=Holding.NET_WORTH, name="total")
+        .join(
+            _holding(frame=ended, holding=Holding.HOUSEHOLDS, name="households"),
+            on="year",
+        )
+        .join(_holding(frame=ended, holding=Holding.LAND, name="land"), on="year")
+        .sort("year")
+        .tail(1)
+        .collect()
+    )
+    if newest.is_empty():
         return None
-    newest = held.filter(pl.col("year") == pl.col("year").max())
-    year = newest["year"].item(0)
-    values = dict(newest.select("indicator", "value").iter_rows())
-    total = values[Holding.NET_WORTH] * MILLION
+    row = newest.row(0, named=True)
     return NetWorth(
-        year=year,
-        total=total,
-        households=values[Holding.HOUSEHOLDS] * MILLION,
-        land_share=values[Holding.LAND] * MILLION / total,
+        year=row["year"],
+        total=row["total"] * MILLION,
+        households=row["households"] * MILLION,
+        land_share=row["land"] / row["total"],
+    )
+
+
+def _holding(*, frame: pl.LazyFrame, holding: Holding, name: str) -> pl.LazyFrame:
+    return frame.filter(pl.col("indicator") == holding).select(
+        "year", pl.col("value").alias(name)
     )
 
 
