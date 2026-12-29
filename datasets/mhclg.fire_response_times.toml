@@ -1,0 +1,98 @@
+name = "mhclg.fire_response_times"
+description = "How long fire and rescue services in England took on average to reach a fire each financial year since 2010/11, from the call to the first vehicle's arrival and in its three parts, the call's handling, the crew's turnout and the drive, in days as Excel keeps a time, with how many fires each average is of, by type of fire and by area: England, each fire and rescue authority, the metropolitan and other authorities, and the authorities by how rural they are, the last year being the year so far, from the Ministry of Housing, Communities and Local Government's fire statistics data tables, its table FIRE1001; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/fire-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/fire-statistics-data-tables"
+
+# The workbook's sheet Data - annual holds the table from its first cell, a row
+# a year, type of fire and area. The sheet FIRE1001 shows it a year a column,
+# for the one area and part of the time picked from a list, so Data - annual
+# is read. Data - quarterly, of the years ending in each quarter, and the years
+# before 2010/11, on FIRE1001_historical, are not
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "FIRE1001"
+filename_suffix = ".xlsx"
+sheet = "Data - annual"
+header = "A1"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it, its last year one quarter longer: the probe finds the new
+# workbook by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["financial_year", "fire_type", "area"]
+
+# April to March, as 2025/26. The last is the year so far, its quarters to the
+# latest release's, as 2026/27 holds April to June 2026 in the release of
+# October 2026
+[table.columns.financial_year]
+dtype = "str"
+source_name = "FINANCIAL_YEAR"
+
+# Primary fires, those in dwellings, houses and bungalows, flats and other
+# dwellings, other buildings, residential and not, road vehicles and outdoors,
+# and secondary fires, kept in lower case, so a type added fails the build
+[table.columns.fire_type]
+dtype = "str"
+source_name = "FIRE_TYPE"
+map = { "Primary" = "primary", "Dwellings" = "dwellings", "House/Bungalow" = "house/bungalow", "Flats" = "flats", "Other dwellings" = "other dwellings", "Other Buildings" = "other buildings", "Other Residential" = "other residential", "Non Residential" = "non residential", "Road Vehicles" = "road vehicles", "Other Outdoors" = "other outdoors", "Secondary Fires" = "secondary fires" }
+
+# England, an authority by its name, Metropolitan or Non-metropolitan, or a
+# class of how rural an authority is, as Majority rural
+[table.columns.area]
+dtype = "str"
+source_name = "LOCATION_CATEGORY"
+
+# The fires each average is of, some being left out, as the workbook's notes
+# say. Up to about 120,000 a year, England's secondary fires, so a file in
+# thousands is caught
+[table.columns.incidents]
+dtype = "i64"
+source_name = "INCIDENTS_INCLUDED"
+bounds = { maximum = [10_000, 1_000_000] }
+
+# Each a mean time in days, as Excel keeps a time, and as the sheet writes it,
+# styled as a number: 0.0063 is 9 minutes and 4 seconds. A release that styles
+# the times as times reads them as datetimes and fails the build, to be declared
+# again. Each is hashed to 15 significant digits, every digit a double holds
+# for certain, so it is kept as written
+
+# From the call to the first vehicle's arrival. Up to about 20 minutes, so a
+# file in minutes or seconds is caught
+[table.columns.total_response_time_days]
+dtype = "f64"
+source_name = "TOTAL_RESPONSE_TIME"
+digits = 15
+bounds = { maximum = [0.005, 0.05] }
+
+# From the call to the station being told
+[table.columns.call_handling_time_days]
+dtype = "f64"
+source_name = "CALL_HANDLING_TIME"
+digits = 15
+
+# From the station being told to the first vehicle leaving
+[table.columns.crew_turnout_time_days]
+dtype = "f64"
+source_name = "CREW_TURNOUT_TIME"
+digits = 15
+
+# From the first vehicle leaving to its arrival
+[table.columns.drive_time_days]
+dtype = "f64"
+source_name = "DRIVE_TIME"
+digits = 15

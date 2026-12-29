@@ -95,7 +95,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_fifteen_workbooks_a_govuk_page_attaches() -> None:
+def test_the_twenty_three_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "defra.bat_populations",
         "defra.wild_bird_populations",
@@ -112,6 +112,14 @@ def test_the_fifteen_workbooks_a_govuk_page_attaches() -> None:
         "dft.bus_journeys_by_region",
         "dft.local_bus_fares_index_quarterly",
         "dft.public_ev_chargers_by_region",
+        "mhclg.council_tax_receipts_by_year",
+        "mhclg.dwellings_started_and_completed_by_quarter",
+        "mhclg.fire_incidents_by_authority",
+        "mhclg.fire_incidents_by_nation",
+        "mhclg.fire_response_times",
+        "mhclg.planning_quality_county_decisions",
+        "mhclg.planning_quality_major_decisions",
+        "mhclg.planning_quality_non_major_decisions",
     ]
 
 
@@ -377,3 +385,81 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
     assert content != read_golden(asset=asset).content[KEY]
+
+
+# MHCLG's tables of an authority, each naming it and giving its code
+BY_AUTHORITY = [
+    asset
+    for asset in WORKBOOKS
+    if asset.startswith("mhclg.")
+    and "authority_code" in declared_table(asset=asset).columns
+]
+FIRE_INCIDENTS = "mhclg.fire_incidents_by_authority"
+RESPONSE_TIMES = "mhclg.fire_response_times"
+ENGLAND = "England"
+# The planning quality tables, each of a kind of decision, which each count's
+# header names
+COUNTY = "mhclg.planning_quality_county_decisions"
+PLANNING = {
+    "mhclg.planning_quality_major_decisions": "major",
+    COUNTY: "county",
+    "mhclg.planning_quality_non_major_decisions": "non-major",
+}
+KIND = "<kind>"
+
+
+@pytest.mark.parametrize("asset", BY_AUTHORITY)
+def test_no_authority_of_an_mhclg_fixture_is_real(asset: str) -> None:
+    built = every_key(asset=asset)
+
+    assert all(each.startswith(FAKE_NAME) for each in built["authority"])
+    assert all(each[1:3] == FAKE_CODE for each in built["authority_code"])
+
+
+def test_the_response_times_group_authorities_as_the_incidents_class_them() -> None:
+    # An area is England, an authority, or a class of authorities, written as
+    # the incidents' table writes each class before keeping it in lower case
+    columns = declared_table(asset=FIRE_INCIDENTS).columns
+    classes = {ENGLAND}
+    for name in ("metropolitan", "urban_rural"):
+        codes = columns[name].map
+        assert codes is not None
+        classes |= set(codes)
+    areas = set(every_key(asset=RESPONSE_TIMES)["area"])
+
+    assert classes <= areas
+    assert all(each in classes or each.startswith(FAKE_NAME) for each in areas)
+
+
+def _planning_columns(*, asset: str) -> dict[str, tuple[dict[str, object], str]]:
+    # Each column as declared, beside its header with the kind of decision it
+    # names put aside; but for what it reads as none, which only the county
+    # table holds back
+    kind = PLANNING[asset]
+    return {
+        name: (
+            column.model_dump(exclude={"source_name", "nulls"}),
+            (column.source_name or name).lower().replace(kind, KIND),
+        )
+        for name, column in declared_table(asset=asset).columns.items()
+    }
+
+
+def test_each_planning_quality_table_declares_its_columns_alike() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the others
+    first, *rest = (_planning_columns(asset=asset) for asset in PLANNING)
+
+    for columns in rest:
+        assert columns == first
+
+
+def test_only_the_county_planning_table_keys_an_authority_by_its_name_too() -> None:
+    # As it lists an authority twice in a quarter, under two spellings of its
+    # name, each with figures of its own, which its fixture does too
+    pairs = every_key(asset=COUNTY).select("authority_code", "quarter")
+
+    assert pairs.is_duplicated().any()
+    for asset in PLANNING:
+        key = declared_table(asset=asset).primary_key
+        assert ("authority" in key) == (asset == COUNTY), asset
