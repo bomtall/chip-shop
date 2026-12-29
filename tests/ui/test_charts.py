@@ -325,7 +325,7 @@ def test_category_bars_stack_their_series_square_ended_with_a_legend() -> None:
 
 
 RATE = Measure(column="rate", title="Rate", unit=Unit.SHARE)
-POINTS = Measure(column="points", title="Points", unit=Unit.TENTHS)
+POINTS = Measure(column="points", title="Points", unit=Unit.POINTS)
 PARTS = pl.DataFrame(
     {
         "month": [date(2024, 1, 1)] * 2 + [date(2024, 2, 1)] * 2,
@@ -373,7 +373,7 @@ def test_monthly_bars_stack_each_series_in_its_order_with_a_tooltip() -> None:
     assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
         ("month", "%B %Y"),
         ("series", None),
-        ("points", ",.1f"),
+        ("points", ",.2f"),
     ]
 
 

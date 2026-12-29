@@ -164,7 +164,7 @@ def test_every_problem_is_listed_at_once(tmp_path: Path) -> None:
     )
     suites = "daily_series, monthly_series, yearly_series"
     assert problems[1:] == [
-        f"  table.columns.code.kind: zip is not a kind: {kinds}, northing",
+        f"  table.columns.code.kind: zip is not a kind: {kinds}, northing, share",
         f"  table.suites: weekly_series is not a suite: {suites}",
         (
             "  table.suites: weekly_series judge the event_date columns, and the"

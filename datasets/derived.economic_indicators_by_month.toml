@@ -38,12 +38,13 @@ primary_key = ["indicator", "month"]
 # economically active; vacancies, UNEM's AP2Y, thousands; and
 # unemployed_per_vacancy, JPC5.
 # claimants, BCJD, thousands claiming unemployment benefits in the month.
-# Average weekly earnings in Great Britain, each of the three months to the
-# month, written at the last one, as the ONS writes them: regular_pay_growth,
-# KAI9, per cent on a year before, without bonuses; total_pay_growth, KAC3,
-# with them; real_regular_pay_growth, A2FA, and real_total_pay_growth, A3WW,
-# each after CPIH's inflation; real_regular_pay, A2FC, pounds a week at 2015
-# prices, as CPIH, which deflates it, is 2015 = 100.
+# Average weekly earnings in Great Britain, seasonally adjusted. Its growth,
+# each of the three months to the month, written at the last one, as the ONS
+# writes them: regular_pay_growth, KAI9, per cent on a year before, without
+# bonuses; total_pay_growth, KAC3, with them; real_regular_pay_growth, A2FA,
+# and real_total_pay_growth, A3WW, each after CPIH's inflation. And
+# real_regular_pay, A2FC, of the month alone: pounds a week at 2015 prices,
+# as CPIH, which deflates it, is 2015 = 100.
 # Retail sales in Great Britain, seasonally adjusted: retail_volume, J5EK,
 # and retail_value, J5C4, indices of all retailing with fuel, their base year
 # 100; online_share, MS6Y, per cent of all retail sales but fuel's made online.

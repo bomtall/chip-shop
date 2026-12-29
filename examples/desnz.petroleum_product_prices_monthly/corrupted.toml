@@ -1,0 +1,112 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# GOV.UK's page for a file it does not hold, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_csv_in_the_workbooks_place"
+key = "all"
+# A few of the table's rows as CSV, which is no zip, so no workbook
+caught_by = [{ validator = "raw_workbook" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "the_sheet_renamed"
+key = "all"
+# 4.1.1 (Monthly), as its siblings are named 4.1.1 (Quarterly)
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_note_added_above_the_header"
+key = "all"
+# A line of notes more, which moves the header down a row, so the
+# declared cell holds the note, and the table's columns have no names
+build_error = "column B holds values in the table's rows, below B5, a blank cell of its header"
+
+[[variants]]
+name = "a_column_added_before_the_table"
+key = "all"
+# Which moves the table right, leaving the declared cell blank
+build_error = "the table's header starts at A5, which is blank"
+
+[[variants]]
+name = "a_column_renamed"
+key = "all"
+# Derv dropped from the diesel price's header
+build_error = "Derv: Diesel / ULSD (Pence per litre) [Note 1, 2] not in the table"
+
+[[variants]]
+name = "a_column_added"
+key = "all"
+# A product priced from now on, after the historic indices
+build_error = "the source has columns that are not declared: Biodiesel blend (Pence per litre)"
+
+[[variants]]
+name = "an_error_in_a_cell"
+key = "all"
+# #N/A in a price, which fastexcel would read as empty
+build_error = "1 cells of sheet 4.1.1, the first H12, hold an error"
+
+[[variants]]
+name = "a_price_marked_revised_as_text"
+key = "all"
+# The r written into the cell after the price, not into its number format
+build_error = "conversion from `str` to `f64` failed in column 'premium_unleaded_pence_per_litre'"
+
+[[variants]]
+name = "a_month_written_as_text"
+key = "all"
+# December 2026 typed as text, not entered as a date
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
+# The built key
+
+[[variants]]
+name = "a_month_given_twice"
+key = "all"
+# The latest month's row pasted twice
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_month_missing"
+key = "all"
+# April 2026's row deleted
+caught_by = [{ validator = "no_date_gaps", column_name = "month" }]
+
+[[variants]]
+name = "a_month_not_yet_begun"
+key = "all"
+# A row for January 2027, after the day it is judged
+caught_by = [{ validator = "not_in_the_future", column_name = "month" }]
+
+[[variants]]
+name = "every_price_in_pounds_a_litre"
+key = "all"
+caught_by = [
+    { validator = "maximum", column_name = "premium_unleaded_pence_per_litre" },
+    { validator = "maximum", column_name = "diesel_pence_per_litre" },
+]

@@ -1,24 +1,44 @@
 import html
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 import marimo as mo
 
 from fryer.cli.tables import timestamp
+from fryer.core.load import load_declaration
+from fryer.run.status import freshness
+from fryer.store.exported import exported
+from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
 from fryer.ui.charts import Unit
 from fryer.ui.html import code, html_table, shown
-from fryer.ui.written import figure_text, fine_percent, percent, pounds, tenths, whole
+from fryer.ui.published import Compared, compared
+from fryer.ui.snapshot import (
+    Published,
+    Snapshot,
+    newest_snapshot,
+    published,
+    read_of,
+)
+from fryer.ui.written import (
+    figure_text,
+    fine_percent,
+    hundredths,
+    percent,
+    pounds,
+    tenths,
+    whole,
+)
 from fryer.validate.drift import allowed_change
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
 
     import polars as pl
 
-    from fryer.core.declaration import Declaration, Key
+    from fryer.core.declaration import AssetName, Declaration, Key
     from fryer.run.output import AssetFreshness
-    from fryer.ui.published import Compared
-    from fryer.ui.snapshot import Published, Snapshot
 
 # What every subject dashboard shows of where its figures come from, so each
 # says its version as the plan asks of every page: the snapshot, when what it
@@ -27,6 +47,62 @@ if TYPE_CHECKING:
 
 # How a table writes a figure it has no value for
 NO_VALUE = "—"
+
+
+@dataclass(frozen=True, kw_only=True)
+class DashboardReads:
+    # What a subject dashboard reads of the newest snapshot, once a session:
+    # its aggregates as readers see them, in the order asked, never the rows
+    # they count; the declarations it gives the licences of; when each asset
+    # last changed; and the figures the aggregates are checked against.
+    # England's regions outlined, read as the aggregates are, are None where
+    # the snapshot holds no outlines, and the map is left out
+    snapshot: Snapshot
+    aggregates: tuple[Published, ...]
+    declarations: tuple[Declaration, ...]
+    freshness: tuple[AssetFreshness, ...]
+    compared: tuple[Compared, ...]
+    outlines: Published | None
+    areas: tuple[Area, ...] | None
+
+
+def dashboard_reads(
+    *, root: Path, datasets: Path, aggregates: Sequence[AssetName]
+) -> DashboardReads | None:
+    # root is an access class's tree, read through its ledger export and its
+    # objects; None until every aggregate is published
+    found = exported(root=root)
+    snapshot = newest_snapshot(exported=found)
+    if snapshot is None:
+        return None
+    held = [
+        published(root=root, exported=found, snapshot=snapshot, asset=asset)
+        for asset in aggregates
+    ]
+    shown_aggregates = tuple(each for each in held if each is not None)
+    if len(shown_aggregates) < len(aggregates):
+        return None
+    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
+    declarations = {
+        asset: load_declaration(path=datasets / f"{asset}.toml") for asset in aggregates
+    }
+    licensed = (
+        declarations
+        if outlines is None
+        else declarations
+        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
+    )
+    return DashboardReads(
+        snapshot=snapshot,
+        aggregates=shown_aggregates,
+        declarations=tuple(licensed.values()),
+        freshness=freshness(exported=found),
+        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        outlines=outlines,
+        areas=None
+        if outlines is None
+        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+    )
 
 
 class Params(Protocol):
@@ -70,7 +146,7 @@ def version_text(
         changed = fresh[each.asset]
         built = " and ".join(
             f"{code(text=asset)} {shown(text=keys_text(keys=keys))}"
-            for asset, keys in each.read.items()
+            for asset, keys in read_of(published=each).items()
         )
         lines.append(
             f"{code(text=each.asset)}: {shown(text=keys_text(keys=tuple(each.keys)))},"
@@ -181,7 +257,11 @@ def _written(*, value: float, unit: Unit) -> str:
         return fine_percent(value=value)
     if unit is Unit.TENTHS:
         return tenths(value=value)
-    return whole(value=int(value))
+    if unit is Unit.POINTS:
+        return hundredths(value=value)
+    # Rounded, as a chart's tooltip writes it, as a count can be an estimate
+    # of fractions, as DfT's adjusted severity is
+    return whole(value=round(value))
 
 
 def checked_section(*, compared: Sequence[Compared]) -> str:

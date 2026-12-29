@@ -62,9 +62,13 @@ class Unit(StrEnum):
     # A share written to hundredths of a point, as a policy rate set in
     # quarter points is, so 5.25% is never written 5.3%
     FINE_SHARE = auto()
-    # A measure written to a tenth, as years of life, deaths per 1,000, an
-    # index or percentage points are
+    # A measure written to a tenth, as years of life, deaths per 1,000 or an
+    # index are
     TENTHS = auto()
+    # Percentage points written to hundredths, as the ONS gives what each
+    # group of prices adds to a rate; never a share, which holds a fraction
+    # of one
+    POINTS = auto()
 
 
 # d3's formats, with the pound as the currency the chart's locale gives. A
@@ -78,6 +82,7 @@ _AXIS_FORMAT: Mapping[Unit, str] = {
     # Not ~s, which writes a half as 500m; with a precision, as without one
     # Vega picks one from the ticks and writes 200 as 2e+2
     Unit.TENTHS: ",.6~g",
+    Unit.POINTS: ",.6~g",
 }
 _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$,.0f",
@@ -85,6 +90,7 @@ _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.SHARE: ".1%",
     Unit.FINE_SHARE: ".2%",
     Unit.TENTHS: ",.1f",
+    Unit.POINTS: ",.2f",
 }
 # Months are shown as people write them
 MONTH_FORMAT = "%B %Y"

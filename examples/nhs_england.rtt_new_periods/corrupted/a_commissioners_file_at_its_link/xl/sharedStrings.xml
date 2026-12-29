@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="62" uniqueCount="62">
+<si><t>Title:</t></si>
+<si><t>New Referral to Treatment (RTT) Periods</t></si>
+<si><t>Summary:</t></si>
+<si><t>Number of new monthly Referral to Treatment (RTT) periods during the month.</t></si>
+<si><t>Period:</t></si>
+<si><t>October 2026</t></si>
+<si><t>Source:</t></si>
+<si><t>NHS England: monthly RTT data collection</t></si>
+<si><t>Basis:</t></si>
+<si><t>Provider</t></si>
+<si><t>Published:</t></si>
+<si><t>10th December 2026</t></si>
+<si><t>Revised:</t></si>
+<si><t>N/A</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Provider Level Data</t></si>
+<si><t>Region Code</t></si>
+<si><t>Provider Code</t></si>
+<si><t>Provider Name</t></si>
+<si><t>Treatment Function Code</t></si>
+<si><t>Treatment Function</t></si>
+<si><t>Number of new RTT clock starts during the month</t></si>
+<si><t>0Y1</t></si>
+<si><t>0A1</t></si>
+<si><t>FIXTURE NORTH HOSPITALS NHS FOUNDATION TRUST</t></si>
+<si><t>C_100</t></si>
+<si><t>General Surgery Service</t></si>
+<si><t>C_110</t></si>
+<si><t>Trauma and Orthopaedic Service</t></si>
+<si><t>X02</t></si>
+<si><t>Other - Medical Services</t></si>
+<si><t>C_999</t></si>
+<si><t>Total</t></si>
+<si><t>0Y2</t></si>
+<si><t>0B2</t></si>
+<si><t>FIXTURE SOUTH COMMUNITY HEALTHCARE NHS TRUST</t></si>
+<si><t>Independent Sector Provider</t></si>
+<si><t>0Z9</t></si>
+<si><t>FIXTURE INDEPENDENT CLINIC LIMITED</t></si>
+<si><t>Commissioner</t></si>
+<si><t>National Level Data</t></si>
+<si><t>Regional Level Data</t></si>
+<si><t>Region Name</t></si>
+<si><t>FIXTURE NORTH COMMISSIONING REGION</t></si>
+<si><t>FIXTURE SOUTH COMMISSIONING REGION</t></si>
+<si><t>System Level Data</t></si>
+<si><t>ICB Code</t></si>
+<si><t>ICB Name</t></si>
+<si><t>0Q1</t></si>
+<si><t>NHS FIXTURE NORTH INTEGRATED CARE BOARD</t></si>
+<si><t>0Q3</t></si>
+<si><t>NHS FIXTURE SOUTH INTEGRATED CARE BOARD</t></si>
+<si><t>Commissioner Level Data</t></si>
+<si><t>Org Code</t></si>
+<si><t>Org Name</t></si>
+<si><t>0QA</t></si>
+<si><t>NHS FIXTURE NORTH ICB - 0QA</t></si>
+<si><t>0QB</t></si>
+<si><t>NHS FIXTURE SOUTH ICB - 0QB</t></si>
+</sst>

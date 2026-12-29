@@ -5,11 +5,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.core.period import Step, key_of, period_on
+from fryer.core.sheet_layout import layout_of
 from fryer.fetch.errors import FetchError
 from fryer.fetch.listing import offered as listing_offers
 from tests.examples.golden import (
@@ -17,15 +19,20 @@ from tests.examples.golden import (
     DATASETS,
     EXAMPLES,
     LISTING,
+    RAW,
     collected,
     declaration,
+    declared_source,
     declared_table,
     every_key,
     fixtures,
     offered,
 )
+from tests.examples.zipped import served
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fryer.core.declaration import Key
 
 AE = "nhs_england.ae_attendances_and_emergency_admissions"
@@ -38,6 +45,18 @@ FAKE_NAME = "FIXTURE"
 ENGLAND = "TOTAL"
 UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
 NOVEMBER = f"{UPLOADS}/2026/12/November-2026-CSV-fixture.csv"
+# The referral to treatment measures, each by how its file's name starts
+RTT = {
+    "nhs_england.rtt_incomplete_pathways": "Incomplete-Provider",
+    "nhs_england.rtt_admitted_pathways": "Admitted-Provider",
+    "nhs_england.rtt_non_admitted_pathways": "NonAdmitted-Provider",
+    "nhs_england.rtt_new_periods": "New-Periods-Provider",
+}
+PROVIDERS = "nhs_england.virtual_wards_by_provider"
+VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
+WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
+# England's row of the virtual ward workbooks, its region and codes -
+ENGLANDS = {"-", "ENGLAND*", "England"}
 
 
 def _listing(*, asset: str) -> str:
@@ -194,3 +213,127 @@ def test_pages_that_name_no_month_fail_the_listing() -> None:
         _offers(asset=AE, text=text)
 
     assert "links to no file named as a month key" in str(raised.value)
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
+    built = every_key(asset=asset)
+    # A treatment function's code is the national list's, as C_100, not an
+    # organisation's
+    codes = [
+        name
+        for name in built.columns
+        if name.endswith("_code") and not name.startswith("treatment")
+    ]
+    names = [
+        name for name in built.columns if name.endswith("_name") or name == "region"
+    ]
+
+    for name in codes:
+        assert all(
+            each in ENGLANDS or each.startswith(FAKE_CODE) for each in built[name]
+        )
+    for name in names:
+        assert all(each in ENGLANDS or FAKE_NAME in each for each in built[name])
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
+    table = declared_table(asset=asset)
+    layout = layout_of(source=declared_source(asset=asset))
+    for raw in fixtures(asset=asset).values():
+        header = read_sheet_table(path=served(raw=raw, into=tmp_path), layout=layout)
+
+        assert header.collect_schema().names() == list(table.source_names().values())
+
+
+@pytest.mark.parametrize(("asset", "file"), RTT.items())
+def test_each_rtt_listing_offers_its_own_measures_months_from_its_start(
+    asset: str, file: str
+) -> None:
+    # Not the other measures' files of the same months, the commissioners', the
+    # zips of CSV files or the months of 2025-26
+    offers = _offers(asset=asset, text=_listing(asset=asset))
+
+    assert set(offers) == _months(
+        first=_Month(year=2026, month=4), last=_Month(year=2026, month=10)
+    )
+    assert all(f"/{file}-" in url for url in offers.values())
+
+
+def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:
+    # Not the national time series of each year, or the months of 2025-26
+    provider, icb = (
+        _offers(asset=asset, text=_listing(asset=asset)) for asset in VIRTUAL_WARDS
+    )
+
+    assert set(provider) == _months(
+        first=_Month(year=2026, month=4), last=_Month(year=2026, month=11)
+    )
+    assert provider == icb
+
+
+def test_a_provider_renamed_in_the_month_is_given_under_both_names() -> None:
+    month = collected(
+        asset=PROVIDERS, key="2026-10", raw=fixtures(asset=PROVIDERS)["2026-10"]
+    )
+    renamed = month.filter(month["provider_code"] == "0F6")
+
+    assert renamed["provider_name"].to_list() == [
+        "FIXTURE RIVER COMMUNITY HEALTH AND CARE NHS TRUST",
+        "FIXTURE MARSH COMMUNITY HEALTH NHS TRUST",
+    ]
+    assert renamed["capacity"].to_list() == [35, 0]
+
+
+@pytest.mark.parametrize("asset", VIRTUAL_WARDS)
+def test_an_occupancy_past_the_capacity_or_not_reported_is_null(asset: str) -> None:
+    built = every_key(asset=asset)
+    unread = built.filter(built["occupancy"].is_null())
+
+    assert unread.height
+    assert all(
+        patients > capacity or not capacity
+        for patients, capacity in unread.select("patients", "capacity").iter_rows()
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Copy:
+    # A part of one example that another holds too, as the source serves both
+    # one file: an example reads its fixture from its own folder alone, so
+    # each holds a copy, and the copies are held alike
+    asset: str
+    of: str
+    part: str
+
+    def named(self) -> str:
+        return f"{self.asset}-{self.part}"
+
+
+FIRST_RTT, *OTHER_RTT = RTT
+# The RTT measures' listing, and both virtual ward tables' listing and workbooks
+COPIES = [
+    *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
+    *(
+        _Copy(asset=VIRTUAL_WARDS[1], of=PROVIDERS, part=part)
+        for part in (LISTING, RAW)
+    ),
+]
+
+
+def _held(*, path: Path) -> dict[str, bytes]:
+    # A file's bytes, or those of each file in a folder, by its path there
+    if path.is_file():
+        return {path.name: path.read_bytes()}
+    files = sorted(each for each in path.rglob("*") if each.is_file())
+    return {each.relative_to(path).as_posix(): each.read_bytes() for each in files}
+
+
+@pytest.mark.parametrize("copy", COPIES, ids=[each.named() for each in COPIES])
+def test_examples_of_one_source_file_hold_the_same_copy(copy: _Copy) -> None:
+    # So a copy edited alone, as for a new month or a cell put right, fails
+    # here rather than leave the other example testing another file
+    held = _held(path=EXAMPLES / copy.asset / copy.part)
+
+    assert held == _held(path=EXAMPLES / copy.of / copy.part)

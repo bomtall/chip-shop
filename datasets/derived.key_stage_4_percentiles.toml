@@ -69,35 +69,35 @@ digits = 15
 # English and maths
 [table.columns.engmath_5]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 [table.columns.engmath_4]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 # Each the share of the year's ranked schools below the school, those tied
 # with it counted half; null for a school not ranked, or with no value
 [table.columns.attainment8_percentile]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 [table.columns.progress8_percentile]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 [table.columns.engmath_5_percentile]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 [table.columns.engmath_4_percentile]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 [[table.validators]]
 name = "allowed_values"
@@ -112,21 +112,34 @@ name = "null_rate"
 params = { column = "region_code", maximum = 0.01 }
 
 # The DfE's national figures, of every state-funded school, special schools
-# among them. The school figures count fewer pupils, 628,366 in 2025/26
-# against the 632,560 published, and none of a school whose results are held
-# back or not applicable, so on the real data they give 46.93 against 46.2,
-# 46.58 against 45.9 in 2023/24, and 47.14% against 46.3%. Within a point of
-# each, which still holds the mainstream schools alone, 47.56 and 47.83%, and
-# for the share every school counted, independent ones too, 44.18%. The
-# example's one key is the real data's, so it is made to give these figures
+# among them, each the mean of every pupil the DfE counts. The mean here is of
+# the pupils of the schools whose figure is published, and leaves out two
+# groups who score far below the rest. On the real data, key 2.0.2, it is of
+# 621,117 of the 632,560 pupils of 2025/26. Left out are the 7,249 pupils of
+# the special schools whose figures are not applicable or held back, whom the
+# DfE's 3.0 for all 16,467 pupils of special schools puts at about 0.1; and
+# 4,194 pupils in no school's row, net: the DfE counts 616,093 in mainstream
+# schools, 4,195 more than the rows' 611,898, whom its 47.4 for those schools
+# puts at about 25, and it does not say why, less the one pupil of special
+# schools the rows hold beyond its 16,467. So the mean here is 46.93 against
+# 46.2, 46.58 against 45.9 in 2023/24, of 617,906 of 629,207 pupils, and 47.14%
+# against 46.3%, as the rows hold 292,816 of the DfE's 292,970 pupils with
+# grade 5 or above. Had every pupil left out scored nothing, each would be at
+# most 0.85 above its figure, or 0.90 with the figure's rounding, so each is
+# within 0.9 of a point, or of a percentage point, which still holds the
+# mainstream schools alone, 47.56 and 47.83%, and, for the share, every school
+# counted, independent ones too, 44.18%. The DfE's figures by type of school
+# are its data set National characteristics by school types, at
+# https://api.education.gov.uk/statistics/v1/data-sets/18e39901-7fe3-8372-8b2b-33f7ae1e1d12.
+# The example's one key is the real data's, so it is made to give these figures
 [[table.validators]]
 name = "published_mean"
-params = { key = "2.0.2", label = "The average Attainment 8 score of pupils in state-funded schools in 2025/26", column = "attainment8", weight = "pupils", where = ["year=2026", "sector=mainstream", "sector=special"], published = 46.2, max_change = 1, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "The average Attainment 8 score is 46.2 in 2026, which has increased from 46.1 by 0.1 since 2025 and decreased by 0.5 points from 46.7 in 2018/19." }
+params = { key = "2.0.2", label = "The provisional average Attainment 8 score of pupils in state-funded schools in 2025/26", column = "attainment8", weight = "pupils", where = ["year=2026", "sector=mainstream", "sector=special"], published = 46.2, max_change = 0.9, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "The average Attainment 8 score is 46.2 in 2026, which has increased from 46.1 by 0.1 since 2025 and decreased by 0.5 points from 46.7 in 2018/19." }
 
 [[table.validators]]
 name = "published_mean"
-params = { key = "2.0.2", label = "The average Attainment 8 score of pupils in state-funded schools in 2023/24, in Table 1's row Average Attainment 8 score, column 2023/24", column = "attainment8", weight = "pupils", where = ["year=2024", "sector=mainstream", "sector=special"], published = 45.9, max_change = 1, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "Table 1: 'Key stage 4 accountability metrics in all state-funded schools by geography and all pupil characteristics' in England between 2018/19 and 2025/26" }
+params = { key = "2.0.2", label = "The average Attainment 8 score of pupils in state-funded schools in 2023/24, in Table 1's row Average Attainment 8 score, column 2023/24", column = "attainment8", weight = "pupils", where = ["year=2024", "sector=mainstream", "sector=special"], published = 45.9, max_change = 0.9, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "Table 1: 'Key stage 4 accountability metrics in all state-funded schools by geography and all pupil characteristics' in England between 2018/19 and 2025/26" }
 
 [[table.validators]]
 name = "published_mean"
-params = { key = "2.0.2", label = "The share of pupils in state-funded schools with grade 5 or above in English and maths in 2025/26", column = "engmath_5", weight = "pupils", where = ["year=2026", "sector=mainstream", "sector=special"], published = 0.463, max_change = 0.01, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "46.3% of pupils achieved a grade 5 or higher in both English and Maths." }
+params = { key = "2.0.2", label = "The provisional share of pupils in state-funded schools with grade 5 or above in English and maths in 2025/26", column = "engmath_5", weight = "pupils", where = ["year=2026", "sector=mainstream", "sector=special"], published = 0.463, max_change = 0.009, change = "amount", source = "https://explore-education-statistics.service.gov.uk/find-statistics/key-stage-4-performance/2025-26", quote = "46.3% of pupils achieved a grade 5 or higher in both English and Maths." }

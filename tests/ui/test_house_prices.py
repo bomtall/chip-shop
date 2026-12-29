@@ -7,7 +7,6 @@ from fryer.derive.house_prices import BAND
 from fryer.ui import house_prices as prices
 from fryer.ui.charts import OTHER
 from fryer.ui.house_prices import (
-    ENGLAND_AND_WALES,
     STANDARD,
     Fall,
     YearInNumbers,
@@ -15,21 +14,17 @@ from fryer.ui.house_prices import (
     in_numbers,
     monthly_means,
     monthly_sales,
-    name_of,
     outside_sales,
     property_series,
-    region_choices,
     regional_medians,
     shown_bands,
     steepest_fall,
     yearly_medians,
     yearly_series,
 )
+from fryer.ui.regions import ENGLAND_AND_WALES
+from tests.derive.regions import EAST_MIDLANDS, LONDON, SCOTLAND, WALES
 
-LONDON, WALES, EAST_MIDLANDS = "E12000007", "W92000004", "E12000004"
-# Where the directory places the few sales on the border it puts outside
-# England and Wales
-SCOTLAND = "S92000003"
 ADDITIONAL = "additional_price_paid_entry"
 # Synthetic sales as the aggregates count them
 BY_REGION = pl.LazyFrame(
@@ -92,19 +87,6 @@ BY_BAND = pl.LazyFrame(
         "sales": [1, 1, 10, 30, 2, 4, 5, 1],
     }
 )
-
-
-def test_a_region_is_named_as_the_ons_names_it_or_else_by_its_code() -> None:
-    assert name_of(region=LONDON) == "London"
-    assert name_of(region="E12999001") == "E12999001"
-
-
-def test_england_and_wales_is_chosen_first_and_the_rest_by_code() -> None:
-    assert region_choices(regions=[WALES, LONDON, WALES]) == {
-        "England and Wales": ENGLAND_AND_WALES,
-        "London": LONDON,
-        "Wales": WALES,
-    }
 
 
 def test_no_region_outside_england_and_wales_is_offered() -> None:

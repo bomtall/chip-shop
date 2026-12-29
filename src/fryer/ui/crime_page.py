@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 import marimo as mo
@@ -6,10 +7,8 @@ import polars as pl
 
 from fryer.core.load import load_declaration
 from fryer.run.code import table_of
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import crime
-from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
+from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import (
     Measure,
     Titled,
@@ -21,30 +20,41 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
-from fryer.ui.house_prices import REGION_NAMES, name_of, region_choices, year_options
-from fryer.ui.html import shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import percent, whole
+from fryer.ui.html import code, shown
+from fryer.ui.regions import (
+    ENGLAND_AND_WALES,
+    REGION_NAMES,
+    name_of,
+    region_choices,
+    year_options,
+)
+from fryer.ui.written import count_of, percent, plural
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from fryer.core.declaration import Declaration
+    from fryer.core.declaration import Declaration, Table
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Street crime in England and Wales"
 # The address's query names the view, so it can be bookmarked or sent
 REGION, TYPE, YEAR = "region", "type", "year"
-CRIMES = Measure(column="crimes", title="Crimes", unit=Unit.COUNT)
-PER_DAY = Measure(column="per_day", title="Crimes a day", unit=Unit.COUNT)
-# The Home Office's study of the seasons in recorded crime, whose method the
-# seasonal factors follow, and its warning, quoted
+# What the page counts: crimes, and incidents of anti-social behaviour, which
+# is no crime, so is not called one
+CRIME, INCIDENT = "crime", "incident"
+# Hird and Ruparel's study of the seasons in recorded crime for the Home
+# Office, Online Report 02/07, which measured them with X11ARIMA on five
+# years of months; quoted for what it says of some types' seasons alone, as
+# the page's measure is a simpler one
 SEASONS = (
     "https://popcenter.asu.edu/sites/g/files/litvpz3631/files/problems/"
     "bicycle_theft/PDFs/Hird_Ruparel_2007.pdf"
@@ -53,6 +63,44 @@ MONTH_LENGTHS = (
     "the seasonal peaks and troughs could simply be due to the varying number"
     " of days in months"
 )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Words:
+    # police.uk's words for each label of a type of crime and of a force
+    types: dict[str, str]
+    forces: dict[str, str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class CountedAs:
+    # What the type picked counts, as text says it: crimes, or incidents of
+    # anti-social behaviour, and after them the type, if one is picked
+    noun: str
+    of_type: str
+
+
+# Every crime, anti-social behaviour left out
+EVERY_CRIME = CountedAs(noun=CRIME, of_type="")
+
+
+class Coverage(StrEnum):
+    # How much of a year is held here: all twelve months; the months
+    # police.uk has published so far of the newest, a month at a time; or
+    # some months of an older one, as 2013 holds only December, the first
+    # key's, though each archive holds the 36 months to it, as a key reads
+    # its own month alone
+    WHOLE = auto()
+    SO_FAR = auto()
+    IN_PART = auto()
+
+
+# The months of the year picked, as its text says them
+COVERAGE_WORDS: Mapping[Coverage, str] = {
+    Coverage.WHOLE: "published",
+    Coverage.SO_FAR: "published so far",
+    Coverage.IN_PART: "read here",
+}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -79,65 +127,52 @@ class StreetCrime:
 
 
 def street_crime(*, root: Path, datasets: Path) -> StreetCrime | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until every aggregate is published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
+    # None until every aggregate is published
+    reads = dashboard_reads(root=root, datasets=datasets, aggregates=crime.AGGREGATES)
+    if reads is None:
         return None
-    by_region, by_lsoa, by_outcome = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in crime.AGGREGATES
-    )
-    if by_region is None or by_lsoa is None or by_outcome is None:
-        return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in crime.AGGREGATES
-    }
-    shown_with = (
-        dict(declarations)
-        if outlines is None
-        else declarations
-        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
-    )
-    held = by_region.frame.select(
-        pl.col("month").dt.year().unique().implode(),
-        pl.col("region_code").unique().implode(),
-    ).collect()
-    words = _words(datasets=datasets)
+    by_region, by_lsoa, by_outcome = reads.aggregates
+    held = by_region.frame.select(pl.col("region_code").unique()).collect()
+    words = words_of(datasets=datasets)
     return StreetCrime(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         by_region=by_region,
         by_lsoa=by_lsoa,
         by_outcome=by_outcome,
-        declarations=tuple(shown_with.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
-        types=words["crime_type"],
-        forces=words["reported_by"],
-        regions=region_choices(regions=held["region_code"][0]),
-        years=year_options(years=held["month"][0]),
-        outlines=outlines,
-        areas=None
-        if outlines is None
-        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
+        types=words.types,
+        forces=words.forces,
+        regions=region_choices(regions=held["region_code"], whole=ENGLAND_AND_WALES),
+        # Every year any aggregate publishes a key of, so a year whose key of
+        # one a check holds is offered, and the page says what it lacks
+        years=year_options(
+            years={
+                int(key)
+                for aggregate in (by_region, by_lsoa, by_outcome)
+                for key in aggregate.keys
+            }
+        ),
+        outlines=reads.outlines,
+        areas=reads.areas,
     )
 
 
-def _words(*, datasets: Path) -> dict[str, dict[str, str]]:
-    # Each label of a type and a force as police.uk writes it, from the base
-    # table's declaration, which maps police.uk's words to the labels
+def words_of(*, datasets: Path) -> Words:
+    # From the base table's declaration, which maps police.uk's words to the
+    # labels
     table = table_of(
         declaration=load_declaration(path=datasets / f"{crime.STREET_CRIME}.toml")
     )
-    return {
-        column: {
-            label: word for word, label in (table.columns[column].map or {}).items()
-        }
-        for column in ("crime_type", "reported_by")
-    }
+    return Words(
+        types=_words(table=table, column="crime_type"),
+        forces=_words(table=table, column="reported_by"),
+    )
+
+
+def _words(*, table: Table, column: str) -> dict[str, str]:
+    return {label: word for word, label in (table.columns[column].map or {}).items()}
 
 
 def region_picker(
@@ -173,10 +208,13 @@ class Picked:
     year: int
     region_name: str
     type_name: str
-    counted: str
-    # What the year lacks while police.uk is still publishing it, said
-    # wherever the page draws it; None for a year it has published whole
-    so_far: str | None
+    counted: CountedAs
+    # The months of the year the crimes are counted from, those its key of
+    # derived.street_crime_by_region was built from; None where that key is
+    # not published. And whether it is the newest year, which police.uk may
+    # still be publishing
+    months: int | None
+    newest: bool
 
 
 def street_crime_page(
@@ -192,14 +230,17 @@ def street_crime_page(
             f"{TITLE}\n\nNo street crime is published yet: it needs {aggregates}."
         )
     type_name = crime.name_of_type(crime_type=crime_type.value, types=street.types)
+    picked_year = int(year.value)
     picked = Picked(
         region=region.value,
         crime_type=crime_type.value,
-        year=int(year.value),
+        year=picked_year,
         region_name=name_of(region=region.value),
         type_name=type_name,
         counted=counted_as(crime_type=crime_type.value, type_name=type_name),
-        so_far=so_far(street=street, year=int(year.value)),
+        months=months_built(published=street.by_region, year=picked_year),
+        # The years are newest first
+        newest=picked_year == int(street.years[0]),
     )
     return mo.vstack(
         [
@@ -210,33 +251,89 @@ def street_crime_page(
     )
 
 
-def so_far(*, street: StreetCrime, year: int) -> str | None:
-    # Only the newest year is still being published; an older one short of
-    # months, as the first archive's, is whole as police.uk holds it
-    if year != int(street.years[0]):
-        return None
-    months = crime.months_published(by_region=street.by_region.frame, year=year)
+def months_built(*, published: Published, year: int) -> int | None:
+    # The months of the year an aggregate's key of it was built from, by the
+    # ledger, so a key readers see an older version of, as a check holds the
+    # newest, is said by its own; None where no key of the year is published
+    inputs = published.built_from.get(str(year))
+    return None if inputs is None else len(inputs.get(crime.STREET_CRIME, ()))
+
+
+def not_published(*, asset: str, year: int) -> str:
+    # Said where the page would draw an aggregate's year, so a key a check
+    # holds, or one not built yet, is not read as a year with none in it
+    return (
+        f"Key {year} of {code(text=asset)} is not published here, as a check may"
+        " hold it, so nothing of it is shown."
+    )
+
+
+def coverage_of(*, months: int, newest: bool) -> Coverage:
     if months >= crime.YEAR_OF_MONTHS:
+        return Coverage.WHOLE
+    return Coverage.SO_FAR if newest else Coverage.IN_PART
+
+
+def shortfall(*, year: int, months: int, newest: bool) -> str | None:
+    # What a year short of months lacks, said wherever the page draws it;
+    # None of a whole year
+    coverage = coverage_of(months=months, newest=newest)
+    if coverage == Coverage.WHOLE:
         return None
-    return published_so_far(year=year, months=months)
+    held = count_of(value=months, noun="month")
+    if coverage == Coverage.SO_FAR:
+        return f"{year} holds only the {held} police.uk has published so far"
+    return (
+        f"{year} holds only the {held} of it read here, though police.uk"
+        " publishes the whole year"
+    )
 
 
-def published_so_far(*, year: int, months: int) -> str:
-    # police.uk publishes a year a month at a time
-    return f"{year} holds only the {months} months police.uk has published so far"
+def _after(*, picked: Picked, asset: str, months: int) -> str:
+    # After a subtitle of the year picked, drawn from an aggregate whose key
+    # of it was built from months of it. Where those are not the months the
+    # crimes above are counted from, as when a check holds the newest
+    # version of one aggregate, it says which months each was built from
+    if picked.months is not None and months != picked.months:
+        return (
+            f"; from the {count_of(value=months, noun='month')} of {picked.year}"
+            f" key {picked.year} of {asset} was built from, not the"
+            f" {picked.months} of {crime.BY_REGION}'s"
+        )
+    short = shortfall(year=picked.year, months=months, newest=picked.newest)
+    return "" if short is None else f"; {short}"
 
 
-def _after(*, picked: Picked) -> str:
-    # After a subtitle of the year picked
-    return "" if picked.so_far is None else f"; {picked.so_far}"
-
-
-def counted_as(*, crime_type: str, type_name: str) -> str:
+def counted_as(*, crime_type: str, type_name: str) -> CountedAs:
     # Anti-social behaviour is no crime, so its incidents are not called so
     if crime_type == crime.ALL_CRIMES:
-        return "crimes"
-    counted = "incidents" if crime_type == crime.ASB else "crimes"
-    return f"{counted} of {type_name.lower()}"
+        return EVERY_CRIME
+    noun = INCIDENT if crime_type == crime.ASB else CRIME
+    return CountedAs(noun=noun, of_type=f" of {type_name.lower()}")
+
+
+def many(*, counted: CountedAs) -> str:
+    # As text says them, the type shown as HTML, as police.uk's words name it
+    return f"{plural(noun=counted.noun)}{shown(text=counted.of_type)}"
+
+
+def number_of(*, value: int, counted: CountedAs) -> str:
+    return f"{count_of(value=value, noun=counted.noun)}{shown(text=counted.of_type)}"
+
+
+def counted_measure(*, counted: CountedAs) -> Measure:
+    # The crimes of a chart, or the incidents, named as the type picked counts
+    return Measure(
+        column="crimes", title=plural(noun=counted.noun).capitalize(), unit=Unit.COUNT
+    )
+
+
+def per_day_measure(*, counted: CountedAs) -> Measure:
+    return Measure(
+        column="per_day",
+        title=f"{plural(noun=counted.noun).capitalize()} a day",
+        unit=Unit.COUNT,
+    )
 
 
 def _shown(*, street: StreetCrime, picked: Picked) -> list[object]:
@@ -286,16 +383,20 @@ def year_text(
     *, numbers: crime.YearInNumbers | None, picked: Picked, types: dict[str, str]
 ) -> str:
     heading = f"## {shown(text=picked.region_name)} in {picked.year}\n\n"
+    if picked.months is None:
+        return f"{heading}{not_published(asset=crime.BY_REGION, year=picked.year)}"
     if numbers is None:
         return (
-            f"{heading}No {shown(text=picked.counted)} in {picked.year} are"
+            f"{heading}No {many(counted=picked.counted)} in {picked.year} are"
             " published here."
         )
+    months = count_of(value=numbers.months, noun="month")
+    forces = count_of(value=numbers.forces, noun="force")
+    held = COVERAGE_WORDS[coverage_of(months=picked.months, newest=picked.newest)]
     counted = _counted(numbers=numbers, picked=picked, types=types)
-    published = "published" if picked.so_far is None else "published so far"
     return (
-        f"{heading}In the {numbers.months} months of {picked.year} {published}, by"
-        f" {numbers.forces} forces, {counted} {_against(numbers=numbers)}"
+        f"{heading}In the {months} of {picked.year} {held}, {forces} recorded"
+        f" {counted} {_against(numbers=numbers)}"
     )
 
 
@@ -303,23 +404,21 @@ def _counted(
     *, numbers: crime.YearInNumbers, picked: Picked, types: dict[str, str]
 ) -> str:
     asb = (
-        f"{whole(value=numbers.asb)} incidents of anti-social behaviour were"
-        " recorded, which police.uk lists with crimes, though none is one."
+        f"{count_of(value=numbers.asb, noun=INCIDENT)} of anti-social behaviour,"
+        " which police.uk lists with crimes, though none is one."
     )
     if picked.crime_type == crime.ASB:
         return asb
+    crimes = number_of(value=numbers.crimes, counted=picked.counted)
     if picked.crime_type != crime.ALL_CRIMES or numbers.commonest is None:
         return (
-            f"{whole(value=numbers.crimes)} {shown(text=picked.counted)} were"
-            " recorded,"
-            f" {percent(value=numbers.crimes / numbers.every)} of every crime"
-            f" there. Beside them, {asb}"
+            f"{crimes}, {percent(value=numbers.crimes / numbers.every)} of every"
+            f" crime there, and beside them {asb}"
         )
     commonest = shown(text=types[numbers.commonest.crime_type].lower())
     return (
-        f"{whole(value=numbers.crimes)} crimes were recorded, the commonest"
-        f" {commonest}, {percent(value=numbers.commonest.share)} of them. Beside"
-        f" them, {asb}"
+        f"{crimes}, the commonest {commonest},"
+        f" {percent(value=numbers.commonest.share)} of them, and beside them {asb}"
     )
 
 
@@ -336,13 +435,25 @@ def _against(*, numbers: crime.YearInNumbers) -> str:
     else:
         rose = "rose" if numbers.change > 0 else "fell"
         moved = f"{rose} {percent(value=abs(numbers.change))}"
+    months = count_of(value=numbers.months_compared, noun="month")
+    # Said plainly where the years share fewer than twelve, so a part is not
+    # read as a whole year
+    held = (
+        ""
+        if numbers.months_compared == crime.YEAR_OF_MONTHS
+        else ", all both years hold here"
+    )
+    forces = count_of(value=numbers.forces_compared, noun="force")
     return (
-        f"Against the same months of {before}, of the {numbers.forces_compared}"
-        f" forces that supplied every one of them in both years, they {moved}."
+        f"Against the same {months} of {before}{held}, of the {forces} that"
+        f" supplied every month compared in both years, they {moved}."
     )
 
 
 def _across_regions(*, street: StreetCrime, picked: Picked) -> list[object]:
+    # Nothing where the year text says the key is not published
+    if picked.months is None:
+        return []
     counts = crime.regional_counts(
         by_region=street.by_region.frame,
         year=picked.year,
@@ -367,12 +478,14 @@ def _across_regions(*, street: StreetCrime, picked: Picked) -> list[object]:
         area_map(
             areas=street.areas,
             frame=counts,
-            measure=CRIMES,
+            measure=counted_measure(counted=picked.counted),
             titled=Titled(
                 title=title,
                 subtitle=(
-                    "Crimes, not rates, as no population is declared here;"
-                    " Wales, not outlined, is in the table" + _after(picked=picked)
+                    f"{plural(noun=picked.counted.noun).capitalize()}, not rates,"
+                    " as no population is declared here; Wales, not outlined, is"
+                    " in the table"
+                    + _after(picked=picked, asset=crime.BY_REGION, months=picked.months)
                 ),
             ),
         ),
@@ -400,7 +513,7 @@ def _over_time(*, street: StreetCrime, picked: Picked) -> list[object]:
         monthly_lines(
             frame=by_type.frame,
             series=by_type.series,
-            measure=CRIMES,
+            measure=counted_measure(counted=EVERY_CRIME),
             titled=Titled(
                 title="Crimes each month",
                 subtitle=(
@@ -417,13 +530,14 @@ def _over_time(*, street: StreetCrime, picked: Picked) -> list[object]:
         monthly_lines(
             frame=lines,
             series=(crime.RECORDED, crime.TREND),
-            measure=PER_DAY,
+            measure=per_day_measure(counted=picked.counted),
             titled=Titled(
                 title=f"{picked.type_name}, a day, and the trend",
                 subtitle=(
-                    f"In {picked.region_name}, each month's crimes a day, so a"
-                    " short month is not a quiet one, and their centred"
-                    " average over the twelve months about it"
+                    f"In {picked.region_name}, each month's"
+                    f" {plural(noun=picked.counted.noun)} a day, so a short month"
+                    " is not a quiet one, and their centred average over the"
+                    " twelve months about it"
                 ),
             ),
         ),
@@ -438,11 +552,15 @@ def _over_time(*, street: StreetCrime, picked: Picked) -> list[object]:
 
 def seasons(*, days: pl.DataFrame, picked: Picked) -> list[object]:
     factors = crime.seasonal_factors(days=days)
+    counted = plural(noun=picked.counted.noun)
     method = (
-        "Each month's crimes a day are set against the trend through them, as"
-        f' the <a href="{SEASONS}">Home Office measured the seasons in recorded'
-        " crime</a>, counting a day so the months' lengths do not make a"
-        f" season, as it warned that &#8220;{MONTH_LENGTHS}&#8221;."
+        f"Each month's {counted} a day are divided by the trend through them,"
+        " the centred average of the twelve months about it, and each calendar"
+        " month's ratios are summed up by their median: a simpler measure than"
+        " the X11ARIMA adjustment of Hird and Ruparel's"
+        f' <a href="{SEASONS}">study of the seasons in recorded crime</a>, made'
+        " on five years of months. A day is counted, not a month, as that study"
+        f" said of some types that &#8220;{MONTH_LENGTHS}&#8221;."
     )
     if factors is None:
         return [
@@ -452,6 +570,7 @@ def seasons(*, days: pl.DataFrame, picked: Picked) -> list[object]:
                 " published here yet."
             )
         ]
+    rests_on = years_text(factors=factors)
     # The first in the year of months as far above or below
     high = factors.sort("above", descending=True, maintain_order=True).row(
         0, named=True
@@ -459,10 +578,11 @@ def seasons(*, days: pl.DataFrame, picked: Picked) -> list[object]:
     low = factors.sort("above", maintain_order=True).row(0, named=True)
     return [
         mo.md(
-            f"## The seasons\n\n{method} {shown(text=picked.type_name)} in"
-            f" {shown(text=picked.region_name)} is most above the trend in"
-            f" {high['category']}, by {percent(value=high['above'])}, and most"
-            f" below it in {low['category']}, by {percent(value=-low['above'])}."
+            f"## The seasons\n\n{method} Each month here rests on {rests_on}."
+            f" {shown(text=picked.type_name)} in {shown(text=picked.region_name)}"
+            f" is most above the trend in {high['category']}, by"
+            f" {percent(value=high['above'])}, and most below it in"
+            f" {low['category']}, by {percent(value=-low['above'])}."
         ),
         category_bars(
             frame=factors.with_columns(series=pl.lit("Against the trend")),
@@ -472,8 +592,8 @@ def seasons(*, days: pl.DataFrame, picked: Picked) -> list[object]:
             titled=Titled(
                 title=f"{picked.type_name} against the trend, by month",
                 subtitle=(
-                    f"In {picked.region_name}, the median of the years, scaled so"
-                    " the twelve months average the trend"
+                    f"In {picked.region_name}, each month's ratio to the trend in"
+                    f" {rests_on}, scaled so the twelve months average the trend"
                 ),
             ),
         ),
@@ -485,7 +605,30 @@ def seasons(*, days: pl.DataFrame, picked: Picked) -> list[object]:
     ]
 
 
+def years_text(*, factors: pl.DataFrame) -> str:
+    # How many years each calendar month's factor is of, as a median of one
+    # year is that year's ratio alone, which a month a force did not supply
+    # moves as far as it reads low
+    fewest, most = factors.select(
+        fewest=pl.col("years").min(), most=pl.col("years").max()
+    ).row(0)
+    if most == 1:
+        return "the one year it has a trend in"
+    years = (
+        count_of(value=most, noun="year")
+        if fewest == most
+        else f"{fewest} to {most} years"
+    )
+    return f"the median of the {years} it has a trend in"
+
+
 def _by_force(*, street: StreetCrime, picked: Picked) -> list[object]:
+    if picked.months is None:
+        return [
+            mo.md(
+                "## Forces\n\n" + not_published(asset=crime.BY_REGION, year=picked.year)
+            )
+        ]
     forces = crime.force_counts(
         by_region=street.by_region.frame,
         region=picked.region,
@@ -495,23 +638,25 @@ def _by_force(*, street: StreetCrime, picked: Picked) -> list[object]:
     )
     short = forces.frame.filter(pl.col("months") < forces.months).height
     named = shown(text=picked.region_name)
+    measure = counted_measure(counted=picked.counted)
     return [
         mo.md(
-            f"## Forces\n\n{forces.frame.height} forces recorded crimes or"
-            f" anti-social behaviour in {named} in {picked.year}, each placed by"
-            f" its LSOA; {short} of them supplied fewer than the {forces.months}"
-            " months the year holds there, as the table shows."
+            f"## Forces\n\n{count_of(value=forces.frame.height, noun='force')}"
+            f" recorded crimes or anti-social behaviour in {named} in"
+            f" {picked.year}, each placed by its LSOA; {short} of them supplied"
+            f" fewer than the {count_of(value=forces.months, noun='month')} the"
+            " year holds there, as the table shows."
         ),
         category_bars(
-            frame=forces.frame.with_columns(series=pl.lit(CRIMES.title)),
+            frame=forces.frame.with_columns(series=pl.lit(measure.title)),
             category="Force",
-            series=(CRIMES.title,),
-            measure=CRIMES,
+            series=(measure.title,),
+            measure=measure,
             titled=Titled(
                 title=f"{picked.type_name} by force in {picked.year}",
                 subtitle=(
                     f"In {picked.region_name}, by the force that recorded them"
-                    + _after(picked=picked)
+                    + _after(picked=picked, asset=crime.BY_REGION, months=picked.months)
                 ),
             ),
         ),
@@ -524,6 +669,14 @@ def _by_force(*, street: StreetCrime, picked: Picked) -> list[object]:
 
 
 def _concentrated(*, street: StreetCrime, picked: Picked) -> list[object]:
+    months = months_built(published=street.by_lsoa, year=picked.year)
+    if months is None:
+        return [
+            mo.md(
+                "## Where crime concentrates\n\n"
+                + not_published(asset=crime.BY_LSOA, year=picked.year)
+            )
+        ]
     held = crime.concentration(
         by_lsoa=street.by_lsoa.frame,
         region=picked.region,
@@ -542,7 +695,7 @@ def _concentrated(*, street: StreetCrime, picked: Picked) -> list[object]:
                 subtitle=(
                     f"In {picked.region_name}, as a share of every LSOA where"
                     " anything was recorded, the most concentrated first"
-                    + _after(picked=picked)
+                    + _after(picked=picked, asset=crime.BY_LSOA, months=months)
                 ),
             ),
         ),
@@ -556,10 +709,10 @@ def _concentrated(*, street: StreetCrime, picked: Picked) -> list[object]:
 
 def held_text(*, held: crime.Concentration, picked: Picked) -> str:
     of_type = crime.held_by(concentration=held, crime_type=picked.crime_type)
-    named = shown(text=picked.counted)
+    named = many(counted=picked.counted)
     areas = (
-        f"Of the {whole(value=held.lsoas)} LSOAs where anything was recorded in"
-        f" {shown(text=picked.region_name)} in {picked.year},"
+        f"Of the {count_of(value=held.lsoas, noun='LSOA')} where anything was"
+        f" recorded in {shown(text=picked.region_name)} in {picked.year},"
     )
     if of_type is None:
         return f"{areas} none had any {named}."
@@ -571,6 +724,16 @@ def held_text(*, held: crime.Concentration, picked: Picked) -> str:
 
 
 def _outcomes(*, street: StreetCrime, picked: Picked) -> list[object]:
+    about = (
+        "## Outcomes as first published\n\nEach crime's outcome as police.uk"
+        " first published its month, a month or so after it; later months"
+        " update it, which no key reads."
+    )
+    months = months_built(published=street.by_outcome, year=picked.year)
+    if months is None:
+        return [
+            mo.md(f"{about} {not_published(asset=crime.BY_OUTCOME, year=picked.year)}")
+        ]
     found = crime.outcomes(
         by_outcome=street.by_outcome.frame,
         region=picked.region,
@@ -578,23 +741,21 @@ def _outcomes(*, street: StreetCrime, picked: Picked) -> list[object]:
         crime_type=picked.crime_type,
         types=street.types,
     )
-    named = shown(text=picked.counted)
     if found.crimes:
         said = (
-            f" Of the {whole(value=found.crimes)} {named} with one,"
+            f" Of the {number_of(value=found.crimes, counted=picked.counted)} with"
+            " one,"
             f" {percent(value=found.shares.get(crime.UNDER_INVESTIGATION, 0))}"
             " were still under investigation, and"
             f" {percent(value=found.shares.get(crime.CHARGED, 0))} charged or at"
             " court."
         )
     else:
-        said = f" None of the {named} has an outcome here."
+        said = f" None of the {many(counted=picked.counted)} has an outcome here."
     return [
         mo.md(
-            f"## Outcomes as first published\n\nEach crime's outcome as police.uk"
-            " first published its month, a month or so after it; later months"
-            " update it, which no key reads. Anti-social behaviour has none, nor"
-            f" do British Transport Police's crimes.{said}"
+            f"{about} Anti-social behaviour has none, nor do British Transport"
+            f" Police's crimes.{said}"
         ),
         category_bars(
             frame=found.frame,
@@ -605,7 +766,7 @@ def _outcomes(*, street: StreetCrime, picked: Picked) -> list[object]:
                 title=f"Outcomes as first published in {picked.year}",
                 subtitle=(
                     f"In {picked.region_name}, each type's crimes by outcome"
-                    + _after(picked=picked)
+                    + _after(picked=picked, asset=crime.BY_OUTCOME, months=months)
                 ),
             ),
         ),

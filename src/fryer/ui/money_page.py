@@ -30,7 +30,14 @@ from fryer.ui.dashboard import (
 from fryer.ui.html import shown
 from fryer.ui.published import Compared, compared
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import fine_percent, month_text, percent, tenths, whole
+from fryer.ui.written import (
+    fine_percent,
+    hundredths,
+    month_text,
+    percent,
+    tenths,
+    whole,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -289,7 +296,7 @@ def property_text(*, cycle: m.PropertyCycle | None, named: str) -> str:
         side = "above" if cycle.credit_gap > 0 else "below"
         said += (
             " Credit to households and firms stood"
-            f" {tenths(value=abs(cycle.credit_gap))} points of GDP {side} its"
+            f" {hundredths(value=abs(cycle.credit_gap))} points of GDP {side} its"
             " long-run trend, the newest quarter given."
         )
     return said
@@ -348,7 +355,7 @@ def _credit(*, money: Money) -> list[object]:
         ),
         ranked_bars(
             frame=gaps,
-            measure=Measure(column="value", title="Points of GDP", unit=Unit.TENTHS),
+            measure=Measure(column="value", title="Points of GDP", unit=Unit.POINTS),
             reference=Reference(
                 value=m.FULL_BUFFER_GAP, label="The Basel Committee's full buffer"
             ),
@@ -363,7 +370,7 @@ def _credit(*, money: Money) -> list[object]:
         table_view(
             frame=gaps,
             title=f"Credit-to-GDP gaps in {when}",
-            units={"value": Unit.TENTHS},
+            units={"value": Unit.POINTS},
         ),
     ]
 
@@ -371,11 +378,13 @@ def _credit(*, money: Money) -> list[object]:
 def spread_text(*, spread: m.Spread | None) -> str:
     if spread is None:
         return ""
+    # Each rate in per cent, written as the share it is
     return (
-        f" The euro area's inflation peaked at {tenths(value=spread.euro_area)}%"
-        f" in {month_text(month=spread.month)}, when it was highest in"
-        f" {spread.highest}, {tenths(value=spread.highest_rate)}%, and lowest in"
-        f" {spread.lowest}, {tenths(value=spread.lowest_rate)}%."
+        f" The euro area's inflation peaked at"
+        f" {percent(value=spread.euro_area / 100)} in"
+        f" {month_text(month=spread.month)}, when it was highest in"
+        f" {spread.highest}, {percent(value=spread.highest_rate / 100)}, and lowest"
+        f" in {spread.lowest}, {percent(value=spread.lowest_rate / 100)}."
     )
 
 

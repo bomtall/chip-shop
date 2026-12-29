@@ -10,6 +10,7 @@ from fryer.run.status import freshness
 from fryer.store.exported import exported
 from fryer.ui import uk_economy as figures
 from fryer.ui.charts import (
+    OTHER,
     Measure,
     Titled,
     Unit,
@@ -28,7 +29,7 @@ from fryer.ui.dashboard import (
 )
 from fryer.ui.published import Compared, compared
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import month_text, percent, pounds, tenths, whole
+from fryer.ui.written import hundredths, month_text, percent, pounds, tenths, whole
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -45,7 +46,7 @@ TITLE = "# The UK economy"
 MONTH, SINCE = "month", "since"
 RATE = Measure(column="value", title="Rate over 12 months", unit=Unit.SHARE)
 GROWTH = Measure(column="value", title="Growth on a year before", unit=Unit.SHARE)
-POINTS = Measure(column="points", title="Percentage points", unit=Unit.TENTHS)
+POINTS = Measure(column="points", title="Percentage points", unit=Unit.POINTS)
 INDEX = Measure(column="value", title="Index", unit=Unit.TENTHS)
 WEEKLY_PAY = Measure(
     column="pay", title="Pounds a week, at 2015 prices", unit=Unit.POUNDS
@@ -58,8 +59,11 @@ VACANCIES = Measure(
     column="vacancy_rate", title="Vacancies, against the labour force", unit=Unit.SHARE
 )
 # How the ONS dates a figure of three months: the labour force survey's and
-# the vacancies' by their middle month, earnings' by their last
+# the vacancies' by their middle month, earnings' growth by their last
 CENTRED, ENDING = "in the three months centred on", "in the three months to"
+# How a rate over 12 months is dated, by its last month, as the bulletins
+# of consumer prices and of producer prices each write it
+OVER_12, OVER_THE_YEAR = "in the 12 months to", "over the year to"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -165,7 +169,7 @@ def _shown(*, economy: UkEconomy, month: date, since: date) -> list[object]:
         *_work(frame=frame, month=month, since=since),
         *_pay(frame=frame, month=month, since=since),
         *_trade(frame=frame, month=month, since=since),
-        *_balance_sheet(frame=economy.by_year.frame, since=since),
+        *_balance_sheet(frame=economy.by_year.frame, month=month, since=since),
         mo.md(checked_section(compared=economy.compared)),
         mo.md(
             "## Licence and attribution\n\n"
@@ -174,22 +178,28 @@ def _shown(*, economy: UkEconomy, month: date, since: date) -> list[object]:
     ]
 
 
-def rate_text(*, dated: figures.Dated | None, of: str) -> str:
+def rate_text(*, dated: figures.Dated, of: str) -> str:
     # A rate in per cent, as the ONS writes it, and the months it is of
-    if dated is None:
-        return "not yet published"
     return (
         f"{percent(value=dated.value * figures.PERCENT)} {of}"
         f" {month_text(month=dated.month)}"
     )
 
 
-def alongside(*, dated: figures.Dated | None, lead: date, of: str) -> str:
-    # A rate said beside another of the lead month, which names its month
-    # only where it is of another
-    if dated is not None and dated.month == lead:
-        return percent(value=dated.value * figures.PERCENT)
-    return rate_text(dated=dated, of=of)
+def moved(*, dated: figures.Dated | None, lead: date, of: str) -> str:
+    # How far one thing moved, by a rate in per cent, said after the thing,
+    # as the CPI or pay: a fall as a fall, the months the rate is of named
+    # where they are not the lead's, and a rate not yet published as missing
+    if dated is None:
+        return "has no rate published yet"
+    if dated.value == 0:
+        said = "did not change"
+    else:
+        way = "rose" if dated.value > 0 else "fell"
+        said = f"{way} by {percent(value=abs(dated.value) * figures.PERCENT)}"
+    if dated.month == lead:
+        return said
+    return f"{said} {of} {month_text(month=dated.month)}"
 
 
 def _charted(
@@ -221,25 +231,23 @@ def _lines(
 def prices_text(
     *, frame: pl.LazyFrame, month: date, drawn: pl.DataFrame, since: date
 ) -> str:
-    over = "in the 12 months to"
     cpi = figures.newest_at(by_month=frame, indicator=Indicator.CPI_RATE, month=month)
     if cpi is None:
         return f"## Prices\n\nNo CPI rate is published for {month_text(month=month)}."
     cpih, rpi = (
-        alongside(
+        moved(
             dated=figures.newest_at(by_month=frame, indicator=indicator, month=month),
             lead=cpi.month,
-            of=over,
+            of=OVER_12,
         )
         for indicator in (Indicator.CPIH_RATE, Indicator.RPI_RATE)
     )
     said = [
         (
-            f"In the 12 months to {month_text(month=cpi.month)}, consumer prices"
-            f" rose by {alongside(dated=cpi, lead=cpi.month, of=over)} by the CPI,"
-            f" by {cpih} by the CPIH, which counts the costs of owning a home"
-            f" too, and by {rpi} by the RPI, which the ONS keeps as a legacy"
-            " measure."
+            f"{OVER_12.capitalize()} {month_text(month=cpi.month)}, the Consumer"
+            f" Prices Index (CPI) {moved(dated=cpi, lead=cpi.month, of=OVER_12)};"
+            f" the CPIH, which counts the costs of owning a home too, {cpih}; and"
+            f" the RPI, which the ONS keeps as a legacy measure, {rpi}."
         )
     ]
     peak = figures.peak(frame=drawn, series=figures.PRICES[Indicator.CPI_RATE])
@@ -251,12 +259,12 @@ def prices_text(
     parts = [
         part
         for part in figures.parts_of(by_month=frame, month=cpi.month)
-        if part.name != figures.OTHER
+        if part.name != OTHER
     ]
     if parts:
         said.append(
-            f"{parts[0].name} added the most to it of the groups drawn apart,"
-            f" {tenths(value=parts[0].points)} percentage points."
+            f"{parts[0].name} added the most to the CPI's rate of the groups"
+            f" drawn apart, {hundredths(value=parts[0].points)} percentage points."
         )
     return "## Prices\n\n" + " ".join(said)
 
@@ -276,7 +284,7 @@ def _prices(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
         title="What made up the CPI's rate",
         subtitle=(
             "What each group added, in percentage points; household energy is"
-            " in housing, motor fuel in transport"
+            " in housing and household services, motor fuel in transport"
         ),
     )
     return [
@@ -293,7 +301,7 @@ def _prices(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
         *_charted(
             chart=monthly_bars(
                 frame=parts,
-                series=[*figures.CONTRIBUTIONS.values(), figures.OTHER],
+                series=[*figures.CONTRIBUTIONS.values(), OTHER],
                 measure=POINTS,
                 titled=made_up,
             ),
@@ -391,7 +399,7 @@ def _work(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
     ]
 
 
-def pay_text(*, frame: pl.LazyFrame, month: date, trend: pl.DataFrame) -> str:
+def pay_text(*, frame: pl.LazyFrame, month: date) -> str:
     said = []
     regular = figures.newest_at(
         by_month=frame, indicator=Indicator.REGULAR_PAY_GROWTH, month=month
@@ -400,24 +408,39 @@ def pay_text(*, frame: pl.LazyFrame, month: date, trend: pl.DataFrame) -> str:
         real = figures.newest_at(
             by_month=frame, indicator=Indicator.REAL_REGULAR_PAY_GROWTH, month=month
         )
-        grown = rate_text(dated=regular, of=f"on a year before {ENDING}")
-        after = alongside(dated=real, lead=regular.month, of=ENDING)
+        lead = regular.month
         said.append(
-            f"Regular pay, without bonuses, grew by {grown}, and by {after} after"
-            " inflation."
+            f"{ENDING.capitalize()} {month_text(month=lead)}, regular pay, without"
+            f" bonuses, {moved(dated=regular, lead=lead, of=ENDING)} on a year"
+            " before, and regular pay after inflation"
+            f" {moved(dated=real, lead=lead, of=ENDING)}."
         )
     pay = figures.newest_at(
         by_month=frame, indicator=Indicator.REAL_REGULAR_PAY, month=month
     )
-    gap = None if pay is None else figures.trend_gap(trend=trend, month=pay.month)
-    if pay is not None and gap is not None:
-        moved = "below" if gap < 0 else "above"
-        said.append(
-            f"At {pounds(value=pay.value)} a week at 2015 prices {ENDING}"
-            f" {month_text(month=pay.month)}, it was {percent(value=abs(gap))}"
-            f" {moved} where its growth from 2000 to 2007 would have taken it."
-        )
+    if pay is not None:
+        said.append(_trend_text(frame=frame, pay=pay))
     return " ".join(said)
+
+
+def _trend_text(*, frame: pl.LazyFrame, pay: figures.Dated) -> str:
+    # Real regular pay is of the month alone. Its trend is fitted to every
+    # month held, so it is said whichever year the charts start at
+    level = (
+        f"Regular pay after inflation was {pounds(value=pay.value)} a week at 2015"
+        f" prices in {month_text(month=pay.month)}"
+    )
+    gap = figures.trend_gap(by_month=frame, month=pay.month)
+    if gap is None:
+        return (
+            f"{level}; it has no trend, as too few of its months before 2008 are"
+            " held to fit one to."
+        )
+    side = "below" if gap < 0 else "above"
+    return (
+        f"{level}, {percent(value=abs(gap))} {side} where its growth from 2000 to"
+        " 2007 would have taken it."
+    )
 
 
 def _pay(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
@@ -426,7 +449,7 @@ def _pay(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
     )
     trend = figures.pay_trend(by_month=frame, since=since)
     return [
-        mo.md(pay_text(frame=frame, month=month, trend=trend)),
+        mo.md(pay_text(frame=frame, month=month)),
         *_lines(
             frame=growth,
             series=list(figures.PAY.values()),
@@ -489,12 +512,13 @@ def trade_text(*, frame: pl.LazyFrame, month: date) -> str:
         charged = figures.newest_at(
             by_month=frame, indicator=Indicator.PPI_OUTPUT_RATE, month=month
         )
+        lead = paid.month
         said.append(
-            f"Over the year to {month_text(month=paid.month)}, what manufacturers"
-            " paid for their materials and fuels rose by"
-            f" {percent(value=paid.value * figures.PERCENT)}, and what they"
-            " charged for what they made by"
-            f" {alongside(dated=charged, lead=paid.month, of='over the year to')}."
+            f"{OVER_THE_YEAR.capitalize()} {month_text(month=lead)}, what"
+            " manufacturers paid for their materials and fuels"
+            f" {moved(dated=paid, lead=lead, of=OVER_THE_YEAR)}, and what they"
+            " charged for what they made"
+            f" {moved(dated=charged, lead=lead, of=OVER_THE_YEAR)}."
         )
     return "## Shops and factories\n\n" + " ".join(said)
 
@@ -525,18 +549,23 @@ def _trade(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
             titled=Titled(
                 title="Factory and shop prices",
                 subtitle=(
-                    "What manufacturers paid and charged, and the CPI's rate for"
-                    " goods, over 12 months"
+                    "The CPI's rate for goods, and what manufacturers paid and"
+                    " charged, over 12 months"
                 ),
             ),
         ),
     ]
 
 
-def balance_text(*, worth: figures.NetWorth | None) -> str:
+def balance_text(*, worth: figures.NetWorth | None, month: date) -> str:
+    # Of the newest year ended by the month picked, as each other figure is
+    # the newest of it or before
     heading = "## The nation's balance sheet\n\n"
     if worth is None:
-        return f"{heading}No year of the balance sheet is published here."
+        return (
+            f"{heading}No year of the balance sheet published here ended by"
+            f" {month_text(month=month)}."
+        )
     return (
         f"{heading}At the end of {worth.year}, the UK's net worth was"
         f" {figures.trillions(value=worth.total)}, of which households held"
@@ -545,7 +574,7 @@ def balance_text(*, worth: figures.NetWorth | None) -> str:
     )
 
 
-def _balance_sheet(*, frame: pl.LazyFrame, since: date) -> list[object]:
+def _balance_sheet(*, frame: pl.LazyFrame, month: date, since: date) -> list[object]:
     held = figures.sectors(by_year=frame, since=since.year)
     titled = Titled(
         title="Net worth by sector",
@@ -555,7 +584,11 @@ def _balance_sheet(*, frame: pl.LazyFrame, since: date) -> list[object]:
         ),
     )
     return [
-        mo.md(balance_text(worth=figures.net_worth(by_year=frame))),
+        mo.md(
+            balance_text(
+                worth=figures.net_worth(by_year=frame, month=month), month=month
+            )
+        ),
         *_charted(
             chart=yearly_lines(
                 frame=held,

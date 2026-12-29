@@ -1,38 +1,38 @@
 import html
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import marimo as mo
 import polars as pl
 
 from fryer.core.load import load_declaration
-from fryer.derive.schools import PER_CENT, Headline, Sector
+from fryer.derive.schools import Headline, Sector
 from fryer.run.code import table_of
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import schools as ranks
-from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
+from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import Measure, Titled, Unit, area_map, yearly_lines
 from fryer.ui.dashboard import (
+    NO_VALUE,
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
-from fryer.ui.house_prices import name_of
 from fryer.ui.html import html_table, shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
+from fryer.ui.regions import name_of
 from fryer.ui.written import percent, whole
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Secondary schools in England"
 # The address's query names the view, so it can be bookmarked or sent
@@ -48,10 +48,12 @@ NO_PROGRESS = (
     " academic years as KS4 pupils in these years did not have KS2 assessments"
     " due to the COVID-19 pandemic."
 )
+# Of the national figures, and then of a school's, which can move further
 REVISED = (
     "The national figures usually change by no more than plus or minus one"
     " percentage point or one decimal point between provisional, revised and"
-    " final data."
+    " final data. Changes in the local authority and school level figures can"
+    " be slightly larger."
 )
 HELD_BACK = (
     "In the school level data on the school performance data website, any"
@@ -61,6 +63,11 @@ NOT_RANKED = (
     "only state-funded mainstream schools are ranked, as a special school's"
     " pupils sit other exams, and an independent school's figures leave out"
     " the certificates many of them take in place of GCSEs"
+)
+SMALL = (
+    "A school is ranked however few its pupils, so a small one's percentile"
+    " swings more by chance from year to year, and Progress 8 is ranked by its"
+    " score alone, without the confidence interval the DfE publishes with it."
 )
 
 
@@ -94,57 +101,25 @@ class Picked:
 
 
 def schools_view(*, root: Path, datasets: Path) -> Schools | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until both aggregates are published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
-        return None
-    percentiles, by_area = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in (ranks.PERCENTILES, ranks.BY_AREA)
+    # None until both aggregates are published
+    reads = dashboard_reads(
+        root=root, datasets=datasets, aggregates=(ranks.PERCENTILES, ranks.BY_AREA)
     )
-    if percentiles is None or by_area is None:
+    if reads is None:
         return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in (ranks.PERCENTILES, ranks.BY_AREA)
-    }
-    shown_declarations = (
-        dict(declarations)
-        if outlines is None
-        else declarations
-        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
-    )
+    percentiles, by_area = reads.aggregates
     return Schools(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         percentiles=percentiles,
         by_area=by_area,
         schools=ranks.newest_rows(root=root, published=percentiles),
         areas_ranked=ranks.newest_rows(root=root, published=by_area),
-        declarations=tuple(shown_declarations.values()),
-        freshness=freshness(exported=found),
-        compared=as_shares(
-            compared=compared(
-                exported=found, snapshot=snapshot, declarations=declarations
-            )
-        ),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
         types=_types(datasets=datasets),
-        outlines=outlines,
-        areas=None
-        if outlines is None
-        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
-    )
-
-
-def as_shares(*, compared: tuple[Compared, ...]) -> tuple[Compared, ...]:
-    # A figure of a measure the aggregates hold as a share of pupils is
-    # written as a share, as its quote gives it; no column kind says so
-    shares = {str(measure) for measure in PER_CENT}
-    return tuple(
-        replace(each, unit=Unit.SHARE) if each.figure.column in shares else each
-        for each in compared
+        outlines=reads.outlines,
+        areas=reads.areas,
     )
 
 
@@ -263,17 +238,25 @@ def ranked_text(*, view: Schools, picked: Picked) -> str:
         " otherwise, moves no school: one rises only by doing better than the"
         f" others. In {ranks.year_label(year=picked.year)},"
         f" {whole(value=ranked)} schools were ranked on {named}"
-        f"{if_provisional(view=view, year=picked.year)}."
+        f"{_if_provisional(view=view, years=(picked.year,))}."
     )
 
 
-def if_provisional(*, view: Schools, year: int) -> str:
-    # After what is said of one year, wherever the page draws it, as a
-    # school's figures say which they are: the DfE publishes a year's
-    # provisional figures first and revises them months later
-    if year not in ranks.provisional_years(schools=view.schools):
-        return ""
-    return ", by the provisional figures, to be revised"
+def provisional_text(*, years: Sequence[int]) -> str:
+    # What a year of provisional figures is said to be, wherever the page
+    # draws it, as a school's figures say which they are: the DfE publishes a
+    # year's figures provisional first and revises them months later
+    listed = " and ".join(f"{ranks.year_label(year=year)}'s" for year in years)
+    return f"{listed} figures are provisional, to be revised"
+
+
+def _if_provisional(*, view: Schools, years: Iterable[int]) -> str:
+    # After a title, a subtitle or a line of the years given
+    drawn = set(years)
+    held = [
+        year for year in ranks.provisional_years(schools=view.schools) if year in drawn
+    ]
+    return f"; {provisional_text(years=held)}" if held else ""
 
 
 def school_text(*, name: str, found: ranks.SchoolInYear | None, picked: Picked) -> str:
@@ -286,11 +269,11 @@ def school_text(*, name: str, found: ranks.SchoolInYear | None, picked: Picked) 
     if found.region is not None:
         where = f"{where}, in {shown(text=found.region)}"
     said = [f"In {where}, of the type the tables call {shown(text=found.school_type)}."]
+    if found.provisional:
+        said.append(f"{provisional_text(years=(picked.year,))}.")
     if found.pupils is not None:
-        figures = "provisional" if found.provisional else "final"
         said.append(
-            f"It had {whole(value=found.pupils)} pupils at the end of key stage 4,"
-            f" by the {figures} figures."
+            f"It had {whole(value=found.pupils)} pupils at the end of key stage 4."
         )
     said.append(_placed(found=found, picked=picked))
     return heading + " ".join(said)
@@ -311,9 +294,11 @@ def _placed(*, found: ranks.SchoolInYear, picked: Picked) -> str:
         )
     value = ranks.measure_text(measure=picked.measure, value=found.value)
     return (
-        f"Its {named} was {value},"
-        f" above {percent(value=found.percentile)} of the"
-        f" {whole(value=found.ranked)} schools ranked on it that year."
+        f"Its {named} was {value}, at a percentile of"
+        f" {percent(value=found.percentile)} among the {whole(value=found.ranked)}"
+        f" schools ranked on it that year: it did better than"
+        f" {whole(value=found.beaten)} of them, and as well as"
+        f" {whole(value=found.tied)} besides itself."
     )
 
 
@@ -333,6 +318,7 @@ def _school(*, view: Schools, picked: Picked) -> list[object]:
         measure=picked.measure,
     )
     named = ranks.MEASURE_NAMES[picked.measure]
+    own = view.schools.filter(pl.col("school_urn") == picked.urn).sort("year")
     return [
         mo.md(school_text(name=school.name, found=found, picked=picked)),
         yearly_lines(
@@ -344,20 +330,22 @@ def _school(*, view: Schools, picked: Picked) -> list[object]:
                 subtitle=(
                     "Beside its council's median and its region's; each year by"
                     " the summer of its exams, 2026 for 2025/26"
+                    + _if_provisional(view=view, years=path["year"])
                 ),
             ),
         ),
         table_view(
-            frame=_figures(view=view, urn=picked.urn, measure=picked.measure),
-            title="The school's figures each year",
+            frame=_figures(own=own, measure=picked.measure),
+            title="The school's figures each year"
+            + _if_provisional(view=view, years=own["year"]),
             units={},
         ),
     ]
 
 
-def _figures(*, view: Schools, urn: int, measure: Headline) -> pl.DataFrame:
-    # Written out, as a figure not published is shown as a dash
-    own = view.schools.filter(pl.col("school_urn") == urn).sort("year")
+def _figures(*, own: pl.DataFrame, measure: Headline) -> pl.DataFrame:
+    # The school's rows, written out, as a figure not published is shown as
+    # a dash
     column = ranks.percentile_of(measure=measure)
     return pl.DataFrame(
         {
@@ -383,7 +371,7 @@ def _figures(*, view: Schools, urn: int, measure: Headline) -> pl.DataFrame:
 
 
 def _or_dash(*, text: str | None) -> str:
-    return "—" if text is None else text
+    return NO_VALUE if text is None else text
 
 
 def _areas(*, view: Schools, picked: Picked) -> list[object]:
@@ -395,7 +383,10 @@ def _areas(*, view: Schools, picked: Picked) -> list[object]:
     heading = "## Councils and regions\n\n"
     if regions.is_empty():
         return [mo.md(f"{heading}No school was ranked on {named} in {year}.")]
-    text = heading + regions_text(regions=regions, named=named, year=year)
+    provisional = _if_provisional(view=view, years=(picked.year,))
+    text = heading + regions_text(
+        regions=regions, named=named, year=year, provisional=provisional
+    )
     region = ranks.listed(schools=view.schools, urn=picked.urn).region_code
     councils = ranks.council_medians(
         schools=view.schools,
@@ -410,42 +401,47 @@ def _areas(*, view: Schools, picked: Picked) -> list[object]:
             view=view,
             regions=regions,
             title=f"{named} by region in {year}",
-            year=picked.year,
+            provisional=provisional,
         ),
         table_view(
             frame=regions.select("region", "median", "schools"),
-            title=f"{named} by region in {year}",
+            title=f"{named} by region in {year}{provisional}",
             units={"median": Unit.SHARE, "schools": Unit.COUNT},
         ),
         table_view(
             frame=councils,
             title=f"{named} by council in {year}"
-            + ("" if region is None else f", in {name_of(region=region)}"),
+            + ("" if region is None else f", in {name_of(region=region)}")
+            + provisional,
             units={"median": Unit.SHARE, "schools": Unit.COUNT},
         ),
     ]
 
 
-def regions_text(*, regions: pl.DataFrame, named: str, year: str) -> str:
-    # The highest and the lowest, of two regions or more
+def regions_text(
+    *, regions: pl.DataFrame, named: str, year: str, provisional: str
+) -> str:
+    # The highest and the lowest, of two regions or more; provisional is what
+    # follows a line of the year, as _if_provisional gives it
     ordered = regions.sort("median", "code", descending=[True, False])
     top, bottom = ordered.row(0, named=True), ordered.row(-1, named=True)
     if ordered.height == 1:
         return (
             f"The median percentile on {named} in {year} of the ranked schools"
             f" of {shown(text=top['region'])}, the one region with any:"
-            f" {percent(value=top['median'])}."
+            f" {percent(value=top['median'])}{provisional}."
         )
     return (
         f"The median percentile of each region's ranked schools on {named} in"
         f" {year}: highest in {shown(text=top['region'])}, at"
         f" {percent(value=top['median'])}, and lowest in"
-        f" {shown(text=bottom['region'])}, at {percent(value=bottom['median'])}."
+        f" {shown(text=bottom['region'])}, at"
+        f" {percent(value=bottom['median'])}{provisional}."
     )
 
 
 def _map(
-    *, view: Schools, regions: pl.DataFrame, title: str, year: int
+    *, view: Schools, regions: pl.DataFrame, title: str, provisional: str
 ) -> list[object]:
     if view.areas is None:
         return [
@@ -464,8 +460,7 @@ def _map(
             titled=Titled(
                 title=title,
                 subtitle=(
-                    "The median percentile of the region's ranked schools"
-                    + if_provisional(view=view, year=year)
+                    f"The median percentile of the region's ranked schools{provisional}"
                 ),
             ),
         )
@@ -481,7 +476,7 @@ def persistence_text(*, view: Schools, measure: Headline, year: int) -> str:
             f"{heading}{named} is ranked in no two years running here, so no"
             " school's place on it can be followed from one year to the next."
         )
-    lines = "\n".join(f"- {_kept(each=each)}" for each in kept)
+    lines = "\n".join(f"- {_kept(view=view, each=each)}" for each in kept)
     shown_pair = next((each for each in kept if each.after == year), kept[-1])
     return (
         f"{heading}A school followed by its number, through the years it was"
@@ -490,7 +485,7 @@ def persistence_text(*, view: Schools, measure: Headline, year: int) -> str:
     )
 
 
-def _kept(*, each: ranks.Persistence) -> str:
+def _kept(*, view: Schools, each: ranks.Persistence) -> str:
     before = ranks.year_label(year=each.before)
     after = ranks.year_label(year=each.after)
     correlation = (
@@ -500,7 +495,8 @@ def _kept(*, each: ranks.Persistence) -> str:
     )
     return (
         f"{before} to {after}: of {whole(value=each.schools)} schools,{correlation}"
-        f" {percent(value=each.same_fifth)} stayed in the same fifth."
+        f" {percent(value=each.same_fifth)} stayed in the same fifth"
+        f"{_if_provisional(view=view, years=(each.before, each.after))}."
     )
 
 
@@ -516,14 +512,16 @@ def transitions_table(
         (
             row["fifth"],
             *(
-                "—" if row[fifth] is None else percent(value=row[fifth])
+                NO_VALUE if row[fifth] is None else percent(value=row[fifth])
                 for fifth in ranks.FIFTHS
             ),
         )
         for row in shares.iter_rows(named=True)
     ]
+    provisional = _if_provisional(view=view, years=(pair.before, pair.after))
     return (
-        f"Where the schools of each fifth in {before} were in {after}:\n\n"
+        f"Where the schools of each fifth in {before} were in {after}"
+        f"{provisional}:\n\n"
         + html_table(
             header=(
                 f"Fifth in {before}",
@@ -540,6 +538,7 @@ def caveats_text(*, view: Schools, picked: Picked) -> str:
         *_missing(view=view),
         *_provisional(view=view),
         _unranked(view=view, picked=picked),
+        SMALL,
         (
             "A school is followed by its unique reference number, which a"
             " school is given anew when it becomes an academy or changes as"
@@ -580,12 +579,8 @@ def _provisional(*, view: Schools) -> list[str]:
     years = ranks.provisional_years(schools=view.schools)
     if not years:
         return []
-    listed = " and ".join(ranks.year_label(year=year) for year in years)
     return [
-        (
-            f"The figures of {listed} are provisional, to be revised."
-            f" {_quoted(quote=REVISED, source=METHODOLOGY)}"
-        )
+        f"{provisional_text(years=years)}. {_quoted(quote=REVISED, source=METHODOLOGY)}"
     ]
 
 

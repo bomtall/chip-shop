@@ -1,0 +1,114 @@
+from dataclasses import dataclass
+
+import pytest
+
+from fryer.core.declaration import Source
+from fryer.fetch.errors import FetchError
+from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
+
+PREFIX, SUFFIX = "synthetic_use_", ".csv"
+PARAMS = {
+    "media_type": "text/csv",
+    "filename_prefix": PREFIX,
+    "filename_suffix": SUFFIX,
+}
+WANTED = Wanted.model_validate(PARAMS)
+PAGE = "https://www.example.org/synthetic-use"
+
+
+@dataclass(frozen=True, kw_only=True)
+class File:
+    # Anything offered under a filename will do
+    filename: str
+    url: str
+
+
+def _file(*, name: str) -> File:
+    return File(filename=name, url=f"https://files.example.org/{name}")
+
+
+def _source(*, fetch: str, params: dict[str, str]) -> Source:
+    return Source(
+        fetch=fetch,
+        url=PAGE,
+        hosts=("www.example.org",),
+        terms="Synthetic test data",
+        params=params,
+    )
+
+
+def test_the_one_file_so_named_is_chosen_whatever_else_is_offered() -> None:
+    one = _file(name=f"{PREFIX}2026.csv")
+    offered = [_file(name="synthetic_other_2026.csv"), one]
+
+    assert chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="attaches") == one
+
+
+@pytest.mark.parametrize(
+    ("offered", "named"),
+    [
+        pytest.param([_file(name="synthetic_other.csv")], "synthetic_other.csv"),
+        pytest.param([], "none", id="nothing offered"),
+    ],
+)
+def test_none_so_named_is_refused_naming_what_is_offered(
+    offered: list[File], named: str
+) -> None:
+    with pytest.raises(FetchError) as raised:
+        chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="holds")
+
+    assert (
+        f"{PAGE} holds no file named {PREFIX}...{SUFFIX}; the files it holds: {named}"
+    ) in str(raised.value)
+
+
+def test_more_than_one_so_named_is_refused_naming_them() -> None:
+    offered = [_file(name=f"{PREFIX}2025.csv"), _file(name=f"{PREFIX}2026.csv")]
+
+    with pytest.raises(FetchError) as raised:
+        chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="attaches")
+
+    assert (
+        f"{PAGE} attaches 2 files named {PREFIX}...{SUFFIX}, so which one a key reads"
+        f" is not known: {PREFIX}2025.csv, {PREFIX}2026.csv"
+    ) in str(raised.value)
+
+
+def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
+    params = {**PARAMS, "sheet": "Table_1", "header": "A5"}
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.prefix, wanted.sheet, wanted.header) == (PREFIX, "Table_1", "A5")
+
+
+@pytest.mark.parametrize(
+    ("model", "named"),
+    [
+        pytest.param(
+            Wanted,
+            "params.media_type, params.filename_prefix and params.filename_suffix,",
+            id="a file",
+        ),
+        pytest.param(
+            WantedTable,
+            "params.media_type, params.filename_prefix, params.filename_suffix,"
+            " params.sheet and params.header,",
+            id="a file's table",
+        ),
+    ],
+)
+def test_a_source_without_its_params_is_refused_naming_its_pattern_and_them(
+    model: type[Wanted], named: str
+) -> None:
+    source = _source(fetch="synthetic_pattern", params={"media_type": "text/csv"})
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=source, model=model)
+
+    assert f"synthetic_pattern needs {named} each text, and no others: " in str(
+        raised.value
+    )
+    assert model.SAYS in str(raised.value)

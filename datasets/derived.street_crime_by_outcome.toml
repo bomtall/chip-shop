@@ -36,3 +36,59 @@ dtype = "str"
 
 [table.columns.crimes]
 dtype = "i64"
+
+# No count of it adds up to the rows it was built from, so rows_conserved,
+# which its siblings are judged by, cannot judge it, and nothing is published
+# of outcomes as first published to set it against. Instead each outcome must
+# be one of police.uk's categories, as its API documents them at
+# https://data.police.uk/docs/method/outcomes-at-location/, as its street
+# files write the penalty notice, without "a", and as they wrote seven of
+# them until March 2014, the last seven: so a reader giving a crime with no
+# outcome an empty one rather than none, which would count anti-social
+# behaviour here, fails the key, as does a category police.uk adds, until the
+# dashboard places it in a group of outcomes. The street files of each
+# archive's own month, read for every quarter from December 2013 to
+# September 2025 and for January to May 2014, gave 33 of them, the older
+# seven only to March 2014, and court results, but "Court result
+# unavailable", only to June 2019; the real data, November 2025 to October
+# 2026, gave 14
+[[table.validators]]
+name = "allowed_values"
+params = { column = "last_outcome_category", allowed = [
+    "Under investigation",
+    "Investigation complete; no suspect identified",
+    "Unable to prosecute suspect",
+    "Suspect charged",
+    "Suspect charged as part of another case",
+    "Awaiting court outcome",
+    "Court result unavailable",
+    "Court case unable to proceed",
+    "Defendant sent to Crown Court",
+    "Defendant found not guilty",
+    "Offender sent to prison",
+    "Offender given suspended prison sentence",
+    "Offender given community sentence",
+    "Offender fined",
+    "Offender ordered to pay compensation",
+    "Offender given conditional discharge",
+    "Offender given absolute discharge",
+    "Offender deprived of property",
+    "Offender otherwise dealt with",
+    "Local resolution",
+    "Offender given a caution",
+    "Offender given a penalty notice",
+    "Offender given penalty notice",
+    "Offender given a drugs possession warning",
+    "Formal action is not in the public interest",
+    "Further action is not in the public interest",
+    "Further investigation is not in the public interest",
+    "Action to be taken by another organisation",
+    "Status update unavailable",
+    "No further action at this time",
+    "Offender imprisoned",
+    "Offender given community penalty",
+    "Offender sentenced as part of another case",
+    "Suspect sent to Crown Court",
+    "Suspect found not guilty",
+    "Offender required to pay compensation",
+] }

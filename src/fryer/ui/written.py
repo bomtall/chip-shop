@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+from fryer.ui.charts import MONTH_FORMAT
+
 if TYPE_CHECKING:
     from datetime import date
 
@@ -11,11 +13,24 @@ WRITTEN_WHOLE = 1_000
 
 
 def pounds(*, value: float) -> str:
-    return f"£{value:,.0f}"
+    # A sum below nothing, as a sector's net worth may be, has its sign before
+    # the pound, as -£5
+    sign = "-" if value < 0 else ""
+    return f"{sign}£{abs(value):,.0f}"
 
 
 def whole(*, value: int) -> str:
     return f"{value:,}"
+
+
+def count_of(*, value: int, noun: str) -> str:
+    # A count and what it counts, the noun as it is of one: 1 month, 2 months
+    return f"{whole(value=value)} {noun if value == 1 else plural(noun=noun)}"
+
+
+def plural(*, noun: str) -> str:
+    # Of the nouns a dashboard counts, each of which takes an s
+    return f"{noun}s"
 
 
 def percent(*, value: float) -> str:
@@ -32,6 +47,10 @@ def tenths(*, value: float) -> str:
     return f"{value:,.1f}"
 
 
+def hundredths(*, value: float) -> str:
+    return f"{value:,.2f}"
+
+
 def figure_text(*, value: float) -> str:
     # As a declaration writes it: a whole number with its thousands marked,
     # and a fraction to four significant digits
@@ -46,5 +65,5 @@ def times(*, value: float) -> str:
 
 
 def month_text(*, month: date) -> str:
-    # A month as people write it
-    return f"{month:%B %Y}"
+    # A month as people write it, as the charts' tooltips write it
+    return f"{month:{MONTH_FORMAT}}"

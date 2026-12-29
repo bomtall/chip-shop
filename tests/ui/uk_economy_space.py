@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from fryer.core.load import load_declaration
 from fryer.ui.uk_economy import BY_MONTH, BY_YEAR
 from tests.examples.golden import AFTER_EVERY_KEY, DATASETS, input_fixtures
+from tests.run.test_runner_ons_time_series import SERVED
 from tests.ui.dashboard_space import copied, dashboard_space, tagged
 
 if TYPE_CHECKING:
@@ -18,8 +19,6 @@ READ = {
     for read in load_declaration(path=DATASETS / f"{asset}.toml").reads
 }
 INPUTS = {read: input_fixtures(asset=asset, read=read) for read, asset in READ.items()}
-# As the ONS serves its files
-SERVED = "text/csv;charset=utf-8"
 
 
 def uk_economy_space(*, folder: Path) -> Path:
@@ -35,7 +34,7 @@ def uk_economy_space(*, folder: Path) -> Path:
 
 
 def _released() -> dict[str, list[Reply]]:
-    # Each dataset's one file at its url, the key in it
+    # Each dataset's one file at its url, the key in it, as the ONS serves it
     replies: dict[str, list[Reply]] = {}
     for read, keys in INPUTS.items():
         source = load_declaration(path=DATASETS / f"{read}.toml").source
@@ -43,6 +42,6 @@ def _released() -> dict[str, list[Reply]]:
         assert source.url is not None
         for key, path in keys.items():
             replies[source.url.replace("{key}", key)] = [
-                tagged(data=path.read_bytes(), media_type=SERVED)
+                tagged(data=path.read_bytes(), media_type=SERVED["content-type"])
             ]
     return replies

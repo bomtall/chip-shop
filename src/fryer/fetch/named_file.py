@@ -1,0 +1,105 @@
+from typing import TYPE_CHECKING, ClassVar, Protocol
+
+from pydantic import Field, ValidationError
+
+from fryer.core.frozen import FrozenModel
+from fryer.core.sheet_layout import HEADER, SHEET
+from fryer.fetch.errors import FetchError
+from fryer.fetch.http_file import MEDIA_TYPE
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from fryer.core.declaration import Source
+
+# The parameters a pattern that finds its file by its name reads beside
+# http_file's media_type: how the filename of the file a key reads starts and
+# ends, as a release writes its period between them, as in
+# elec_region_stacked_2005-2025.csv
+FILENAME_PREFIX = "filename_prefix"
+FILENAME_SUFFIX = "filename_suffix"
+
+
+class Wanted(FrozenModel):
+    # What a source says of the file its key reads, its params and no others,
+    # so a param the pattern does not read is not taken as read: the type the
+    # file is served as, so an error page is refused, and how its filename
+    # starts and ends, which stay as each release names the file anew
+    SAYS: ClassVar[str] = (
+        "the type its file is served as, and how the file's name starts and ends"
+    )
+    media_type: str = Field(alias=MEDIA_TYPE, min_length=1, strict=True)
+    prefix: str = Field(alias=FILENAME_PREFIX, min_length=1, strict=True)
+    suffix: str = Field(alias=FILENAME_SUFFIX, min_length=1, strict=True)
+
+    def fits(self, *, filename: str) -> bool:
+        # Long enough for both, so neither is read from the other's letters
+        return (
+            len(filename) >= len(self.prefix) + len(self.suffix)
+            and filename.startswith(self.prefix)
+            and filename.endswith(self.suffix)
+        )
+
+
+class WantedTable(Wanted):
+    # As Wanted, and where the file's table is, which the build reads and the
+    # fetch does not, but which a source of a workbook's table may not leave out
+    SAYS: ClassVar[str] = (
+        "the type its file is served as, how the file's name starts and ends, and"
+        " the sheet and first header cell of its table"
+    )
+    sheet: str = Field(alias=SHEET, min_length=1, strict=True)
+    header: str = Field(alias=HEADER, min_length=1, strict=True)
+
+
+def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
+    # Before a byte is fetched, so a source that does not say which file it
+    # reads asks nothing of the page
+    try:
+        return model.model_validate(source.params)
+    except ValidationError as error:
+        names = [f"params.{field.alias}" for field in model.model_fields.values()]
+        msg = (
+            f"{source.fetch} needs {', '.join(names[:-1])} and {names[-1]}, each"
+            f" text, and no others: {model.SAYS}: {error}"
+        )
+        raise FetchError(msg) from error
+
+
+class Named(Protocol):
+    # A file a page offers, by its name
+    @property
+    def filename(self) -> str: ...
+
+
+def chosen[File: Named](
+    *, offered: Sequence[File], wanted: Wanted, holder: str, verb: str
+) -> File:
+    """Choose the one file offered whose name is as wanted.
+
+    holder names what offers the files, as a page's url, and verb says how,
+    as attaches, so a refusal reads as the page does. None so named is
+    refused, naming the files offered, so a release that names its file anew
+    can be declared again without asking the page by hand, and more than one,
+    naming those, as which one a key reads is not for a run to guess.
+    """
+    fitting = [each for each in offered if wanted.fits(filename=each.filename)]
+    match fitting:
+        case [one]:
+            return one
+        case []:
+            msg = (
+                f"{holder} {verb} no file named {wanted.prefix}...{wanted.suffix};"
+                f" the files it {verb}: {_names(of=offered)}"
+            )
+        case _:
+            msg = (
+                f"{holder} {verb} {len(fitting)} files named"
+                f" {wanted.prefix}...{wanted.suffix}, so which one a key reads is"
+                f" not known: {_names(of=fitting)}"
+            )
+    raise FetchError(msg)
+
+
+def _names(*, of: Sequence[Named]) -> str:
+    return ", ".join(each.filename for each in of) or "none"

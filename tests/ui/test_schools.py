@@ -152,7 +152,7 @@ def test_each_year_is_read_from_the_newest_version_holding_it(tmp_path: Path) ->
         for key, frame in (("9.1.0", older), ("10.0.0", newer))
     }
     published = Published(
-        asset=ranks.PERCENTILES, keys=keys, frame=older.lazy(), read={}
+        asset=ranks.PERCENTILES, keys=keys, frame=older.lazy(), built_from={}
     )
 
     rows = ranks.newest_rows(root=tmp_path / ACCESS_CLASS, published=published)
@@ -232,7 +232,36 @@ def test_a_school_s_year_says_where_it_ranked_among_how_many() -> None:
         value=45.0,
         percentile=0.25,
         ranked=1,
+        beaten=0,
+        tied=0,
     )
+
+
+def test_a_school_s_year_counts_the_schools_it_did_better_than_and_as_well_as() -> None:
+    # Its percentile counts a tie and the school itself half, so the schools
+    # it did better than are counted besides; a school not ranked has none
+    level = SCHOOLS.with_columns(
+        pl.when(pl.col("year") == FIRST)
+        .then(pl.lit(50.0))
+        .otherwise(pl.col(Headline.ATTAINMENT8))
+        .alias(Headline.ATTAINMENT8)
+    )
+
+    ahead = _found(schools=SCHOOLS, urn=1, year=FIRST)
+    tied = _found(schools=level, urn=1, year=FIRST)
+    unranked = _found(schools=SCHOOLS, urn=3, year=NEWEST)
+
+    assert (ahead.ranked, ahead.beaten, ahead.tied) == (2, 1, 0)
+    assert (tied.ranked, tied.beaten, tied.tied) == (2, 0, 1)
+    assert (unranked.beaten, unranked.tied) == (0, 0)
+
+
+def _found(*, schools: pl.DataFrame, urn: int, year: int) -> ranks.SchoolInYear:
+    found = ranks.in_year(
+        schools=schools, urn=urn, year=year, measure=Headline.ATTAINMENT8, types=TYPES
+    )
+    assert found is not None
+    return found
 
 
 def test_a_school_with_no_row_of_the_year_has_none() -> None:

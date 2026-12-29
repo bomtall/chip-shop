@@ -30,6 +30,8 @@ class ColumnKind(StrEnum):
     # Metres east and north of the British National Grid's origin
     EASTING = auto()
     NORTHING = auto()
+    # A share of a whole, from 0 to 1, as a share of pupils or a percentile
+    SHARE = auto()
 
 
 # The kinds whose column is never null, as fryer.validate.kinds attaches
@@ -50,6 +52,7 @@ KIND_DTYPES: Mapping[ColumnKind, frozenset[DType]] = {
     ColumnKind.LONGITUDE: frozenset({DType.F64}),
     ColumnKind.EASTING: NUMBER_DTYPES,
     ColumnKind.NORTHING: NUMBER_DTYPES,
+    ColumnKind.SHARE: frozenset({DType.F64}),
 }
 
 
