@@ -46,7 +46,7 @@ def carried(*, frame: pl.LazyFrame, table: Table) -> pl.LazyFrame:
     # missing its period is not taken for a group, and fails the primary key
     grouped = pl.all_horizontal(pl.col(name).is_null() for name in SPANNED)
     # In the observations' order, which polars otherwise leaves to its threads
-    # once the frame is read from more than one file
+    # once the frame is read back from Parquet, as the zip's build gives it
     joined = frame.filter(grouped.not_()).join(
         _groups(rows=frame.filter(grouped), by=by),
         on=by,
