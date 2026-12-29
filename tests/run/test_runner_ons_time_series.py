@@ -134,3 +134,6 @@ def test_a_release_not_yet_replaced_is_only_asked_after(tmp_path: Path) -> None:
 
     assert again.results == ()
     assert routes.downloads() == []
+    # In each run, robots.txt, then the file two seconds after it, as the
+    # policy paces the ONS's site for every source
+    assert sleep.waits == [timedelta(seconds=2)] * 2
