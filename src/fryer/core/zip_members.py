@@ -25,10 +25,15 @@ MEMBER = "zip_member"
 ROW = "zip_row"
 ADDED = (MEMBER, ROW)
 # Limits on what is read from one zip, so that a zip bomb, or a zip of very
-# many small members, cannot fill the disk it is read onto. Far above any
-# source's key: a month of police crime is 44 members and about 120 MB
+# many small members, cannot fill the disk it is read onto. Far above most
+# sources' keys: a month of police crime is 44 members and about 120 MB. The
+# largest, BIS's locational banking statistics, is one member of 18.1 GB, so
+# the members may hold as much as one download may be, 32 GiB, which the disk
+# a run writes to must already have room for. Not read from the policy, which
+# limits the bytes fetched, not those a zip unpacks to, and which a build
+# would then reach, so its code hash would move with how fetches are paced
 MOST_MEMBERS = 1_000
-MOST_BYTES = 16 * 2**30
+MOST_BYTES = 32 * 2**30
 # What the standard library reads with nothing added
 METHODS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 # The general purpose flags of a member the standard library does not read:

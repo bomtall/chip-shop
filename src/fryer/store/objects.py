@@ -21,6 +21,19 @@ DATA = "data.parquet"
 # batches fall, which varies from run to run, and the same rows would be
 # written as different bytes
 ROW_GROUP_SIZE = 100_000
+# The most rows sorted at once. A larger table is written unsorted first, then
+# sorted a range of its rows at a time, each in a query of its own, so it is
+# never held whole: sorted at once, the 18.8 million rows of BIS's
+# international debt securities took 29.7 GB, and its locational banking
+# statistics, twice as many, more than 40 GB. A range is of the values of the
+# fewest first columns in sort order whose values each hold no more than this
+# many rows, so a range holds up to twice as many
+SORTED_AT_ONCE = 2_000_000
+UNSORTED = "unsorted.parquet"
+# Beside the columns a range is counted by, which no column of a table can be
+# named, as each is named by an identifier
+COUNT = "range:count"
+RANGE = "range:number"
 
 
 class ObjectStore:
@@ -44,7 +57,11 @@ class ObjectStore:
         folder = Path(tempfile.mkdtemp(dir=self._tmp))
         try:
             path = folder / DATA
-            _write(table=table, primary_key=primary_key, path=path)
+            # Apart from the object's folder, so nothing but its data is moved in
+            with tempfile.TemporaryDirectory(dir=self._tmp) as sorting:
+                _write(
+                    table=table, primary_key=primary_key, path=path, work=Path(sorting)
+                )
             path.chmod(READ_ONLY)
             # Read back from the file once it is on disk, so the name is the hash
             # of what was written, not of what was meant to be
@@ -84,22 +101,73 @@ class ObjectStore:
         return sorted(folder.glob("*.parquet"))
 
 
-def _write(*, table: pl.LazyFrame, primary_key: Sequence[str], path: Path) -> None:
+def _write(
+    *, table: pl.LazyFrame, primary_key: Sequence[str], path: Path, work: Path
+) -> None:
     # Sorted by the key, then by every other column, so the same rows in any
     # order are written as the same bytes, and a reader of a few keys reads
     # only the row groups that hold them
     schema = table.collect_schema()
     names = list(schema)
     refuse_missing_key(primary_key=primary_key, names=names)
-    others = [name for name in names if name not in primary_key]
-    # Synced as it closes, so the bytes are on disk before the file is read back
-    table.sort([*primary_key, *others]).sink_parquet(
+    order = [*primary_key, *(name for name in names if name not in primary_key)]
+    unsorted = work / UNSORTED
+    table.sink_parquet(unsorted)
+    parts: list[Path] = []
+    for number, rows in enumerate(
+        _ranges(rows=pl.scan_parquet(unsorted, glob=False), order=order)
+    ):
+        part = work / f"{number}.parquet"
+        rows.sort(order).sink_parquet(part)
+        parts.append(part)
+    # The ranges in order are the rows sorted, read back as one, so the row
+    # groups are cut where one sort of them all would cut them. Synced as it
+    # closes, so the bytes are on disk before the file is read back
+    pl.scan_parquet(parts, glob=False).sink_parquet(
         path,
         compression="zstd",
         row_group_size=ROW_GROUP_SIZE,
         sync_on_close="all",
         metadata=geo_metadata(schema=schema),
     )
+
+
+def _ranges(*, rows: pl.LazyFrame, order: list[str]) -> list[pl.LazyFrame]:
+    # The rows in ranges of the order, each found by the values of its first
+    # columns, nulls among them, and cut where the rows before reach each
+    # multiple of SORTED_AT_ONCE; all of them in one where there are no more
+    if rows.select(pl.len()).collect().item() <= SORTED_AT_ONCE:
+        return [rows]
+    by = _range_columns(rows=rows, order=order)
+    counts = pl.col(COUNT)
+    numbered = (
+        _counted(rows=rows, by=by)
+        .sort(by)
+        .with_columns(((counts.cum_sum() - counts) // SORTED_AT_ONCE).alias(RANGE))
+        .drop(COUNT)
+        .collect()
+    )
+    return [
+        rows.join(values.lazy(), on=by, how="semi", nulls_equal=True)
+        for values in numbered.partition_by(
+            RANGE, maintain_order=True, include_key=False
+        )
+    ]
+
+
+def _range_columns(*, rows: pl.LazyFrame, order: list[str]) -> list[str]:
+    # The fewest first columns of the order whose values each hold no more
+    # than SORTED_AT_ONCE rows; else every column, as rows alike in all of them
+    # cannot be parted
+    for depth in range(1, len(order)):
+        largest = _counted(rows=rows, by=order[:depth]).select(pl.col(COUNT).max())
+        if largest.collect().item() <= SORTED_AT_ONCE:
+            return order[:depth]
+    return order
+
+
+def _counted(*, rows: pl.LazyFrame, by: list[str]) -> pl.LazyFrame:
+    return rows.group_by(by).agg(pl.len().alias(COUNT))
 
 
 def refuse_missing_key(*, primary_key: Sequence[str], names: Sequence[str]) -> None:
