@@ -246,14 +246,27 @@ def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
         assert all(each in ENGLANDS or FAKE_NAME in each for each in built[name])
 
 
-@pytest.mark.parametrize("asset", WORKBOOKS)
-def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
-    table = declared_table(asset=asset)
+def _headings(*, asset: str, into: Path) -> list[list[str]]:
+    # The header of each key's table, as the build reads it
     layout = layout_of(source=declared_source(asset=asset))
-    for raw in fixtures(asset=asset).values():
-        header = read_sheet_table(path=served(raw=raw, into=tmp_path), layout=layout)
+    return [
+        read_sheet_table(path=served(raw=raw, into=into), layout=layout)
+        .collect_schema()
+        .names()
+        for raw in fixtures(asset=asset).values()
+    ]
 
-        assert header.collect_schema().names() == list(table.source_names().values())
+
+@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS])
+def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
+    # A cell to a column, in the declared order, each by one of the names its
+    # column is read by, as some releases head a column otherwise
+    names = list(declared_table(asset=asset).read_names().values())
+    for heading in _headings(asset=asset, into=tmp_path):
+        assert len(heading) == len(names), heading
+        assert all(cell in each for cell, each in zip(heading, names, strict=True)), (
+            heading
+        )
 
 
 @pytest.mark.parametrize(("asset", "file"), RTT.items())
@@ -346,29 +359,6 @@ def test_examples_of_one_source_file_hold_the_same_copy(copy: _Copy) -> None:
     held = _held(path=EXAMPLES / copy.asset / copy.part)
 
     assert held == _held(path=EXAMPLES / copy.of / copy.part)
-
-
-def _headings(*, asset: str, into: Path) -> list[list[str]]:
-    # The header of each key's table, as the build reads it
-    layout = layout_of(source=declared_source(asset=asset))
-    return [
-        read_sheet_table(path=served(raw=raw, into=into), layout=layout)
-        .collect_schema()
-        .names()
-        for raw in fixtures(asset=asset).values()
-    ]
-
-
-@pytest.mark.parametrize("asset", BELOW_TOTALS)
-def test_each_table_below_its_totals_is_headed_as_the_source_is(
-    tmp_path: Path, asset: str
-) -> None:
-    # Each header cell is one of the names its column is read by
-    names = declared_table(asset=asset).read_names().values()
-    for heading in _headings(asset=asset, into=tmp_path):
-        assert all(cell in each for cell, each in zip(heading, names, strict=True)), (
-            heading
-        )
 
 
 @pytest.mark.parametrize(

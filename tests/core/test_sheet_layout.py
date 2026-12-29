@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import ValidationError
 
 from fryer.core.declaration import Source
 from fryer.core.sheet_layout import (
@@ -86,6 +87,21 @@ def test_a_layout_is_the_sheet_and_the_header_its_source_names() -> None:
     # Its rows start right below the header, as the source names no first row
     assert layout_of(source=source) == SheetLayout(
         sheet="Table 1", header=Cell(row=6, column=2), first_row=7
+    )
+
+
+@pytest.mark.parametrize(
+    "first",
+    [pytest.param(6, id="the header's own row"), pytest.param(2, id="above it")],
+)
+def test_a_layout_whose_rows_are_not_below_its_header_is_refused(first: int) -> None:
+    # As a record, not only as a source's params, so none built directly reads
+    # its header or the notes above it as rows
+    with pytest.raises(ValidationError) as raised:
+        SheetLayout(sheet="Table 1", header=Cell(row=6, column=2), first_row=first)
+
+    assert f"the first row, {first}, is not below the header in row 6" in str(
+        raised.value
     )
 
 

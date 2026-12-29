@@ -1,7 +1,7 @@
 from string import ascii_uppercase
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from fryer.core.frozen import FrozenModel
 
@@ -49,7 +49,18 @@ class SheetLayout(FrozenModel):
     # starting in the row of this number
     sheet: str = Field(min_length=1)
     header: Cell
-    first_row: int = Field(ge=2)
+    first_row: int
+
+    @model_validator(mode="after")
+    def _rows_below_header(self) -> Self:
+        # Below the header, so neither it nor what is above it is read as a row
+        if self.first_row <= self.header.row:
+            msg = (
+                f"the first row, {self.first_row}, is not below the header in row"
+                f" {self.header.row}"
+            )
+            raise ValueError(msg)
+        return self
 
 
 def layout_of(*, source: Source) -> SheetLayout:
