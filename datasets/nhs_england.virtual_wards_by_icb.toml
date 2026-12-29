@@ -56,8 +56,9 @@ dtype = "str"
 source_name = "Name"
 
 # Virtual ward beds. England's row held 12,326 to 12,725 in each month from
-# April 2025 to November 2026, and the ICBs' 82 to 898, so the bounds catch a
-# count below nought, a month in thousands and a month without England's row
+# April 2025 to November 2026, and the ICBs' 82 to 898 in each month read,
+# April 2025 and February to November 2026, so the bounds catch a count
+# below nought, a month in thousands and a month without England's row
 [table.columns.capacity]
 dtype = "i64"
 source_name = "Virtual Ward Capacity (see note 1)"
@@ -71,15 +72,18 @@ source_name = "Virtual Ward Capacity per 100,000 GP registered population (see n
 digits = 15
 
 # The patients registered with a GP, counted in one month the notes name:
-# England's 63.7 to 63.8 million in those months, and the largest ICB's up
-# to 4.7 million, so the bounds catch a month without England's row
+# England's 63.7 to 63.8 million from April 2025 to November 2026, and the
+# largest ICB's 3.3 million in the months read to March 2026 and 4.7
+# million from April 2026, when ICBs merged, so the bounds catch a month
+# without England's row
 [table.columns.registered_population]
 dtype = "i64"
 source_name = "GP registered population (see note 3)"
 bounds = { minimum = [0, 1_000_000], maximum = [20_000_000, 100_000_000] }
 
 # The patients on a virtual ward at 8am on the Thursday before the month's last
-# report: England's 8,545 to 11,474 in those months, an ICB's 21 to 952
+# report: England's 8,545 to 11,474 from April 2025 to November 2026, and an
+# ICB's 0 to 952 in the months read
 [table.columns.patients]
 dtype = "i64"
 source_name = "Patients in a Virtual Ward (see notes 1 and 4)"

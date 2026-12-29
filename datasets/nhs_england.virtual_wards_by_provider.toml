@@ -57,16 +57,18 @@ dtype = "str"
 source_name = "Name"
 
 # Virtual ward beds. England's row held 12,326 to 12,725 in each month from
-# April 2025 to November 2026, and the largest provider's 350, so the bounds
-# catch a count below nought, a month in thousands and a month without
-# England's row
+# April 2025 to November 2026, and the largest provider's 350 in each month
+# read, April 2025 and February to November 2026, so the bounds catch a
+# count below nought, a month in thousands and a month without England's
+# row
 [table.columns.capacity]
 dtype = "i64"
 source_name = "Virtual Ward Capacity (see note 1)"
 bounds = { minimum = [0, 10], maximum = [5_000, 50_000] }
 
 # The patients on a virtual ward at 8am on the Thursday before the month's last
-# report: England's 8,545 to 11,474 in those months, a provider's up to 498
+# report: England's 8,545 to 11,474 from April 2025 to November 2026, and a
+# provider's up to 498 in the months read
 [table.columns.patients]
 dtype = "i64"
 source_name = "Patients in a Virtual Ward (see notes 1 and 4)"
