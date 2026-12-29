@@ -86,8 +86,9 @@ source_name = "Year"
 
 # Pounds million, rounded to the million, [c] where a value is withheld so as
 # not to disclose a business's trade, and [z] where none applies, as a region's
-# exports of the Unknown industry group. The UK's total trade has run to
-# about 906,000 a year, so a file in pounds thousand, or billion, is caught
+# exports of the Unknown industry group. The UK's imports, of goods and
+# services together, were about 906,000 in 2022, the most of any year, so a
+# file in pounds thousand, or billion, is caught
 [table.columns.value_gbp_million]
 dtype = "i64"
 source_name = "Value"

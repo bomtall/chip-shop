@@ -42,9 +42,9 @@ FAKE_SOURCE = "Source: synthetic data"
 @dataclass(frozen=True, kw_only=True)
 class Sheets:
     # How a fixture lays out its workbook's sheets, named and ordered as the
-    # real one's, though some of its tables are left out: the sheets it starts
-    # with, the first its cover or its contents, and how many follow the table
-    # read
+    # real one's, though some of its tables are left out: every sheet before
+    # the table read, the first its cover or its contents, and how many follow
+    # it
     first: tuple[str, ...]
     after: int
 
@@ -150,9 +150,10 @@ def test_each_fixture_holds_its_table_among_others_as_the_ons_lays_one_out(
     # So the table read is found by its name among others, not by its place
     sheets = _sheets(asset=asset, tmp_path=tmp_path)
     expected = LAYOUTS[asset]
+    read = sheets.index(_sheet_read(asset=asset))
 
-    assert sheets[: len(expected.first)] == list(expected.first)
-    assert sheets.index(_sheet_read(asset=asset)) == len(sheets) - 1 - expected.after
+    assert sheets[:read] == list(expected.first)
+    assert len(sheets) - 1 - read == expected.after
 
 
 def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
