@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **12.5e**, the last of the 12.5 batch, waiting for review against `main`. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 12.4, 12.5a to 12.5d, 16.0, 16.0b, 16.1a, 16.1b, 16.2a, 16.2b, 16.3a, 16.3b, 16.4b, 16.5a to 16.5g and 16.5i are merged.
+Current step: **17.0**, the objective, waiting for review. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 8.1 to 8.7, 8.2b, 8.2c, 9.1, 9.1b, 9.2, 12.4, 12.5a to 12.5e, 16.0, 16.0b, 16.1a, 16.1b, 16.2a, 16.2b, 16.3a, 16.3b, 16.4b, 16.5a to 16.5g and 16.5i are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -211,7 +211,7 @@ Decided 2026-12-28: the subject dashboards start now, ahead of phases 10 and 11 
 | ☑ | 12.5b | The road collisions dashboard and its aggregates | As 12.4 |
 | ☑ | 12.5c | The schools dashboard and its aggregates | As 12.4 |
 | ☑ | 12.5d | The UK economy dashboard and its aggregates | As 12.4 |
-| ◐ | 12.5e | The world dashboard and its aggregates | As 12.4 |
+| ☑ | 12.5e | The world dashboard and its aggregates | As 12.4 |
 
 ## Phase 13: Hardening
 
@@ -292,3 +292,18 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 | ☑ | 16.5i | Two of BIS's four data sets over 50 MB: WS_DEBT_SEC2_PUB through `http_zip` and WS_CBS_PUB through `sdmx_grouped_zip`. WS_LBS_D_PUB, whose member is over the 16 GiB a zip's members may hold, and WS_NA_SEC_DSS, whose header leaves labels with commas unquoted, are left out for the owners | As 16.1b |
 | ☐ | 16.5j | BIS's last two large data sets, once the owners decide how: WS_LBS_D_PUB, whose 18 GB member is over the 16 GiB a zip's members may hold and whose 37.9 million rows may not fit in memory, and WS_NA_SEC_DSS, whose header leaves two labels with commas unquoted, so needs a reader of its own | As 16.1b |
 | ☐ | 16.6 | The factual text feeds (`catalogue/text.csv`), each under its stated licence | Each feed is collected, and one whose terms are not yet read stays off |
+
+## Phase 17: Questions
+
+Decided 2026-12-29: the data is for answering questions, theme by theme, as the plan's [Objective](PLAN.md#objective-what-the-data-is-for) sets out. 17.0 first, then 17.1 and 17.2 in order. 17.3, the survey of the wanted sources, can run beside them, and so can 17.4 to 17.7, each built from data already held. The themes with no step yet, bringing up children, an ageing population, the weather, technology and business, are cut into steps once 17.3 has found what they need.
+
+| | Id | Step | Done when |
+|---|---|---|---|
+| ◐ | 17.0 | The objective: what the data is for, as ten themes of questions, each with the data held that answers it, the data wanted and what is to build, in PLAN.md; and this phase | Every asset the objective names as held is declared in `datasets/`, and every step it names is in this file |
+| ☐ | 17.1 | The questions as config: a file for each theme under `questions/`, read into frozen models, each question naming the derived assets and dashboards that answer it and the sources it still wants. The themes move there from PLAN.md | Each of 17.0's themes loads; a question naming an asset or a dashboard that does not exist fails loudly; a derived asset or dashboard that answers no question fails a test |
+| ☐ | 17.2 | The Questions page in the console: each theme and its questions, with the dashboards and assets that answer each, and what each still waits for | Every question links to what answers it, and one with no answer yet says what it waits for |
+| ☐ | 17.3 | The wanted sources surveyed, as phase 16's were: each one's terms, `robots.txt` and reachability read, and a row added to `catalogue/` for each that may be collected | Each wanted source is in `catalogue/`, or left out with its reason in PLAN.md |
+| ☐ | 17.4 | Where to live in the UK: aggregates per local authority from the data held, prices and sales, crime, collisions and schools, each ranked within its year, and an area profile page that sets two places side by side | As 12.4 |
+| ☐ | 17.5 | Hospitals and waiting times: waits by trust each month against the NHS's standards, where it sets one, and each trust's rank within the month, from the referral to treatment, A&E, cancelled operations and diagnostics data held | As 12.4 |
+| ☐ | 17.6 | Money going in and out, for a household: pay in real terms beside rents, energy, fuel, food prices and bus fares, for the UK and by region where the data has one | As 12.4 |
+| ☐ | 17.7 | Countries compared: each measure the world assets hold ranked within its year, so one country reads across health, wealth, safety, prices and air, with two countries side by side | As 12.4 |
