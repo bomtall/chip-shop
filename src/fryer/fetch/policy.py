@@ -17,7 +17,8 @@ class Policy(Backoff):
     # A longer interval for each host that refused requests interval apart, by
     # its name as a url's host is read. Kept here and not in a source, so it
     # holds for every source and pattern that reaches the host; a crawl delay
-    # can still lengthen it, never shorten it
+    # can still lengthen it, never shorten it. At most longest_wait, as a crawl
+    # delay longer than that gives up on the host instead of waiting
     slower: dict[str, timedelta]
     # For each step of a request, such as one read, not for a whole download
     timeout: Positive
@@ -33,8 +34,11 @@ class Policy(Backoff):
     @model_validator(mode="after")
     def _slower_is_longer(self) -> Self:
         for host, interval in self.slower.items():
-            if interval <= self.interval:
-                msg = f"slower's interval for {host} must be longer than interval"
+            if not self.interval < interval <= self.longest_wait:
+                msg = (
+                    f"slower's interval for {host} must be longer than interval"
+                    " and no longer than longest_wait"
+                )
                 raise ValueError(msg)
         return self
 

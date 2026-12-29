@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
-from fryer.core.load import load_declaration
+from fryer.core.graph import load_graph
 from fryer.fetch.policy import POLITE, Policy
 from tests.core.declarations import DATASETS
 
@@ -35,27 +35,39 @@ def test_each_host_paced_slower_is_one_a_declaration_declares() -> None:
     # interval of every other host without a word
     declared = {
         host
-        for path in DATASETS.glob("*.toml")
-        if (source := load_declaration(path=path).source) is not None
+        for declaration in load_graph(directory=DATASETS).declarations.values()
+        if (source := declaration.source) is not None
         for host in source.hosts
     }
 
     assert set(POLITE.slower) <= declared
 
 
-@pytest.mark.parametrize("slower", [SECOND, SECOND / 2])
-def test_a_host_paced_slower_is_given_more_than_the_interval(
+def _slowed(*, slower: timedelta) -> Policy:
+    return Policy.model_validate(
+        POLITE.model_dump() | {"slower": {"files.example.test": slower}}
+    )
+
+
+def test_a_host_may_be_paced_as_slowly_as_the_longest_wait() -> None:
+    policy = _slowed(slower=POLITE.longest_wait)
+
+    assert policy.interval_for(host="files.example.test") == POLITE.longest_wait
+
+
+# No longer than the run's interval is not slower; longer than the longest wait
+# is refused, as a crawl delay that long gives up on the host
+@pytest.mark.parametrize("slower", [SECOND, SECOND / 2, POLITE.longest_wait + SECOND])
+def test_a_host_paced_slower_waits_past_the_interval_and_within_a_wait(
     slower: timedelta,
 ) -> None:
     with pytest.raises(ValidationError) as raised:
-        Policy.model_validate(
-            POLITE.model_dump() | {"slower": {"files.example.test": slower}}
-        )
+        _slowed(slower=slower)
 
     assert (
         "slower's interval for files.example.test must be longer than interval"
-        in str(raised.value)
-    )
+        " and no longer than longest_wait"
+    ) in str(raised.value)
 
 
 def test_the_longest_wait_is_at_least_the_first() -> None:
