@@ -1,10 +1,14 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 PREFIX, SUFFIX = "synthetic_use_", ".csv"
 PARAMS = {
@@ -27,13 +31,13 @@ def _file(*, name: str) -> File:
     return File(filename=name, url=f"https://files.example.org/{name}")
 
 
-def _source(*, fetch: str, params: dict[str, str]) -> Source:
+def _source(*, fetch: str, params: Mapping[str, str | int]) -> Source:
     return Source(
         fetch=fetch,
         url=PAGE,
         hosts=("www.example.org",),
         terms="Synthetic test data",
-        params=params,
+        params=dict(params),
     )
 
 
@@ -82,6 +86,20 @@ def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
     )
 
     assert (wanted.prefix, wanted.sheet, wanted.header) == (PREFIX, "Table_1", "A5")
+
+
+def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
+    # The build would read it, but a page's file of a table so laid out is not
+    # yet taken up, so it is refused as any param the model does not know is
+    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "first_row": 8}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    assert "params.sheet and params.header, each text, and no others" in str(
+        raised.value
+    )
+    assert "first_row" in str(raised.value)
 
 
 @pytest.mark.parametrize(

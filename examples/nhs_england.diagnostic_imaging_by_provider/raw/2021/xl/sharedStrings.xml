@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="68" uniqueCount="68">
+<si><t>Diagnostic Imaging Dataset statistics</t></si>
+<si><t>Table 1: Count of Imaging Activity by Modality</t></si>
+<si><t>April 2021 to March 2022</t></si>
+<si><t>A synthetic fixture laid out as the source's table 1: no row of it is real.</t></si>
+<si><t>Title:</t></si>
+<si><t>Table 1 DID - Count of Imaging Activity by Modality</t></si>
+<si><t>Summary:</t></si>
+<si><t>Monthly total counts of imaging events by provider and modality</t></si>
+<si><t>Period:</t></si>
+<si><t>2021/22</t></si>
+<si><t>Source:</t></si>
+<si><t>Diagnostic Imaging Dataset - NHS England</t></si>
+<si><t>Basis:</t></si>
+<si><t>Provider</t></si>
+<si><t>Published:</t></si>
+<si><t>15th December 2022</t></si>
+<si><t>Revised:</t></si>
+<si><t>-</t></si>
+<si><t>Status:</t></si>
+<si><t>Final</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Provider Level Data</t></si>
+<si><t>Region</t></si>
+<si><t>Org Code</t></si>
+<si><t>Provider name</t></si>
+<si><t>Modality</t></si>
+<si><t>Apr</t></si>
+<si><t>May</t></si>
+<si><t>Jun</t></si>
+<si><t>Jul</t></si>
+<si><t>Aug</t></si>
+<si><t>Sep</t></si>
+<si><t>Oct</t></si>
+<si><t>Nov</t></si>
+<si><t>Dec</t></si>
+<si><t>Jan</t></si>
+<si><t>Feb</t></si>
+<si><t>Mar</t></si>
+<si><t>Year</t></si>
+<si><t>ENGLAND</t></si>
+<si><t>Computerized Axial Tomography</t></si>
+<si><t>Diagnostic Ultrasonography</t></si>
+<si><t>Fluoroscopy</t></si>
+<si><t>Magnetic Resonance Imaging</t></si>
+<si><t>Medical Photography</t></si>
+<si><t>Nuclear Medicine Procedure</t></si>
+<si><t>Plain Radiography</t></si>
+<si><t>Positron Emission Tomography</t></si>
+<si><t>Single Photon Emission Computerized Tomography</t></si>
+<si><t>0Y1</t></si>
+<si><t>0A1</t></si>
+<si><t>FIXTURE NORTH HOSPITALS NHS FOUNDATION TRUST</t></si>
+<si><t>*</t></si>
+<si><t>0N9</t></si>
+<si><t>FIXTURE IMAGING LIMITED</t></si>
+<si><t>.</t></si>
+<si><t>0Y2</t></si>
+<si><t>0E5</t></si>
+<si><t>FIXTURE COAST HOSPITALS NHS TRUST</t></si>
+<si><t>Notes:</t></si>
+<si><t>1. An independent provider is listed under the region of each of its sites.</t></si>
+<si><t>2. England's and the year's totals may differ from the sum of providers or months, as each is rounded.</t></si>
+<si><t>3. A row is shown only where data was submitted for the modality.</t></si>
+<si><t>Key</t></si>
+<si><t>0 = zero activity submitted</t></si>
+<si><t>* = suppression: values of less than 3 are suppressed</t></si>
+<si><t>. = no data has been submitted</t></si>
+</sst>
