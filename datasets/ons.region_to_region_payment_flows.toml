@@ -33,7 +33,8 @@ values = ["all"]
 [table]
 header_row = true
 primary_key = ["payer", "payee", "month"]
-# Each pair of regions every month from the first to the last
+# Every month from the first to the last has a flow of some pair of regions; a
+# pair missing a month is not caught
 suites = ["monthly_series"]
 
 # Each an ITL1 code, as TLC for the North East, or unknown for an organisation
