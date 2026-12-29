@@ -1,0 +1,89 @@
+name = "home_office.citizenship_grants"
+description = "Grants of British citizenship each quarter since the start of 2010, in the United Kingdom, the Channel Islands and the Isle of Man, by the route of the grant, naturalisation on residence or on marriage or civil partnership, or registration of a minor child, of an Irish citizen or on other grounds, and by the nationality held before, with its world region, from the Home Office's immigration system statistics, its citizenship detailed dataset Cit_D02; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as citizenship-datasets-sep-2026.xlsx,
+# so the file is found by its name's start and end, which no other file the
+# page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Data_Cit_D02 holds the table a pivot table reads, under
+# its title, so a release that adds a line above it moves the header and fails
+# the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "citizenship-datasets-"
+filename_suffix = ".xlsx"
+sheet = "Data_Cit_D02"
+header = "A2"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The applications for
+# citizenship on the sheet Data_Cit_D01 and the pivot tables are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. A row a quarter, route and nationality, as
+# a pivot table's source may hold a key twice: the real sheet, of 36,066 rows,
+# holds none twice. The route's group and the nationality's region are each
+# labels of the column beside them, so add nothing to the key
+header_row = true
+primary_key = ["quarter", "application_type", "nationality"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The year and its quarter, as 2026 Q3, kept as written, so the quarters sort
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+
+# Written with a space after it, and kept in lower case without it, so a group
+# added fails the build
+[table.columns.application_type_group]
+dtype = "str"
+source_name = "Application type group"
+map = { "Naturalisation " = "naturalisation", "Registration " = "registration" }
+
+# The section of the British Nationality Act 1981 the grant was made under, as
+# the Home Office groups them, kept in lower case, so a route added fails the
+# build. Irish citizens have registered by their own route since July 2025
+[table.columns.application_type]
+dtype = "str"
+source_name = "Application type"
+
+[table.columns.application_type.map]
+"Irish citizen registration route" = "irish_citizen_registration_route"
+"Naturalisation based on marriage or civil partnership" = "naturalisation_based_on_marriage_or_civil_partnership"
+"Naturalisation based on residence" = "naturalisation_based_on_residence"
+"Registration of minor children" = "registration_of_minor_children"
+"Registration on other grounds" = "registration_on_other_grounds"
+
+# The Home Office's world region of the nationality, as EU 14 or Asia South,
+# kept as written, as the nationality is
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+# The nationality held before the grant, kept as written, as a country renamed
+# is renamed for every quarter, as Nauru, now Naoero, was in 2026
+[table.columns.nationality]
+dtype = "str"
+source_name = "Nationality"
+
+# Up to about 6,600 a row, so a file in thousands is caught
+[table.columns.grants]
+dtype = "i64"
+source_name = "Grants"
+bounds = { maximum = [1_000, 100_000] }
