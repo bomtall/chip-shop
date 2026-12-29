@@ -95,7 +95,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_twenty_three_workbooks_a_govuk_page_attaches() -> None:
+def test_the_twenty_eight_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "defra.bat_populations",
         "defra.wild_bird_populations",
@@ -112,6 +112,11 @@ def test_the_twenty_three_workbooks_a_govuk_page_attaches() -> None:
         "dft.bus_journeys_by_region",
         "dft.local_bus_fares_index_quarterly",
         "dft.public_ev_chargers_by_region",
+        "home_office.actions_against_sponsors",
+        "home_office.asylum_claims_by_prior_route",
+        "home_office.asylum_initial_decisions",
+        "home_office.citizenship_grants",
+        "home_office.sponsor_licence_applications",
         "mhclg.council_tax_receipts_by_year",
         "mhclg.dwellings_started_and_completed_by_quarter",
         "mhclg.fire_incidents_by_authority",
@@ -273,12 +278,25 @@ COUNTRIES = [
 TABLE_SHEET = "xl/worksheets/sheet2.xml"
 ODS_CONTENT = "content.xml"
 ODS_MIMETYPE = "mimetype"
+ODS_REPEATED = 'table:number-rows-repeated="'
 # What each DfT and Defra workbook's fixture names, every one invented
 FAKE_NAMED = {
     "dft.public_ev_chargers_by_region": "area_name",
     "defra.wild_bird_populations": "group",
 }
 EV_CHARGERS = "dft.public_ev_chargers_by_region"
+# The Home Office's tables, each keyed by its quarter first, and those of them
+# by nationality, the detailed datasets a pivot table reads
+HOME_OFFICE = [asset for asset in WORKBOOKS if asset.startswith("home_office.")]
+BY_NATIONALITY = [
+    asset
+    for asset in HOME_OFFICE
+    if "nationality" in declared_table(asset=asset).columns
+]
+# The nationality and region of the claims by prior route before 2020, which
+# are not counted by nationality, as no other table is
+CLAIMS_BY_PRIOR_ROUTE = "home_office.asylum_claims_by_prior_route"
+NOT_BY_NATIONALITY = "Total (pre-2020)"
 
 
 @pytest.mark.parametrize("asset", QUARTERLY)
@@ -334,12 +352,52 @@ def test_no_area_code_of_the_ev_chargers_fixture_is_real() -> None:
     assert all(each[1:3] == FAKE_CODE for each in built["area_code"])
 
 
+def test_each_home_office_table_keys_by_its_quarter_first_declared_alike() -> None:
+    # Written as 2026 Q3 and kept so, a copy in each declaration, as a
+    # declaration cannot leave its columns to another; so a change to one is
+    # made to the others
+    tables = [declared_table(asset=asset) for asset in HOME_OFFICE]
+
+    for table in tables:
+        assert table.primary_key[0] == "quarter"
+        assert table.columns["quarter"] == tables[0].columns["quarter"]
+
+
+def test_each_table_by_nationality_declares_its_year_and_place_alike() -> None:
+    first, *rest = (declared_table(asset=asset).columns for asset in BY_NATIONALITY)
+
+    for columns in rest:
+        for name in ("year", "nationality", "region"):
+            assert columns[name] == first[name], name
+
+
+@pytest.mark.parametrize("asset", BY_NATIONALITY)
+def test_no_nationality_or_region_of_a_home_office_fixture_is_real(
+    asset: str,
+) -> None:
+    built = every_key(asset=asset)
+    totals = {NOT_BY_NATIONALITY} if asset == CLAIMS_BY_PRIOR_ROUTE else set()
+
+    for name in ("nationality", "region"):
+        assert all(
+            each.startswith(FAKE_NAME) or each in totals for each in built[name]
+        ), name
+
+
 @dataclass(frozen=True, kw_only=True)
 class Written:
     # Where a number's value is written in a fixture's part
     part: Path
     start: int
     end: int
+
+
+def _rows_written(*, text: str, at: int) -> int:
+    # The rows an ODS row element at this index stands for
+    tag = text[at : text.index(">", at)]
+    if ODS_REPEATED not in tag:
+        return 1
+    return int(tag.partition(ODS_REPEATED)[2].partition('"')[0])
 
 
 def _last_number_of_first_row(
@@ -356,10 +414,13 @@ def _last_number_of_first_row(
         part = raw / ODS_CONTENT
         text = part.read_text(encoding="utf-8")
         # An ODS file numbers no row, so they are counted from the sheet's
-        # start, none repeated above the table's end
+        # start, a row written once for several blank ones, as SC_01's, as
+        # each of them
         row = text.index(f'table:name="{params[SHEET]}"')
-        for _ in range(header.row + 1):
+        counted = 0
+        while counted <= header.row:
             row = text.index("<table:table-row", row + 1)
+            counted += _rows_written(text=text, at=row)
         opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
     # One row to a line
     start = text.rindex(opening, row, text.index(row_end, row)) + len(opening)
