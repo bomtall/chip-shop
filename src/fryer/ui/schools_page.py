@@ -103,11 +103,15 @@ class Picked:
 def schools_view(*, root: Path, datasets: Path) -> Schools | None:
     # None until both aggregates are published
     reads = dashboard_reads(
-        root=root, datasets=datasets, aggregates=(ranks.PERCENTILES, ranks.BY_AREA)
+        root=root,
+        datasets=datasets,
+        aggregates=(ranks.PERCENTILES, ranks.BY_AREA),
+        mapped=True,
     )
     if reads is None:
         return None
-    percentiles, by_area = reads.aggregates
+    percentiles = reads.aggregates[ranks.PERCENTILES]
+    by_area = reads.aggregates[ranks.BY_AREA]
     return Schools(
         snapshot=reads.snapshot,
         percentiles=percentiles,
