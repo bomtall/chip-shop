@@ -1,14 +1,16 @@
 import polars as pl
 
-from fryer.derive.regions import REGION, region_of
+from fryer.derive.regions import CENSUS_LSOAS, REGION, majority_regions
 
 # A circumstance the police did not record, which a key column cannot leave
 # null, so every collision is counted
 UNKNOWN = "unknown"
+# The severity of a collision in which someone died within 30 days
+FATAL = "fatal"
 # The directory's codes of the areas a collision is placed in a region by:
 # its district's, and its LSOA's of either census, which DfT gives by the
 # census of the year
-AREA_CODES = ("local_authority_district_code", "lsoa_2011_code", "lsoa_2021_code")
+DISTRICT_CODES = ("local_authority_district_code",)
 
 
 def by_circumstance(*, road_collisions: pl.LazyFrame) -> pl.LazyFrame:
@@ -73,7 +75,7 @@ def _counted() -> tuple[pl.Expr, ...]:
     # records injuries, and any other counts by DfT's estimate of the chance
     # that it would have been serious had its force recorded injuries, as an
     # injury-based system such as CRASH does, so years and forces compare
-    fatal = pl.col("collision_severity") == "fatal"
+    fatal = pl.col("collision_severity") == FATAL
     adjusted = (
         pl.when(fatal)
         .then(1.0)
@@ -90,28 +92,23 @@ def _placed(
 ) -> pl.LazyFrame:
     # By the district the year's data codes the collision in, and where the
     # newest directory no longer names it, as for a district merged since, by
-    # its LSOA, which Scotland's collisions have none of. A collision placed by
-    # neither is left out, which the declaration bounds by the share of
-    # collisions it may lose
-    areas = _areas(postcode_directory=postcode_directory)
-    by_district = areas.rename(
-        {"code": "local_authority_ons_district", REGION: "by_district"}
+    # its LSOA, which Scotland's collisions have none of; each in the region
+    # holding most of its postcodes, so one on a region's edge is placed
+    # once. A collision placed by neither is left out, which the declaration
+    # bounds by the share of collisions it may lose
+    district, lsoa = "local_authority_ons_district", "lsoa_of_accident_location"
+    by_district, by_lsoa = (
+        majority_regions(
+            postcode_directory=postcode_directory, columns=columns, code=code
+        ).rename({REGION: placed})
+        for columns, code, placed in (
+            (DISTRICT_CODES, district, "by_district"),
+            (CENSUS_LSOAS, lsoa, "by_lsoa"),
+        )
     )
-    by_lsoa = areas.rename({"code": "lsoa_of_accident_location", REGION: "by_lsoa"})
     return (
-        road_collisions.join(by_district, on="local_authority_ons_district", how="left")
-        .join(by_lsoa, on="lsoa_of_accident_location", how="left")
+        road_collisions.join(by_district, on=district, how="left")
+        .join(by_lsoa, on=lsoa, how="left")
         .with_columns(pl.coalesce("by_district", "by_lsoa").alias(REGION))
         .drop_nulls(REGION)
     )
-
-
-def _areas(*, postcode_directory: pl.LazyFrame) -> pl.LazyFrame:
-    # The region of every district and LSOA the directory places a postcode
-    # in. A code whose postcodes are in two regions is left out, so no
-    # collision is counted twice, and the join cannot multiply its rows
-    placed = pl.concat(
-        postcode_directory.select(pl.col(column).alias("code"), region_of())
-        for column in AREA_CODES
-    )
-    return placed.drop_nulls().unique().filter(pl.len().over("code") == 1)

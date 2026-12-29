@@ -61,7 +61,11 @@ params = { column = "casualties", base = "dft.road_collisions", base_column = "n
 # South West in 2022, which lose the few collisions placed in no region,
 # Yorkshire's 9,515 in 2022 against 9,522, 0.07% below; and every other
 # adjusted count is within half a collision of DfT's, Wales's in 2023 1,162.6
-# against 1,163. Within 0.1%, as for Great Britain's
+# against 1,163. Within 0.1%, as for Great Britain's. Yorkshire is cited as
+# the region the placing loses most in, so the figure checks that it loses
+# little; that leaves about 2.5 collisions of room, so DfT revising
+# Yorkshire's 2022 up by more holds the key, the signal meant for a figure
+# that moved, and a wider tolerance is for the owners to choose
 [[table.validators]]
 name = "published_total"
 params = { key = "2022", label = "The collisions reported in Yorkshire and The Humber in 2022, in the Collisions sheet's row E12000003 All collisions, column 2022", column = "collisions", where = ["region_code=E12000003"], published = 9522, max_change = 0.001, change = "share", source = "https://assets.publishing.service.gov.uk/media/6a63995f2dc18ebe4c3b2bcc/ras0402.ods", quote = "Reported road collisions by severity, region and country, United Kingdom, 10 years up to 2025" }

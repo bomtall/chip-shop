@@ -5,7 +5,7 @@ import pytest
 
 from fryer.store.exported import NOTHING, exported
 from fryer.ui.house_prices import BY_BAND, BY_REGION
-from fryer.ui.snapshot import newest_snapshot, published
+from fryer.ui.snapshot import newest_snapshot, published, read_of
 from tests.cli.fixture import SALES
 from tests.run.test_discovery import POSTCODES
 from tests.ui.house_prices_space import SOLD, house_prices_space
@@ -48,7 +48,14 @@ def test_an_asset_is_read_as_readers_see_it_with_what_it_was_built_from(
     # Every synthetic sale is placed, the additional ones too
     sold = sum(len(path.read_text().splitlines()) for path in SOLD.values())
     assert by_region.frame.select(pl.col("sales").sum()).collect().item() == sold
-    assert by_region.read == {SALES: tuple(SOLD), POSTCODES: ("2026-11",)}
+    assert read_of(published=by_region) == {
+        SALES: tuple(SOLD),
+        POSTCODES: ("2026-11",),
+    }
+    # Each key by what it was built from
+    assert by_region.built_from == {
+        key: {SALES: (key,), POSTCODES: ("2026-11",)} for key in SOLD
+    }
 
 
 def test_an_asset_the_snapshot_does_not_hold_is_not_read(space: Path) -> None:

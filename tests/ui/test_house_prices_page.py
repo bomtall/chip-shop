@@ -1,4 +1,3 @@
-import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -23,6 +22,7 @@ from fryer.ui.house_prices_page import (
 from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from tests.cli.fixture import SALES
+from tests.ui.dashboard_space import without_objects
 from tests.ui.house_prices_space import SOLD, house_prices_space
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
@@ -238,23 +238,12 @@ def test_the_page_reads_the_aggregates_and_never_the_sales_they_count(
 ) -> None:
     # The space again, without the objects of what the page does not show,
     # the sales and the directory among them, so a read of any would fail
-    found = exported(root=space)
+    root = without_objects(
+        space=space, kept=(BY_REGION, BY_BAND, REGIONS), to=tmp_path / "space"
+    )
+    found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     assert snapshot is not None
-    shown = {
-        content
-        for asset in (BY_REGION, BY_BAND, REGIONS)
-        for content in snapshot.keys[asset].values()
-    }
-    unshown = {
-        content for keys in snapshot.keys.values() for content in keys.values()
-    } - shown
-    root = shutil.copytree(
-        space,
-        tmp_path / "space",
-        symlinks=True,
-        ignore=shutil.ignore_patterns(*unshown),
-    )
     with pytest.raises(StoreError):
         published(root=root, exported=found, snapshot=snapshot, asset=SALES)
 

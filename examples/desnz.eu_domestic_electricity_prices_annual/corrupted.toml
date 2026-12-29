@@ -1,0 +1,30 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects every DESNZ workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_customer_size_added"
+key = "all"
+# Very small households, a band the declaration does not map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "a_size_and_year_given_twice"
+key = "all"
+# Small households' 2025 row pasted again below the table
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_price_in_pounds_a_kwh"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "united_kingdom" }]

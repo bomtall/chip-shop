@@ -152,7 +152,7 @@ def test_each_year_is_read_from_the_newest_version_holding_it(tmp_path: Path) ->
         for key, frame in (("9.1.0", older), ("10.0.0", newer))
     }
     published = Published(
-        asset=ranks.PERCENTILES, keys=keys, frame=older.lazy(), read={}
+        asset=ranks.PERCENTILES, keys=keys, frame=older.lazy(), built_from={}
     )
 
     rows = ranks.newest_rows(root=tmp_path / ACCESS_CLASS, published=published)

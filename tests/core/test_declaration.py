@@ -23,6 +23,7 @@ from tests.core.declarations import (
     DERIVED,
     DISCOVERED,
     FEED_ITEMS,
+    GOVUK_SPREADSHEET,
     MINIMAL,
     SPREADSHEET,
     WIDE_SPREADSHEET,
@@ -1139,6 +1140,105 @@ def test_a_table_of_period_columns_declares_its_period_and_value(
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)
+
+
+NO_SHEET = 'sheet = "Table_1"\n'
+NO_CELL = ('header = "A4"\n', 'header = "A0"\n')
+
+
+def _of_pattern(*, pattern: str, table: bool, old: str, new: str) -> str:
+    # SPREADSHEET fetched by another pattern, with or without its table, and
+    # one change to it
+    text = SPREADSHEET.replace(
+        'fetch = "http_spreadsheet"', f'fetch = "{pattern}"', 1
+    ).replace(old, new, 1)
+    return text if table else text.partition("[table]")[0]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "table"),
+    [
+        pytest.param("http_spreadsheet", True, id="http_spreadsheet, a table"),
+        pytest.param("ons_dataset", True, id="ons_dataset, a table"),
+        # Its fetch finds its file by params that carry the layout, so one
+        # without it would load and never fetch
+        pytest.param("ons_dataset", False, id="ons_dataset, no table"),
+        pytest.param("govuk_spreadsheet", True, id="govuk_spreadsheet, a table"),
+        pytest.param("govuk_spreadsheet", False, id="govuk_spreadsheet, no table"),
+    ],
+)
+def test_a_workbook_source_without_its_sheet_is_refused_naming_its_pattern(
+    tmp_path: Path, pattern: str, *, table: bool
+) -> None:
+    text = _of_pattern(pattern=pattern, table=table, old=NO_SHEET, new="")
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        f"source.params: {pattern} needs params.sheet and params.header"
+    ) in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "table"),
+    [
+        pytest.param("http_spreadsheet", True, id="http_spreadsheet, a table"),
+        pytest.param("ons_dataset", True, id="ons_dataset, a table"),
+        pytest.param("ons_dataset", False, id="ons_dataset, no table"),
+        pytest.param("govuk_spreadsheet", True, id="govuk_spreadsheet, a table"),
+        pytest.param("govuk_spreadsheet", False, id="govuk_spreadsheet, no table"),
+    ],
+)
+def test_a_workbook_source_whose_header_is_no_cell_is_refused(
+    tmp_path: Path, pattern: str, *, table: bool
+) -> None:
+    text = _of_pattern(pattern=pattern, table=table, old=NO_CELL[0], new=NO_CELL[1])
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert "source.params: 'A0' is not a cell" in _problems(path=path)
+
+
+# The patterns whose fetch finds a workbook through a page, by params that
+# carry its layout
+FOUND = ["ons_dataset", "govuk_spreadsheet"]
+
+
+@pytest.mark.parametrize("pattern", FOUND)
+def test_a_table_a_page_leads_to_needs_a_header_row(
+    tmp_path: Path, pattern: str
+) -> None:
+    # Its build is http_spreadsheet's, so it is refused as that one's is,
+    # naming its own pattern
+    text = _of_pattern(pattern=pattern, table=True, old="header_row = true\n", new="")
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert f"table: {pattern} reads a table by the names in its header" in (
+        _problems(path=path)
+    )
+
+
+@pytest.mark.parametrize("pattern", FOUND)
+def test_a_workbook_a_page_leads_to_kept_as_bytes_alone_loads_with_its_layout(
+    tmp_path: Path, pattern: str
+) -> None:
+    text = _of_pattern(pattern=pattern, table=False, old="", new="")
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.table is None
+
+
+def test_a_table_on_a_sheet_a_govuk_page_attaches_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.visits", text=GOVUK_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "govuk_spreadsheet"
+    assert declaration.source.params["filename_prefix"] == "visits_"
 
 
 def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:

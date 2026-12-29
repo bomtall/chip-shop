@@ -1,35 +1,42 @@
+from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
 
-from fryer.derive.collisions import UNKNOWN
+from fryer.derive.collisions import FATAL, UNKNOWN
 from fryer.ui import collisions as roads
 from fryer.ui.collisions import (
     AREA,
     COMPARISONS,
+    DAY,
     FEWEST,
-    GREAT_BRITAIN,
+    HOURS,
     LIGHT,
+    LIMITS,
+    NIGHT,
     NIGHT_AGAINST_DAY,
+    Hours,
     Ratios,
     YearInNumbers,
     by_speed_limit,
+    clock_text,
     hourly,
-    hours,
     in_numbers,
-    limits,
     monthly,
-    name_of,
     ratios,
-    region_choices,
     regional_shares,
     unplaced,
     yearly_shares,
     years_of,
 )
+from fryer.ui.regions import GREAT_BRITAIN
+from tests.derive.regions import LONDON, WALES
 
-LONDON, WALES = "E12000007", "W92000004"
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 # Synthetic collisions as the regions aggregate counts them
 BY_REGION = pl.LazyFrame(
     {
@@ -55,32 +62,66 @@ BY_REGION = pl.LazyFrame(
         "casualties": [9, 3, 2, 5, 4, 7],
     }
 )
-NIGHT, DAY, EVENING = 2, 10, 20
-FAST, SLOW = ("60", "rural"), ("30", "urban")
+NIGHT_HOUR, DAY_HOUR, EVENING = 2, 10, 20
+
+
+@dataclass(frozen=True, kw_only=True)
+class Road:
+    speed_limit: str
+    area: str
+
+
+FAST, SLOW = Road(speed_limit="60", area="rural"), Road(speed_limit="30", area="urban")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Counted:
+    # A row of the circumstances aggregate, every one of 2024 by daylight
+    severity: str
+    hour: int
+    day: str
+    road: Road
+    collisions: int
+    adjusted: float
 
 
 def _counted(
-    *,
-    hour: int,
-    road: tuple[str, str],
-    fatal: int,
-    collisions: int,
-    day: str = "tuesday",
-) -> list[tuple[int, str, int, str, str, str, str, int, float]]:
-    # A group's fatal collisions and its others, each a row of the aggregate,
-    # every one by daylight
-    speed, area, light = *road, "daylight"
+    *, hour: int, road: Road, fatal: int, collisions: int, day: str
+) -> list[Counted]:
+    # A group's fatal collisions and its others
     return [
-        (2024, "fatal", hour, day, light, speed, area, fatal, float(fatal)),
-        (2024, "slight", hour, day, light, speed, area, collisions - fatal, 0.0),
+        Counted(
+            severity=FATAL,
+            hour=hour,
+            day=day,
+            road=road,
+            collisions=fatal,
+            adjusted=float(fatal),
+        ),
+        Counted(
+            severity="slight",
+            hour=hour,
+            day=day,
+            road=road,
+            collisions=collisions - fatal,
+            adjusted=0.0,
+        ),
     ]
 
 
-def _circumstances(
-    rows: list[tuple[int, str, int, str, str, str, str, int, float]],
-) -> pl.LazyFrame:
+def _circumstances(*, rows: Sequence[Counted]) -> pl.LazyFrame:
     return pl.LazyFrame(
-        rows,
+        {
+            "year": [2024] * len(rows),
+            "collision_severity": [each.severity for each in rows],
+            "hour": [each.hour for each in rows],
+            "day_of_week": [each.day for each in rows],
+            "light_conditions": ["daylight"] * len(rows),
+            "speed_limit": [each.road.speed_limit for each in rows],
+            "urban_or_rural_area": [each.road.area for each in rows],
+            "collisions": [each.collisions for each in rows],
+            "fatal_or_serious_adjusted": [each.adjusted for each in rows],
+        },
         schema={
             "year": pl.Int64,
             "collision_severity": pl.String,
@@ -92,39 +133,32 @@ def _circumstances(
             "collisions": pl.Int64,
             "fatal_or_serious_adjusted": pl.Float64,
         },
-        orient="row",
     )
 
 
-# Night is deadlier as recorded, 6% of its collisions fatal against 1.4% by
+# Night is deadlier on all roads, 6% of its collisions fatal against 1.4% by
 # day, partly as more of it is on fast roads, and twice as deadly on like
 # roads alone
 BY_CIRCUMSTANCE = _circumstances(
-    [
-        *_counted(hour=NIGHT, road=FAST, fatal=10, collisions=100),
-        *_counted(hour=DAY, road=FAST, fatal=5, collisions=100),
-        *_counted(hour=NIGHT, road=SLOW, fatal=2, collisions=100),
-        *_counted(hour=DAY, road=SLOW, fatal=9, collisions=900),
+    rows=[
+        *_counted(hour=NIGHT_HOUR, road=FAST, fatal=10, collisions=100, day="tuesday"),
+        *_counted(hour=DAY_HOUR, road=FAST, fatal=5, collisions=100, day="tuesday"),
+        *_counted(hour=NIGHT_HOUR, road=SLOW, fatal=2, collisions=100, day="tuesday"),
+        *_counted(hour=DAY_HOUR, road=SLOW, fatal=9, collisions=900, day="tuesday"),
         *_counted(hour=EVENING, road=SLOW, fatal=3, collisions=150, day="sunday"),
         # Too few to be drawn, and of a speed limit not recorded
-        *_counted(hour=EVENING, road=SLOW, fatal=1, collisions=FEWEST - 1),
-        *_counted(hour=DAY, road=(UNKNOWN, "urban"), fatal=50, collisions=200),
+        *_counted(
+            hour=EVENING, road=SLOW, fatal=1, collisions=FEWEST - 1, day="tuesday"
+        ),
+        *_counted(
+            hour=DAY_HOUR,
+            road=Road(speed_limit=UNKNOWN, area="urban"),
+            fatal=50,
+            collisions=200,
+            day="tuesday",
+        ),
     ]
 )
-
-
-def test_a_region_is_named_as_the_ons_names_it_or_else_by_its_code() -> None:
-    assert name_of(region=GREAT_BRITAIN) == "Great Britain"
-    assert name_of(region=LONDON) == "London"
-    assert name_of(region="E12999001") == "E12999001"
-
-
-def test_great_britain_is_chosen_first_and_the_rest_by_code() -> None:
-    assert region_choices(regions=[WALES, LONDON, WALES]) == {
-        "Great Britain": GREAT_BRITAIN,
-        "London": LONDON,
-        "Wales": WALES,
-    }
 
 
 def test_a_year_in_numbers_sets_its_adjusted_share_against_the_year_before() -> None:
@@ -210,8 +244,25 @@ def test_each_hour_s_fatal_share_is_apart_for_weekdays_and_weekends() -> None:
         ("10", roads.WEEKDAYS, 1_200, 64, 64 / 1_200),
         ("20", roads.WEEKENDS, 150, 3, 0.02),
     ]
-    assert set(shares["category"]) <= set(hours())
-    assert hours()[0] == "00"
+
+
+def test_each_hour_and_speed_limit_is_labelled_as_its_chart_orders_them() -> None:
+    # Each label is made once, so the data and the chart's order agree
+    hours = hourly(by_circumstance=BY_CIRCUMSTANCE)
+    limits = by_speed_limit(by_circumstance=BY_CIRCUMSTANCE, grouping=AREA)
+
+    assert list(HOURS) == list(range(24))
+    assert list(HOURS.values())[:3] == ["00", "01", "02"]
+    assert list(LIMITS.values()) == [
+        "20 mph",
+        "30 mph",
+        "40 mph",
+        "50 mph",
+        "60 mph",
+        "70 mph",
+    ]
+    assert set(hours["category"]) <= set(HOURS.values())
+    assert set(limits["category"]) <= set(LIMITS.values())
 
 
 def test_each_speed_limit_s_fatal_share_is_apart_for_each_grouping() -> None:
@@ -222,13 +273,12 @@ def test_each_speed_limit_s_fatal_share_is_apart_for_each_grouping() -> None:
         ("30 mph", "Urban", 1_249, 15, 15 / 1_249),
         ("60 mph", "Rural", 200, 15, 0.075),
     ]
-    assert set(shares["category"]) <= set(limits())
     assert by_speed_limit(by_circumstance=BY_CIRCUMSTANCE, grouping=LIGHT)[
         "series"
     ].unique().to_list() == ["Daylight"]
 
 
-def test_a_comparison_is_made_as_recorded_and_on_like_roads() -> None:
+def test_a_comparison_is_made_on_all_roads_and_on_like_roads() -> None:
     found = ratios(by_circumstance=BY_CIRCUMSTANCE, comparison=NIGHT_AGAINST_DAY)
 
     # The day's collisions of a limit not recorded are left out, as they are
@@ -238,7 +288,7 @@ def test_a_comparison_is_made_as_recorded_and_on_like_roads() -> None:
     )
     # Mantel and Haenszel's, of 5 and 1.8 over 2.5 and 0.9, the two kinds of
     # road's terms
-    assert (found.recorded, found.like_for_like) == pytest.approx((0.06 / 0.014, 2.0))
+    assert (found.all_roads, found.like_for_like) == pytest.approx((0.06 / 0.014, 2.0))
 
 
 def test_a_comparison_with_no_collisions_on_one_side_has_no_ratio() -> None:
@@ -250,7 +300,7 @@ def test_a_comparison_with_no_collisions_on_one_side_has_no_ratio() -> None:
         comparison=dark,
         exposed_share=None,
         unexposed_share=found.unexposed_share,
-        recorded=None,
+        all_roads=None,
         like_for_like=None,
     )
     assert found.unexposed_share is not None
@@ -260,3 +310,28 @@ def test_the_years_counted_are_given_oldest_first() -> None:
     frame = pl.LazyFrame({"year": [2025, 2023, 2025]})
 
     assert years_of(by_circumstance=frame) == (2023, 2025)
+
+
+@pytest.mark.parametrize(
+    ("hour", "said"),
+    [(0, "midnight"), (5, "5am"), (12, "noon"), (19, "7pm"), (24, "midnight")],
+)
+def test_an_hour_is_said_as_the_clock_says_it(hour: int, said: str) -> None:
+    assert clock_text(hour=hour) == said
+
+
+def test_night_and_day_are_the_hours_the_comparison_is_made_of() -> None:
+    begun = pl.DataFrame({"hour": list(HOURS)})
+
+    def held(*, hours: Hours) -> list[int]:
+        return begun.filter(hours.held)["hour"].to_list()
+
+    assert held(hours=NIGHT) == [0, 1, 2, 3, 4]
+    assert held(hours=DAY) == list(range(7, 19))
+    assert (NIGHT.starts, NIGHT.ends, DAY.starts, DAY.ends) == (
+        "midnight",
+        "5am",
+        "7am",
+        "7pm",
+    )
+    assert NIGHT_AGAINST_DAY.name == ("Night, midnight to 5am, against day, 7am to 7pm")

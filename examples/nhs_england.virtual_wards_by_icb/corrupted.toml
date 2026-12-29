@@ -1,0 +1,80 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-11"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-11"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_sheet_named_as_before_april_2025"
+key = "2026-11"
+# The ICBs' sheet named Virtual Ward Data, as every month to March 2025
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "the_population_aged_16_and_over"
+key = "2026-11"
+# The capacity per 100,000 of those aged 16 and over, as every month to
+# March 2024 counted it
+build_error = "Virtual Ward Capacity per 100,000 GP registered population (see note 2), GP registered population (see note 3) not in the table"
+
+[[variants]]
+name = "a_table_moved_right_a_column"
+key = "2026-11"
+# A blank column before it, so the header starts at C16
+build_error = "the table's header starts at B16, which is blank"
+
+# The table
+
+[[variants]]
+name = "an_icb_listed_twice"
+key = "2026-11"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_month_without_englands_row"
+key = "2026-11"
+# Without England's row, the largest counts are an ICB's
+caught_by = [
+    { validator = "maximum", column_name = "capacity" },
+    { validator = "maximum", column_name = "patients" },
+    { validator = "maximum", column_name = "registered_population" },
+]
+
+[[variants]]
+name = "the_population_in_thousands"
+key = "2026-11"
+caught_by = [{ validator = "maximum", column_name = "registered_population" }]
+
+[[variants]]
+name = "occupancy_written_as_a_percentage"
+key = "2026-11"
+# 78.3 for 0.783, as the column's heading of % would have it
+caught_by = [
+    { validator = "minimum", column_name = "occupancy" },
+    { validator = "maximum", column_name = "occupancy" },
+]

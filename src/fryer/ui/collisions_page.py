@@ -4,11 +4,8 @@ from typing import TYPE_CHECKING
 import marimo as mo
 import polars as pl
 
-from fryer.core.load import load_declaration
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import collisions as roads
-from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
+from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import (
     Categories,
     Measure,
@@ -22,14 +19,14 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
 from fryer.ui.html import html_table, shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
+from fryer.ui.regions import GREAT_BRITAIN, name_of, region_choices, year_options
 from fryer.ui.written import percent, times, whole
 
 if TYPE_CHECKING:
@@ -38,6 +35,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Road collisions in Great Britain"
 # The address's query names the view, so it can be bookmarked or sent
@@ -77,47 +76,26 @@ class Collisions:
 
 
 def collisions(*, root: Path, datasets: Path) -> Collisions | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until both aggregates are published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
+    # None until both aggregates are published
+    reads = dashboard_reads(root=root, datasets=datasets, aggregates=roads.AGGREGATES)
+    if reads is None:
         return None
-    by_circumstance, by_region = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in (roads.BY_CIRCUMSTANCE, roads.BY_REGION)
-    )
-    if by_circumstance is None or by_region is None:
-        return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in (roads.BY_CIRCUMSTANCE, roads.BY_REGION)
-    }
-    shown_declarations = (
-        dict(declarations)
-        if outlines is None
-        else declarations
-        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
-    )
+    by_circumstance, by_region = reads.aggregates
     held = by_region.frame.select(
-        pl.col("month").dt.year().unique().sort(descending=True).implode(),
+        pl.col("month").dt.year().unique().implode(),
         pl.col("region_code").unique().implode(),
     ).collect()
     return Collisions(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         by_circumstance=by_circumstance,
         by_region=by_region,
-        declarations=tuple(shown_declarations.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
-        regions=roads.region_choices(regions=held["region_code"][0]),
-        # Newest first, as each year is published once it is final
-        years=tuple(str(year) for year in held["month"][0]),
-        outlines=outlines,
-        areas=None
-        if outlines is None
-        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
+        regions=region_choices(regions=held["region_code"][0], whole=GREAT_BRITAIN),
+        years=year_options(years=held["month"][0]),
+        outlines=reads.outlines,
+        areas=reads.areas,
     )
 
 
@@ -163,7 +141,7 @@ def collisions_page(
 
 
 def _shown(*, collisions: Collisions, region: str, year: int) -> list[object]:
-    named = roads.name_of(region=region)
+    named = name_of(region=region)
     numbers = roads.in_numbers(
         by_region=collisions.by_region.frame, region=region, year=year
     )
@@ -173,7 +151,7 @@ def _shown(*, collisions: Collisions, region: str, year: int) -> list[object]:
             by_region=collisions.by_region.frame,
             year=year,
         )
-        if region == roads.GREAT_BRITAIN
+        if region == GREAT_BRITAIN
         else 0
     )
     return [
@@ -228,8 +206,8 @@ def year_text(
         heading
         + f"{whole(value=numbers.collisions)} collisions in which someone was hurt"
         f" were reported to the police, with {whole(value=numbers.casualties)}"
-        f" casualties, and {whole(value=numbers.fatal)} of them were fatal. As DfT"
-        " adjusts them for how each force records injuries,"
+        f" casualties, and {whole(value=numbers.fatal)} of the collisions fatal."
+        " As DfT adjusts them for how each force records injuries,"
         f" {whole(value=round(numbers.adjusted))} were fatal or serious,"
         f" {percent(value=numbers.share)} of them all{before}; as the police"
         f" recorded them, {whole(value=numbers.recorded)}.{left_out}"
@@ -296,7 +274,9 @@ def _over_time(*, collisions: Collisions, region: str, named: str) -> list[objec
         ),
         yearly_lines(
             frame=shares,
-            series=[roads.RECORDED, roads.ADJUSTED],
+            # Adjusted first, so it takes the colour it takes in the chart of
+            # each month above
+            series=[roads.ADJUSTED, roads.RECORDED],
             measure=Measure(
                 column="share", title="Fatal or serious share", unit=Unit.SHARE
             ),
@@ -344,7 +324,7 @@ def _circumstances(*, collisions: Collisions) -> list[object]:
         roads.by_speed_limit(by_circumstance=frame, grouping=grouping)
         for grouping in (roads.LIGHT, roads.AREA)
     )
-    limits = Categories(title="Speed limit", order=roads.limits())
+    limits = Categories(title="Speed limit", order=tuple(roads.LIMITS.values()))
     where = f"Great Britain, {years}"
     left_out = (
         f"a group of fewer than {whole(value=roads.FEWEST)} collisions is left out"
@@ -355,7 +335,9 @@ def _circumstances(*, collisions: Collisions) -> list[object]:
         ),
         ordered_lines(
             frame=hourly,
-            categories=Categories(title="Hour beginning", order=roads.hours()),
+            categories=Categories(
+                title="Hour beginning", order=tuple(roads.HOURS.values())
+            ),
             series=[roads.WEEKDAYS, roads.WEEKENDS],
             measure=SHARE,
             titled=Titled(
@@ -418,15 +400,18 @@ def circumstances_text(*, night: roads.Ratios, years: str) -> str:
         " pooling the comparison over groups of collisions on them."
     )
     exposed, unexposed = night.exposed_share, night.unexposed_share
-    recorded, like = night.recorded, night.like_for_like
-    if exposed is None or unexposed is None or recorded is None or like is None:
+    all_roads, like = night.all_roads, night.like_for_like
+    if exposed is None or unexposed is None or all_roads is None or like is None:
         return heading
+    # The hours as the comparison is made of them
+    small_hours, day = roads.NIGHT, roads.DAY
     return (
-        f"{heading} At night, between midnight and 5am,"
+        f"{heading} At night, between {small_hours.starts} and {small_hours.ends},"
         f" {percent(value=exposed)} of collisions were fatal, against"
-        f" {percent(value=unexposed)} between 7am and 7pm:"
-        f" {times(value=recorded)} as many, and still {times(value=like)} on"
-        " roads of the same speed limit and area."
+        f" {percent(value=unexposed)} between {day.starts} and {day.ends}: a"
+        f" collision at night was {times(value=all_roads)} as likely to be fatal"
+        f" as one by day, and {times(value=like)} as likely on roads of"
+        f" {night.comparison.held_text}."
     )
 
 
@@ -436,7 +421,7 @@ def ratios_table(*, contrasts: list[roads.Ratios]) -> str:
             each.comparison.name,
             _maybe(value=each.exposed_share, written=percent),
             _maybe(value=each.unexposed_share, written=percent),
-            _maybe(value=each.recorded, written=times),
+            _maybe(value=each.all_roads, written=times),
             _maybe(value=each.like_for_like, written=times),
             each.comparison.held_text,
         )
@@ -447,8 +432,8 @@ def ratios_table(*, contrasts: list[roads.Ratios]) -> str:
             "Collisions compared",
             "Fatal, the first",
             "Fatal, the second",
-            "Ratio as recorded",
-            "Ratio like for like",
+            "Ratio on all roads",
+            "Ratio on like roads",
             "Like roads have",
         ),
         rows=rows,

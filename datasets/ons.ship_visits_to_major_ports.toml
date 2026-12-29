@@ -1,0 +1,122 @@
+name = "ons.ship_visits_to_major_ports"
+description = "The number of visits ships made to each of 16 major UK ports, and to all of them, each week since January 2019, a visit counted as a ship enters one, from exactEarth's data in the ONS's real-time indicators, official statistics in development, not seasonally adjusted; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from exactEarth's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# week's release is a file named for its day, in an edition of its year, so the
+# file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/weeklyshippingindicators"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/weeklyshippingindicators"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "weeklyshippingindicatorsdataset"
+filename_suffix = ".xlsx"
+# Its weekly table of every ship's visits, headed in row 6 below its title,
+# two sentences, of its notes and of freezing panes, and two links; the
+# workbook's other six tables, of unique ships, of cargo ships and tankers
+# alone and by month, are not read
+sheet = "1.Weekly All Visits NSA"
+header = "A6"
+
+# One key, all, as the file holds the whole series, from 2019, and each release
+# replaces it with one a week longer, a new year's edition too: the probe finds
+# the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["week_ending"]
+
+# The week's number in its year, as the source counts it: the week ending 6
+# January 2019 is its 53rd, so a week is keyed by the day it ends. Headed with
+# a space after it, which the build drops
+[table.columns.week]
+dtype = "i64"
+source_name = "Week"
+bounds = { minimum = [1, 1], maximum = [52, 53] }
+
+# The Sunday a week ends on, written as text, the day with a nought before it,
+# as 06 January 2019. No suite judges the gaps, as none is weekly
+[table.columns.week_ending]
+dtype = "date"
+kind = "event_date"
+source_name = "Week ending"
+time_format = "%d %B %Y"
+
+# Each a count of visits. All of the UK's weeks have run from about 210 to
+# 1,600, so a file in thousands is caught
+[table.columns.all_of_uk]
+dtype = "i64"
+source_name = "All of UK"
+bounds = { minimum = [0, 1_000], maximum = [1_000, 10_000] }
+
+[table.columns.grimsby]
+dtype = "i64"
+source_name = "Grimsby"
+
+[table.columns.london]
+dtype = "i64"
+source_name = "London"
+
+[table.columns.southampton]
+dtype = "i64"
+source_name = "Southampton"
+
+[table.columns.liverpool]
+dtype = "i64"
+source_name = "Liverpool"
+
+[table.columns.milford_haven]
+dtype = "i64"
+source_name = "Milford Haven"
+
+[table.columns.felixstowe]
+dtype = "i64"
+source_name = "Felixstowe"
+
+[table.columns.teesport]
+dtype = "i64"
+source_name = "Teesport"
+
+[table.columns.forth]
+dtype = "i64"
+source_name = "Forth"
+
+[table.columns.dover]
+dtype = "i64"
+source_name = "Dover"
+
+[table.columns.belfast]
+dtype = "i64"
+source_name = "Belfast"
+
+[table.columns.holyhead]
+dtype = "i64"
+source_name = "Holyhead"
+
+[table.columns.larne]
+dtype = "i64"
+source_name = "Larne"
+
+[table.columns.warrenpoint]
+dtype = "i64"
+source_name = "Warrenpoint"
+
+[table.columns.portsmouth]
+dtype = "i64"
+source_name = "Portsmouth"
+
+[table.columns.tyne]
+dtype = "i64"
+source_name = "Tyne"
+
+[table.columns.hull]
+dtype = "i64"
+source_name = "Hull"
