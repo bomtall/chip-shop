@@ -24,7 +24,7 @@ name = "a_key_held_twice"
 key = "all"
 # A second row of one quarter, nationality, outcome, age, sex, applicant type
 # and child status, alike but for its count, as the sheet of claims by age and
-# sex holds six
+# sex holds three
 caught_by = [{ validator = "primary_key_unique" }]
 
 [[variants]]

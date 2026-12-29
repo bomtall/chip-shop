@@ -28,9 +28,10 @@ header = "A2"
 # replaces it with one a quarter longer: the probe finds the new workbook by
 # its url, and the key is fetched and built again whole. The workbook's
 # initial decisions are home_office.asylum_initial_decisions. Its claims by
-# age, sex and location, on the sheet Data_Asy_D01, are not read: of its
-# 87,449 rows, six keys are each held twice, by rows alike in every column but
-# their count, so no column tells them apart, and a row is not summed or
+# age, sex and location, on the sheet Data_Asy_D01, are not read, and these
+# are read in their place: its key is every column but the count, and of its
+# 87,449 rows six keys are each on two rows, three of the pairs whole copies,
+# count and all, so no column tells them apart, and a row is not summed or
 # dropped unseen
 [keys]
 kind = "static"

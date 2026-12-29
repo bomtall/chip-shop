@@ -272,8 +272,8 @@ XLSX_WORKBOOKS = [asset for asset in WORKBOOKS if asset not in ODS_WORKBOOKS]
 TABLE_SHEET = "xl/worksheets/sheet2.xml"
 ODS_CONTENT = "content.xml"
 ODS_VALUE = 'office:value="'
-# The Home Office's tables, a row a quarter, and those of them by nationality,
-# the detailed datasets a pivot table reads
+# The Home Office's tables, each keyed by its quarter first, and those of them
+# by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [asset for asset in WORKBOOKS if asset.startswith("home_office.")]
 BY_NATIONALITY = [
     asset
@@ -281,7 +281,8 @@ BY_NATIONALITY = [
     if "nationality" in declared_table(asset=asset).columns
 ]
 # The nationality and region of the claims by prior route before 2020, which
-# are not counted by nationality
+# are not counted by nationality, as no other table is
+CLAIMS_BY_PRIOR_ROUTE = "home_office.asylum_claims_by_prior_route"
 NOT_BY_NATIONALITY = "Total (pre-2020)"
 
 
@@ -339,11 +340,11 @@ def test_no_nationality_or_region_of_a_home_office_fixture_is_real(
     asset: str,
 ) -> None:
     built = every_key(asset=asset)
+    totals = {NOT_BY_NATIONALITY} if asset == CLAIMS_BY_PRIOR_ROUTE else set()
 
     for name in ("nationality", "region"):
         assert all(
-            each.startswith(FAKE_NAME) or each == NOT_BY_NATIONALITY
-            for each in built[name]
+            each.startswith(FAKE_NAME) or each in totals for each in built[name]
         ), name
 
 
