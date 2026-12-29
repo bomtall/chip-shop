@@ -9,7 +9,7 @@ import pytest
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import HEADER, SHEET, cell_at
-from fryer.core.workbook import XLSX_WORKBOOK, WorkbookFormat
+from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
 from fryer.fetch.named_file import FILENAME_SUFFIX
 from tests.clean.visits import MEDIA_TYPES
@@ -23,6 +23,7 @@ from tests.examples.golden import (
     fixtures,
     read_golden,
 )
+from tests.examples.zipped import served
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -277,12 +278,10 @@ NUMBER_IN = {
 }
 
 
-def _form(*, asset: str) -> WorkbookFormat:
-    # As fryer tells a workbook's format, by the parts it holds
-    parts = fixtures(asset=asset)[KEY]
-    if (parts / XLSX_WORKBOOK).is_file():
-        return WorkbookFormat.XLSX
-    return WorkbookFormat.ODS
+def _form(*, asset: str, into: Path) -> WorkbookFormat:
+    # As fryer tells it, from the fixture served as its source serves it
+    data = served(raw=fixtures(asset=asset)[KEY], into=into).read_bytes()
+    return open_workbook(data=data).format
 
 
 def _row(*, form: WorkbookFormat, text: str, sheet: str, row: int) -> slice:
@@ -318,8 +317,10 @@ def test_each_eu_table_declares_a_country_alike() -> None:
 
 
 @pytest.mark.parametrize("asset", WORKBOOKS)
-def test_each_workbook_fixture_is_of_the_format_its_source_names(asset: str) -> None:
-    form = _form(asset=asset)
+def test_each_workbook_fixture_is_of_the_format_its_source_names(
+    tmp_path: Path, asset: str
+) -> None:
+    form = _form(asset=asset, into=tmp_path)
     params = declared_source(asset=asset).params
 
     assert params[FILENAME_SUFFIX] == f".{form}"
@@ -333,7 +334,7 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     raw = fixtures(asset=asset)["all"]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    form = _form(asset=asset)
+    form = _form(asset=asset, into=tmp_path)
     part = changed / TABLE_PART[form]
     params = declared_source(asset=asset).params
     header = cell_at(reference=str(params[HEADER]))
@@ -397,11 +398,16 @@ def test_the_response_times_group_authorities_as_the_incidents_class_them() -> N
     assert all(each in classes or each.startswith(FAKE_NAME) for each in areas)
 
 
-def _planning_columns(*, asset: str) -> dict[str, tuple[DType, str]]:
-    # Each column's dtype and header, the kind of decision it names put aside
+def _planning_columns(*, asset: str) -> dict[str, tuple[dict[str, object], str]]:
+    # Each column as declared, beside its header with the kind of decision it
+    # names put aside; but for what it reads as none, which only the county
+    # table holds back
     kind = PLANNING[asset]
     return {
-        name: (column.dtype, (column.source_name or name).lower().replace(kind, KIND))
+        name: (
+            column.model_dump(exclude={"source_name", "nulls"}),
+            (column.source_name or name).lower().replace(kind, KIND),
+        )
         for name, column in declared_table(asset=asset).columns.items()
     }
 

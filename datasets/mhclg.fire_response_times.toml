@@ -66,9 +66,10 @@ source_name = "INCIDENTS_INCLUDED"
 bounds = { maximum = [10_000, 1_000_000] }
 
 # Each a mean time in days, as Excel keeps a time, and as the sheet writes it,
-# styled as a number: 0.0063 is 9 minutes and 4 seconds. Each is hashed to 15
-# significant digits, every digit a double holds for certain, so it is kept as
-# written
+# styled as a number: 0.0063 is 9 minutes and 4 seconds. A release that styles
+# the times as times reads them as datetimes and fails the build, to be declared
+# again. Each is hashed to 15 significant digits, every digit a double holds
+# for certain, so it is kept as written
 
 # From the call to the first vehicle's arrival. Up to about 20 minutes, so a
 # file in minutes or seconds is caught

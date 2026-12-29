@@ -16,6 +16,13 @@ key = "all"
 # Wildfires, a type the declaration does not map
 build_error = "incomplete mapping specified for `replace_strict`"
 
+[[variants]]
+name = "the_times_styled_as_times"
+key = "all"
+# The times' cell style given the time format h:mm:ss, so each reads as a
+# datetime of Excel's first day, as 1899-12-31T00:09:07.348
+build_error = "conversion from `str` to `f64` failed in column 'total_response_time_days'"
+
 # The built key
 
 [[variants]]
