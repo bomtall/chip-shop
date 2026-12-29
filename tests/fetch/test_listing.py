@@ -15,6 +15,7 @@ from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.listing import discover, keys_linked
 from fryer.fetch.policy import POLITE
+from fryer.fetch.wordpress_pages import MOST_PAGES
 from tests.fetch.local import NOT_FOUND, Reply, Routes, mock_transport, sleeper
 
 if TYPE_CHECKING:
@@ -270,11 +271,14 @@ def _quarter(*, year: str, quarter: int, name: str) -> dict[str, object]:
     }
 
 
-def _year_pages(*, years: list[object]) -> Routes:
-    quarters = [
-        _quarter(year="2026-27", quarter=2, name="q2-x1.csv"),
-        _quarter(year="2026-27", quarter=1, name="q1-y2.csv"),
-    ]
+# The quarters' pages of 2026-27, as their year page's children
+QUARTER_PAGES: list[object] = [
+    _quarter(year="2026-27", quarter=2, name="q2-x1.csv"),
+    _quarter(year="2026-27", quarter=1, name="q1-y2.csv"),
+]
+
+
+def _year_pages(*, years: list[object], quarters: list[object]) -> Routes:
     return Routes(
         replies={
             YEARS_ASKED: [_page(body=json.dumps(years).encode(), media_type=JSON)],
@@ -301,7 +305,7 @@ def _discover_quarters(*, routes: Routes, into: Path) -> dict[str, str]:
 def test_files_on_the_pages_children_are_found_in_two_requests(
     tmp_path: Path,
 ) -> None:
-    routes = _year_pages(years=[{"id": 32}, {"id": 31}])
+    routes = _year_pages(years=[{"id": 32}, {"id": 31}], quarters=QUARTER_PAGES)
 
     found = _discover_quarters(routes=routes, into=tmp_path)
 
@@ -314,7 +318,7 @@ def test_files_on_the_pages_children_are_found_in_two_requests(
 
 
 def test_pages_without_children_to_ask_for_fail_the_listing(tmp_path: Path) -> None:
-    routes = _year_pages(years=[])
+    routes = _year_pages(years=[], quarters=QUARTER_PAGES)
 
     with pytest.raises(FetchError) as raised:
         _discover_quarters(routes=routes, into=tmp_path)
@@ -323,3 +327,26 @@ def test_pages_without_children_to_ask_for_fail_the_listing(tmp_path: Path) -> N
         raised.value
     )
     assert routes.downloads() == [YEARS_ASKED]
+
+
+@pytest.mark.parametrize(
+    ("quarters", "problem"),
+    [
+        (
+            [QUARTER_PAGES[0]] * MOST_PAGES,
+            "answered with 100 pages, as many as WordPress gives at once",
+        ),
+        ([{"id": 41}], "answered with a page without its link and the html"),
+    ],
+    ids=["a full answer", "a page of its id alone"],
+)
+def test_a_childrens_answer_laid_out_otherwise_names_the_url_asked(
+    tmp_path: Path, quarters: list[object], problem: str
+) -> None:
+    # The second request's, not the first's, which asked for ids alone
+    routes = _year_pages(years=[{"id": 32}, {"id": 31}], quarters=quarters)
+
+    with pytest.raises(FetchError) as raised:
+        _discover_quarters(routes=routes, into=tmp_path)
+
+    assert f"{QUARTERS_ASKED} {problem}" in str(raised.value)

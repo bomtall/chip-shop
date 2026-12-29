@@ -21,11 +21,14 @@ if TYPE_CHECKING:
 MOST_PAGES = 100
 # How the REST API is asked for the pages under others, by their ids, and for
 # only some fields of each page: a page's id, or what the listing reads of it,
-# its link and the html of its content
+# its link and its content, whose html is rendered
 PARENT_FIELD = "parent"
 FIELDS_FIELD = "_fields"
 ID_FIELD = "id"
-READ_FIELDS = "link,content"
+LINK_FIELD = "link"
+CONTENT_FIELD = "content"
+RENDERED_FIELD = "rendered"
+READ_FIELDS = f"{LINK_FIELD},{CONTENT_FIELD}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -97,7 +100,9 @@ def _asked(*, url: str, fields: dict[str, str | int]) -> str:
     return urlunsplit(parts._replace(query=query))
 
 
-def files_offered(*, text: str, listing: PageListing, step: Step) -> dict[Key, str]:
+def files_offered(
+    *, text: str, listing: PageListing, step: Step, asked: str
+) -> dict[Key, str]:
     """Read the files a WordPress site's pages link to, each with its key.
 
     A link is a key's file when its url ends as the listing says and its text
@@ -108,11 +113,14 @@ def files_offered(*, text: str, listing: PageListing, step: Step) -> dict[Key, s
     passed over, as is a file older than the listing's start. Every key from
     the start to the newest linked must be there, so a file whose link is
     named otherwise, or that is gone, fails the listing rather than quietly
-    offering one key fewer.
+    offering one key fewer. The text is the answer to the url asked, which an
+    answer not laid out as pages are names, as a listing of parents asks for
+    their children at a url of its own.
     """
     start = period_on(step=step, day=first_day(step=step, key=listing.start))
     found: dict[int, str] = {}
-    for file in _linked(text=text, listing=listing, step=step, start=start):
+    pages = _pages(text=text, url=asked)
+    for file in _linked(pages=pages, listing=listing, step=step, start=start):
         _refuse_doubles(found=found, file=file, listing=listing, step=step)
         found[file.period] = file.url
     _refuse_gaps(found=found, start=start, listing=listing, step=step)
@@ -120,9 +128,9 @@ def files_offered(*, text: str, listing: PageListing, step: Step) -> dict[Key, s
 
 
 def _linked(
-    *, text: str, listing: PageListing, step: Step, start: int
+    *, pages: list[_Page], listing: PageListing, step: Step, start: int
 ) -> Iterator[_File]:
-    for page in _pages(text=text, url=listing.url):
+    for page in pages:
         for link in links_in(html=page.html):
             url = urljoin(page.link, link.href)
             if not urlsplit(url).path.endswith(listing.suffix):
@@ -183,9 +191,9 @@ def _answer(*, text: str, url: str) -> list[object]:
 def _page(*, item: object, url: str) -> _Page:
     # A page without its link and the html of its content is not laid out as
     # the listing reads it, so it fails rather than offer nothing
-    link = item.get("link") if isinstance(item, dict) else None
-    content = item.get("content") if isinstance(item, dict) else None
-    html = content.get("rendered") if isinstance(content, dict) else None
+    link = item.get(LINK_FIELD) if isinstance(item, dict) else None
+    content = item.get(CONTENT_FIELD) if isinstance(item, dict) else None
+    html = content.get(RENDERED_FIELD) if isinstance(content, dict) else None
     if not (isinstance(link, str) and isinstance(html, str)):
         msg = f"{url} answered with a page without its link and the html of its content"
         raise FetchError(msg)

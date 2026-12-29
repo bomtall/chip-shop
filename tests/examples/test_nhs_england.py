@@ -7,13 +7,13 @@ import pytest
 
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
-from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
+from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys, PageListing
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, first_day, key_of, period_on
 from fryer.core.sheet_layout import layout_of
 from fryer.fetch.errors import FetchError
-from fryer.fetch.listing import offered as listing_offers
+from fryer.fetch.wordpress_pages import children_asked, lists_parents, pages_asked
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
     DATASETS,
@@ -26,6 +26,7 @@ from tests.examples.golden import (
     declared_table,
     every_key,
     fixtures,
+    listing_offered,
     offered,
 )
 from tests.examples.zipped import served
@@ -71,7 +72,7 @@ def _offers(*, asset: str, text: str) -> dict[Key, str]:
     declared = declaration(asset=asset)
     assert declared.source is not None
     assert isinstance(declared.keys, DiscoveredKeys)
-    return listing_offers(text=text, source=declared.source, keys=declared.keys)
+    return listing_offered(text=text, source=declared.source, keys=declared.keys)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -424,6 +425,39 @@ def test_each_vte_key_holds_the_months_of_its_quarter() -> None:
             date(first.year, first.month + each, 1)
             for each in range(MONTHS // QUARTERS)
         }
+
+
+def test_vte_alone_of_the_page_listings_lists_parents() -> None:
+    # Only the _fields=id of its url sends it through a second request, so
+    # its declaration is held to it here, as its example's listing is the
+    # second request's answer
+    graph = load_graph(directory=DATASETS)
+    listings = {
+        name: each.keys.listing
+        for name, each in graph.declarations.items()
+        if isinstance(each.keys, DiscoveredKeys)
+        and isinstance(each.keys.listing, PageListing)
+    }
+
+    assert len(listings) > 1
+    assert [name for name, each in listings.items() if lists_parents(listing=each)] == [
+        VTE
+    ]
+
+
+def test_vte_asks_for_its_year_pages_then_the_pages_under_them() -> None:
+    keys = declaration(asset=VTE).keys
+    assert isinstance(keys, DiscoveredKeys)
+    assert isinstance(keys.listing, PageListing)
+    pages = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages"
+    years = json.dumps([{"id": 32}, {"id": 31}])
+
+    assert pages_asked(listing=keys.listing) == (
+        f"{pages}?parent=40937&_fields=id&per_page=100"
+    )
+    assert children_asked(text=years, listing=keys.listing) == (
+        f"{pages}?parent=31,32&_fields=link,content&per_page=100"
+    )
 
 
 def test_the_vte_listing_offers_the_quarters_of_2026_27() -> None:

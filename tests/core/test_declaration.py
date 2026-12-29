@@ -841,6 +841,67 @@ def test_a_listing_of_pages_needs_no_source_url(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    "name",
+    [
+        "Sales-{financial_year}-%B",
+        "Sales {financial_year}: Quarter {financial_quarter}",
+        "Sales of 100%% {financial_year}",
+        "Sales %d %B %Y",
+    ],
+    ids=["a month", "a quarter", "a percent sign", "strftime alone"],
+)
+def test_a_name_a_listing_can_read_loads(tmp_path: Path, name: str) -> None:
+    text = _pages(replace=("Monthly sales %B %Y", name))
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert isinstance(declaration.keys.listing, PageListing)
+    assert declaration.keys.listing.names == (name,)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        pytest.param(
+            "Sales {financial_year} %d %B",
+            "has %d beside {financial_year}, which is read with no strftime code"
+            " but a month's, %b, %B, %m",
+            id="a day",
+        ),
+        pytest.param(
+            "Sales {financial_year} %B %Y",
+            "has %Y beside {financial_year}",
+            id="another year",
+        ),
+        pytest.param(
+            "Sales {financial_year}: Quarter {financial_quarter}, %B",
+            "has %B beside {financial_quarter}, as a name gives its quarter or its"
+            " month, not both",
+            id="a quarter and a month",
+        ),
+        pytest.param(
+            "Sales: Quarter {financial_quarter}",
+            "has {financial_quarter} without {financial_year}, the year it is a"
+            " quarter of",
+            id="a quarter without its year",
+        ),
+    ],
+)
+def test_a_name_no_listing_could_read_is_refused_as_it_loads(
+    tmp_path: Path, name: str, expected: str
+) -> None:
+    # A day is checked against the first of the financial year's two years,
+    # where January to March are of the second, so 29 February 2024 would not
+    # be read in 2023-24
+    text = _pages(replace=("Monthly sales %B %Y", name))
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert f"keys.listing.names: {name} {expected}" in _problems(path=path)
+
+
+@pytest.mark.parametrize(
     ("replace", "expected"),
     [
         pytest.param(

@@ -3,23 +3,14 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from fryer.core.period import MONTHS, QUARTERS
+from fryer.core.release_names import FINANCIAL_QUARTER, FINANCIAL_YEAR, MONTH_CODES
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-# Codes of fryer's own beside strftime's, for a name that gives a period of a
-# financial year, April to March, which no strftime code reads: the year, as
-# its first year and the last two digits of the next joined by a hyphen, as
-# 2025-26, and a quarter of it, its one digit, 1 for April to June. A quarter
-# is read only beside the year it is of
-FINANCIAL_YEAR = "{financial_year}"
-FINANCIAL_QUARTER = "{financial_quarter}"
 # The month a financial year starts in, so January to March are in the second
 # of the two years it names
 FIRST_MONTH = 4
-# The codes by which strftime reads a month, so a name of a financial year
-# without one is of the year as a whole, from its first day
-MONTH_CODES = ("%b", "%B", "%m")
 # A financial year as written: its first year's four digits, a hyphen and the
 # next year's last two
 WRITTEN = len("2025-26")
@@ -83,10 +74,11 @@ def _in_financial_year(*, name: str, written: str, first: int) -> date | None:
     parsed = _parsed(name=name, written=as_first)
     if parsed is None or parsed.tm_year != first:
         return None
+    # A name without a month's code is of the year as a whole, from its first
+    # day; one holds no day's, as it loads
     if not any(code in written for code in MONTH_CODES):
-        return _months_in(first=first, months=0, day=1)
-    months = (parsed.tm_mon - FIRST_MONTH) % MONTHS
-    return _months_in(first=first, months=months, day=parsed.tm_mday)
+        return _months_in(first=first, months=0)
+    return _months_in(first=first, months=(parsed.tm_mon - FIRST_MONTH) % MONTHS)
 
 
 def _quarter(*, name: str, written: str, first: int) -> date | None:
@@ -94,12 +86,12 @@ def _quarter(*, name: str, written: str, first: int) -> date | None:
         with_quarter = written.replace(FINANCIAL_QUARTER, str(quarter + 1))
         parsed = _parsed(name=name, written=with_quarter)
         if parsed is not None and parsed.tm_year == first:
-            return _months_in(first=first, months=quarter * MONTHS // QUARTERS, day=1)
+            return _months_in(first=first, months=quarter * MONTHS // QUARTERS)
     return None
 
 
-def _months_in(*, first: int, months: int, day: int) -> date:
-    # The day of the month so many months after the start of the financial
-    # year whose first year is first
+def _months_in(*, first: int, months: int) -> date:
+    # The first day of the month so many months after the start of the
+    # financial year whose first year is first
     years, month = divmod(FIRST_MONTH - 1 + months, MONTHS)
-    return date(first + years, month + 1, day)
+    return date(first + years, month + 1, 1)

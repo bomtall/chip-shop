@@ -40,7 +40,7 @@ def _answer(*pages: object) -> str:
 
 
 def _offered(*, text: str, listing: PageListing = LISTING) -> dict[str, str]:
-    return files_offered(text=text, listing=listing, step=Step.MONTH)
+    return files_offered(text=text, listing=listing, step=Step.MONTH, asked=PAGES)
 
 
 NOVEMBER = _link(name="Nov-2025-x1.csv", text="Monthly sales November 2025 (CSV, 28KB)")
@@ -220,7 +220,7 @@ def test_keys_of_a_year_are_read_as_their_step_writes_them() -> None:
         )
     )
 
-    found = files_offered(text=text, listing=listing, step=Step.YEAR)
+    found = files_offered(text=text, listing=listing, step=Step.YEAR, asked=PAGES)
 
     assert found == {"2024": f"{FILES}/s2425.csv", "2025": f"{FILES}/s2526.csv"}
 
@@ -280,8 +280,17 @@ def _quarters(*, url: str) -> PageListing:
     )
 
 
-# The year pages of a work area, each asked for its id alone
+# The year pages of a work area, each asked for its id alone, and the url
+# that asks for the pages under them
 QUARTERS = _quarters(url=f"{PAGES}&_fields=id")
+CHILDREN = (
+    "https://www.example.org/wp-json/wp/v2/pages?parent=96,812"
+    "&_fields=link,content&per_page=100"
+)
+
+
+def _quarters_offered(*, text: str) -> dict[str, str]:
+    return files_offered(text=text, listing=QUARTERS, step=Step.QUARTER, asked=CHILDREN)
 
 
 def test_a_url_asking_for_ids_alone_lists_the_parents() -> None:
@@ -306,10 +315,7 @@ def test_the_children_of_every_parent_are_asked_for_at_once() -> None:
     # Each with what the listing reads of it, in place of the parents' ids
     text = json.dumps([{"id": 812}, {"id": 96}, {"id": 812}])
 
-    assert children_asked(text=text, listing=QUARTERS) == (
-        "https://www.example.org/wp-json/wp/v2/pages?parent=96,812"
-        "&_fields=link,content&per_page=100"
-    )
+    assert children_asked(text=text, listing=QUARTERS) == CHILDREN
 
 
 @pytest.mark.parametrize(
@@ -369,7 +375,7 @@ def test_the_children_link_to_the_quarters_of_financial_years() -> None:
         ),
     )
 
-    found = files_offered(text=text, listing=QUARTERS, step=Step.QUARTER)
+    found = _quarters_offered(text=text)
 
     assert found == {"2026-Q2": f"{FILES}/q1.csv", "2026-Q3": f"{FILES}/q2.csv"}
 
@@ -389,7 +395,7 @@ def test_a_quarter_revised_on_a_page_of_its_own_is_refused() -> None:
     )
 
     with pytest.raises(FetchError) as raised:
-        files_offered(text=text, listing=QUARTERS, step=Step.QUARTER)
+        _quarters_offered(text=text)
 
     assert (
         f"{QUARTERS.url} links to more than one file for 2026-Q2: {FILES}/q1r.csv"
@@ -415,10 +421,33 @@ def test_a_month_of_a_financial_year_is_the_key_of_its_calendar_month() -> None:
         )
     )
 
-    found = files_offered(text=text, listing=listing, step=Step.MONTH)
+    found = files_offered(text=text, listing=listing, step=Step.MONTH, asked=PAGES)
 
     assert found == {
         "2026-02": f"{FILES}/feb.xlsx",
         "2026-03": f"{FILES}/mar.xlsx",
         "2026-04": f"{FILES}/apr.xlsx",
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        (
+            _answer(*[_page(NOVEMBER)] * MOST_PAGES),
+            "answered with 100 pages, as many as WordPress gives at once",
+        ),
+        (_answer({"id": 812}), "answered with a page without its link and the html"),
+    ],
+    ids=["a full answer", "a page of ids"],
+)
+def test_an_answer_of_the_children_not_laid_out_as_pages_names_their_url(
+    text: str, problem: str
+) -> None:
+    # Not the parents', which asked for ids alone, so the error is not laid
+    # at the request that was answered as asked
+    with pytest.raises(FetchError) as raised:
+        _quarters_offered(text=text)
+
+    assert f"{CHILDREN} {problem}" in str(raised.value)
+    assert f"{QUARTERS.url} answered" not in str(raised.value)

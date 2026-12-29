@@ -450,13 +450,15 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build() -> None:
     assert hashes.tables[ae].code_hash == (
         reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
     )
-    # Nor how the names of its files are read, as of financial years, nor its
-    # workbooks' build
+    # Nor how the names of its files are read and checked, as of financial
+    # years, nor its workbooks' build
     listing = {
         "fryer.fetch.listing",
         "fryer.fetch.wordpress_pages",
         "fryer.fetch.html_links",
         "fryer.fetch.released",
+        "fryer.core.release_names",
+        "fryer.core.load",
     }
     for entry in (
         "fryer.fetch.http_file",
