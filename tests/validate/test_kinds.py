@@ -27,6 +27,7 @@ SUITES = {
     ColumnKind.LONGITUDE: (ValueRange(column="value", low=-8.7, high=1.8),),
     ColumnKind.EASTING: (ValueRange(column="value", low=0, high=700_000),),
     ColumnKind.NORTHING: (ValueRange(column="value", low=0, high=1_300_000),),
+    ColumnKind.SHARE: (ValueRange(column="value", low=0, high=1),),
 }
 
 

@@ -3,11 +3,11 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from fryer.derive.collisions import UNKNOWN
-from fryer.ui.house_prices import REGION_NAMES
+from fryer.derive.collisions import FATAL, UNKNOWN
+from fryer.ui.regions import GREAT_BRITAIN, REGION_NAMES, in_region
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
 # What the road collisions dashboard works out from the collision aggregates,
 # each figure from the rows readers see, never typed in. Severity compared
@@ -18,24 +18,61 @@ if TYPE_CHECKING:
 # every force, so the comparisons of circumstances are of them
 BY_CIRCUMSTANCE = "derived.road_collisions_by_circumstance"
 BY_REGION = "derived.road_collisions_by_region"
-# Great Britain, by the code the ONS gives it, as every region together
-GREAT_BRITAIN = "K03000001"
-NAMES: Mapping[str, str] = {GREAT_BRITAIN: "Great Britain", **REGION_NAMES}
-FATAL, SERIOUS = "fatal", "serious"
+AGGREGATES = (BY_CIRCUMSTANCE, BY_REGION)
+SERIOUS = "serious"
 # The severities each month is drawn as, adjusted
 FATAL_OR_SERIOUS, SLIGHT = "Fatal or serious", "Slight"
 RECORDED, ADJUSTED = "As recorded", "Adjusted"
 WEEKEND = ("saturday", "sunday")
 WEEKDAYS, WEEKENDS = "Weekdays", "Weekends"
+# Each hour a collision began in, by the clock's 24, as a chart labels it,
+# midnight first
+HOURS: Mapping[int, str] = {hour: f"{hour:02d}" for hour in range(24)}
 # The speed limits of Great Britain's roads, in miles an hour, as the
-# aggregate writes them, slowest first
-LIMITS = ("20", "30", "40", "50", "60", "70")
+# aggregate writes them and as a chart labels them, slowest first
+LIMITS: Mapping[str, str] = {
+    limit: f"{limit} mph" for limit in ("20", "30", "40", "50", "60", "70")
+}
+NOON = 12
 # A share of fewer collisions is left out of a chart, as a handful of deaths
 # would decide it
 FEWEST = 100
-# Night is the small hours, midnight to 5am, and day 7am to 7pm, each by the
-# hour a collision began in
-NIGHT_ENDS, DAY_STARTS, DAY_ENDS = 5, 7, 18
+
+
+@dataclass(frozen=True, kw_only=True)
+class Hours:
+    # The hours of the day a collision began in, the first and the last, by
+    # the clock's 24
+    first: int
+    last: int
+
+    @property
+    def starts(self) -> str:
+        return clock_text(hour=self.first)
+
+    @property
+    def ends(self) -> str:
+        # As the last hour ends
+        return clock_text(hour=self.last + 1)
+
+    @property
+    def held(self) -> pl.Expr:
+        return pl.col("hour").is_between(self.first, self.last)
+
+
+def clock_text(*, hour: int) -> str:
+    # As people say an hour on the clock: midnight, 5am, noon, 7pm
+    of_day = hour % len(HOURS)
+    if of_day == 0:
+        return "midnight"
+    if of_day == NOON:
+        return "noon"
+    return f"{of_day % NOON}{'am' if of_day < NOON else 'pm'}"
+
+
+# Night is the small hours, and day the working hours, each by the hour a
+# collision began in
+NIGHT, DAY = Hours(first=0, last=4), Hours(first=7, last=18)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,8 +98,8 @@ AREA = Grouping(
 
 @dataclass(frozen=True, kw_only=True, eq=False)
 class Comparison:
-    # Collisions in one circumstance against those in another, compared as
-    # recorded and on like roads, the columns held hold the same. Each is
+    # Collisions in one circumstance against those in another, compared on
+    # all roads and on like roads, the columns held hold the same. Each is
     # itself alone, as expressions do not compare as values
     name: str
     exposed: pl.Expr
@@ -73,12 +110,14 @@ class Comparison:
 
 _ROADS = ("speed_limit", "urban_or_rural_area")
 _ROADS_TEXT = "the same speed limit and area"
-_HOUR = pl.col("hour")
 _LIGHT = pl.col(LIGHT.column)
 NIGHT_AGAINST_DAY = Comparison(
-    name="Night, midnight to 5am, against day, 7am to 7pm",
-    exposed=_HOUR < NIGHT_ENDS,
-    unexposed=_HOUR.is_between(DAY_STARTS, DAY_ENDS),
+    name=(
+        f"Night, {NIGHT.starts} to {NIGHT.ends}, against day, {DAY.starts} to"
+        f" {DAY.ends}"
+    ),
+    exposed=NIGHT.held,
+    unexposed=DAY.held,
     held=_ROADS,
     held_text=_ROADS_TEXT,
 )
@@ -127,30 +166,14 @@ class YearInNumbers:
 
 @dataclass(frozen=True, kw_only=True)
 class Ratios:
-    # A comparison's fatal shares, its ratio as recorded and like for like;
-    # None where either side has no collisions
+    # A comparison's fatal shares, and the ratio of the first to the second,
+    # on all roads and like for like; None where either side has no
+    # collisions
     comparison: Comparison
     exposed_share: float | None
     unexposed_share: float | None
-    recorded: float | None
+    all_roads: float | None
     like_for_like: float | None
-
-
-def name_of(*, region: str) -> str:
-    # A region the names lack, as a synthetic example's, is shown by its code
-    return NAMES.get(region, region)
-
-
-def region_choices(*, regions: Iterable[str]) -> dict[str, str]:
-    # By name, Great Britain first and the rest in the order of their codes
-    codes = [GREAT_BRITAIN, *sorted(set(regions) - {GREAT_BRITAIN})]
-    return {name_of(region=code): code for code in codes}
-
-
-def in_region(*, by_region: pl.LazyFrame, region: str) -> pl.LazyFrame:
-    if region == GREAT_BRITAIN:
-        return by_region
-    return by_region.filter(pl.col("region_code") == region)
 
 
 def _severities() -> tuple[pl.Expr, ...]:
@@ -167,7 +190,7 @@ def _severities() -> tuple[pl.Expr, ...]:
 
 def yearly(*, by_region: pl.LazyFrame, region: str) -> pl.DataFrame:
     return (
-        in_region(by_region=by_region, region=region)
+        in_region(frame=by_region, region=region, whole=GREAT_BRITAIN)
         .group_by(year=pl.col("month").dt.year().cast(pl.Int64))
         .agg(*_severities(), pl.col("casualties").sum())
         .sort("year")
@@ -217,7 +240,7 @@ def unplaced(
 def monthly(*, by_region: pl.LazyFrame, region: str) -> pl.DataFrame:
     # Each month's collisions, fatal or serious and slight, as adjusted
     return (
-        in_region(by_region=by_region, region=region)
+        in_region(frame=by_region, region=region, whole=GREAT_BRITAIN)
         .group_by("month")
         .agg(
             pl.col("fatal_or_serious_adjusted").sum().alias(FATAL_OR_SERIOUS),
@@ -255,7 +278,7 @@ def regional_shares(*, by_region: pl.LazyFrame, year: int) -> pl.DataFrame:
         .agg(*_severities())
         .select(
             "code",
-            region=pl.col("code").replace(NAMES),
+            region=pl.col("code").replace(REGION_NAMES),
             collisions="collisions",
             share=pl.col("adjusted") / pl.col("collisions"),
         )
@@ -289,7 +312,7 @@ def hourly(*, by_circumstance: pl.LazyFrame) -> pl.DataFrame:
         ),
     )
     return shares.sort("hour", "series").select(
-        category=pl.col("hour").cast(pl.String).str.zfill(2),
+        category=pl.col("hour").replace_strict(HOURS),
         series="series",
         collisions="collisions",
         fatal="fatal",
@@ -303,15 +326,6 @@ def years_of(*, by_circumstance: pl.LazyFrame) -> tuple[int, ...]:
     return tuple(held["year"])
 
 
-def hours() -> tuple[str, ...]:
-    # As hourly names them, midnight first
-    return tuple(f"{hour:02d}" for hour in range(24))
-
-
-def limits() -> tuple[str, ...]:
-    return tuple(f"{limit} mph" for limit in LIMITS)
-
-
 def by_speed_limit(
     *, by_circumstance: pl.LazyFrame, grouping: Grouping
 ) -> pl.DataFrame:
@@ -319,7 +333,7 @@ def by_speed_limit(
     # so a fast road is compared with a fast road
     column = pl.col(grouping.column)
     rows = by_circumstance.filter(
-        column.is_in(list(grouping.series)), pl.col("speed_limit").is_in(LIMITS)
+        column.is_in(list(grouping.series)), pl.col("speed_limit").is_in(list(LIMITS))
     )
     shares = _fatal_shares(
         rows=rows,
@@ -329,7 +343,7 @@ def by_speed_limit(
         ),
     )
     return shares.sort(pl.col("speed_limit").cast(pl.Int64), "series").select(
-        category=pl.format("{} mph", "speed_limit"),
+        category=pl.col("speed_limit").replace_strict(LIMITS),
         series="series",
         collisions="collisions",
         fatal="fatal",
@@ -338,9 +352,9 @@ def by_speed_limit(
 
 
 def ratios(*, by_circumstance: pl.LazyFrame, comparison: Comparison) -> Ratios:
-    # The fatal shares of either side as recorded, and their ratio pooled
-    # over groups of like roads, Mantel and Haenszel's, so a difference the
-    # roads explain is not put down to the circumstance
+    # The fatal shares of either side on all roads, and their ratio, then
+    # pooled over groups of like roads, Mantel and Haenszel's, so a
+    # difference the roads explain is not put down to the circumstance
     fatal = pl.col("collision_severity") == FATAL
     counted = pl.col("collisions")
     known = pl.all_horizontal(
@@ -365,7 +379,7 @@ def ratios(*, by_circumstance: pl.LazyFrame, comparison: Comparison) -> Ratios:
         unexposed_share=_share(
             part=totals["unexposed_fatal"], whole=totals["unexposed"]
         ),
-        recorded=_pooled(sides=whole),
+        all_roads=_pooled(sides=whole),
         like_for_like=_pooled(sides=sides),
     )
 

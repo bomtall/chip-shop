@@ -4,7 +4,8 @@ import polars as pl
 import pytest
 
 from fryer.run.code import derived_build
-from fryer.ui.crime import AGGREGATES, BY_REGION, STREET_CRIME
+from fryer.ui.crime import AGGREGATES, BY_OUTCOME, BY_REGION, STREET_CRIME
+from fryer.validate.validator import ValidatorName
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     CONSERVED,
@@ -12,6 +13,7 @@ from tests.examples.derived_checks import (
     derived_subject,
     figure_keys,
     measured_nothing,
+    subject_of,
 )
 from tests.examples.golden import (
     collected,
@@ -109,6 +111,27 @@ def test_each_key_of_the_example_passes_every_check_against_its_inputs(
 
     assert [check for check in checks if not check.passed] == []
     assert measured_nothing(checks=checks, of=CONSERVED) == []
+
+
+def test_an_outcome_given_as_empty_rather_than_as_none_fails_the_key(
+    tmp_path: Path,
+) -> None:
+    # As a reader that gave a crime with no outcome an empty one would, which
+    # would count anti-social behaviour among the outcomes
+    inputs = derived_inputs(asset=BY_OUTCOME, key="2014", location=tmp_path)
+    emptied = inputs | {
+        STREET_CRIME: inputs[STREET_CRIME].with_columns(
+            pl.col("last_outcome_category").fill_null("")
+        )
+    }
+
+    checks = derived_checks(
+        subject=subject_of(asset=BY_OUTCOME, key="2014", inputs=emptied)
+    )
+
+    assert [check.validator for check in checks if not check.passed] == [
+        ValidatorName.ALLOWED_VALUES
+    ]
 
 
 def test_the_example_leaves_out_the_crimes_in_no_region(tmp_path: Path) -> None:

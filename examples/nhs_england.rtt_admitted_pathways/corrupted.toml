@@ -1,0 +1,67 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-10"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-10"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+# The build
+
+[[variants]]
+name = "the_incomplete_pathways_file_at_its_link"
+key = "2026-10"
+# The month's other measure where its link goes, as when a link copied for
+# another file has its text changed and not where it goes: its sheet is named
+# alike, and headed by the incomplete pathways' columns
+build_error = "Patients with unknown clock start date, Total number of completed pathways (all), Total number of completed pathways (with a known clock start), 95th percentile waiting time (in weeks) not in the table"
+
+[[variants]]
+name = "a_median_written_as_text"
+key = "2026-10"
+# n/a where the source writes -
+build_error = "conversion from `str` to `f64` failed in column 'median_weeks'"
+
+# The table
+
+[[variants]]
+name = "a_row_without_its_treatment_function_code"
+key = "2026-10"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2026-10"
+caught_by = [{ validator = "minimum", column_name = "total_pathways" }]
+
+[[variants]]
+name = "a_month_without_its_providers_totals"
+key = "2026-10"
+# No row C_999, so the largest total is a treatment function's
+caught_by = [{ validator = "maximum", column_name = "total_pathways" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "2026-10"
+caught_by = [{ validator = "maximum", column_name = "total_pathways" }]

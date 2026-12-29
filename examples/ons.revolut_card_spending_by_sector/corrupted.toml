@@ -1,0 +1,30 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_day_written_with_a_nought"
+key = "all"
+# 01 Jan 2020, which reads as the same day but is not written as the rest
+build_error = "date: 01 Jan 2020 is not written as %-d %b %Y"
+
+# The built key
+
+[[variants]]
+name = "a_day_missing"
+key = "all"
+# 6 January 2020 left out
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "every_index_a_share_of_one"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "total" },
+    { validator = "maximum", column_name = "total" },
+]

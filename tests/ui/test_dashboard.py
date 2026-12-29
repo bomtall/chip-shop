@@ -19,6 +19,7 @@ from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Compared, Outcome, compared
 from fryer.ui.snapshot import Published
 from fryer.ui.written import (
+    count_of,
     decimal,
     figure_text,
     fine_percent,
@@ -81,7 +82,7 @@ def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> N
         asset=BY_REGION,
         keys={"2024": CONTENT},
         frame=pl.LazyFrame(),
-        read={SALES: ("2024",)},
+        built_from={"2024": {SALES: ("2024",)}},
     )
     fresh = AssetFreshness(
         asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)
@@ -181,6 +182,21 @@ def test_a_table_view_writes_each_measure_by_its_unit() -> None:
     assert "<td>£1 to £1,000</td><td>1,200</td><td>25.0%</td><td>£1,500</td>" in text
 
 
+def test_a_table_view_rounds_a_count_of_fractions_as_a_tooltip_does() -> None:
+    # As DfT's adjusted severity counts a collision by its chance of being
+    # serious, so a month's count is seldom whole
+    frame = pl.DataFrame({"month": ["May", "June"], "collisions": [1_999.7, 2_000.3]})
+
+    drawn = table_view(
+        frame=frame, title="Each month", units={"collisions": Unit.COUNT}
+    )
+
+    text = read(drawn=drawn)
+    assert "<td>May</td><td>2,000</td>" in text
+    assert "<td>June</td><td>2,000</td>" in text
+    assert "1,999" not in text
+
+
 def test_numbers_are_written_as_people_read_them() -> None:
     assert pounds(value=290_500.4) == "£290,500"
     # A sum below nothing with its sign before the pound
@@ -207,3 +223,12 @@ def test_a_table_view_writes_a_rate_a_decimal_and_points() -> None:
     assert "<td>3.6%</td><td>103.4</td><td>3.70</td>" in read(drawn=drawn)
     assert decimal(value=1234.56) == "1,234.6"
     assert hundredths(value=-0.054) == "-0.05"
+
+
+@pytest.mark.parametrize(
+    ("value", "written"), [(0, "0 months"), (1, "1 month"), (1_200, "1,200 months")]
+)
+def test_a_count_of_one_is_written_with_its_noun_as_it_is_of_one(
+    value: int, written: str
+) -> None:
+    assert count_of(value=value, noun="month") == written

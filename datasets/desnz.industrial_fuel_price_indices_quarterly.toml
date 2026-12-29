@@ -1,0 +1,112 @@
+name = "desnz.industrial_fuel_price_indices_quarterly"
+description = "Indices of the prices industry in the United Kingdom paid for coal, heavy fuel oil, gas, electricity and its fuels together each quarter since the start of 1970, without the Climate Change Levy, 2025 being 100, in current terms and relative to the GDP deflator, which is given too, from the Department for Energy Security and Net Zero's industrial energy price indices, its table 3.3.1; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/industrial-energy-price-indices"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/industrial-energy-price-indices"
+
+# The workbook's sheet 3.3.1 holds the table under its title and four lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_331"
+filename_suffix = ".xlsx"
+sheet = "3.3.1"
+header = "A6"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The same indices with
+# the levy, by year and on the bases of their historic series, on the
+# workbook's other sheets, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, each cell's line breaks made spaces
+header_row = true
+primary_key = ["year", "quarter"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Written as its months, the same quarter spelt more than one way, as Apr to
+# June until 1989 and Apr to Jun since, and kept as Q1 to Q4, so a key is one
+# quarter however it is spelt, and a quarter spelt anew fails the build
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+map = { "Jan to Mar" = "Q1", "Apr to Jun" = "Q2", "Apr to June" = "Q2", "Jul to Sep" = "Q3", "July to Sept" = "Q3", "Oct to Dec" = "Q4" }
+
+# Each index, 2025 being 100, the title says, though only the GDP deflator's
+# column names its base, so a release that rebases them renames it and fails
+# the build. The indices relative to the deflator are formulas, read by the
+# values the file keeps. Each is hashed to 15 significant digits, every digit
+# a double holds for certain, so it is kept as written
+
+[table.columns.coal_current]
+dtype = "f64"
+source_name = "Coal (Current fuel price index numbers) [Note 1]"
+digits = 15
+
+[table.columns.heavy_fuel_oil_current]
+dtype = "f64"
+source_name = "Heavy Fuel Oil (Current fuel price index numbers) [Note 1]"
+digits = 15
+
+[table.columns.gas_current]
+dtype = "f64"
+source_name = "Gas (Current fuel price index numbers) [Note 2]"
+digits = 15
+
+[table.columns.electricity_current]
+dtype = "f64"
+source_name = "Electricity (Current fuel price index numbers) [Note 2]"
+digits = 15
+
+# Up to about 112, so a file of indices with 1 for 100 is caught
+[table.columns.total_fuel_current]
+dtype = "f64"
+source_name = "Total Fuel (Current fuel price index numbers) [Note 3]"
+digits = 15
+bounds = { maximum = [50, 1_000] }
+
+[table.columns.coal_real]
+dtype = "f64"
+source_name = "Coal (Fuel price index numbers relative to the GDP deflator) [Note 1, 4]"
+digits = 15
+
+[table.columns.heavy_fuel_oil_real]
+dtype = "f64"
+source_name = "Heavy Fuel Oil (Fuel price index numbers relative to the GDP deflator) [Note 1, 4]"
+digits = 15
+
+[table.columns.gas_real]
+dtype = "f64"
+source_name = "Gas (Fuel price index numbers relative to the GDP deflator) [Note 2, 4]"
+digits = 15
+
+[table.columns.electricity_real]
+dtype = "f64"
+source_name = "Electricity (Fuel price index numbers relative to the GDP deflator) [Note 2, 4]"
+digits = 15
+
+[table.columns.total_fuel_real]
+dtype = "f64"
+source_name = "Total Fuel (Fuel price index numbers relative to the GDP deflator) [Note 3, 4]"
+digits = 15
+
+[table.columns.gdp_deflator]
+dtype = "f64"
+source_name = "GDP deflator 2025=100 [Note 4]"
+digits = 15

@@ -14,13 +14,15 @@ if TYPE_CHECKING:
     from fryer.validate.validator import Validator
 
 # The UK, the Channel Islands and the Isle of Man as a box, a little wide, since
-# its outline needs the geometry validators; and the British National Grid, in
-# metres from its origin, which holds Great Britain and the islands near it
+# its outline needs the geometry validators; the British National Grid, in
+# metres from its origin, which holds Great Britain and the islands near it;
+# and a share, none of a whole to all of it
 _RANGES: Mapping[ColumnKind, tuple[float, float]] = {
     ColumnKind.LATITUDE: (49.0, 61.0),
     ColumnKind.LONGITUDE: (-8.7, 1.8),
     ColumnKind.EASTING: (0, 700_000),
     ColumnKind.NORTHING: (0, 1_300_000),
+    ColumnKind.SHARE: (0, 1),
 }
 # The kinds of text whose every value takes a shape of one format
 _FORMATS: Mapping[ColumnKind, Format] = {

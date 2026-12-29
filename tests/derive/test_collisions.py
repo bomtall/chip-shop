@@ -7,27 +7,88 @@ import pytest
 
 from fryer.derive.collisions import UNKNOWN, by_circumstance, by_region
 from fryer.ui.collisions import BY_CIRCUMSTANCE, BY_REGION
+from tests.derive.regions import (
+    LONDON,
+    NORTH_EAST,
+    SCOTLAND,
+    SCOTLAND_PSEUDO,
+    WALES,
+    WALES_PSEUDO,
+    Postcode,
+    directory_of,
+)
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-NORTH_EAST, LONDON = "E12000001", "E12000007"
-WALES, SCOTLAND = "W92000004", "S92000003"
-# Codes of the directory, by its district, LSOA of 2011 and of 2021, region and
-# country: a district of England, one of Wales and one of Scotland, which the
-# directory gives pseudo regions; two LSOAs a later census renumbered; an LSOA
-# whose postcodes it places in two regions; and a postcode with no grid
-# reference, so in no region
-DIRECTORY: Sequence[tuple[str | None, str | None, str | None, str | None, str]] = [
-    ("E09000001", "E01000001", "E01000001", LONDON, "E92000001"),
-    ("W06000001", "W01000001", "W01000001", "W99999999", WALES),
-    ("S12000001", None, None, "S99999999", SCOTLAND),
-    ("E06000001", "E01011111", "E01033333", NORTH_EAST, "E92000001"),
-    ("E09000002", "E01022222", "E01022222", LONDON, "E92000001"),
-    ("E06000002", "E01022222", "E01022222", NORTH_EAST, "E92000001"),
-    ("E09000003", "E01044444", "E01044444", None, "E92000001"),
-]
+# The directory's postcodes: a district of England, one of Wales and one of
+# Scotland, which the directory gives pseudo regions; two LSOAs a later
+# census renumbered; an LSOA whose postcodes it places in two regions, most
+# of them in London; a district it places in two regions, most of its
+# postcodes in the North East; and a postcode with no grid reference, so in
+# no region
+DIRECTORY = (
+    Postcode(
+        district="E09000001",
+        lsoa_2011="E01000001",
+        lsoa_2021="E01000001",
+        region=LONDON,
+    ),
+    Postcode(
+        district="W06000001",
+        lsoa_2011="W01000001",
+        lsoa_2021="W01000001",
+        region=WALES_PSEUDO,
+        country=WALES,
+    ),
+    Postcode(
+        district="S12000001",
+        lsoa_2011=None,
+        lsoa_2021=None,
+        region=SCOTLAND_PSEUDO,
+        country=SCOTLAND,
+    ),
+    Postcode(
+        district="E06000001",
+        lsoa_2011="E01011111",
+        lsoa_2021="E01033333",
+        region=NORTH_EAST,
+    ),
+    *[
+        Postcode(
+            district="E09000002",
+            lsoa_2011="E01022222",
+            lsoa_2021="E01022222",
+            region=LONDON,
+        )
+    ]
+    * 2,
+    Postcode(
+        district="E06000002",
+        lsoa_2011="E01022222",
+        lsoa_2021="E01022222",
+        region=NORTH_EAST,
+    ),
+    *[
+        Postcode(
+            district="E06000004",
+            lsoa_2011="E01055555",
+            lsoa_2021="E01055555",
+            region=NORTH_EAST,
+        )
+    ]
+    * 2,
+    Postcode(
+        district="E06000004",
+        lsoa_2011="E01066666",
+        lsoa_2021="E01066666",
+        region=LONDON,
+    ),
+    Postcode(
+        district="E09000003", lsoa_2011="E01044444", lsoa_2021="E01044444", region=None
+    ),
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -78,20 +139,6 @@ def _collisions(*, happened: Sequence[Collision]) -> pl.LazyFrame:
     )
 
 
-def _directory() -> pl.LazyFrame:
-    return pl.LazyFrame(
-        DIRECTORY,
-        schema={
-            "local_authority_district_code": pl.String,
-            "lsoa_2011_code": pl.String,
-            "lsoa_2021_code": pl.String,
-            "region_code": pl.String,
-            "country_code": pl.String,
-        },
-        orient="row",
-    )
-
-
 def _circumstances(*, happened: Sequence[Collision]) -> list[dict[str, object]]:
     built = by_circumstance(road_collisions=_collisions(happened=happened))
     return built.collect().sort(pl.all()).to_dicts()
@@ -100,15 +147,21 @@ def _circumstances(*, happened: Sequence[Collision]) -> list[dict[str, object]]:
 def _regions(*, happened: Sequence[Collision]) -> list[dict[str, object]]:
     built = by_region(
         road_collisions=_collisions(happened=happened),
-        postcode_directory=_directory(),
+        postcode_directory=directory_of(postcodes=DIRECTORY),
     )
     return built.collect().sort(pl.all()).to_dicts()
 
 
 def _placed(*, happened: Sequence[Collision]) -> dict[str, int]:
+    return _placed_by(happened=happened, postcodes=DIRECTORY)
+
+
+def _placed_by(
+    *, happened: Sequence[Collision], postcodes: Sequence[Postcode]
+) -> dict[str, int]:
     built = by_region(
         road_collisions=_collisions(happened=happened),
-        postcode_directory=_directory(),
+        postcode_directory=directory_of(postcodes=postcodes),
     ).collect()
     return dict(zip(built["region_code"], built["collisions"], strict=True))
 
@@ -229,6 +282,40 @@ def test_a_district_the_directory_names_places_its_collision_first() -> None:
     assert _placed(happened=happened) == {LONDON: 1}
 
 
+def test_an_lsoa_the_directory_places_in_two_regions_is_in_the_one_of_most() -> None:
+    # A district merged since, whose LSOA holds two postcodes in London and
+    # one in the North East
+    happened = [Collision(district="E07000001", lsoa="E01022222")]
+
+    assert _placed(happened=happened) == {LONDON: 1}
+
+
+def test_a_district_the_directory_places_in_two_regions_is_in_the_one_of_most() -> None:
+    # Even where its LSOA is placed in the other
+    happened = [Collision(district="E06000004", lsoa="E01066666")]
+
+    assert _placed(happened=happened) == {NORTH_EAST: 1}
+
+
+def test_an_area_split_evenly_is_in_the_region_of_the_lowest_code() -> None:
+    # As majority_regions breaks a tie, so a collision is placed once
+    even = (
+        Postcode(
+            district="E09000009", lsoa_2011=None, lsoa_2021="E01077777", region=LONDON
+        ),
+        Postcode(
+            district="E06000009",
+            lsoa_2011=None,
+            lsoa_2021="E01077777",
+            region=NORTH_EAST,
+        ),
+    )
+
+    happened = [Collision(district="E07000001", lsoa="E01077777")]
+
+    assert _placed_by(happened=happened, postcodes=even) == {NORTH_EAST: 1}
+
+
 @pytest.mark.parametrize(
     ("district", "lsoa"),
     [
@@ -236,8 +323,6 @@ def test_a_district_the_directory_names_places_its_collision_first() -> None:
         ("E07000001", "E01099999"),
         # Neither known, as a collision at an airport
         ("EHEATHROW", None),
-        # An LSOA in two regions, which could place it in either
-        ("E07000001", "E01022222"),
         # A district with no grid reference
         ("E09000003", "E01044444"),
     ],
@@ -253,7 +338,7 @@ def test_a_collision_placed_in_no_region_is_left_out(
 
 def test_a_district_the_directory_holds_many_times_places_its_collision_once() -> None:
     # Each postcode of a district is a row of the directory
-    directory = pl.concat([_directory()] * 3)
+    directory = directory_of(postcodes=DIRECTORY * 3)
 
     built = by_region(
         road_collisions=_collisions(happened=[Collision()]),
@@ -274,7 +359,7 @@ def test_a_district_the_directory_holds_many_times_places_its_collision_once() -
             BY_REGION,
             by_region(
                 road_collisions=_collisions(happened=[Collision()]),
-                postcode_directory=_directory(),
+                postcode_directory=directory_of(postcodes=DIRECTORY),
             ),
         ),
     ],

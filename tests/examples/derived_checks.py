@@ -15,9 +15,12 @@ from tests.examples.golden import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-    from fryer.core.declaration import Key
+    import polars as pl
+
+    from fryer.core.declaration import AssetName, Key
     from fryer.validate.validator import Check
 
 # The reconciliations, which judge a derived key against what it was built from
@@ -31,8 +34,19 @@ FIGURES = frozenset(
 def derived_subject(*, asset: str, key: Key, location: Path) -> Subject:
     # One key of a derived example, built from its inputs' fixtures, as a run
     # gives it to be judged
+    return subject_of(
+        asset=asset,
+        key=key,
+        inputs=derived_inputs(asset=asset, key=key, location=location),
+    )
+
+
+def subject_of(
+    *, asset: str, key: Key, inputs: Mapping[AssetName, pl.LazyFrame]
+) -> Subject:
+    # One key of a derived asset, built from inputs, as a run gives it to be
+    # judged
     table = declared_table(asset=asset)
-    inputs = derived_inputs(asset=asset, key=key, location=location)
     data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
     return Subject(
         asset=asset,

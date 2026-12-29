@@ -1,0 +1,103 @@
+name = "desnz.power_producer_fuel_prices_quarterly"
+description = "The average price the major power producers of the United Kingdom paid for coal, oil and natural gas each quarter since the start of 1990, in cash terms, by the tonne and by the kWh, with the price of gas at the UK's delivery points until early 2004 and the ratio of the gas price to the coal price, from the Department for Energy Security and Net Zero's prices of fuels purchased by major power producers, its table 3.2.1; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Energy Security and Net Zero data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/prices-of-fuels-purchased-by-major-power-producers"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/prices-of-fuels-purchased-by-major-power-producers"
+
+# The workbook's sheet 3.2.1 holds the table under its title and three lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "table_321"
+filename_suffix = ".xlsx"
+sheet = "3.2.1"
+header = "A5"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The same prices in
+# real terms and the averages by year, on the workbook's other sheets, are not
+# read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["year", "quarter"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Written as its months, as Jan to Mar, and kept as Q1 to Q4, as the other
+# quarterly tables keep theirs, so a quarter spelt anew fails the build
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+map = { "Jan to Mar" = "Q1", "Apr to Jun" = "Q2", "Jul to Sep" = "Q3", "Oct to Dec" = "Q4" }
+
+# Each price as the table gives it, .. where a quarter's price is held back, as
+# coal's since the middle of 2024, and empty where the fuel was not priced, as
+# oil and gas before 1993. A revised price is marked by its cell's number
+# format alone, so it reads as the number. Each is hashed to 15 significant
+# digits, every digit a double holds for certain, so it is kept as written
+
+# Coal has cost up to about £340 a tonne, so a file in pence is caught
+[table.columns.coal_gbp_per_tonne]
+dtype = "f64"
+source_name = "Major power producers: Coal (£ per tonne) [Note 1]"
+digits = 15
+nulls = [".."]
+bounds = { maximum = [100, 2_000] }
+
+[table.columns.coal_pence_per_kwh]
+dtype = "f64"
+source_name = "Major power producers: Coal (pence per kWh) [Note 1]"
+digits = 15
+nulls = [".."]
+
+[table.columns.oil_gbp_per_tonne]
+dtype = "f64"
+source_name = "Major power producers: Oil (£ per tonne) [Note 2, 3]"
+digits = 15
+
+[table.columns.oil_pence_per_kwh]
+dtype = "f64"
+source_name = "Major power producers: Oil (pence per kWh) [Note 2, 3]"
+digits = 15
+
+# Up to about 7.7p a kWh, so a file in pounds a kWh, or in pounds a MWh, is
+# caught
+[table.columns.natural_gas_pence_per_kwh]
+dtype = "f64"
+source_name = "Major power producers: Natural gas (pence per kWh) [Note 4]"
+digits = 15
+bounds = { maximum = [2, 50] }
+
+# Gas at the UK's delivery points, without and with the levy on it, until the
+# first quarter of 2004
+[table.columns.delivery_point_gas_excluding_levy_pence_per_kwh]
+dtype = "f64"
+source_name = "Natural gas: UK delivery points excluding levy (pence per kWh) [Note 5]"
+digits = 15
+
+[table.columns.delivery_point_gas_including_levy_pence_per_kwh]
+dtype = "f64"
+source_name = "Natural gas: UK delivery points including levy (pence per kWh) [Note 5]"
+digits = 15
+
+[table.columns.gas_to_coal_price_ratio]
+dtype = "f64"
+source_name = "Gas:coal price ratio"
+digits = 15

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="35" uniqueCount="35">
+<si><t xml:space="preserve">Synthetic Automotive Fuel Spending Insights</t></si>
+<si><t xml:space="preserve">This workbook contains two data tables.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Data coverage: Jan 2021 - Mar 2021</t></si>
+<si><t xml:space="preserve">Date of publication: 17 December 2026</t></si>
+<si><t xml:space="preserve">Date of next publication: to be confirmed</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">1.Weekly Fuel Insights</t></si>
+<si><t xml:space="preserve">Synthetic weekly automotive fuel indicators</t></si>
+<si><t xml:space="preserve">2.Monthly Fuel Insights</t></si>
+<si><t xml:space="preserve">Synthetic monthly automotive fuel indicators</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Applies to</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">Some shorthand is used in this table, [x] = Data are unavailable.</t></si>
+<si><t xml:space="preserve">All data tables</t></si>
+<si><t xml:space="preserve">2</t></si>
+<si><t xml:space="preserve">This series may include a number of missing values, as average road fuel sales are updated a quarter at a time.</t></si>
+<si><t xml:space="preserve">Table 1: Synthetic weekly automotive fuel and experimental demand indicators, UK, index: 100 = equivalent week of the previous year</t></si>
+<si><t xml:space="preserve">This worksheet contains one table. Some cells may refer to notes, which can be found on the notes worksheet.</t></si>
+<si><t xml:space="preserve">Back to Notes</t></si>
+<si><t xml:space="preserve">Back to Contents</t></si>
+<si><t xml:space="preserve">Week ending</t></si>
+<si><t xml:space="preserve">Average fuel price</t></si>
+<si><t xml:space="preserve">Estimated quantity demand per transaction</t></si>
+<si><t xml:space="preserve">Average road fuel sales </t></si>
+<si><t xml:space="preserve">[x]</t></si>
+<si><t xml:space="preserve">Table 2: Synthetic monthly automotive fuel and experimental demand indicators, UK, index: 100 = equivalent month of the previous year</t></si>
+<si><t xml:space="preserve">Month</t></si>
+<si><t xml:space="preserve">[z]</t></si>
+</sst>

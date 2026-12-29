@@ -6,7 +6,7 @@ import polars as pl
 
 from fryer.derive.schools import Headline, Level, Sector, percentile_of
 from fryer.store.objects import ObjectStore
-from fryer.ui.house_prices import REGION_NAMES, name_of
+from fryer.ui.regions import REGION_NAMES, name_of
 from fryer.ui.written import percent
 
 if TYPE_CHECKING:
@@ -47,6 +47,10 @@ class SchoolInYear:
     value: float | None
     percentile: float | None
     ranked: int
+    # Of the year's ranked schools, those it did better than, and those it
+    # did as well as besides itself; 0 of a school not ranked
+    beaten: int
+    tied: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -134,11 +138,14 @@ def school_choices(*, schools: pl.DataFrame, council: str) -> dict[str, str]:
 
 
 def ranked_count(*, schools: pl.DataFrame, year: int, measure: Headline) -> int:
-    return (
-        schools.filter(pl.col("year") == year)[percentile_of(measure=measure)]
-        .drop_nulls()
-        .len()
-    )
+    return _ranked_values(schools=schools, year=year, measure=measure).len()
+
+
+def _ranked_values(*, schools: pl.DataFrame, year: int, measure: Headline) -> pl.Series:
+    # The values of the year's schools ranked on the measure
+    return schools.filter(
+        pl.col("year") == year, pl.col(percentile_of(measure=measure)).is_not_null()
+    )[measure]
 
 
 def in_year(
@@ -156,6 +163,9 @@ def in_year(
         return None
     row = rows.row(0, named=True)
     region = row["region_code"]
+    value, percentile = row[measure], row[percentile_of(measure=measure)]
+    ranked = _ranked_values(schools=schools, year=year, measure=measure)
+    placed = percentile is not None
     return SchoolInYear(
         name=row["school_name"],
         school_type=types[row["school_type"]],
@@ -164,9 +174,11 @@ def in_year(
         region=None if region is None else name_of(region=region),
         provisional=row["provisional"],
         pupils=row["pupils"],
-        value=row[measure],
-        percentile=row[percentile_of(measure=measure)],
-        ranked=ranked_count(schools=schools, year=year, measure=measure),
+        value=value,
+        percentile=percentile,
+        ranked=ranked.len(),
+        beaten=int((ranked < value).sum()) if placed else 0,
+        tied=int((ranked == value).sum()) - 1 if placed else 0,
     )
 
 
@@ -324,14 +336,16 @@ def _both(
 ) -> pl.DataFrame:
     column = percentile_of(measure=measure)
 
-    def ranked(year: int, name: str) -> pl.DataFrame:
+    def ranked(*, year: int, name: str) -> pl.DataFrame:
         return (
             schools.filter(pl.col("year") == year)
             .select("school_urn", pl.col(column).alias(name))
             .drop_nulls(name)
         )
 
-    return ranked(before, "before").join(ranked(after, "after"), on="school_urn")
+    return ranked(year=before, name="before").join(
+        ranked(year=after, name="after"), on="school_urn"
+    )
 
 
 def _fifth(*, column: str) -> pl.Expr:

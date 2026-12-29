@@ -38,8 +38,8 @@ dtype = "i64"
 # even count
 [table.columns.median_percentile]
 dtype = "f64"
+kind = "share"
 digits = 15
-bounds = { minimum = [0, 1], maximum = [0, 1] }
 
 [[table.validators]]
 name = "allowed_values"

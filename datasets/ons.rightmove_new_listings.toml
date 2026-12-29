@@ -1,0 +1,167 @@
+name = "ons.rightmove_new_listings"
+description = "New listings of homes to rent and for sale on Rightmove each week since January 2023, in Great Britain, Scotland, Wales and each region of England, reloads left out, as a four-week rolling average, an index of 100 for the 2023 average, not seasonally adjusted, from the ONS's real-time indicators, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from Rightmove's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# release is a file named for its day in the edition current, so the file is
+# found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/rightmovehousingmarketinsights"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/rightmovehousingmarketinsights"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "housingmarketinsightsdataset"
+filename_suffix = ".xlsx"
+# Its weekly table of new listings, headed in row 5 below its title, its
+# notes' sentence and two links; the workbook's other five tables, of the
+# days a home for sale is on the market and by month, are not read
+sheet = "1.Weekly New Listings NSA"
+header = "A5"
+
+# One key, all, as the file holds the whole series, from 2023, and each release
+# replaces it with one longer: the probe finds the new file by its url, and the
+# key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["week_ending"]
+
+# The Sunday a week ends on, the last of the four averaged. No suite judges the
+# gaps, as none is weekly
+[table.columns.week_ending]
+dtype = "date"
+kind = "event_date"
+source_name = "Week Ending"
+
+# Each an index of a country's or region's listings to rent, then to buy, kept
+# as Excel works it out, to 16 digits, and hashed to 15, every digit a double
+# holds for certain. Great Britain's have run from about 26 to 146, so a file
+# of shares of one is caught
+[table.columns.great_britain_rentals]
+dtype = "f64"
+source_name = "Great Britain Rentals"
+digits = 15
+bounds = { minimum = [5, 100], maximum = [100, 1_000] }
+
+[table.columns.scotland_rentals]
+dtype = "f64"
+source_name = "Scotland Rentals"
+digits = 15
+
+[table.columns.wales_rentals]
+dtype = "f64"
+source_name = "Wales Rentals"
+digits = 15
+
+[table.columns.east_midlands_rentals]
+dtype = "f64"
+source_name = "East Midlands Rentals"
+digits = 15
+
+[table.columns.east_of_england_rentals]
+dtype = "f64"
+source_name = "East of England Rentals"
+digits = 15
+
+[table.columns.london_rentals]
+dtype = "f64"
+source_name = "London Rentals"
+digits = 15
+
+[table.columns.north_east_rentals]
+dtype = "f64"
+source_name = "North East Rentals"
+digits = 15
+
+[table.columns.north_west_rentals]
+dtype = "f64"
+source_name = "North West Rentals"
+digits = 15
+
+[table.columns.south_east_rentals]
+dtype = "f64"
+source_name = "South East Rentals"
+digits = 15
+
+[table.columns.south_west_rentals]
+dtype = "f64"
+source_name = "South West Rentals"
+digits = 15
+
+[table.columns.west_midlands_rentals]
+dtype = "f64"
+source_name = "West Midlands Rentals"
+digits = 15
+
+[table.columns.yorkshire_and_the_humber_rentals]
+dtype = "f64"
+source_name = "Yorkshire and The Humber Rentals"
+digits = 15
+
+[table.columns.great_britain_sales]
+dtype = "f64"
+source_name = "Great Britain Sales"
+digits = 15
+bounds = { minimum = [5, 100], maximum = [100, 1_000] }
+
+[table.columns.scotland_sales]
+dtype = "f64"
+source_name = "Scotland Sales"
+digits = 15
+
+[table.columns.wales_sales]
+dtype = "f64"
+source_name = "Wales Sales"
+digits = 15
+
+[table.columns.east_midlands_sales]
+dtype = "f64"
+source_name = "East Midlands Sales"
+digits = 15
+
+[table.columns.east_of_england_sales]
+dtype = "f64"
+source_name = "East of England Sales"
+digits = 15
+
+[table.columns.london_sales]
+dtype = "f64"
+source_name = "London Sales"
+digits = 15
+
+[table.columns.north_east_sales]
+dtype = "f64"
+source_name = "North East Sales"
+digits = 15
+
+[table.columns.north_west_sales]
+dtype = "f64"
+source_name = "North West Sales"
+digits = 15
+
+[table.columns.south_east_sales]
+dtype = "f64"
+source_name = "South East Sales"
+digits = 15
+
+[table.columns.south_west_sales]
+dtype = "f64"
+source_name = "South West Sales"
+digits = 15
+
+[table.columns.west_midlands_sales]
+dtype = "f64"
+source_name = "West Midlands Sales"
+digits = 15
+
+[table.columns.yorkshire_and_the_humber_sales]
+dtype = "f64"
+source_name = "Yorkshire and The Humber Sales"
+digits = 15

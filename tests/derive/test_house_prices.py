@@ -7,17 +7,19 @@ import pytest
 
 from fryer.derive.house_prices import by_band, by_region
 from fryer.ui.house_prices import BY_BAND, BY_REGION, STANDARD
+from tests.derive.regions import ENGLAND, LONDON, WALES, WALES_PSEUDO
 from tests.examples.golden import declared_table
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
-ENGLAND, LONDON, WALES = "E92000001", "E12000007", "W92000004"
+    from tests.derive.build import Build
+
 # As the directory codes a postcode in England in a region, one in Wales, and
 # one with no grid reference
 REGIONS: Mapping[str, tuple[str | None, str]] = {
     "QA1 1AA": (LONDON, ENGLAND),
-    "Q1 1AA": ("W99999999", WALES),
+    "Q1 1AA": (WALES_PSEUDO, WALES),
     "QA9 9ZZ": (None, ENGLAND),
 }
 
@@ -69,9 +71,6 @@ def _directory(*, regions: Mapping[str, tuple[str | None, str]]) -> pl.LazyFrame
             "country_code": pl.String,
         },
     )
-
-
-type Build = Callable[..., pl.LazyFrame]
 
 
 def _built(*, build: Build, sold: Sequence[Sale]) -> list[dict[str, object]]:

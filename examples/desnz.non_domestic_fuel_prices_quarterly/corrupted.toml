@@ -1,0 +1,33 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects every DESNZ workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_quarter_written_as_q1"
+key = "all"
+# Q1 for 1st, as the other quarterly tables are kept
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "a_year_and_quarter_given_twice"
+key = "all"
+# The third quarter of 2024's row pasted again below the table
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_price_in_pounds_a_kwh"
+key = "all"
+caught_by = [
+    { validator = "maximum", column_name = "electricity_average_pence_per_kwh" },
+    { validator = "maximum", column_name = "gas_average_pence_per_kwh" },
+]

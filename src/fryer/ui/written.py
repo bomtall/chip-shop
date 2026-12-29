@@ -16,6 +16,16 @@ def whole(*, value: int) -> str:
     return f"{value:,}"
 
 
+def count_of(*, value: int, noun: str) -> str:
+    # A count and what it counts, the noun as it is of one: 1 month, 2 months
+    return f"{whole(value=value)} {noun if value == 1 else plural(noun=noun)}"
+
+
+def plural(*, noun: str) -> str:
+    # Of the nouns a dashboard counts, each of which takes an s
+    return f"{noun}s"
+
+
 def percent(*, value: float) -> str:
     return f"{value:.1%}"
 

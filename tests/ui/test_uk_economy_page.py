@@ -1,4 +1,3 @@
-import shutil
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -33,6 +32,7 @@ from fryer.ui.uk_economy_page import (
     uk_economy_page,
     work_text,
 )
+from tests.ui.dashboard_space import without_objects
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
 from tests.ui.uk_economy_space import READ, uk_economy_space
@@ -354,23 +354,10 @@ def test_the_page_reads_the_aggregates_and_never_the_series_they_choose_from(
 ) -> None:
     # The space again, without the objects of what the page does not show,
     # the six ONS datasets among them, so a read of any would fail
-    found = exported(root=space)
+    root = without_objects(space=space, kept=(BY_MONTH, BY_YEAR), to=tmp_path / "space")
+    found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     assert snapshot is not None
-    shown = {
-        content
-        for asset in (BY_MONTH, BY_YEAR)
-        for content in snapshot.keys[asset].values()
-    }
-    unshown = {
-        content for keys in snapshot.keys.values() for content in keys.values()
-    } - shown
-    root = shutil.copytree(
-        space,
-        tmp_path / "space",
-        symlinks=True,
-        ignore=shutil.ignore_patterns(*unshown),
-    )
     for read_from in READ:
         with pytest.raises(StoreError):
             published(root=root, exported=found, snapshot=snapshot, asset=read_from)

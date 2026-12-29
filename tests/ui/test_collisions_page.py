@@ -6,8 +6,13 @@ import polars as pl
 import pytest
 
 from fryer.cli.checkout import DATASETS
+from fryer.store.exported import exported
+from fryer.store.interface import StoreError
+from fryer.ui import collisions as figures
 from fryer.ui.areas import OUTLINES, REGIONS
+from fryer.ui.charts import CATEGORICAL
 from fryer.ui.collisions import (
+    AGGREGATES,
     BY_CIRCUMSTANCE,
     BY_REGION,
     NIGHT_AGAINST_DAY,
@@ -16,6 +21,7 @@ from fryer.ui.collisions import (
 )
 from fryer.ui.collisions_page import (
     TITLE,
+    Collisions,
     circumstances_text,
     collisions,
     collisions_page,
@@ -27,8 +33,12 @@ from fryer.ui.collisions_page import (
     years_text,
 )
 from fryer.ui.published import Outcome
+from fryer.ui.regions import GREAT_BRITAIN
+from fryer.ui.snapshot import newest_snapshot, published
+from tests.run.test_discovery import COLLISIONS, POSTCODES
 from tests.ui.collisions_space import HAPPENED, collisions_space
-from tests.ui.space import Page, page_text, read, sample_space
+from tests.ui.dashboard_space import without_objects
+from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
 
 if TYPE_CHECKING:
@@ -61,8 +71,16 @@ def _night(*, like_for_like: float | None) -> Ratios:
         comparison=NIGHT,
         exposed_share=0.035,
         unexposed_share=0.0125,
-        recorded=2.8,
+        all_roads=2.8,
         like_for_like=like_for_like,
+    )
+
+
+def _drawn(*, roads_read: Collisions | None, asked: Address) -> mo.Html:
+    return collisions_page(
+        collisions=roads_read,
+        region=region_picker(collisions=roads_read, params=asked),
+        year=year_picker(collisions=roads_read, params=asked),
     )
 
 
@@ -144,7 +162,9 @@ def test_a_year_s_adjusted_share_is_set_against_the_year_before(
 
     assert "## London in 2024" in text
     assert "1,000 collisions in which someone was hurt" in text
-    assert "1,300 casualties, and 15 of them were fatal" in text
+    # A count of collisions, not of the people they killed
+    assert "1,300 casualties, and 15 of the collisions fatal." in text
+    assert "of them were fatal" not in text
     assert "250 were fatal or serious" in text
     assert said in text
     assert "as the police recorded them, 240." in text
@@ -199,15 +219,44 @@ def test_the_years_counted_together_are_said_by_their_ends(
     assert years_text(years=years) == said
 
 
-def test_the_night_is_compared_with_the_day_as_recorded_and_like_for_like() -> None:
+def test_the_night_is_compared_with_the_day_on_all_roads_and_like_for_like() -> None:
     text = circumstances_text(night=_night(like_for_like=2.81), years="2021 to 2025")
 
     assert "the years 2021 to 2025 are counted together" in text
+    # A ratio of the two fatal shares, not of the collisions counted
     assert text.endswith(
         "At night, between midnight and 5am, 3.5% of collisions were fatal,"
-        " against 1.2% between 7am and 7pm: 2.8 times as many, and still 2.8"
-        " times on roads of the same speed limit and area."
+        " against 1.2% between 7am and 7pm: a collision at night was 2.8 times"
+        " as likely to be fatal as one by day, and 2.8 times as likely on roads"
+        " of the same speed limit and area."
     )
+    assert "as many" not in text
+
+
+def test_a_night_no_deadlier_on_like_roads_is_said_as_it_is() -> None:
+    # The text is worked out from the data, which need not keep the ratio
+    # above one
+    text = circumstances_text(night=_night(like_for_like=0.84), years="2024")
+
+    assert "and 0.8 times as likely on roads of the same speed limit" in text
+    assert "still" not in text
+
+
+def test_the_night_s_hours_and_roads_are_said_as_the_comparison_makes_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(figures, "NIGHT", figures.Hours(first=1, last=3))
+    monkeypatch.setattr(figures, "DAY", figures.Hours(first=9, last=16))
+    night = replace(
+        _night(like_for_like=2.0),
+        comparison=replace(NIGHT, held_text="the same speed limit"),
+    )
+
+    text = circumstances_text(night=night, years="2024")
+
+    assert "At night, between 1am and 4am, 3.5%" in text
+    assert "against 1.2% between 9am and 5pm:" in text
+    assert text.endswith("as likely on roads of the same speed limit.")
 
 
 def test_a_night_with_no_ratio_is_not_compared() -> None:
@@ -221,6 +270,10 @@ def test_a_ratio_not_measured_is_shown_as_a_dash() -> None:
 
     assert "<td>2.8 times</td><td>—</td>" in table
     assert f"<td>{NIGHT.held_text}</td>" in table
+    # On all roads against on like roads, as "as recorded" is said of the
+    # severity the police record
+    assert "<th>Ratio on all roads</th><th>Ratio on like roads</th>" in table
+    assert "as recorded" not in table.lower()
 
 
 def test_the_dashboard_runs_as_marimo_runs_it(
@@ -247,3 +300,71 @@ def test_a_snapshot_without_the_outlines_draws_no_map(space: Path) -> None:
     )
 
     assert f"the snapshot holds no {REGIONS} {OUTLINES} to outline them" in page
+
+
+def test_the_page_reads_the_aggregates_and_never_the_collisions_they_count(
+    space: Path, tmp_path: Path
+) -> None:
+    # The space again, without the objects of what the page does not show,
+    # the collisions and the directory among them, so a read of any would
+    # fail
+    root = without_objects(
+        space=space, kept=(*AGGREGATES, REGIONS), to=tmp_path / "space"
+    )
+    found = exported(root=root)
+    snapshot = newest_snapshot(exported=found)
+    assert snapshot is not None
+    for base in (COLLISIONS, POSTCODES):
+        with pytest.raises(StoreError):
+            published(root=root, exported=found, snapshot=snapshot, asset=base)
+
+    page = read(
+        drawn=_drawn(
+            roads_read=collisions(root=root, datasets=DATASETS), asked=Address()
+        )
+    )
+
+    assert f"Great Britain in {NEWEST}" in page
+    assert f"Fatal or serious share by region in {NEWEST}" in page
+    assert "Fatal share by hour of the day" in page
+
+
+def test_the_adjusted_share_keeps_its_colour_across_the_charts_over_time(
+    space: Path,
+) -> None:
+    specs = chart_specs(
+        drawn=_drawn(
+            roads_read=collisions(root=space, datasets=DATASETS), asked=Address()
+        )
+    )
+
+    def colours(*, title: str) -> dict[str, str]:
+        # Of the lines, the first layer of a chart drawn in layers
+        lines = specs[title].get("layer", [specs[title]])[0]
+        scale = lines["encoding"]["color"]["scale"]
+        return dict(zip(scale["domain"], scale["range"], strict=True))
+
+    each_month = colours(title="Collisions each month")
+    each_year = colours(title="Fatal or serious share each year")
+    # The fatal or serious as DfT adjusts them, in the first colour in both
+    assert each_month[figures.FATAL_OR_SERIOUS] == each_year[figures.ADJUSTED]
+    assert each_year[figures.ADJUSTED] == CATEGORICAL[0]
+    assert each_year[figures.RECORDED] != each_year[figures.ADJUSTED]
+
+
+def test_the_monthly_table_rounds_adjusted_counts_as_the_tooltip_does(
+    space: Path,
+) -> None:
+    # A month's adjusted counts are estimates, so seldom whole
+    roads_read = collisions(root=space, datasets=DATASETS)
+    assert roads_read is not None
+    counted = figures.monthly(
+        by_region=roads_read.by_region.frame, region=GREAT_BRITAIN
+    )
+    fractional = counted.filter(pl.col("collisions") % 1 != 0)
+    assert not fractional.is_empty()
+
+    page = read(drawn=_drawn(roads_read=roads_read, asked=Address()))
+
+    for each in fractional.iter_rows(named=True):
+        assert f"<td>{round(each['collisions']):,}</td>" in page
