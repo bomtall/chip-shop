@@ -1,0 +1,76 @@
+name = "defra.bat_populations"
+description = "An index of the populations of ten species of bat in England each year since 1999, 1999 being 100, unsmoothed and smoothed, each with its lower and upper bound, from the Bat Conservation Trust's surveys, as the Department for Environment, Food & Rural Affairs's England biodiversity indicators give them, its abundance of bats, worksheet 1; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its indices are from the Bat Conservation Trust's surveys."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/env09-england-biodiversity-indicators"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/env09-england-biodiversity-indicators"
+
+# The workbook's sheet 1 holds the table under its title, two lines of notes
+# and a blank row, so a release that adds a note moves the header and fails
+# the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Eng_BDI_bats"
+filename_suffix = ".ods"
+sheet = "1"
+header = "A5"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. How many species rose or
+# fell, and each species' change, on the workbook's sheets 2 and 3, are not
+# read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["year"]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Each index as the table gives it. Each is hashed to 15 significant digits,
+# every digit a double holds for certain, so it is kept as written
+
+[table.columns.unsmoothed_index]
+dtype = "f64"
+source_name = "Unsmoothed index"
+digits = 15
+
+[table.columns.unsmoothed_index_lower]
+dtype = "f64"
+source_name = "Lower unsmoothed"
+digits = 15
+
+[table.columns.unsmoothed_index_upper]
+dtype = "f64"
+source_name = "Upper unsmoothed"
+digits = 15
+
+# Up to about 153, so an index with 1 for 100 is caught
+[table.columns.smoothed_index]
+dtype = "f64"
+source_name = "Smoothed index"
+digits = 15
+bounds = { maximum = [100, 1_000] }
+
+[table.columns.smoothed_index_lower]
+dtype = "f64"
+source_name = "Lower smoothed"
+digits = 15
+
+[table.columns.smoothed_index_upper]
+dtype = "f64"
+source_name = "Upper smoothed"
+digits = 15
