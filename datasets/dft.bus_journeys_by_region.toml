@@ -1,0 +1,155 @@
+name = "dft.bus_journeys_by_region"
+description = "The estimated number of passenger journeys on local bus services in each region of England, in Scotland, Wales and Great Britain each year ending March since 2005, in millions, with England's metropolitan and non-metropolitan areas, its areas by how urban or rural they are, and England outside London, from the Department for Transport's bus statistics, its table BUS01a; provisional from the year ending March 2022; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end:
+# bus01. and ods, as the page attaches bus01_hist.ods beside bus01.ods, which
+# bus01 and .ods would match too
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/bus-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/bus-statistics-data-tables"
+
+# The workbook's sheet BUS01a holds the table under its title and six lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "bus01."
+filename_suffix = "ods"
+sheet = "BUS01a"
+header = "A8"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The journeys per head,
+# the concessionary journeys and the journeys by authority, on the workbook's
+# sheets BUS01b to BUS01h, and the page's other workbooks, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, one column an area
+header_row = true
+primary_key = ["year_ending_march"]
+
+[table.columns.year_ending_march]
+dtype = "i64"
+source_name = "Year ending March"
+
+# Millions of journeys, written to six decimal places. A figure revised by
+# more than 5% is said by the notes to be marked [r], though none is now; one
+# so marked in its cell fails the build. Each is hashed to 15 significant
+# digits, every digit a double holds for certain, so it is kept as written
+
+[table.columns.north_east_million]
+dtype = "f64"
+source_name = "North East"
+digits = 15
+
+[table.columns.north_west_million]
+dtype = "f64"
+source_name = "North West"
+digits = 15
+
+[table.columns.yorkshire_and_the_humber_million]
+dtype = "f64"
+source_name = "Yorkshire and the Humber"
+digits = 15
+
+[table.columns.east_midlands_million]
+dtype = "f64"
+source_name = "East Midlands"
+digits = 15
+
+[table.columns.west_midlands_million]
+dtype = "f64"
+source_name = "West Midlands"
+digits = 15
+
+[table.columns.east_of_england_million]
+dtype = "f64"
+source_name = "East of England"
+digits = 15
+
+# Up to about 2,400 million journeys a year, so a file in thousands, or in
+# billions, is caught
+[table.columns.london_million]
+dtype = "f64"
+source_name = "London"
+digits = 15
+bounds = { maximum = [500, 20_000] }
+
+[table.columns.south_east_million]
+dtype = "f64"
+source_name = "South East"
+digits = 15
+
+[table.columns.south_west_million]
+dtype = "f64"
+source_name = "South West"
+digits = 15
+
+# England's six former metropolitan counties, and the rest of England outside
+# London
+[table.columns.english_metropolitan_areas_million]
+dtype = "f64"
+source_name = "English metropolitan areas"
+digits = 15
+
+[table.columns.english_non_metropolitan_areas_million]
+dtype = "f64"
+source_name = "English non-metropolitan areas"
+digits = 15
+
+# England's non-metropolitan areas by Defra's 2011 urban-rural classification:
+# those urban with a major or minor conurbation or with a city and town, those
+# urban with significant rural, and those largely or mainly rural
+
+[table.columns.other_predominantly_urban_areas_million]
+dtype = "f64"
+source_name = "Other predominantly urban areas [note 2]"
+digits = 15
+
+[table.columns.urban_with_significant_rural_million]
+dtype = "f64"
+source_name = "Urban with Significant Rural"
+digits = 15
+
+[table.columns.largely_or_mainly_rural_million]
+dtype = "f64"
+source_name = "Largely or Mainly Rural"
+digits = 15
+
+[table.columns.england_million]
+dtype = "f64"
+source_name = "England"
+digits = 15
+
+[table.columns.scotland_million]
+dtype = "f64"
+source_name = "Scotland"
+digits = 15
+
+[table.columns.wales_million]
+dtype = "f64"
+source_name = "Wales"
+digits = 15
+
+# Up to about 5,250 million journeys a year, so a file in thousands, or in
+# billions, is caught
+[table.columns.great_britain_million]
+dtype = "f64"
+source_name = "Great Britain"
+digits = 15
+bounds = { maximum = [1_000, 50_000] }
+
+[table.columns.england_outside_london_million]
+dtype = "f64"
+source_name = "England outside London"
+digits = 15
