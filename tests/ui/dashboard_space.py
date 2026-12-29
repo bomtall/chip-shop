@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -8,8 +9,10 @@ from fryer.cli.checkout import CONSOLE
 from fryer.cli.commands import run_command
 from fryer.cli.machine import Machine
 from fryer.run.key_filter import EVERY_KEY
+from fryer.store.exported import exported
 from fryer.store.lookup import ACCESS_CLASS
 from fryer.ui.areas import REGIONS
+from fryer.ui.snapshot import newest_snapshot
 from tests.cli.commits import NO_COMMITS
 from tests.cli.fixture import CODE, WAIVERS, Served
 from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures
@@ -60,6 +63,20 @@ def dashboard_space(
     )
     run_command(machine=machine, budget=ROOMY, asked=EVERY_KEY)
     return folder / "space" / ACCESS_CLASS
+
+
+def without_objects(*, space: Path, kept: Iterable[AssetName], to: Path) -> Path:
+    # A copy of the space without the objects of any asset but those kept, so
+    # a page that read another would fail
+    snapshot = newest_snapshot(exported=exported(root=space))
+    assert snapshot is not None
+    shown = {content for asset in kept for content in snapshot.keys[asset].values()}
+    unshown = {
+        content for keys in snapshot.keys.values() for content in keys.values()
+    } - shown
+    return shutil.copytree(
+        space, to, symlinks=True, ignore=shutil.ignore_patterns(*unshown)
+    )
 
 
 def copied(*, folder: Path, assets: Iterable[AssetName]) -> None:

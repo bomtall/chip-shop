@@ -9,6 +9,9 @@ if TYPE_CHECKING:
 # countries', as they have no regions: the areas regional figures are
 # published for
 REGION = "region_code"
+# The directory's columns placing a postcode in an LSOA, of the census of
+# 2021 and of 2011; an LSOA the two share is the same area
+CENSUS_LSOAS = ("lsoa_2021_code", "lsoa_2011_code")
 # The directory gives a postcode outside England's regions a pseudo region,
 # W99999999 in Wales, which names no area, so its country's code stands in
 PSEUDO_SUFFIX = "99999999"

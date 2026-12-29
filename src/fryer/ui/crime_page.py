@@ -7,10 +7,8 @@ import polars as pl
 
 from fryer.core.load import load_declaration
 from fryer.run.code import table_of
-from fryer.run.status import freshness
-from fryer.store.exported import exported
 from fryer.ui import crime
-from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
+from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import (
     Measure,
     Titled,
@@ -22,15 +20,20 @@ from fryer.ui.charts import (
 from fryer.ui.dashboard import (
     Params,
     checked_section,
+    dashboard_reads,
     licence_text,
     picker,
     table_view,
     version_text,
 )
 from fryer.ui.html import shown
-from fryer.ui.published import Compared, compared
-from fryer.ui.regions import REGION_NAMES, name_of, region_choices, year_options
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
+from fryer.ui.regions import (
+    ENGLAND_AND_WALES,
+    REGION_NAMES,
+    name_of,
+    region_choices,
+    year_options,
+)
 from fryer.ui.written import count_of, percent, plural
 
 if TYPE_CHECKING:
@@ -39,6 +42,8 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Declaration, Table
     from fryer.run.output import AssetFreshness
+    from fryer.ui.published import Compared
+    from fryer.ui.snapshot import Published, Snapshot
 
 TITLE = "# Street crime in England and Wales"
 # The address's query names the view, so it can be bookmarked or sent
@@ -122,50 +127,30 @@ class StreetCrime:
 
 
 def street_crime(*, root: Path, datasets: Path) -> StreetCrime | None:
-    # root is an access class's tree, read through its ledger export and its
-    # objects; None until every aggregate is published
-    found = exported(root=root)
-    snapshot = newest_snapshot(exported=found)
-    if snapshot is None:
+    # None until every aggregate is published
+    reads = dashboard_reads(root=root, datasets=datasets, aggregates=crime.AGGREGATES)
+    if reads is None:
         return None
-    by_region, by_lsoa, by_outcome = (
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
-        for asset in crime.AGGREGATES
-    )
-    if by_region is None or by_lsoa is None or by_outcome is None:
-        return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
-    declarations = {
-        asset: load_declaration(path=datasets / f"{asset}.toml")
-        for asset in crime.AGGREGATES
-    }
-    shown_with = (
-        dict(declarations)
-        if outlines is None
-        else declarations
-        | {REGIONS: load_declaration(path=datasets / f"{REGIONS}.toml")}
-    )
+    by_region, by_lsoa, by_outcome = reads.aggregates
     held = by_region.frame.select(
         pl.col("month").dt.year().unique().implode(),
         pl.col("region_code").unique().implode(),
     ).collect()
     words = words_of(datasets=datasets)
     return StreetCrime(
-        snapshot=snapshot,
+        snapshot=reads.snapshot,
         by_region=by_region,
         by_lsoa=by_lsoa,
         by_outcome=by_outcome,
-        declarations=tuple(shown_with.values()),
-        freshness=freshness(exported=found),
-        compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
+        declarations=reads.declarations,
+        freshness=reads.freshness,
+        compared=reads.compared,
         types=words.types,
         forces=words.forces,
-        regions=region_choices(regions=held["region_code"][0]),
+        regions=region_choices(regions=held["region_code"][0], whole=ENGLAND_AND_WALES),
         years=year_options(years=held["month"][0]),
-        outlines=outlines,
-        areas=None
-        if outlines is None
-        else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+        outlines=reads.outlines,
+        areas=reads.areas,
     )
 
 

@@ -41,14 +41,8 @@ from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from tests.derive.regions import LONDON, WALES
 from tests.ui.crime_space import YEARS, crime_space
-from tests.ui.space import (
-    Page,
-    chart_specs,
-    page_text,
-    read,
-    sample_space,
-    shown_only,
-)
+from tests.ui.dashboard_space import without_objects
+from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_crime import TYPES, Counted, busy_julys, by_region_of
 from tests.ui.test_dashboard import Address
 
@@ -492,7 +486,9 @@ def test_the_page_reads_the_aggregates_and_never_the_crimes_they_count(
 ) -> None:
     # The space again, without the objects of what the page does not show,
     # the crimes and the directory among them, so a read of any would fail
-    root = shown_only(space=space, folder=tmp_path, assets=(*crime.AGGREGATES, REGIONS))
+    root = without_objects(
+        space=space, kept=(*crime.AGGREGATES, REGIONS), to=tmp_path / "space"
+    )
     found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     assert snapshot is not None

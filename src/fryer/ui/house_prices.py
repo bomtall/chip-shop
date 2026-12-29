@@ -84,7 +84,9 @@ def standard_in(*, frame: pl.LazyFrame, region: str) -> pl.LazyFrame:
     # The standard sales of the region, which every figure but the count of
     # additional sales is of
     return in_region(
-        frame=frame.filter(pl.col("transaction_type") == STANDARD), region=region
+        frame=frame.filter(pl.col("transaction_type") == STANDARD),
+        region=region,
+        whole=ENGLAND_AND_WALES,
     )
 
 
@@ -214,6 +216,7 @@ def in_numbers(
             pl.col("month").dt.year() == year, pl.col("transaction_type") != STANDARD
         ),
         region=region,
+        whole=ENGLAND_AND_WALES,
     ).select(pl.col("sales").sum())
     return YearInNumbers(
         year=year,

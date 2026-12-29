@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.ui.charts import OTHER
-from fryer.ui.regions import in_region
+from fryer.ui.regions import ENGLAND_AND_WALES, in_region
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -187,7 +187,8 @@ def monthly_by_type(
 ) -> Drawn:
     # The commonest types of crime over every month, the rest as Other
     crimes = of_type(
-        frame=in_region(frame=by_region, region=region), crime_type=ALL_CRIMES
+        frame=in_region(frame=by_region, region=region, whole=ENGLAND_AND_WALES),
+        crime_type=ALL_CRIMES,
     )
     ranked = (
         crimes.group_by("crime_type")
@@ -223,7 +224,10 @@ def per_day(*, by_region: pl.LazyFrame, region: str, crime_type: str) -> pl.Data
     # Each month's crimes per day, as a short month is not a quiet one, and
     # the trend through them, where it has a year about it
     counted = (
-        of_type(frame=in_region(frame=by_region, region=region), crime_type=crime_type)
+        of_type(
+            frame=in_region(frame=by_region, region=region, whole=ENGLAND_AND_WALES),
+            crime_type=crime_type,
+        )
         .group_by("month")
         .agg(pl.col("crimes").sum())
         .collect()
@@ -312,7 +316,7 @@ def force_counts(
     forces: Mapping[str, str],
 ) -> Forces:
     # The most first, with the months each supplied anything in
-    of_year = in_region(frame=by_region, region=region).filter(
+    of_year = in_region(frame=by_region, region=region, whole=ENGLAND_AND_WALES).filter(
         pl.col("month").dt.year() == year
     )
     counted = (
@@ -341,7 +345,7 @@ def year_in_numbers(
     *, by_region: pl.LazyFrame, region: str, crime_type: str, year: int
 ) -> YearInNumbers | None:
     # None for a year with nothing of the type in the region
-    rows = in_region(frame=by_region, region=region)
+    rows = in_region(frame=by_region, region=region, whole=ENGLAND_AND_WALES)
     of_year = rows.filter(pl.col("month").dt.year() == year)
     crimes, every, asb, months, forces = (
         of_year.select(
@@ -443,7 +447,9 @@ def concentration(
     Of the areas where anything was recorded in the year, so each type is set
     against the same areas, and every crime together beside the types.
     """
-    of_year = in_region(frame=by_lsoa, region=region).filter(pl.col("year") == year)
+    of_year = in_region(frame=by_lsoa, region=region, whole=ENGLAND_AND_WALES).filter(
+        pl.col("year") == year
+    )
     lsoas = of_year.select(pl.col("lsoa_code").n_unique()).collect().item()
     every = (
         of_type(frame=of_year, crime_type=ALL_CRIMES)
@@ -500,7 +506,7 @@ def outcomes(
     # Each type's outcomes as first published, the most crimes first, and the
     # shares of the type picked
     grouped = (
-        in_region(frame=by_outcome, region=region)
+        in_region(frame=by_outcome, region=region, whole=ENGLAND_AND_WALES)
         .filter(pl.col("year") == year)
         .group_by(
             "crime_type",
