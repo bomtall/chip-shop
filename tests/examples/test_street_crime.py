@@ -4,12 +4,12 @@ import polars as pl
 import pytest
 
 from fryer.run.code import derived_build
-from fryer.ui.crime import AGGREGATES, BY_REGION, STREET_CRIME
+from fryer.ui.crime import AGGREGATES, BY_OUTCOME, BY_REGION, STREET_CRIME
 from fryer.validate.attached import table_validators
 from fryer.validate.kinds import identifier_columns
 from fryer.validate.profiler import profile_data
 from fryer.validate.published import PublishedFigure
-from fryer.validate.validator import Baseline, Subject, ValidatorName
+from fryer.validate.validator import Baseline, Check, Subject, ValidatorName
 from tests.examples.corrupted import Found, judged
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
@@ -25,7 +25,10 @@ from tests.examples.test_police import FAKE_ID, FAKE_LSOAS, FAKE_PLACE, FAKE_STR
 from tests.run.test_discovery import POSTCODES
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+
+    from fryer.core.declaration import AssetName
 
 KEYS = [(asset, key) for asset in AGGREGATES for key in derived_keys(asset=asset)]
 # The first month an archive was published for, and the year after it
@@ -108,8 +111,43 @@ def test_each_input_of_the_example_passes_its_own_checks(
 def test_each_key_of_the_example_passes_every_check_against_its_inputs(
     tmp_path: Path, asset: str, key: str
 ) -> None:
-    table = declared_table(asset=asset)
     inputs = derived_inputs(asset=asset, key=key, location=tmp_path)
+
+    checks = _judged(asset=asset, key=key, inputs=inputs)
+
+    assert [check for check in checks if not check.passed] == []
+    # Every reconciliation judged something, so none passed by measuring nothing
+    assert all(
+        check.measured is not None
+        for check in checks
+        if check.validator is ValidatorName.ROWS_CONSERVED
+    )
+
+
+def test_an_outcome_given_as_empty_rather_than_as_none_fails_the_key(
+    tmp_path: Path,
+) -> None:
+    # As a reader that gave a crime with no outcome an empty one would, which
+    # would count anti-social behaviour among the outcomes
+    inputs = derived_inputs(asset=BY_OUTCOME, key="2014", location=tmp_path)
+    emptied = inputs | {
+        STREET_CRIME: inputs[STREET_CRIME].with_columns(
+            pl.col("last_outcome_category").fill_null("")
+        )
+    }
+
+    checks = _judged(asset=BY_OUTCOME, key="2014", inputs=emptied)
+
+    assert [check.validator for check in checks if not check.passed] == [
+        ValidatorName.ALLOWED_VALUES
+    ]
+
+
+def _judged(
+    *, asset: str, key: str, inputs: Mapping[AssetName, pl.LazyFrame]
+) -> list[Check]:
+    # Every check the declaration attaches, of the key built from inputs
+    table = declared_table(asset=asset)
     data = derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)
     subject = Subject(
         asset=asset,
@@ -120,17 +158,10 @@ def test_each_key_of_the_example_passes_every_check_against_its_inputs(
         baseline=Baseline(previous=None, neighbours=()),
         judged_at=AFTER_EVERY_KEY,
     )
-    validators = table_validators(table=table, keys=None)
-
-    checks = [validator.check(subject=subject) for validator in validators]
-
-    assert [check for check in checks if not check.passed] == []
-    # Every reconciliation judged something, so none passed by measuring nothing
-    assert all(
-        check.measured is not None
-        for validator, check in zip(validators, checks, strict=True)
-        if validator.name is ValidatorName.ROWS_CONSERVED
-    )
+    return [
+        validator.check(subject=subject)
+        for validator in table_validators(table=table, keys=None)
+    ]
 
 
 def test_the_example_leaves_out_the_crimes_in_no_region(tmp_path: Path) -> None:

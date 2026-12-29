@@ -22,6 +22,7 @@ from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.fetch.listing import offered as listing_offers
 from fryer.run.build import configured
+from tests.derive.regions import ENGLAND
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
     DATASETS,
@@ -60,7 +61,6 @@ PLACED = ("easting", "northing", "latitude", "longitude")
 # Two of the areas it is in, null too where it has none, except in the Channel
 # Islands and the Isle of Man, which are in a pseudo area of each kind
 AREAS = ("local_authority_district_code", "lsoa_2021_code")
-ENGLAND = "E92000001"
 
 
 def _source() -> Source:

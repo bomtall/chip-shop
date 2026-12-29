@@ -5,23 +5,20 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.derive.crime import by_lsoa, by_outcome, by_region
+from tests.derive.regions import (
+    LONDON,
+    SOUTH_EAST,
+    WALES,
+    WALES_PSEUDO,
+    Postcode,
+    directory_of,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from tests.derive.build import Build
 
-ENGLAND, LONDON, SOUTH_EAST, WALES = "E92000001", "E12000007", "E12000008", "W92000004"
 MET, KENT = "metropolitan_police_service", "kent_police"
 JANUARY, FEBRUARY = date(2014, 1, 1), date(2014, 2, 1)
-
-
-@dataclass(frozen=True, kw_only=True)
-class Postcode:
-    # As the directory places a postcode: in an LSOA of each census, and a
-    # region, a pseudo one in Wales, or none without a grid reference
-    lsoa_2021: str | None
-    lsoa_2011: str | None
-    region: str | None
-    country: str = ENGLAND
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -31,21 +28,6 @@ class Crime:
     force: str = MET
     crime_type: str = "burglary"
     outcome: str | None = "Under investigation"
-
-
-def _directory(*, postcodes: list[Postcode]) -> pl.LazyFrame:
-    return pl.LazyFrame(
-        {
-            "lsoa_2021_code": [each.lsoa_2021 for each in postcodes],
-            "lsoa_2011_code": [each.lsoa_2011 for each in postcodes],
-            "region_code": [each.region for each in postcodes],
-            "country_code": [each.country for each in postcodes],
-        },
-        schema=dict.fromkeys(
-            ("lsoa_2021_code", "lsoa_2011_code", "region_code", "country_code"),
-            pl.String,
-        ),
-    )
 
 
 def _crimes(*, crimes: list[Crime]) -> pl.LazyFrame:
@@ -73,7 +55,7 @@ POSTCODES = [
     Postcode(lsoa_2021="E01000001", lsoa_2011="E01000001", region=LONDON),
     Postcode(lsoa_2021="E01035001", lsoa_2011="E01000002", region=LONDON),
     Postcode(
-        lsoa_2021="W01000001", lsoa_2011="W01000001", region="W99999999", country=WALES
+        lsoa_2021="W01000001", lsoa_2011="W01000001", region=WALES_PSEUDO, country=WALES
     ),
     Postcode(lsoa_2021="E01000003", lsoa_2011="E01000003", region=SOUTH_EAST),
     Postcode(lsoa_2021="E01000003", lsoa_2011="E01000003", region=SOUTH_EAST),
@@ -82,13 +64,10 @@ POSTCODES = [
 ]
 
 
-type Build = Callable[..., pl.LazyFrame]
-
-
 def _built(*, build: Build, crimes: list[Crime]) -> list[dict[str, object]]:
     frame = build(
         street_crime=_crimes(crimes=crimes),
-        postcode_directory=_directory(postcodes=POSTCODES),
+        postcode_directory=directory_of(postcodes=POSTCODES),
     )
     return frame.collect().sort(pl.all()).to_dicts()
 
@@ -164,7 +143,7 @@ def test_an_lsoa_split_evenly_between_regions_is_placed_in_the_lowest() -> None:
 
     built = by_region(
         street_crime=_crimes(crimes=[Crime(lsoa="E01000009")]),
-        postcode_directory=_directory(postcodes=even),
+        postcode_directory=directory_of(postcodes=even),
     ).collect()
 
     assert built["region_code"].to_list() == [LONDON]

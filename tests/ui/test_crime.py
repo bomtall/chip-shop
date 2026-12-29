@@ -5,16 +5,22 @@ from datetime import date
 import polars as pl
 import pytest
 
+from fryer.cli.checkout import DATASETS
+from fryer.core.load import load_declaration
 from fryer.ui.charts import OTHER
 from fryer.ui.crime import (
     ALL_CRIMES,
     ALL_CRIMES_NAME,
     ASB,
+    BY_OUTCOME,
     CHARGED,
+    GROUPS,
     HALF_YEAR,
     NO_SUSPECT,
+    OUTCOME_GROUPS,
     RECORDED,
     TREND,
+    UNABLE,
     UNDER_INVESTIGATION,
     Commonest,
     Held,
@@ -32,9 +38,10 @@ from fryer.ui.crime import (
     type_choices,
     year_in_numbers,
 )
-from fryer.ui.house_prices import ENGLAND_AND_WALES
+from fryer.ui.regions import ENGLAND_AND_WALES
+from fryer.validate.validator import ValidatorName
+from tests.derive.regions import LONDON, WALES
 
-LONDON, WALES = "E12000007", "W92000004"
 MET, SOUTH_WALES, KENT = "metropolitan_police", "south_wales_police", "kent_police"
 TYPES = {
     "burglary": "Burglary",
@@ -198,6 +205,18 @@ def test_a_season_is_each_month_against_the_trend_scaled_to_average_it() -> None
     assert factors["years"].to_list() == [2] * 12
 
 
+def test_two_years_of_months_give_each_month_a_season_of_one_year() -> None:
+    rows = [Counted(month=month, crimes=10) for month in _months(count=24)]
+    days = per_day(
+        by_region=by_region_of(rows=rows), region=LONDON, crime_type="burglary"
+    )
+
+    factors = seasonal_factors(days=days)
+
+    assert factors is not None
+    assert factors["years"].to_list() == [1] * 12
+
+
 def test_a_season_needs_a_trend_about_every_month() -> None:
     months = _months(count=23)
     rows = [Counted(month=month, crimes=10) for month in months]
@@ -284,8 +303,28 @@ def test_a_year_is_set_against_the_same_months_and_forces_before_it() -> None:
         forces=2,
         commonest=Commonest(crime_type="burglary", share=77 / 82),
         change=0.25,
+        months_compared=2,
         forces_compared=1,
     )
+
+
+def test_a_year_after_one_of_a_single_month_is_set_against_that_month_alone() -> None:
+    # As 2014 against 2013, of which only December is read
+    rows = [
+        Counted(month=date(2013, 12, 1), crimes=10),
+        *(Counted(month=date(2014, month, 1), crimes=20) for month in range(1, 13)),
+    ]
+
+    numbers = year_in_numbers(
+        by_region=by_region_of(rows=rows),
+        region=LONDON,
+        crime_type="burglary",
+        year=2014,
+    )
+
+    assert numbers is not None
+    assert (numbers.months, numbers.months_compared) == (12, 1)
+    assert numbers.change == 1.0
 
 
 def test_a_first_year_has_nothing_to_be_set_against() -> None:
@@ -299,7 +338,11 @@ def test_a_first_year_has_nothing_to_be_set_against() -> None:
     )
 
     assert numbers is not None
-    assert (numbers.change, numbers.forces_compared) == (None, 0)
+    assert (numbers.change, numbers.months_compared, numbers.forces_compared) == (
+        None,
+        0,
+        0,
+    )
 
 
 def test_a_year_of_anti_social_behaviour_alone_has_no_commonest_crime() -> None:
@@ -409,3 +452,76 @@ def test_outcomes_are_grouped_and_shared_out_by_type() -> None:
         by_outcome=by_outcome, region=LONDON, year=2024, crime_type=ASB, types=TYPES
     )
     assert (none.crimes, none.shares) == (0, {})
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        "Suspect charged",
+        "Suspect charged as part of another case",
+        "Awaiting court outcome",
+        "Court result unavailable",
+        "Court case unable to proceed",
+        "Defendant sent to Crown Court",
+        "Defendant found not guilty",
+        "Offender sent to prison",
+        "Offender given suspended prison sentence",
+        "Offender given community sentence",
+        "Offender fined",
+        "Offender ordered to pay compensation",
+        "Offender given conditional discharge",
+        "Offender given absolute discharge",
+        "Offender deprived of property",
+        "Offender otherwise dealt with",
+    ],
+)
+def test_a_crime_charged_or_with_a_court_s_result_is_charged_or_at_court(
+    outcome: str,
+) -> None:
+    assert OUTCOME_GROUPS[outcome] == CHARGED
+
+
+def test_every_outcome_grouped_is_one_the_aggregate_allows() -> None:
+    # So a misspelt category cannot send its crimes to Other unseen; every
+    # other category allowed, as a caution or a local resolution, is Other
+    table = load_declaration(path=DATASETS / f"{BY_OUTCOME}.toml").table
+    assert table is not None
+    [allowed] = (
+        validator.params["allowed"]
+        for validator in table.validators
+        if validator.name == ValidatorName.ALLOWED_VALUES
+    )
+    assert isinstance(allowed, tuple)
+    others = set(allowed) - set(OUTCOME_GROUPS)
+
+    assert set(OUTCOME_GROUPS) < set(allowed)
+    assert {*OUTCOME_GROUPS.values(), OTHER} == set(GROUPS)
+    assert {"Offender given a caution", "Local resolution"} < others
+
+
+def test_court_results_and_unknown_outcomes_are_grouped() -> None:
+    by_outcome = pl.LazyFrame(
+        {
+            "year": [2024] * 4,
+            "region_code": [LONDON] * 4,
+            "crime_type": ["robbery"] * 4,
+            "last_outcome_category": [
+                "Offender sent to prison",
+                "Defendant found not guilty",
+                "Unable to prosecute suspect",
+                # As a waived key may hold a category police.uk adds
+                "A category added since",
+            ],
+            "crimes": [1, 1, 1, 1],
+        }
+    )
+
+    found = outcomes(
+        by_outcome=by_outcome,
+        region=LONDON,
+        year=2024,
+        crime_type="robbery",
+        types=TYPES,
+    )
+
+    assert found.shares == {CHARGED: 0.5, UNABLE: 0.25, OTHER: 0.25}

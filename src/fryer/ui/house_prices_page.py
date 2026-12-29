@@ -29,6 +29,7 @@ from fryer.ui.dashboard import (
 )
 from fryer.ui.html import shown
 from fryer.ui.published import Compared, compared
+from fryer.ui.regions import name_of, region_choices, year_options
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
 from fryer.ui.written import percent, pounds, whole
 
@@ -94,10 +95,8 @@ def house_prices(*, root: Path, datasets: Path) -> HousePrices | None:
         declarations=tuple(shown.values()),
         freshness=freshness(exported=found),
         compared=compared(exported=found, snapshot=snapshot, declarations=declarations),
-        regions=prices.region_choices(
-            regions=prices.held_regions(by_band=by_band.frame)
-        ),
-        years=prices.year_options(years=years),
+        regions=region_choices(regions=prices.held_regions(by_band=by_band.frame)),
+        years=year_options(years=years),
         outlines=outlines,
         areas=None
         if outlines is None
@@ -143,7 +142,7 @@ def house_prices_page(
 
 
 def _shown(*, house: HousePrices, region: str, year: int) -> list[object]:
-    named = prices.name_of(region=region)
+    named = name_of(region=region)
     # The years are newest first
     newest = int(house.years[0])
     return [

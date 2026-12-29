@@ -1,6 +1,6 @@
 import polars as pl
 
-from fryer.derive.regions import REGION, region_of
+from fryer.derive.regions import REGION, majority_regions
 
 # police.uk places a crime in the LSOA its map point is in, of the census of
 # 2011 in its older months and of 2021 in its newer, so an area is looked up
@@ -62,29 +62,11 @@ def _placed(
     *, street_crime: pl.LazyFrame, postcode_directory: pl.LazyFrame
 ) -> pl.LazyFrame:
     # Each crime placed by its LSOA in its region, by the directory the key
-    # reads. A crime with no LSOA, as every one in Northern Ireland and those
-    # with no location are, or one the directory does not place, is left out,
-    # which the declaration bounds by the share of crimes it may lose
-    return street_crime.join(
-        _regions(postcode_directory=postcode_directory), on=LSOA, how="inner"
+    # reads, one region an LSOA, so a crime is placed once. A crime with no
+    # LSOA, as every one in Northern Ireland and those with no location are,
+    # or one the directory does not place, is left out, which the
+    # declaration bounds by the share of crimes it may lose
+    regions = majority_regions(
+        postcode_directory=postcode_directory, columns=CENSUS_AREAS, code=LSOA
     )
-
-
-def _regions(*, postcode_directory: pl.LazyFrame) -> pl.LazyFrame:
-    # Each LSOA in the region holding most of its postcodes, the lowest code
-    # of a tie, as a few on a region's edge hold postcodes the directory
-    # places in the next region; one LSOA a region, so a crime is placed once
-    placed = postcode_directory.select(*CENSUS_AREAS, region_of())
-    codes = pl.concat(
-        [placed.select(pl.col(area).alias(LSOA), REGION) for area in CENSUS_AREAS]
-    ).drop_nulls()
-    return (
-        codes.group_by(LSOA, REGION)
-        .agg(postcodes=pl.len())
-        .group_by(LSOA)
-        .agg(
-            pl.col(REGION)
-            .sort_by("postcodes", REGION, descending=[True, False])
-            .first()
-        )
-    )
+    return street_crime.join(regions, on=LSOA, how="inner")
