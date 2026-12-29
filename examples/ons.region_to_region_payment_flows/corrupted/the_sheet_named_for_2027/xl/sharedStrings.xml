@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="42" uniqueCount="42">
+<si><t xml:space="preserve">Synthetic UK region-to-region organisation payment flows, ITL1: 2019-2026, experimental data</t></si>
+<si><t xml:space="preserve">This spreadsheet contains the synthetic data tables invented for fryer's tests.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Coverage:</t></si>
+<si><t xml:space="preserve">United Kingdom</t></si>
+<si><t xml:space="preserve">Released:</t></si>
+<si><t xml:space="preserve">2026-12-17</t></si>
+<si><t xml:space="preserve">Frequency of release:</t></si>
+<si><t xml:space="preserve">Monthly</t></si>
+<si><t xml:space="preserve">List of contents</t></si>
+<si><t xml:space="preserve">This worksheet contains a list of the datasets contained in this spreadsheet.</t></si>
+<si><t xml:space="preserve">Worksheet number</t></si>
+<si><t xml:space="preserve">Worksheet title</t></si>
+<si><t xml:space="preserve">ITL1_2019_2026</t></si>
+<si><t xml:space="preserve">Synthetic UK region-to-region organisation payment flows, ITL1: 2019-2026</t></si>
+<si><t xml:space="preserve">ITL1 Lookup</t></si>
+<si><t xml:space="preserve">ITL1 Names and Codes</t></si>
+<si><t xml:space="preserve">Synthetic UK ITL1 region-to-region payment flows, UK: 2019 to 2026</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Data are not seasonally adjusted.</t></si>
+<si><t xml:space="preserve">Value (£) is rounded to the nearest thousand.</t></si>
+<si><t xml:space="preserve">Number of transactions is rounded to the nearest hundred.</t></si>
+<si><t xml:space="preserve">[-] = No data available for that interaction</t></si>
+<si><t xml:space="preserve">[c] = Data have been suppressed for disclosure</t></si>
+<si><t xml:space="preserve">Payer (ITL1)</t></si>
+<si><t xml:space="preserve">Payee (ITL1)</t></si>
+<si><t xml:space="preserve">Date</t></si>
+<si><t xml:space="preserve">Value (£)</t></si>
+<si><t xml:space="preserve">Number of transactions</t></si>
+<si><t xml:space="preserve">TLC</t></si>
+<si><t xml:space="preserve">January 2019</t></si>
+<si><t xml:space="preserve">February 2019</t></si>
+<si><t xml:space="preserve">March 2019</t></si>
+<si><t xml:space="preserve">TLI</t></si>
+<si><t xml:space="preserve">unknown</t></si>
+<si><t xml:space="preserve">[c]</t></si>
+<si><t xml:space="preserve">The ITL1 codes and names are those of the ONS's open geography portal.</t></si>
+<si><t xml:space="preserve">ITL1 2025 Code</t></si>
+<si><t xml:space="preserve">ITL1 2025 Name</t></si>
+<si><t xml:space="preserve">North East (England)</t></si>
+<si><t xml:space="preserve">London</t></si>
+<si><t xml:space="preserve">ITL1_2019_2027</t></si>
+</sst>

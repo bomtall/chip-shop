@@ -1,0 +1,37 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "an_answer_added"
+key = "all"
+# As a wave that asks the question with a new answer would be, [x] in the
+# waves before it
+build_error = "the source has columns that are not declared: Trading, but at a reduced capacity"
+
+[[variants]]
+name = "a_band_named_anew"
+key = "all"
+# 250 or more, for 250 +, which the map does not list
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "every_share_a_percentage"
+key = "all"
+# Each share written as a percentage, as the sheet's title calls them
+caught_by = [
+    { validator = "value_range", column_name = "currently_fully_trading" },
+    { validator = "value_range", column_name = "currently_partially_trading" },
+    { validator = "value_range", column_name = "paused_but_intends_to_restart" },
+    { validator = "value_range", column_name = "paused_and_does_not_intend_to_restart" },
+    { validator = "value_range", column_name = "permanently_ceased_trading" },
+    { validator = "value_range", column_name = "trading_for_more_than_the_last_two_weeks" },
+    { validator = "value_range", column_name = "started_trading_after_a_pause" },
+]

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="40" uniqueCount="40">
+<si><t xml:space="preserve">Synthetic Monthly Direct Debit Failure Rates and Average Transaction Amounts</t></si>
+<si><t xml:space="preserve">This workbook contains 15 data tables.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Data coverage: January 2021 - December 2021</t></si>
+<si><t xml:space="preserve">Date of publication: 17 December 2026</t></si>
+<si><t xml:space="preserve">Date of next publication: to be confirmed</t></si>
+<si><t xml:space="preserve">Contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">2.DD Failure Rates Total NSA</t></si>
+<si><t xml:space="preserve">Synthetic monthly Direct Debit failure rates, UK, failure rate percentage, non-seasonally adjusted</t></si>
+<si><t xml:space="preserve">3.DD Failure Rates Salary NSA</t></si>
+<si><t xml:space="preserve">Synthetic monthly Direct Debit failure rates, UK, failure rate percentage, non-seasonally adjusted, by salary quintiles</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">Applies to</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">All data is based on a synthetic sample of Direct Debit payments.</t></si>
+<si><t xml:space="preserve">All tables</t></si>
+<si><t xml:space="preserve">2</t></si>
+<si><t xml:space="preserve">The failure rate is the number of Direct Debit failures due to insufficient funds divided by the total number of attempted Direct Debit transactions, per month.</t></si>
+<si><t xml:space="preserve">Tables 2 and 3</t></si>
+<si><t xml:space="preserve">Table 2: Synthetic monthly Direct Debit failure rates, UK, failure rate percentage, non-seasonally adjusted</t></si>
+<si><t xml:space="preserve">This worksheet contains one table. See Notes worksheet for notes related to this table.</t></si>
+<si><t xml:space="preserve">Back to Notes</t></si>
+<si><t xml:space="preserve">Back to Contents</t></si>
+<si><t xml:space="preserve">Month</t></si>
+<si><t xml:space="preserve">Total</t></si>
+<si><t xml:space="preserve">Electricity and gas</t></si>
+<si><t xml:space="preserve">Fitness facilities</t></si>
+<si><t xml:space="preserve">Loans</t></si>
+<si><t xml:space="preserve">Mortgages</t></si>
+<si><t xml:space="preserve">Telecoms</t></si>
+<si><t xml:space="preserve">Water</t></si>
+<si><t xml:space="preserve">Other</t></si>
+<si><t xml:space="preserve">Table 3: Synthetic monthly Direct Debit failure rates, UK, failure rate percentage, non-seasonally adjusted, by salary quintiles</t></si>
+<si><t xml:space="preserve">Salary quintile</t></si>
+<si><t xml:space="preserve">Quintile 1</t></si>
+</sst>
