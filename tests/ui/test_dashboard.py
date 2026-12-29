@@ -1,3 +1,5 @@
+from datetime import date
+
 import marimo as mo
 import polars as pl
 import pytest
@@ -20,12 +22,14 @@ from fryer.ui.published import Compared, Outcome, compared
 from fryer.ui.snapshot import Published
 from fryer.ui.written import (
     count_of,
-    decimal,
     figure_text,
     fine_percent,
     hundredths,
+    month_text,
     percent,
+    plural,
     pounds,
+    tenths,
     times,
     whole,
 )
@@ -183,6 +187,20 @@ def test_a_table_view_writes_each_measure_by_its_unit() -> None:
     assert "<td>£1 to £1,000</td><td>1,200</td><td>25.0%</td><td>£1,500</td>" in text
 
 
+def test_a_table_view_writes_tenths_and_a_dash_for_no_value() -> None:
+    frame = pl.DataFrame(
+        {"place": ["Q1", "Q2"], "years": [73.25, None]},
+        schema={"place": pl.String, "years": pl.Float64},
+    )
+
+    text = read(
+        drawn=table_view(frame=frame, title="Years", units={"years": Unit.TENTHS})
+    )
+
+    assert "<td>Q1</td><td>73.2</td>" in text
+    assert "<td>Q2</td><td>—</td>" in text
+
+
 def test_a_table_view_rounds_a_count_of_fractions_as_a_tooltip_does() -> None:
     # As DfT's adjusted severity counts a collision by its chance of being
     # serious, so a month's count is seldom whole
@@ -204,26 +222,38 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert pounds(value=-301_200_000_000.0) == "-£301,200,000,000"
     assert whole(value=1_234_567) == "1,234,567"
     assert percent(value=0.0732) == "7.3%"
+    assert tenths(value=1_234.56) == "1,234.6"
     assert fine_percent(value=0.1552) == "15.52%"
     assert figure_text(value=290_500.0) == "290,500"
     assert figure_text(value=0.149779) == "0.1498"
     # Never in powers of ten, as four significant digits would write it
     assert figure_text(value=104_153.742) == "104,154"
     assert times(value=2.8134) == "2.8 times"
+    assert month_text(month=date(2026, 11, 1)) == "November 2026"
 
 
-def test_a_table_view_writes_a_rate_a_decimal_and_points() -> None:
+def test_a_table_view_writes_a_rate_tenths_and_points() -> None:
+    # Points to hundredths, as the ONS gives what a group adds to a rate
     frame = pl.DataFrame({"rate": [0.036], "index": [103.44], "points": [3.704]})
 
     drawn = table_view(
         frame=frame,
         title="Rates",
-        units={"rate": Unit.SHARE, "index": Unit.DECIMAL, "points": Unit.POINTS},
+        units={"rate": Unit.SHARE, "index": Unit.TENTHS, "points": Unit.POINTS},
     )
 
     assert "<td>3.6%</td><td>103.4</td><td>3.70</td>" in read(drawn=drawn)
-    assert decimal(value=1234.56) == "1,234.6"
     assert hundredths(value=-0.054) == "-0.05"
+
+
+def test_a_table_view_writes_a_policy_rate_to_hundredths() -> None:
+    frame = pl.DataFrame({"rate": [0.0525, 0.0025]})
+
+    drawn = table_view(frame=frame, title="Rates", units={"rate": Unit.FINE_SHARE})
+
+    text = read(drawn=drawn)
+    assert "<td>5.25%</td>" in text
+    assert "<td>0.25%</td>" in text
 
 
 @pytest.mark.parametrize(
@@ -233,3 +263,12 @@ def test_a_count_of_one_is_written_with_its_noun_as_it_is_of_one(
     value: int, written: str
 ) -> None:
     assert count_of(value=value, noun="month") == written
+
+
+@pytest.mark.parametrize(
+    ("noun", "nouns"), [("country", "countries"), ("day", "days"), ("force", "forces")]
+)
+def test_a_noun_s_plural_is_as_people_write_it(noun: str, nouns: str) -> None:
+    assert plural(noun=noun) == nouns
+    assert count_of(value=1, noun=noun) == f"1 {noun}"
+    assert count_of(value=2, noun=noun) == f"2 {nouns}"

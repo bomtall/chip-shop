@@ -12,8 +12,9 @@ from fryer.core.clock import FrozenClock
 from fryer.run.key_filter import EVERY_KEY
 from fryer.store.exported import exported
 from fryer.store.lookup import ACCESS_CLASS
+from fryer.ui import dashboard
 from fryer.ui.areas import REGIONS
-from fryer.ui.snapshot import newest_snapshot
+from fryer.ui.snapshot import newest_snapshot, published
 from tests.cli.commits import NO_COMMITS
 from tests.cli.fixture import CODE, WAIVERS, Served
 from tests.examples.golden import DATASETS, EXAMPLES, LISTING, fixtures
@@ -28,7 +29,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from datetime import datetime
 
+    import pytest
+
     from fryer.core.declaration import AssetName
+    from fryer.store.exported import Exported
+    from fryer.ui.snapshot import Published, Snapshot
 
 # What every subject dashboard's tests read: a night's run of the examples of
 # its aggregates, each source served as it serves them. Most place what they
@@ -79,6 +84,21 @@ def without_objects(*, space: Path, kept: Iterable[AssetName], to: Path) -> Path
     return shutil.copytree(
         space, to, symlinks=True, ignore=shutil.ignore_patterns(*unshown)
     )
+
+
+def assets_read(*, monkeypatch: pytest.MonkeyPatch) -> list[AssetName]:
+    # Each asset the loader every dashboard shares reads from here on, in
+    # the order it reads them, as a test of what a page reads
+    read: list[AssetName] = []
+
+    def recorded(
+        *, root: Path, exported: Exported, snapshot: Snapshot, asset: AssetName
+    ) -> Published | None:
+        read.append(asset)
+        return published(root=root, exported=exported, snapshot=snapshot, asset=asset)
+
+    monkeypatch.setattr(dashboard, "published", recorded)
+    return read
 
 
 def copied(*, folder: Path, assets: Iterable[AssetName]) -> None:

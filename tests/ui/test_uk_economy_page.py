@@ -8,7 +8,6 @@ from fryer.cli.checkout import DATASETS
 from fryer.derive.uk_economy import Indicator
 from fryer.store.exported import exported
 from fryer.store.interface import StoreError
-from fryer.ui import dashboard
 from fryer.ui.areas import REGIONS
 from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
@@ -34,7 +33,7 @@ from fryer.ui.uk_economy_page import (
     uk_economy_page,
     work_text,
 )
-from tests.ui.dashboard_space import without_objects
+from tests.ui.dashboard_space import assets_read, without_objects
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
 from tests.ui.uk_economy_space import READ, uk_economy_space
@@ -43,10 +42,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import marimo as mo
-
-    from fryer.core.declaration import AssetName
-    from fryer.store.exported import Exported
-    from fryer.ui.snapshot import Published, Snapshot
 
 # The examples' newest month, which the page sums up first, and the year ten
 # before it, which its charts start at
@@ -379,15 +374,8 @@ def test_the_page_maps_nothing_so_reads_no_outlines(
 ) -> None:
     # Through the loader every dashboard shares, which reads the outlines
     # only for a page that maps the regions, and gives their licence only then
-    asked: list[str] = []
+    asked = assets_read(monkeypatch=monkeypatch)
 
-    def recorded(
-        *, root: Path, exported: Exported, snapshot: Snapshot, asset: AssetName
-    ) -> Published | None:
-        asked.append(asset)
-        return published(root=root, exported=exported, snapshot=snapshot, asset=asset)
-
-    monkeypatch.setattr(dashboard, "published", recorded)
     economy = uk_economy(root=space, datasets=DATASETS)
 
     assert economy is not None

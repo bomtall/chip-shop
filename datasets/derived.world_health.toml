@@ -1,0 +1,71 @@
+name = "derived.world_health"
+description = "Life expectancy and healthy life expectancy at birth, and the probability of dying before the age of five, of every household, from WHO's Global Health Observatory, per place, year and sex any of them gives a figure for, each place by WHO's type of it, a country or one of WHO's, the World Bank's, the UN's and UNICEF's groupings of countries or the world, in one key holding the whole series."
+licence = "WHO's terms of use for its datasets: for public health purposes, with attribution, and not sold, nor altered beyond style without WHO's written authorization"
+attribution = "WHO, Life expectancy at birth (years) (WHOSIS_000001), Healthy life expectancy (HALE) at birth (years) (WHOSIS_000002) and Under-five mortality rate (probability of dying by age 5 per 1000 live births) (MDG_0000000007), Global Health Observatory, in the year and on the day of each one's fetch, with the data the countries concerned provided to WHO."
+build = "fryer.derive.world:health"
+
+# Each indicator is one key holding its whole series, so the panel is one key
+# built from all three, again whenever any is updated. Its values are WHO's
+# as it gives them, set side by side, none worked out again; whether a table
+# that selects from WHO's records is an alteration WHO's terms want its
+# written authorization for is the question step 16.5f left to the owners
+[reads]
+"who.life_expectancy" = "all"
+"who.healthy_life_expectancy" = "all"
+"who.under_five_mortality" = "all"
+
+[table]
+primary_key = ["location_type", "location_code", "year", "sex_code"]
+
+# A country, by its ISO 3166 code of three letters, or a grouping of
+# countries, such as a WHO region, a World Bank income group or the world,
+# by WHO's code, each kind of place named by its type, as WHO writes them
+[table.columns.location_type]
+dtype = "str"
+
+[table.columns.location_code]
+dtype = "str"
+
+[table.columns.year]
+dtype = "i64"
+
+# SEX_BTSX for both sexes, SEX_FMLE and SEX_MLE, as WHO writes them
+[table.columns.sex_code]
+dtype = "str"
+
+# Each indicator's value, null where it gives none for the year, each bounded
+# as its own declaration bounds it, so a value in another unit is caught
+
+# Years, from 2000
+[table.columns.life_expectancy]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [5, 40], maximum = [70, 100] }
+
+[table.columns.healthy_life_expectancy]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [5, 40], maximum = [60, 90] }
+
+# Deaths before the age of five per 1,000 live births, of every household,
+# not of one fifth of them by wealth, which WHO gives for some countries too
+[table.columns.under_five_mortality]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 10], maximum = [200, 1_000] }
+
+# WHO's own world figures, of both sexes, each published as a whole number of
+# years or to a tenth, so a figure from the data within half that of it rounds
+# to it: on the real data, 73.3 years of life, 62.8 of healthy life and 37.37
+# deaths per 1,000, each WHO's World Health Statistics rounds to
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Life expectancy at birth in the world in 2023, both sexes", column = "life_expectancy", where = ["location_code=GLOBAL", "year=2023", "sex_code=SEX_BTSX"], published = 73, max_change = 0.5, change = "amount", source = "https://www.who.int/publications/i/item/9789240122482", quote = "Global life expectancy at birth fell by less than 1 year to 73 years in 2020, and further to 71 years in 2021 – returning to levels last seen in 2011. It then rebounded to 73 years in 2022 and 2023." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Healthy life expectancy at birth in the world in 2023, both sexes", column = "healthy_life_expectancy", where = ["location_code=GLOBAL", "year=2023", "sex_code=SEX_BTSX"], published = 63, max_change = 0.5, change = "amount", source = "https://www.who.int/publications/i/item/9789240122482", quote = "A similar pattern was observed for HALE, which declined to 62 years in 2020 and 61 years in 2021 (also reverting to 2011 levels), before recovering to 62 years in 2022 and 63 years in 2023 (52)." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "Under-five mortality in the world in 2024, both sexes, per 1,000 live births", column = "under_five_mortality", where = ["location_code=GLOBAL", "year=2024", "sex_code=SEX_BTSX"], published = 37.4, max_change = 0.05, change = "amount", source = "https://www.who.int/publications/i/item/9789240122482", quote = "In 2024, there were 4.9 (95% UI: 4.7– 5.2) million deaths in children younger than 5 years, equivalent to a global under-5 mortality rate of 37.4 (95% UI: 36.0–40.2) deaths per 1000 live births." }

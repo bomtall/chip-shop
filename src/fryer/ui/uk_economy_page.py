@@ -7,7 +7,6 @@ import marimo as mo
 from fryer.derive.uk_economy import Indicator
 from fryer.ui import uk_economy as figures
 from fryer.ui.charts import (
-    MONTH_FORMAT,
     OTHER,
     Measure,
     Titled,
@@ -26,7 +25,7 @@ from fryer.ui.dashboard import (
     table_view,
     version_text,
 )
-from fryer.ui.written import decimal, hundredths, percent, pounds, whole
+from fryer.ui.written import hundredths, month_text, percent, pounds, tenths, whole
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -46,7 +45,7 @@ MONTH, SINCE = "month", "since"
 RATE = Measure(column="value", title="Rate over 12 months", unit=Unit.SHARE)
 GROWTH = Measure(column="value", title="Growth on a year before", unit=Unit.SHARE)
 POINTS = Measure(column="points", title="Percentage points", unit=Unit.POINTS)
-INDEX = Measure(column="value", title="Index", unit=Unit.DECIMAL)
+INDEX = Measure(column="value", title="Index", unit=Unit.TENTHS)
 WEEKLY_PAY = Measure(
     column="pay", title="Pounds a week, at 2015 prices", unit=Unit.POUNDS
 )
@@ -147,11 +146,6 @@ def uk_economy_page(
             ),
         ]
     )
-
-
-def month_text(*, month: date) -> str:
-    # As the charts' tooltips write it
-    return f"{month:{MONTH_FORMAT}}"
 
 
 def _shown(*, economy: UkEconomy, month: date, since: date) -> list[object]:
@@ -346,7 +340,7 @@ def work_text(*, frame: pl.LazyFrame, month: date, curve: pl.DataFrame) -> str:
     )
     if per is not None:
         said.append(
-            f"There were {decimal(value=per.value)} unemployed people for each"
+            f"There were {tenths(value=per.value)} unemployed people for each"
             f" vacancy {CENTRED} {month_text(month=per.month)}."
         )
     claimants = figures.newest_at(
@@ -494,7 +488,7 @@ def trade_text(*, frame: pl.LazyFrame, month: date) -> str:
             )
         )
         said.append(
-            f"The volume of retail sales was {decimal(value=volume.value)} on its"
+            f"The volume of retail sales was {tenths(value=volume.value)} on its"
             f" index in {month_text(month=volume.month)}{change}."
         )
     online = figures.newest_at(

@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
-from fryer.run.code import derived_build
 from fryer.ui.crime import AGGREGATES, BY_OUTCOME, BY_REGION, STREET_CRIME
 from fryer.validate.validator import ValidatorName
 from tests.examples.corrupted import Found, judged
@@ -17,8 +16,6 @@ from tests.examples.derived_checks import (
 )
 from tests.examples.golden import (
     collected,
-    declaration,
-    derived_inputs,
     derived_keys,
     fixtures,
     input_fixtures,
@@ -118,11 +115,12 @@ def test_an_outcome_given_as_empty_rather_than_as_none_fails_the_key(
 ) -> None:
     # As a reader that gave a crime with no outcome an empty one would, which
     # would count anti-social behaviour among the outcomes
-    inputs = derived_inputs(asset=BY_OUTCOME, key="2014", location=tmp_path)
-    emptied = inputs | {
+    inputs = derived_subject(asset=BY_OUTCOME, key="2014", location=tmp_path).inputs
+    emptied = {
+        **inputs,
         STREET_CRIME: inputs[STREET_CRIME].with_columns(
             pl.col("last_outcome_category").fill_null("")
-        )
+        ),
     }
 
     checks = derived_checks(
@@ -137,10 +135,9 @@ def test_an_outcome_given_as_empty_rather_than_as_none_fails_the_key(
 def test_the_example_leaves_out_the_crimes_in_no_region(tmp_path: Path) -> None:
     # One in Northern Ireland, which has no LSOAs, and one with no location
     unplaced = 2
-    inputs = derived_inputs(asset=BY_REGION, key="2014", location=tmp_path)
-    data = derived_build(declaration=declaration(asset=BY_REGION)).frame(inputs=inputs)
+    subject = derived_subject(asset=BY_REGION, key="2014", location=tmp_path)
 
-    counted = data.select(pl.col("crimes").sum()).collect().item()
-    rows = inputs[STREET_CRIME].select(pl.len()).collect().item()
+    counted = subject.data.select(pl.col("crimes").sum()).collect().item()
+    rows = subject.inputs[STREET_CRIME].select(pl.len()).collect().item()
 
     assert rows - counted == unplaced

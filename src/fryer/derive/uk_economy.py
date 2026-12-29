@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.ons_time_series import PERIOD, VALUE
+from fryer.derive.periods import first_of_month
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -177,7 +178,7 @@ def _months(*, table: pl.LazyFrame, series: Mapping[str, StrEnum]) -> pl.LazyFra
     # figure of three months is kept at the month the ONS writes it at
     return table.filter(pl.col("series_id").is_in(list(series)), IS_MONTH).select(
         "series_id",
-        month=(KEYED + "-01").str.to_date("%Y-%m-%d"),
+        month=first_of_month(period=KEYED),
         value=VALUE,
     )
 

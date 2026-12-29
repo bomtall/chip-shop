@@ -21,12 +21,12 @@ from fryer.ui.snapshot import (
     read_of,
 )
 from fryer.ui.written import (
-    decimal,
     figure_text,
     fine_percent,
     hundredths,
     percent,
     pounds,
+    tenths,
     whole,
 )
 from fryer.validate.drift import allowed_change
@@ -247,11 +247,14 @@ def table_view(
     *, frame: pl.DataFrame, title: str, units: Mapping[str, Unit]
 ) -> mo.Html:
     # The numbers a chart draws, folded away, for a reader its colours fail:
-    # each column of a measure written as its unit says, the rest as they are
+    # each column of a measure written as its unit says, the rest as they are,
+    # and a measure with no value as a dash
     rows = [
         tuple(
             str(value)
             if column not in units
+            else NO_VALUE
+            if value is None
             else _written(value=value, unit=units[column])
             for column, value in zip(frame.columns, row, strict=True)
         )
@@ -265,8 +268,10 @@ def _written(*, value: float, unit: Unit) -> str:
         return pounds(value=value)
     if unit is Unit.SHARE:
         return percent(value=value)
-    if unit is Unit.DECIMAL:
-        return decimal(value=value)
+    if unit is Unit.FINE_SHARE:
+        return fine_percent(value=value)
+    if unit is Unit.TENTHS:
+        return tenths(value=value)
     if unit is Unit.POINTS:
         return hundredths(value=value)
     # Rounded, as a chart's tooltip writes it, as a count can be an estimate

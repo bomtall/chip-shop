@@ -74,6 +74,7 @@ READS: Mapping[ValidatorName, Reads] = {
     ValidatorName.PUBLISHED_TOTAL: Reads.DATA,
     ValidatorName.PUBLISHED_MEAN: Reads.DATA,
     ValidatorName.PUBLISHED_VALUE: Reads.DATA,
+    ValidatorName.PARTS_WITHIN_WHOLE: Reads.DATA,
 }
 
 

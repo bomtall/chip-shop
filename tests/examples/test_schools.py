@@ -2,7 +2,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fryer.run.code import derived_build
 from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
@@ -13,8 +12,6 @@ from tests.examples.derived_checks import (
     measured_nothing,
 )
 from tests.examples.golden import (
-    declaration,
-    derived_inputs,
     derived_keys,
     fixtures,
     input_fixtures,
@@ -24,8 +21,6 @@ from tests.run.test_discovery import POSTCODES
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import polars as pl
 
 ASSETS = (PERCENTILES, BY_AREA)
 KEYS = [(asset, key) for asset in ASSETS for key in derived_keys(asset=asset)]
@@ -70,7 +65,8 @@ def test_each_input_of_the_example_passes_its_own_checks(
 
 
 def test_the_example_s_schools_are_not_real(tmp_path: Path) -> None:
-    data = _built(asset=PERCENTILES, key="2.0.2", location=tmp_path).collect()
+    subject = derived_subject(asset=PERCENTILES, key="2.0.2", location=tmp_path)
+    data = subject.data.collect()
 
     assert all(urn > FAKE_URNS for urn in data["school_urn"])
     assert all(name.startswith(FAKE_NAME) for name in data["school_name"])
@@ -95,8 +91,3 @@ def test_each_key_of_the_example_passes_every_check_against_its_inputs(
 
     assert [check for check in checks if not check.passed] == []
     assert measured_nothing(checks=checks, of=FIGURES) == []
-
-
-def _built(*, asset: str, key: str, location: Path) -> pl.LazyFrame:
-    inputs = derived_inputs(asset=asset, key=key, location=location)
-    return derived_build(declaration=declaration(asset=asset)).frame(inputs=inputs)

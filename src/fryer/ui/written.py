@@ -1,8 +1,16 @@
+from typing import TYPE_CHECKING
+
+from fryer.ui.charts import MONTH_FORMAT
+
+if TYPE_CHECKING:
+    from datetime import date
+
 # Numbers as a dashboard's text writes them, each worked out from the data
 
 # A fraction is written to four significant digits, which would write one of
 # tens of thousands in powers of ten, so one of thousands is written whole
 WRITTEN_WHOLE = 1_000
+VOWELS = frozenset("aeiou")
 
 
 def pounds(*, value: float) -> str:
@@ -22,7 +30,10 @@ def count_of(*, value: int, noun: str) -> str:
 
 
 def plural(*, noun: str) -> str:
-    # Of the nouns a dashboard counts, each of which takes an s
+    # Of the nouns a dashboard counts: a y after a consonant becomes ies, as
+    # a country does, and every other takes an s
+    if noun.endswith("y") and noun[-2:-1] not in VOWELS:
+        return f"{noun[:-1]}ies"
     return f"{noun}s"
 
 
@@ -36,7 +47,7 @@ def fine_percent(*, value: float) -> str:
     return f"{value:.2%}"
 
 
-def decimal(*, value: float) -> str:
+def tenths(*, value: float) -> str:
     return f"{value:,.1f}"
 
 
@@ -55,3 +66,8 @@ def figure_text(*, value: float) -> str:
 def times(*, value: float) -> str:
     # A ratio, as one figure is so many times another
     return f"{value:.1f} times"
+
+
+def month_text(*, month: date) -> str:
+    # A month as people write it, as the charts' tooltips write it
+    return f"{month:{MONTH_FORMAT}}"

@@ -1,0 +1,80 @@
+name = "derived.property_and_credit"
+description = "Residential property prices in real terms, as an index and as the change on a year before, beside credit to the private non-financial sector as a share of GDP and its gap from its long-run trend, from the BIS's selected residential property prices and its credit-to-GDP gaps, per economy and quarter either gives a figure for, each economy marked apart from the BIS's groups of them, the euro area, the advanced and the emerging economies and the world, in one key holding the whole series."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, selected residential property prices; credit-to-GDP gaps."
+build = "fryer.derive.money:property_and_credit"
+
+# Each data set is one key holding its whole series, so the panel is one key
+# built from both, again whenever either is revised. Commercial property is
+# left out: its series are indices of many bases, and prices per square
+# metre, by kind of property and area, none of them in real terms
+[reads]
+"bis.selected_residential_property_prices" = "all"
+"bis.credit_to_gdp_gaps" = "all"
+
+[table]
+primary_key = ["area_code", "quarter"]
+
+# An economy, or a group such as the euro area or the world, by the BIS's
+# code, and its name as the data sets name it
+[table.columns.area_code]
+dtype = "str"
+
+# The first day of the quarter
+[table.columns.quarter]
+dtype = "date"
+kind = "event_date"
+
+[table.columns.area_name]
+dtype = "str"
+
+# A group of economies, by the BIS's code: 4T, 5R, XM and XW
+[table.columns.grouping]
+dtype = "bool"
+
+# Nominal prices deflated by consumer prices, 2010 = 100. On the real data
+# from 12.7 to 263.7, the median 95.8, so an index of 2010 = 1 is caught
+[table.columns.real_house_prices]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [100, 10_000], median = [20, 500] }
+
+# Per cent on the same quarter a year before; prices never fall by all they
+# were
+[table.columns.real_house_price_change]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-100, 100] }
+
+# Per cent of GDP, as at the quarter's end. On the real data from 7.5 to
+# 488.2, the median 110.3, so a share of one is caught
+[table.columns.credit_to_gdp]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [100, 2_000], median = [20, 300] }
+
+# Points of GDP above the ratio's trend, found by the BIS's one-sided filter;
+# from 10 years after the ratio starts. On the real data from -110.6 to 90.1
+[table.columns.credit_gap]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [-500, 0], maximum = [0, 500] }
+
+# A row a quarter of an economy either data set gives: on the real data,
+# 1947 to 2026, 11,497 rows, of 36,012 property prices, up to four a quarter,
+# nominal and real, an index and a change, and 24,752 figures of credit, up
+# to three. No count of an input's rows bounds it: a join that multiplied it
+# threefold would still have fewer rows than the property prices. A join can
+# multiply it only by giving an economy's quarter twice, which the primary
+# key refuses, so that is its check, and none is attached for the rows
+
+# The BIS's own figures of its newest release, each as the data set gives it
+# and as the release writes it: the euro area's to a tenth, 0.96 on the real
+# data, and China's to a whole per cent, -6.95
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The change in the euro area's real residential property prices on a year before, in Q2 2026, in per cent", column = "real_house_price_change", where = ["area_code=XM", "quarter=2026-04-01"], published = 1.0, max_change = 0.05, change = "amount", source = "https://www.bis.org/publications/bis-residential-property-price-statistics-q2-2026", quote = "The real yoy growth in residential property prices slowed markedly in the euro area, from 2.5% in Q1 to 1.0% in Q2 2026." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The change in China's real residential property prices on a year before, in Q2 2026, in per cent", column = "real_house_price_change", where = ["area_code=CN", "quarter=2026-04-01"], published = -7, max_change = 0.5, change = "amount", source = "https://www.bis.org/publications/bis-residential-property-price-statistics-q2-2026", quote = "The biggest declines were observed in China (-7%), Canada (-7%) and the Philippines (-6%)" }

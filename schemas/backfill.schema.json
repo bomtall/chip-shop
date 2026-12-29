@@ -291,7 +291,8 @@
         "published_median",
         "published_total",
         "published_mean",
-        "published_value"
+        "published_value",
+        "parts_within_whole"
       ],
       "title": "ValidatorName",
       "type": "string"

@@ -275,8 +275,9 @@ class PublishedMean(PublishedFigure):
 
 class PublishedValue(PublishedFigure):
     # The value of a column in the one row where matches, such as a month's
-    # rate of a series; of no row, or of more than one, nothing, as where names
-    # one figure and a figure of two rows is none
+    # rate of a series or the world's life expectancy in a year; nothing of no
+    # rows, of more than one, which a figure of one place and time cannot be,
+    # or of a row without a value
     name = ValidatorName.PUBLISHED_VALUE
 
     @override
@@ -286,6 +287,6 @@ class PublishedValue(PublishedFigure):
     @override
     def _figure(self, *, rows: pl.LazyFrame) -> float | None:
         values = rows.select(self.column).collect(engine="streaming")[self.column]
-        if len(values) != 1 or values[0] is None:
+        if values.len() != 1 or values[0] is None:
             return None
         return float(values[0])

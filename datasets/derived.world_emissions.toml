@@ -1,0 +1,82 @@
+name = "derived.world_emissions"
+description = "Fossil CO2 emissions, in all, per person, as consumed rather than produced and as a share of the world's, with population and GDP, from Our World in Data's CO2 and greenhouse gas emissions dataset, per country and year any of them gives a figure for, each country marked apart from Our World in Data's and the Global Carbon Project's groupings and the entities that are no country, such as international shipping, in one key holding the whole series."
+licence = "The original sources' own terms, which Our World in Data says still apply, each stated on its producer's site; Our World in Data's processing is under CC BY 4.0"
+attribution = "Global Carbon Budget and other sources, with major processing by Our World in Data: the Global Carbon Project's Global Carbon Budget; Bolt and van Zanden, Maddison Project Database 2023; and population based on various sources. Each release's readme names the editions it used."
+build = "fryer.derive.world:emissions"
+
+# The file is one key holding the whole series, so the panel is one key,
+# built again whenever a release replaces it
+[reads]
+"owid.co2_and_greenhouse_gas_emissions" = "all"
+
+[table]
+primary_key = ["country", "year"]
+
+# A country, a grouping or another entity, by Our World in Data's name, and
+# its ISO 3166-1 code of three letters, empty for any but a country
+[table.columns.country]
+dtype = "str"
+
+[table.columns.iso_code]
+dtype = "str"
+
+# A grouping or an entity that is no country, as each without a code is but
+# Kosovo, which ISO 3166 gives no code
+[table.columns.grouping]
+dtype = "bool"
+
+[table.columns.year]
+dtype = "i64"
+
+# People, bounded as the file's own declaration bounds them
+[table.columns.population]
+dtype = "i64"
+bounds = { minimum = [0, 100_000], maximum = [1_000_000_000, 20_000_000_000] }
+
+# International dollars at 2011 prices, from the Maddison Project Database,
+# so comparable across years; to 2022 in the release of 2026
+[table.columns.gdp]
+dtype = "i64"
+
+# Million tonnes of CO2 a year from fossil fuels and industry, not land use,
+# bounded as the file's own declaration bounds it
+[table.columns.co2]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 1], maximum = [10_000, 200_000] }
+
+# Tonnes a person
+[table.columns.co2_per_capita]
+dtype = "f64"
+digits = 15
+
+# Million tonnes, of what is consumed in the country, wherever it was made
+[table.columns.consumption_co2]
+dtype = "f64"
+digits = 15
+
+# Per cent of the world's, the world's own 100
+[table.columns.share_global_co2]
+dtype = "f64"
+digits = 15
+bounds = { maximum = [99, 101] }
+
+# Every population figure kept once. On the real data, 1750 to 2025, the
+# 48,259 rows kept held all 44,124 population figures of the file's 56,269
+[[table.validators]]
+name = "total_conserved"
+params = { column = "population", base = "owid.co2_and_greenhouse_gas_emissions", base_column = "population", max_change = 0, change = "amount" }
+
+# The Global Carbon Budget's own figures, which Our World in Data carries. Its
+# world total takes off the CO2 cement takes up again as it cures, which
+# Our World in Data's does not, so it is judged within the uncertainty the
+# budget gives it: 38,995 million tonnes on the real data, which still
+# catches a total in thousands or billions of tonnes. China's share, a whole
+# number of per cent, is judged within half a point: 31.84 on the real data
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The world's fossil CO2 emissions in 2025, in million tonnes", column = "co2", where = ["country=World", "year=2025"], published = 38_400, max_change = 1_800, change = "amount", source = "https://doi.org/10.5194/essd-2026-895", quote = "Consolidated data confirm a growth of 1.2% in 2025 relative to 2024, with fossil CO2 emissions of 10.5 ± 0.5 GtC yr-1 (38.4 ± 1.8 GtCO2 yr-1) in 2025." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "China's share of the world's fossil CO2 emissions in 2025, in per cent", column = "share_global_co2", where = ["country=China", "year=2025"], published = 32, max_change = 0.5, change = "amount", source = "https://doi.org/10.5194/essd-2026-895", quote = "In 2025, the largest absolute contributions to global fossil CO2 emissions were from China (32%), the USA (13%), India (8%), and the EU27 (6%)." }
