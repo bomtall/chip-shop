@@ -400,6 +400,16 @@ def test_a_file_in_a_package_nothing_reaches_is_not_hashed(tmp_path: Path) -> No
     assert _reached(root=tmp_path, files=files).files == ()
 
 
+def test_what_marimo_keeps_beside_a_notebook_is_not_hashed(tmp_path: Path) -> None:
+    # Exporting a notebook writes its outputs there, which git ignores
+    kept = {**FILES, "fryer/derive/__marimo__/session/sales.py.json": "{}"}
+
+    reached = _reached(root=tmp_path / "kept", files=kept)
+
+    assert reached.files == ()
+    assert reached.code_hash == _hash(root=tmp_path / "none", files=FILES)
+
+
 def test_a_class_docstring_changes_the_hash(tmp_path: Path) -> None:
     # pydantic writes a model's docstring into its schema
     model = 'class Row:\n    """Price paid."""\n\n    price: int\n'

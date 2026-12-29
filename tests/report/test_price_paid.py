@@ -4,12 +4,14 @@ import marimo as mo
 import polars as pl
 
 from fryer.analysis.pin import pin_note
+from fryer.cli.checkout import CHECKOUT
 from fryer.read import read
 from fryer.report import price_paid, price_paid_by_year
 from fryer.store.exported import exported
 from tests.analysis.reading import read_from
 from tests.analysis.test_price_paid import SALES as SOME_SALES
 from tests.cli.fixture import FIXTURES, SALES, fixture_datasets
+from tests.cli.repo import git
 from tests.fetch.local import START
 from tests.ui.dashboard_space import LATER, copied, dashboard_space, fewer_rows
 from tests.ui.house_prices_space import sold_replies
@@ -140,3 +142,14 @@ def test_the_report_notebook_says_first_which_run_it_reads(
     _ran(space=space, at=run, monkeypatch=monkeypatch)
 
     assert shown[0].text == mo.md(pin_note(at=run)).text
+
+
+def test_git_ignores_the_outputs_marimo_keeps_beside_the_report() -> None:
+    # Exporting the report writes every cell's output there, which the code
+    # hash leaves out, as it is not code
+    kept = CHECKOUT / "src/fryer/report/__marimo__/session/price_paid_by_year.py.json"
+    # check-ignore fails, so git raises, for a path git would not ignore
+    git(
+        folder=CHECKOUT,
+        arguments=("check-ignore", "--quiet", str(kept.relative_to(CHECKOUT))),
+    )

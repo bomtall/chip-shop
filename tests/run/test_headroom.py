@@ -1,5 +1,6 @@
 import shutil
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +10,10 @@ from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
 from fryer.run.headroom import HeadroomError, disk_free, require_headroom
 from fryer.run.key_filter import EVERY_KEY
+from fryer.run.retention import retain
 from fryer.run.runner import LEDGER, run
+from fryer.store.ledger import Ledger
+from fryer.store.ledger_export import RunRow, SnapshotEntryRow
 from fryer.store.lookup import ACCESS_CLASS
 from tests.fetch.local import Routes, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
@@ -24,6 +28,8 @@ from tests.run.test_runner import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fryer.run.headroom import FreeSpace
 
 
 @dataclass(kw_only=True)
@@ -41,7 +47,7 @@ class _Free:
         return self.free
 
 
-def _run_with(*, tmp_path: Path, routes: Routes, free: _Free, minimum: int) -> None:
+def _run_with(*, tmp_path: Path, routes: Routes, free: FreeSpace, minimum: int) -> None:
     sleep = sleeper()
     with HttpClient(
         transport=mock_transport(routes=routes),
@@ -107,3 +113,51 @@ def test_a_run_without_headroom_fetches_and_records_nothing(tmp_path: Path) -> N
     assert free.unswept == [False]
     assert routes.seen == []
     assert not (tmp_path / "space" / LEDGER).exists()
+
+
+def test_a_run_without_headroom_settles_a_publish_a_killed_run_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    space = tmp_path / "space"
+
+    def killed(*_: object, **__: object) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        # Killed once current is swapped, before the ledger records it
+        patched.setattr(Ledger, "record_published", killed)
+        with pytest.raises(KeyboardInterrupt):
+            _run_with(
+                tmp_path=tmp_path,
+                routes=_fixture_routes(),
+                free=PLENTY,
+                minimum=HEADROOM,
+            )
+    ledger = Ledger(folder=space / LEDGER)
+    (killed_run,) = ledger.read(row_type=RunRow)
+    routes = _fixture_routes()
+
+    with pytest.raises(HeadroomError):
+        _run_with(
+            tmp_path=tmp_path,
+            routes=routes,
+            free=FreeBytes(free=HEADROOM - 1),
+            minimum=HEADROOM,
+        )
+
+    # Settled, with nothing fetched and no run of its own recorded
+    assert routes.seen == []
+    assert ledger.read(row_type=RunRow) == (killed_run,)
+    entries = ledger.read(row_type=SnapshotEntryRow)
+    assert {entry.run for entry in entries} == {killed_run.run}
+    # So retention, which refused until it was settled, may free space
+    retained = retain(
+        settings=Settings(
+            env=Env.DEV, path_write=space, path_read=(), min_free_bytes=HEADROOM
+        ),
+        clock=sleeper().clock,
+        kept_for=timedelta(days=30),
+        pinned=frozenset(),
+        dry_run=False,
+    )
+    assert retained.snapshots == ()
