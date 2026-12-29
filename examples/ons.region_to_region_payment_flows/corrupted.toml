@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "the_sheet_named_for_2027"
+key = "all"
+# ITL1_2019_2027, as the first release to hold a month of 2027 will name it
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_month_written_short"
+key = "all"
+# Feb 2019, where every other month is written in full
+build_error = "month: Feb 2019 is not written as %B %Y"
+
+# The built key
+
+[[variants]]
+name = "every_value_in_thousands"
+key = "all"
+# Written as whole thousands of pounds, which an i64 column reads; its least
+# flow is still within the minimum's bounds
+caught_by = [{ validator = "maximum", column_name = "value_gbp" }]

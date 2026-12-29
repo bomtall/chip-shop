@@ -2,6 +2,7 @@ import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
 from fryer.clean.sheet_cells import sheet_cells
@@ -49,13 +50,17 @@ class Sheets:
     after: int
 
 
-# 16.1b's eight real-time indicators: a cover, contents and notes, then the
-# table read and another beside it
+# The real-time indicators laid out as 16.1b's eight are: a cover, contents
+# and notes, then the table read and another beside it
 COVER = "Cover"
 REAL_TIME = Sheets(first=(COVER, "Contents", "Notes"), after=1)
 # Each of the others by every sheet before the table read
 LAYOUTS = {
     "ons.automotive_fuel_spending": REAL_TIME,
+    "ons.business_insights_trading_status": Sheets(
+        first=("Read me", "Table of Contents", "Notes (3)"), after=1
+    ),
+    "ons.direct_debit_failure_rates": REAL_TIME,
     "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
     "ons.gas_system_average_price": REAL_TIME,
@@ -64,6 +69,10 @@ LAYOUTS = {
     "ons.producer_price_indices": Sheets(
         first=("Cover sheet", "Contents", "Notes", "Description", "Weights"), after=0
     ),
+    "ons.region_to_region_payment_flows": Sheets(
+        first=("Cover Sheet", "Contents"), after=1
+    ),
+    "ons.retail_footfall_by_region": REAL_TIME,
     "ons.revolut_card_spending_by_sector": REAL_TIME,
     "ons.rightmove_new_listings": REAL_TIME,
     "ons.ship_visits_to_major_ports": REAL_TIME,
@@ -71,9 +80,14 @@ LAYOUTS = {
         first=("Cover Notes", "Data Notes", "Table of Contents", "Table 1 Total Trade"),
         after=1,
     ),
+    "ons.textkernel_new_online_job_adverts_by_region": REAL_TIME,
     "ons.uk_flights": REAL_TIME,
 }
 GAS = "ons.gas_system_average_price"
+BICS = "ons.business_insights_trading_status"
+# The survey's smallest band of size, which it writes with a space after it in
+# the waves from 139, and the one name it is read to
+SMALLEST, SPACED, BAND = ">0 - 9<", ">0 - 9 <", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
 
@@ -94,16 +108,21 @@ def _sheet_read(*, asset: str) -> str:
 def test_the_datasets_an_ons_page_links_to() -> None:
     assert DATASETS == [
         "ons.automotive_fuel_spending",
+        "ons.business_insights_trading_status",
+        "ons.direct_debit_failure_rates",
         "ons.dwelling_stock_by_tenure",
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
         "ons.potential_redundancies",
         "ons.private_rents",
         "ons.producer_price_indices",
+        "ons.region_to_region_payment_flows",
+        "ons.retail_footfall_by_region",
         "ons.revolut_card_spending_by_sector",
         "ons.rightmove_new_listings",
         "ons.ship_visits_to_major_ports",
         "ons.subnational_trade",
+        "ons.textkernel_new_online_job_adverts_by_region",
         "ons.uk_flights",
     ]
     assert list(LAYOUTS) == DATASETS
@@ -162,6 +181,19 @@ def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
 
     assert f"<v>{WRITTEN}</v>" in sheet.read_text(encoding="utf-8")
     assert built["sap_pence_per_kwh"][1] == READ
+
+
+def test_a_band_the_survey_writes_with_a_space_after_it_is_one_band() -> None:
+    raw = fixtures(asset=BICS)[KEY]
+    strings = (raw / "xl/sharedStrings.xml").read_text(encoding="utf-8")
+    built = collected(asset=BICS, key=KEY, raw=raw)
+
+    assert SMALLEST in strings
+    assert SPACED in strings
+    # One row of it a wave, under one name
+    assert built.filter(pl.col("industry_or_size_band") == BAND).height == (
+        built["wave"].n_unique()
+    )
 
 
 @pytest.mark.parametrize("asset", DATASETS)

@@ -1,0 +1,73 @@
+name = "ons.region_to_region_payment_flows"
+description = "The payments organisations in the UK made to one another each month since January 2019, by the ITL1 region of the payer and of the payee, in pounds and in number, not seasonally adjusted, from an unweighted sample of Bacs and Faster Payments that Vocalink and Pay.UK give the ONS, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from Vocalink's and Pay.UK's data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is a file named for its day in the edition current, so the
+# file is found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/regiontoregionpaymentflowsuk"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/output/datasets/regiontoregionpaymentflowsuk"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "regionbusinesspaymentsdataset"
+filename_suffix = ".xlsx"
+# Its one table, headed in row 9 below its title and seven lines of notes; the
+# workbook's lookup of the regions' names is not read. The sheet is named for
+# the years it holds, so the first release to hold a month of 2027 names it
+# anew, and its build fails, naming the sheets it has, until this follows it
+sheet = "ITL1_2019_2026"
+header = "A9"
+
+# One key, all, as the file holds the whole series, from 2019, and each release
+# replaces it with one a month longer: the probe finds the new file by its url,
+# and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["payer", "payee", "month"]
+# Every month from the first to the last has a flow of some pair of regions; a
+# pair missing a month is not caught
+suites = ["monthly_series"]
+
+# Each an ITL1 code, as TLC for the North East, or unknown for an organisation
+# placed in no region, the twelve and unknown each paying each
+[table.columns.payer]
+dtype = "str"
+source_name = "Payer (ITL1)"
+
+[table.columns.payee]
+dtype = "str"
+source_name = "Payee (ITL1)"
+
+# Written as text, the month's name and its year, as January 2019
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+time_format = "%B %Y"
+
+# In pounds, rounded to the nearest thousand, and [-] for a pair with no data
+# or [c] for one held back, which the table's notes give. A month's flows have
+# run from about 11 million to 97 billion pounds, so a file in thousands is
+# caught
+[table.columns.value_gbp]
+dtype = "i64"
+source_name = "Value (£)"
+nulls = ["[-]", "[c]"]
+bounds = { minimum = [0, 100_000_000], maximum = [10_000_000_000, 1_000_000_000_000] }
+
+# Rounded to the nearest hundred. Flows have run from about 2,400 to 16 million
+# payments, so a file in hundreds is caught
+[table.columns.transactions]
+dtype = "i64"
+source_name = "Number of transactions"
+nulls = ["[-]", "[c]"]
+bounds = { minimum = [0, 100_000], maximum = [1_000_000, 100_000_000] }
