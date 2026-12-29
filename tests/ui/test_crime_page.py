@@ -38,7 +38,7 @@ from fryer.ui.crime_page import (
     year_text,
 )
 from fryer.ui.published import Outcome
-from fryer.ui.snapshot import newest_snapshot, published
+from fryer.ui.snapshot import Published, newest_snapshot, published
 from tests.derive.regions import LONDON, WALES
 from tests.ui.crime_space import YEARS, crime_space
 from tests.ui.dashboard_space import without_objects
@@ -60,7 +60,7 @@ BURGLARY = Picked(
     type_name="Burglary",
     counted=CountedAs(noun=CRIME, of_type=" of burglary"),
     months=12,
-    coverage=Coverage.WHOLE,
+    newest=False,
 )
 
 
@@ -319,7 +319,7 @@ def test_counts_of_one_are_written_as_one() -> None:
 
     text = year_text(
         numbers=numbers,
-        picked=replace(BURGLARY, months=1, coverage=Coverage.IN_PART),
+        picked=replace(BURGLARY, months=1),
         types=TYPES,
     )
 
@@ -411,10 +411,17 @@ def test_a_year_police_uk_is_still_publishing_says_so_wherever_it_is_drawn(
 ) -> None:
     street = street_crime(root=space, datasets=DATASETS)
     assert street is not None
-    # As police.uk holds the newest year before its last two months
+    # As police.uk holds the newest year before its last two months, which
+    # each aggregate's key of it was built from
     newest = int(NEWEST)
-    frame = street.by_region.frame.filter(pl.col("month") < date(newest, 11, 1))
-    partial = replace(street, by_region=replace(street.by_region, frame=frame))
+    partial = replace(
+        street,
+        by_region=_built_from_first(published=street.by_region, year=newest, months=10),
+        by_lsoa=_built_from_first(published=street.by_lsoa, year=newest, months=10),
+        by_outcome=_built_from_first(
+            published=street.by_outcome, year=newest, months=10
+        ),
+    )
 
     drawn = _page(street=partial, asked=Address())
 
@@ -452,6 +459,125 @@ def test_a_whole_year_is_said_to_lack_nothing(space: Path) -> None:
     assert "read here" not in page
 
 
+def _built_from_first(*, published: Published, year: int, months: int) -> Published:
+    # As if its key of the year had been built from the year's first months
+    # alone, the rows of the rest left out
+    inputs = published.built_from[str(year)]
+    first = inputs[crime.STREET_CRIME][:months]
+    frame = (
+        published.frame.filter(pl.col("month") < date(year, months + 1, 1))
+        if "month" in published.frame.collect_schema()
+        else published.frame
+    )
+    return replace(
+        published,
+        frame=frame,
+        built_from={
+            **published.built_from,
+            str(year): {**inputs, crime.STREET_CRIME: first},
+        },
+    )
+
+
+def _without(*, published: Published, year: int) -> Published:
+    # As if a check held its key of the year, which no version was published
+    # of before
+    key = str(year)
+    held = (
+        pl.col("month").dt.year()
+        if "month" in published.frame.collect_schema()
+        else pl.col("year")
+    )
+    return replace(
+        published,
+        keys={each: content for each, content in published.keys.items() if each != key},
+        frame=published.frame.filter(held != year),
+        built_from={
+            each: inputs for each, inputs in published.built_from.items() if each != key
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("aggregate", "section", "unsaid"),
+    [
+        ("by_outcome", "Outcomes as first published", "has an outcome here"),
+        ("by_lsoa", "Where crime concentrates", "Of the 0 LSOAs"),
+    ],
+)
+def test_a_year_whose_key_a_check_holds_is_said_to_be_unpublished(
+    space: Path, aggregate: str, section: str, unsaid: str
+) -> None:
+    street = street_crime(root=space, datasets=DATASETS)
+    assert street is not None
+    held = _without(published=getattr(street, aggregate), year=int(NEWEST))
+    asked = Address(type="burglary")
+
+    drawn = _page(street=replace(street, **{aggregate: held}), asked=asked)
+
+    page = read(drawn=drawn)
+    said = (
+        f"Key {NEWEST} of <code>{held.asset}</code> is not published here, as a"
+        " check may hold it, so nothing of it is shown."
+    )
+    assert page.count(said) == 1
+    assert page.index(section) < page.index(said)
+    assert unsaid not in page
+    assert f"In the 12 months of {NEWEST} published, 3 forces" in page
+
+
+def test_a_year_whose_regions_key_a_check_holds_is_still_offered(
+    space: Path,
+) -> None:
+    # The other aggregates publish it, so it is picked, and the counts of
+    # crimes say their key is not published
+    street = street_crime(root=space, datasets=DATASETS)
+    assert street is not None
+    held = replace(
+        street, by_region=_without(published=street.by_region, year=int(NEWEST))
+    )
+
+    drawn = _page(street=held, asked=Address())
+
+    page = read(drawn=drawn)
+    said = (
+        f"Key {NEWEST} of <code>{crime.BY_REGION}</code> is not published here,"
+        " as a check may hold it, so nothing of it is shown."
+    )
+    assert page.count(said) == len(("the year", "the forces"))
+    assert held.years[0] == NEWEST
+    specs = chart_specs(drawn=drawn)
+    assert f"All crimes by region in {NEWEST}" not in specs
+    assert f"All crimes by force in {NEWEST}" not in specs
+    assert f"Outcomes as first published in {NEWEST}" in specs
+
+
+def test_an_older_version_of_an_aggregate_says_the_months_it_was_built_from(
+    space: Path,
+) -> None:
+    # As readers see the outcomes' key built from ten months, a check holding
+    # the version of twelve, while the crimes are counted from all twelve
+    street = street_crime(root=space, datasets=DATASETS)
+    assert street is not None
+    older = _built_from_first(published=street.by_outcome, year=int(NEWEST), months=10)
+
+    drawn = _page(street=replace(street, by_outcome=older), asked=Address())
+
+    specs = chart_specs(drawn=drawn)
+    assert specs[f"Outcomes as first published in {NEWEST}"]["title"][
+        "subtitle"
+    ].endswith(
+        f"; from the 10 months of {NEWEST} key {NEWEST} of {crime.BY_OUTCOME} was"
+        f" built from, not the 12 of {crime.BY_REGION}'s"
+    )
+    # The rest, of the regions' and the LSOAs' keys of twelve, lack nothing
+    for title in (
+        f"All crimes by region in {NEWEST}",
+        f"The LSOAs holding half of each type in {NEWEST}",
+    ):
+        assert ";" not in specs[title]["title"]["subtitle"].partition("table")[2]
+
+
 def _said_wherever_drawn(*, drawn: mo.Html, year: int, said: str) -> None:
     specs = chart_specs(drawn=drawn)
     for title in (
@@ -477,8 +603,8 @@ def test_a_year_is_held_whole_so_far_or_in_part(
 ) -> None:
     assert coverage_of(months=months, newest=newest) == coverage
     assert COVERAGE_WORDS[coverage] == words
-    picked = replace(BURGLARY, months=months, coverage=coverage)
-    assert (shortfall(picked=picked) is None) is (coverage == Coverage.WHOLE)
+    short = shortfall(year=2024, months=months, newest=newest)
+    assert (short is None) is (coverage == Coverage.WHOLE)
 
 
 def test_the_page_reads_the_aggregates_and_never_the_crimes_they_count(

@@ -473,6 +473,13 @@ def test_outcomes_are_grouped_and_shared_out_by_type() -> None:
         "Offender given absolute discharge",
         "Offender deprived of property",
         "Offender otherwise dealt with",
+        # As the street files wrote them until March 2014
+        "Offender imprisoned",
+        "Offender given community penalty",
+        "Offender sentenced as part of another case",
+        "Suspect sent to Crown Court",
+        "Suspect found not guilty",
+        "Offender required to pay compensation",
     ],
 )
 def test_a_crime_charged_or_with_a_court_s_result_is_charged_or_at_court(
@@ -496,7 +503,11 @@ def test_every_outcome_grouped_is_one_the_aggregate_allows() -> None:
 
     assert set(OUTCOME_GROUPS) < set(allowed)
     assert {*OUTCOME_GROUPS.values(), OTHER} == set(GROUPS)
-    assert {"Offender given a caution", "Local resolution"} < others
+    assert {
+        "Offender given a caution",
+        "Local resolution",
+        "No further action at this time",
+    } < others
 
 
 def test_court_results_and_unknown_outcomes_are_grouped() -> None:

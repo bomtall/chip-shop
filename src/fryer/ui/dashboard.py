@@ -13,7 +13,13 @@ from fryer.ui.areas import OUTLINES, REGIONS, Area, areas_of
 from fryer.ui.charts import Unit
 from fryer.ui.html import code, html_table, shown
 from fryer.ui.published import Compared, compared
-from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
+from fryer.ui.snapshot import (
+    Published,
+    Snapshot,
+    newest_snapshot,
+    published,
+    read_of,
+)
 from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
 from fryer.validate.drift import allowed_change
 
@@ -129,7 +135,7 @@ def version_text(
         changed = fresh[each.asset]
         built = " and ".join(
             f"{code(text=asset)} {shown(text=keys_text(keys=keys))}"
-            for asset, keys in each.read.items()
+            for asset, keys in read_of(published=each).items()
         )
         lines.append(
             f"{code(text=each.asset)}: {shown(text=keys_text(keys=tuple(each.keys)))},"
