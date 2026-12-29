@@ -32,8 +32,9 @@ DATASETS = [
 ]
 KEY = "all"
 SITE = "https://www.ons.gov.uk/"
-# Every fixture's cover is of a synthetic workbook, invented for these tests
-COVER, FAKE = "Cover", "Synthetic "
+# Every fixture's first sheet, a cover or its contents, is of a synthetic
+# workbook, invented for these tests
+FAKE = "Synthetic "
 FAKE_SOURCE = "Source: synthetic data"
 GAS = "ons.gas_system_average_price"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
@@ -45,15 +46,27 @@ def _workbook(*, asset: str, tmp_path: Path) -> Workbook:
     return open_workbook(data=zipped.read_bytes())
 
 
-def test_the_eight_datasets_an_ons_page_links_to() -> None:
+def _sheets(*, asset: str, tmp_path: Path) -> list[str]:
+    return _workbook(asset=asset, tmp_path=tmp_path).reader.sheet_names
+
+
+def _sheet_read(*, asset: str) -> str:
+    return layout_of(source=declared_source(asset=asset)).sheet
+
+
+def test_the_datasets_an_ons_page_links_to() -> None:
     assert DATASETS == [
         "ons.automotive_fuel_spending",
+        "ons.dwelling_stock_by_tenure",
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
         "ons.potential_redundancies",
+        "ons.private_rents",
+        "ons.producer_price_indices",
         "ons.revolut_card_spending_by_sector",
         "ons.rightmove_new_listings",
         "ons.ship_visits_to_major_ports",
+        "ons.subnational_trade",
         "ons.uk_flights",
     ]
 
@@ -79,7 +92,8 @@ def test_each_reads_an_xlsx_file(asset: str) -> None:
 
 @pytest.mark.parametrize("asset", DATASETS)
 def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
-    cover = sheet_cells(workbook=_workbook(asset=asset, tmp_path=tmp_path), sheet=COVER)
+    workbook = _workbook(asset=asset, tmp_path=tmp_path)
+    cover = sheet_cells(workbook=workbook, sheet=workbook.reader.sheet_names[0])
 
     title = cover.text(cell=Cell(row=1, column=1))
     source = cover.text(cell=Cell(row=3, column=1))
@@ -93,12 +107,15 @@ def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
 def test_each_fixture_holds_its_table_among_others_as_the_ons_lays_one_out(
     asset: str, tmp_path: Path
 ) -> None:
-    # A cover, contents and notes, then the table read and another beside it
-    sheets = _workbook(asset=asset, tmp_path=tmp_path).reader.sheet_names
-    sheet = layout_of(source=declared_source(asset=asset)).sheet
+    # As the ONS lays a workbook out: its contents, beside a cover or notes,
+    # before its tables, so the table read is found by its name and not by its
+    # place
+    sheets = _sheets(asset=asset, tmp_path=tmp_path)
+    before = sheets[: sheets.index(_sheet_read(asset=asset))]
+    contents = [each for each in before if "Contents" in each]
 
-    assert sheets[:3] == [COVER, "Contents", "Notes"]
-    assert sheets.index(sheet) == len(sheets) - 2
+    assert contents
+    assert set(before) - set(contents)
 
 
 def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
@@ -114,7 +131,9 @@ def test_a_change_to_one_value_changes_the_hash(asset: str, tmp_path: Path) -> N
     raw = fixtures(asset=asset)[KEY]
     changed = tmp_path / raw.name
     shutil.copytree(raw, changed)
-    sheet = changed / "xl/worksheets/sheet4.xml"
+    # Each fixture's sheets are its parts in order, sheet1.xml the first
+    place = _sheets(asset=asset, tmp_path=tmp_path).index(_sheet_read(asset=asset)) + 1
+    sheet = changed / f"xl/worksheets/sheet{place}.xml"
     lines = sheet.read_text(encoding="utf-8").splitlines(keepends=True)
     # The last number of the last row: a cell of a value, not of a string
     last = next(at for at in reversed(range(len(lines))) if "<row " in lines[at])
