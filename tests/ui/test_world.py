@@ -205,8 +205,22 @@ def test_fewer_than_three_countries_fit_no_curve() -> None:
     assert w.fit(curve=curve) is None
 
 
+def test_a_newest_year_fewer_countries_have_than_the_year_before_is_so_far() -> None:
+    rows = w.curve_rows(development=DEVELOPMENT)
+    before = rows.with_columns(year=pl.lit(NEWEST - 1, dtype=pl.Int64))
+
+    partial = w.reported(rows=pl.concat([before, rows.head(2)]))
+
+    assert partial == w.SoFar(year=NEWEST, countries=2, before=3)
+    assert w.reported(rows=pl.concat([before, rows])) is None
+    # A year after none is as whole as it will be
+    assert w.reported(rows=rows) is None
+    assert w.reported(rows=rows.clear()) is None
+
+
 def test_the_spread_of_incomes_is_of_countries_and_of_people() -> None:
-    spread = w.spread(development=DEVELOPMENT).filter(pl.col("year") == NEWEST)
+    income = w.spread(development=DEVELOPMENT)
+    spread = income.frame.filter(pl.col("year") == NEWEST)
 
     ratios = dict(zip(spread["series"], spread["ratio"], strict=True))
     # Interpolated between 1,000, 4,000 and 16,000, each counted once
@@ -214,6 +228,38 @@ def test_the_spread_of_incomes_is_of_countries_and_of_people() -> None:
     # Nineteen in twenty people are in the poorest country, so both tenths
     # fall in it
     assert math.isclose(ratios["People"], 1.0)
+    assert income.so_far is None
+
+
+def test_the_spread_s_ends_are_its_first_year_and_its_last_of_each_series() -> None:
+    frame = pl.DataFrame(
+        {
+            "year": [2024, 2010, 2024, 2010],
+            "series": ["People", "People", "Countries", "Countries"],
+            "ratio": [4.0, 6.0, 8.0, 9.0],
+        }
+    )
+
+    assert w.spread_ends(frame=frame) == (
+        w.SpreadEnds(
+            series="Countries", first_year=2010, first=9.0, last_year=2024, last=8.0
+        ),
+        w.SpreadEnds(
+            series="People", first_year=2010, first=6.0, last_year=2024, last=4.0
+        ),
+    )
+
+
+def test_a_newest_year_still_being_reported_is_left_out_of_the_spread() -> None:
+    # The richest two countries have reported 2025, and the poorest not yet
+    later = DEVELOPMENT.filter(
+        pl.col("year") == NEWEST, pl.col("economy_code").is_in(["QN", "QP"])
+    ).with_columns(year=pl.lit(NEWEST + 1, dtype=pl.Int64))
+
+    income = w.spread(development=pl.concat([DEVELOPMENT, later]))
+
+    assert income.so_far == w.SoFar(year=NEWEST + 1, countries=2, before=3)
+    assert income.frame["year"].max() == NEWEST
 
 
 def test_who_names_the_world_its_own_way() -> None:
@@ -239,9 +285,59 @@ def test_the_world_picked_is_drawn_once() -> None:
     assert set(drawn["series"]) == {"World", w.TARGET}
 
 
-def test_the_newest_year_of_a_country_s_rate_is_the_latest() -> None:
-    assert w.latest_under_five(health=HEALTH) == NEWEST
-    assert w.latest_under_five(health=_health(rows=[])) is None
+@pytest.mark.parametrize("named", ["Afghanland", "Zedland"])
+def test_the_world_and_the_target_keep_their_places_whichever_place_is_picked(
+    named: str,
+) -> None:
+    # A name before the world's and one after it, each from 1990 as it is
+    health = _health(
+        rows=[
+            ("GLOBAL", "GLOBAL", 1990, w.BOTH_SEXES, None, None, 93.0),
+            ("COUNTRY", "QQA", 1990, w.BOTH_SEXES, None, None, 180.0),
+        ]
+    )
+    rates = w.under_five_over_time(health=health, place="QQA", named=named)
+
+    assert w.mortality_series(rates=rates, named=named) == [
+        w.WORLD_NAME,
+        w.TARGET,
+        named,
+    ]
+
+
+def test_the_world_picked_keeps_the_target_in_its_place() -> None:
+    rates = w.under_five_over_time(health=HEALTH, place=w.WORLD, named=w.WORLD_NAME)
+
+    assert w.mortality_series(rates=rates, named=w.WORLD_NAME) == [
+        w.WORLD_NAME,
+        w.TARGET,
+    ]
+
+
+def test_a_place_who_does_not_rate_is_not_drawn() -> None:
+    rates = w.under_five_over_time(health=HEALTH, place="QPA", named="Synthetic C")
+
+    assert w.mortality_series(rates=rates, named="Synthetic C") == [
+        w.WORLD_NAME,
+        w.TARGET,
+    ]
+
+
+def test_the_newest_year_of_a_country_s_rate_is_counted() -> None:
+    assert w.counted_under_five(health=HEALTH) == w.Counted(year=NEWEST, so_far=None)
+    assert w.counted_under_five(health=_health(rows=[])) is None
+
+
+def test_a_newest_year_still_being_reported_leaves_the_year_before_counted() -> None:
+    later = _health(
+        rows=[("COUNTRY", "QMA", NEWEST + 1, w.BOTH_SEXES, None, None, 85.0)]
+    )
+
+    counted = w.counted_under_five(health=pl.concat([HEALTH, later]))
+
+    assert counted == w.Counted(
+        year=NEWEST, so_far=w.SoFar(year=NEWEST + 1, countries=1, before=3)
+    )
 
 
 def test_the_furthest_from_the_target_come_first_by_name() -> None:
@@ -260,7 +356,25 @@ def test_progress_counts_the_countries_at_the_target_and_the_fall_needed() -> No
     assert progress is not None
     assert (progress.countries, progress.met, progress.world) == (3, 2, 37.4)
     assert math.isclose(progress.fallen, 1 - (37.4 / 43) ** (1 / 9))
+    assert progress.needed is not None
     assert math.isclose(progress.needed, 1 - (25 / 37.4) ** (1 / 6))
+
+
+@pytest.mark.parametrize("year", [w.TARGET_YEAR, w.TARGET_YEAR + 1])
+def test_no_fall_is_needed_from_the_target_s_year_on(year: int) -> None:
+    # Once WHO gives the target's own year, no year is left to fall in
+    reached = _health(
+        rows=[
+            ("GLOBAL", "GLOBAL", year, w.BOTH_SEXES, None, None, 30.0),
+            ("COUNTRY", "QMA", year, w.BOTH_SEXES, None, None, 60.0),
+        ]
+    )
+
+    progress = w.progress(health=pl.concat([HEALTH, reached]), year=year)
+
+    assert progress is not None
+    assert progress.needed is None
+    assert math.isclose(progress.fallen, 1 - (30 / 43) ** (1 / (year - 2015)))
 
 
 @pytest.mark.parametrize("year", [2015, 2022])

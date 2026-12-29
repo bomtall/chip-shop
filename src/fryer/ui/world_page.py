@@ -29,7 +29,7 @@ from fryer.ui.dashboard import (
 from fryer.ui.html import shown
 from fryer.ui.published import Compared, compared
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import percent, tenths, whole
+from fryer.ui.written import percent, tenths, times, whole
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -173,7 +173,8 @@ def numbers_text(*, numbers: w.InNumbers) -> str:
         " international dollars"
         if numbers.gdp_per_head is not None
         else None,
-        f"a woman had {tenths(value=numbers.fertility_rate)} children"
+        f"the fertility rate was {tenths(value=numbers.fertility_rate)} births"
+        " per woman at that year's rates"
         if numbers.fertility_rate is not None
         else None,
         f"{percent(value=numbers.electricity_access / 100)} had electricity"
@@ -195,32 +196,25 @@ def numbers_text(*, numbers: w.InNumbers) -> str:
     return heading + text
 
 
-def reported_so_far(*, year: int, countries: int, before: int) -> str:
-    # What the newest year lacks while the World Bank fills it in, adding
-    # each economy's figures as it reports them
+def reported_so_far(*, so_far: w.SoFar) -> str:
+    # What the newest year lacks while its figures are filled in, each
+    # country's added as it reports them
     return (
-        f"{year} holds only the {countries} countries that have reported both"
-        f" so far, against {before} in {year - 1}"
+        f"{so_far.year} holds only the {so_far.countries} countries reported so"
+        f" far, against {so_far.before} in {so_far.year - 1}"
     )
-
-
-def _so_far(*, world: World, year: int, countries: int) -> str | None:
-    # The newest year with fewer countries than the year before is still
-    # being filled in; an older one is as whole as it will be
-    if year != int(world.years[0]):
-        return None
-    before = w.preston(
-        development=world.development.frame, year=year - 1, place=w.WORLD
-    ).height
-    if countries >= before:
-        return None
-    return reported_so_far(year=year, countries=countries, before=before)
 
 
 def _curve(*, world: World, place: str, year: int) -> list[object]:
     curve = w.preston(development=world.development.frame, year=year, place=place)
     fit = w.fit(curve=curve)
-    so_far = _so_far(world=world, year=year, countries=curve.height)
+    # Of the year picked, if it is the one still being reported
+    reported = w.reported(rows=w.curve_rows(development=world.development.frame))
+    so_far = (
+        None
+        if reported is None or reported.year != year
+        else reported_so_far(so_far=reported)
+    )
     said = (
         "Too few countries have both figures this year to fit a curve."
         if fit is None
@@ -271,19 +265,12 @@ def _curve(*, world: World, place: str, year: int) -> list[object]:
 
 
 def _spread(*, world: World) -> list[object]:
-    spread = w.spread(development=world.development.frame)
-    ends = spread.group_by("series").agg(
-        pl.col("year").first(),
-        pl.col("ratio").first().alias("first"),
-        pl.col("year").last().alias("last_year"),
-        pl.col("ratio").last().alias("last"),
-    )
-    said = " ".join(
-        f"Counting {row['series'].lower()}, the top tenth's GDP per head was"
-        f" {tenths(value=row['first'])} times the bottom tenth's in {row['year']}"
-        f" and {tenths(value=row['last'])} times in {row['last_year']}: the gap"
-        f" {'narrowed' if row['last'] < row['first'] else 'did not narrow'}."
-        for row in ends.sort("series").iter_rows(named=True)
+    income = w.spread(development=world.development.frame)
+    spread = income.frame
+    said = " ".join(spread_text(ends=ends) for ends in w.spread_ends(frame=spread)) + (
+        ""
+        if income.so_far is None
+        else f" {reported_so_far(so_far=income.so_far)}, so it is left out."
     )
     return [
         mo.md(
@@ -311,29 +298,38 @@ def _spread(*, world: World) -> list[object]:
     ]
 
 
+def spread_text(*, ends: w.SpreadEnds) -> str:
+    # Compared where the first year and the last are two
+    said = (
+        f"Counting {ends.series.lower()}, the top tenth's GDP per head was"
+        f" {times(value=ends.first)} the bottom tenth's in {ends.first_year}"
+    )
+    if ends.last_year == ends.first_year:
+        return f"{said}."
+    narrowed = "narrowed" if ends.last < ends.first else "did not narrow"
+    return (
+        f"{said} and {times(value=ends.last)} in {ends.last_year}: the gap {narrowed}."
+    )
+
+
 def _children(*, world: World, place: str, named: str) -> list[object]:
     rates = w.under_five_over_time(health=world.health.frame, place=place, named=named)
-    year = w.latest_under_five(health=world.health.frame)
+    counted = w.counted_under_five(health=world.health.frame)
+    year = None if counted is None else counted.year
     progress = (
         None if year is None else w.progress(health=world.health.frame, year=year)
     )
-    said = (
+    said = ("" if progress is None else progress_text(progress=progress)) + (
         ""
-        if progress is None
+        if counted is None or counted.so_far is None
         else (
-            f" In {progress.year}, {whole(value=progress.met)} of the"
-            f" {whole(value=progress.countries)} countries WHO gives a rate for"
-            f" were at or below it. The world's rate,"
-            f" {tenths(value=progress.world)} per 1,000, fell by"
-            f" {percent(value=progress.fallen)} a year from {w.GOALS_BEGAN}; to"
-            f" reach the target by {w.TARGET_YEAR} it would have to fall by"
-            f" {percent(value=progress.needed)} a year."
+            f" {reported_so_far(so_far=counted.so_far)}, so {counted.year} is the"
+            " newest year counted and ranked."
         )
     )
     measure = Measure(
         column="rate", title="Deaths per 1,000 live births", unit=Unit.TENTHS
     )
-    shown_series = rates["series"].unique(maintain_order=True).to_list()
     charts: list[object] = [
         mo.md(
             "## Child mortality and the 2030 target\n\nThe world's goals for"
@@ -343,7 +339,7 @@ def _children(*, world: World, place: str, named: str) -> list[object]:
         ),
         yearly_lines(
             frame=rates,
-            series=sorted(shown_series, key=lambda series: series == w.TARGET),
+            series=w.mortality_series(rates=rates, named=named),
             measure=measure,
             titled=Titled(
                 title="Deaths before the age of five",
@@ -384,6 +380,22 @@ def _children(*, world: World, place: str, named: str) -> list[object]:
             units={"rate": Unit.TENTHS},
         ),
     ]
+
+
+def progress_text(*, progress: w.Progress) -> str:
+    said = (
+        f" In {progress.year}, {whole(value=progress.met)} of the"
+        f" {whole(value=progress.countries)} countries WHO gives a rate for"
+        f" were at or below it. The world's rate,"
+        f" {tenths(value=progress.world)} per 1,000, fell by"
+        f" {percent(value=progress.fallen)} a year from {w.GOALS_BEGAN}"
+    )
+    if progress.needed is None:
+        return f"{said}."
+    return (
+        f"{said}; to reach the target by {w.TARGET_YEAR} it would have to fall"
+        f" by {percent(value=progress.needed)} a year."
+    )
 
 
 def _ill_health(*, world: World, place: str, named: str) -> list[object]:

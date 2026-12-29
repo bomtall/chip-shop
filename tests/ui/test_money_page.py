@@ -6,19 +6,28 @@ import polars as pl
 import pytest
 
 from fryer.cli.checkout import DATASETS
+from fryer.derive.money import BIS_EURO_AREA
+from fryer.store.exported import exported
+from fryer.store.interface import StoreError
 from fryer.ui import money as m
 from fryer.ui.money_page import (
+    ASSETS,
     TITLE,
     Money,
     cycle_text,
+    cycles_text,
     economy_picker,
     member_picker,
     money,
     money_page,
     property_text,
     spread_text,
+    steering_text,
 )
 from fryer.ui.published import Outcome
+from fryer.ui.snapshot import newest_snapshot, published
+from tests.examples.golden import declaration
+from tests.ui.dashboard_space import without_objects
 from tests.ui.international_space import money_space
 from tests.ui.space import Page, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
@@ -105,6 +114,29 @@ def test_the_dashboard_runs_as_marimo_runs_it(
     assert TITLE.removeprefix("# ") in text
 
 
+def test_the_page_reads_its_aggregates_and_never_what_they_are_built_from(
+    space: Path, tmp_path: Path
+) -> None:
+    # The space again, without the objects of anything but the three panels,
+    # the BIS's and Eurostat's data among them, so a read of any would fail
+    root = without_objects(space=space, kept=ASSETS, to=tmp_path / "space")
+    found = exported(root=root)
+    snapshot = newest_snapshot(exported=found)
+    assert snapshot is not None
+    inputs = {each for asset in ASSETS for each in declaration(asset=asset).reads}
+    for each in inputs:
+        with pytest.raises(StoreError):
+            published(root=root, exported=found, snapshot=snapshot, asset=each)
+
+    kept = money(root=root, datasets=DATASETS)
+
+    assert kept is not None
+    page = _drawn(panels=kept, asked=Address(economy="ZZA", member="DE"))
+    assert "The policy rate of Fixtureland" in page
+    assert "Credit-to-GDP gaps in Q2" in page
+    assert "Inflation and unemployment in Germany" in page
+
+
 def test_without_rates_or_credit_gaps_neither_is_ranked(panels: Money) -> None:
     none = pl.lit(value=False)
     shown = replace(
@@ -128,7 +160,7 @@ def _cycle(**changed: object) -> m.Cycle:
             name="Synthetic",
             low=0.25,
             first_rise=RISE,
-            peak=5.375,
+            peak=5.25,
             peak_month=PEAK,
             lowest_real=-8.5,
             lowest_real_month=LOWEST,
@@ -142,18 +174,19 @@ def _cycle(**changed: object) -> m.Cycle:
 def test_a_cycle_is_told_from_its_rise_to_its_real_rate_now() -> None:
     text = cycle_text(cycle=_cycle())
 
+    # To hundredths, as a rate set in quarter points is
     assert text == (
-        "The policy rate of Synthetic first rose from 0.2% in March 2022 and"
-        " peaked at 5.4% in July 2023. Less inflation, it was lowest in June"
-        " 2022, at -8.5 points, and was 0.2 in November 2026."
+        "The policy rate of Synthetic first rose from 0.25% in March 2022 and"
+        " peaked at 5.25% in July 2023. Less inflation, it was lowest in June"
+        " 2022, at -8.50%, and was 0.25% in November 2026."
     )
 
 
 @pytest.mark.parametrize(
     ("changed", "ends"),
     [
-        ({"latest_real": None}, "at -8.5 points."),
-        ({"latest_month": LOWEST}, "at -8.5 points."),
+        ({"latest_real": None}, "at -8.50%."),
+        ({"latest_month": LOWEST}, "at -8.50%."),
         ({"lowest_real": None, "lowest_real_month": None}, "in July 2023."),
     ],
 )
@@ -167,8 +200,34 @@ def test_a_rate_that_never_rose_says_so() -> None:
     text = cycle_text(cycle=_cycle(first_rise=None))
 
     assert text.startswith(
-        "The policy rate of Synthetic has not risen above its low since 2021, 0.2%."
+        "The policy rate of Synthetic has not risen above its low since 2021, 0.25%."
     )
+
+
+def test_the_euro_area_s_change_of_rate_is_said_wherever_it_is_drawn() -> None:
+    said = steering_text(codes=["US", BIS_EURO_AREA])
+
+    assert "deposit facility rate from 18 September 2024" in said
+    assert "not a cut" in said
+    assert steering_text(codes=["US", "GB"]) == ""
+
+
+@pytest.mark.parametrize(
+    ("leading", "said"),
+    [
+        (
+            ("United States", "Japan"),
+            "United States, Japan, then the economies of the longest series, 8 in all",
+        ),
+        ((), "The economies of the longest series, 8 in all"),
+    ],
+)
+def test_the_property_cycles_drawn_are_said_by_the_rule_that_picks_them(
+    leading: tuple[str, ...], said: str
+) -> None:
+    cycles = m.Cycles(frame=pl.DataFrame(), leading=leading)
+
+    assert cycles_text(cycles=cycles) == said
 
 
 def test_a_property_cycle_is_told_from_its_peak_with_its_credit_gap() -> None:

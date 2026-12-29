@@ -84,6 +84,16 @@ bounds = { minimum = [0, 20], maximum = [90, 100] }
 name = "total_conserved"
 params = { column = "population", base = "world_bank.population", base_column = "value", max_change = 0, change = "amount" }
 
+# The economies' people within the World's each year, so an aggregate the
+# World Bank adds, taken for an economy until GROUPINGS names it, is caught if
+# it is a large one. On the real data, 1960 to 2025, the World held some 10 to
+# 23 million more people than its economies; of the other 48 aggregates, each
+# counted as an economy would be caught but the four groups of small states
+# and Not classified
+[[table.validators]]
+name = "parts_within_whole"
+params = { column = "population", by = ["year"], parts = ["grouping=false"], whole = ["economy_code=1W"] }
+
 # The UN's own figure, which the World Bank's comes from, though its World is
 # its own weighted mean of its economies: 73.48 years on the real data, so
 # within a quarter of a year, which still catches a year of the wrong

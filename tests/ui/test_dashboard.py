@@ -219,3 +219,13 @@ def test_a_table_view_writes_a_rate_and_tenths() -> None:
     )
 
     assert "<td>3.6%</td><td>3.7</td>" in read(drawn=drawn)
+
+
+def test_a_table_view_writes_a_policy_rate_to_hundredths() -> None:
+    frame = pl.DataFrame({"rate": [0.0525, 0.0025]})
+
+    drawn = table_view(frame=frame, title="Rates", units={"rate": Unit.FINE_SHARE})
+
+    text = read(drawn=drawn)
+    assert "<td>5.25%</td>" in text
+    assert "<td>0.25%</td>" in text

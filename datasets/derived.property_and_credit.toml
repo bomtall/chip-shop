@@ -1,5 +1,5 @@
 name = "derived.property_and_credit"
-description = "Residential property prices in real terms, as an index and as the change on a year before, beside credit to the private non-financial sector as a share of GDP and its gap from its long-run trend, from the BIS's selected residential property prices and its credit-to-GDP gaps, per economy and quarter either gives a figure for, in one key holding the whole series."
+description = "Residential property prices in real terms, as an index and as the change on a year before, beside credit to the private non-financial sector as a share of GDP and its gap from its long-run trend, from the BIS's selected residential property prices and its credit-to-GDP gaps, per economy and quarter either gives a figure for, each economy marked apart from the BIS's groups of them, the euro area, the advanced and the emerging economies and the world, in one key holding the whole series."
 licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
 attribution = "Source: Bank for International Settlements, selected residential property prices; credit-to-GDP gaps."
 build = "fryer.derive.money:property_and_credit"
@@ -28,6 +28,10 @@ kind = "event_date"
 [table.columns.area_name]
 dtype = "str"
 
+# A group of economies, by the BIS's code: 4T, 5R, XM and XW
+[table.columns.grouping]
+dtype = "bool"
+
 # Nominal prices deflated by consumer prices, 2010 = 100. On the real data
 # from 12.7 to 263.7, the median 95.8, so an index of 2010 = 1 is caught
 [table.columns.real_house_prices]
@@ -55,3 +59,22 @@ bounds = { minimum = [0, 100], maximum = [100, 2_000], median = [20, 300] }
 dtype = "f64"
 digits = 15
 bounds = { minimum = [-500, 0], maximum = [0, 500] }
+
+# A row a quarter of an economy either data set gives, so fewer rows than
+# the property prices have, which give up to four a quarter, nominal and
+# real, an index and a change. On the real data, 1947 to 2026, 11,497 rows,
+# of 36,012 property prices and 24,752 figures of credit
+[[table.validators]]
+name = "rows_not_multiplied"
+params = { driving = "bis.selected_residential_property_prices" }
+
+# The BIS's own figures of its newest release, each as the data set gives it
+# and as the release writes it: the euro area's to a tenth, 0.96 on the real
+# data, and China's to a whole per cent, -6.95
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The change in the euro area's real residential property prices on a year before, in Q2 2026, in per cent", column = "real_house_price_change", where = ["area_code=XM", "quarter=2026-04-01"], published = 1.0, max_change = 0.05, change = "amount", source = "https://www.bis.org/publications/bis-residential-property-price-statistics-q2-2026", quote = "The real yoy growth in residential property prices slowed markedly in the euro area, from 2.5% in Q1 to 1.0% in Q2 2026." }
+
+[[table.validators]]
+name = "published_value"
+params = { key = "all", label = "The change in China's real residential property prices on a year before, in Q2 2026, in per cent", column = "real_house_price_change", where = ["area_code=CN", "quarter=2026-04-01"], published = -7, max_change = 0.5, change = "amount", source = "https://www.bis.org/publications/bis-residential-property-price-statistics-q2-2026", quote = "The biggest declines were observed in China (-7%), Canada (-7%) and the Philippines (-6%)" }

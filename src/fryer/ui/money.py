@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.derive.money import BIS_EURO_AREA
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -14,15 +16,17 @@ PROPERTY = "derived.property_and_credit"
 EUROPE = "derived.europe_prices_and_jobs"
 # The economies whose real rates are drawn beside the one picked, by the
 # BIS's codes: the United States, the euro area, the United Kingdom and Japan
-LEADING = ("US", "XM", "GB", "JP")
+LEADING = ("US", BIS_EURO_AREA, "GB", "JP")
 # The first month the charts draw, before the rises of 2022, and the first
 # month a rise of that cycle is looked for from
 DRAWN_FROM = date(2019, 1, 1)
 CYCLE_FROM = date(2021, 1, 1)
-# The BIS's groups of economies in its property prices, which are no economy:
-# emerging and advanced economies, the euro area and the world
-PROPERTY_GROUPS = frozenset({"4T", "5R", "XM", "XW"})
-# How many economies' property cycles are drawn, those of the longest series
+# The day the ECB came to steer by its deposit facility rate, which the BIS
+# gives as the euro area's rate from then, in place of the rate on its main
+# refinancing operations: the series falls 0.75 points that month, where the
+# ECB cut the one rate by 0.25 points and the other by 0.60
+STEERING_RATE_CHANGED = date(2024, 9, 18)
+# How many economies' property cycles are drawn
 CYCLES = 8
 # The Basel Committee's guide to the countercyclical capital buffer: none at a
 # credit gap of 2 points or less, the most, 2.5% of risk-weighted assets, at
@@ -92,6 +96,21 @@ class PropertyCycle:
     latest: float
     latest_quarter: date
     credit_gap: float | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Cycles:
+    # Homes' real prices of the economies drawn, by name, and the names of the
+    # leading economies among them, which are drawn whatever their series
+    frame: pl.DataFrame
+    leading: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Ranked:
+    # Every economy's value in the newest period most of them give
+    when: date
+    frame: pl.DataFrame
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -206,45 +225,64 @@ def newest_widest(*, frame: pl.LazyFrame, period: str, column: str) -> date | No
 
 
 def ranked(
-    *,
-    frame: pl.LazyFrame,
-    period: str,
-    column: str,
-    when: date,
-    excluded: Iterable[str],
+    *, frame: pl.LazyFrame, period: str, column: str, when: date
 ) -> pl.DataFrame:
-    # Every economy's value of the period, largest first, in per cent written
-    # as a share where the column is a rate
+    # Every economy's value of the period, largest first, as the panel gives
+    # it, by name
     return (
-        frame.filter(
-            pl.col(period) == when,
-            pl.col(column).is_not_null(),
-            ~pl.col("area_code").is_in(list(excluded)),
-        )
+        frame.filter(pl.col(period) == when, pl.col(column).is_not_null())
         .select(name="area_name", value=pl.col(column))
         .sort("value", "name", descending=[True, False])
         .collect()
     )
 
 
-def property_cycles(*, property_: pl.LazyFrame) -> pl.DataFrame:
-    # The real prices of the economies with the longest series, by name
+def real_rates_ranked(*, rates: pl.LazyFrame) -> Ranked | None:
+    # Every economy's real rate, in per cent written as a share, as the
+    # charts write a share
+    when = newest_widest(frame=rates, period="month", column="real_rate")
+    if when is None:
+        return None
+    of_month = ranked(frame=rates, period="month", column="real_rate", when=when)
+    return Ranked(when=when, frame=of_month.with_columns(pl.col("value") / 100))
+
+
+def credit_gaps_ranked(*, property_: pl.LazyFrame) -> Ranked | None:
+    # Every economy's credit gap, the BIS's groups of economies left out
+    economies = property_.filter(~pl.col("grouping"))
+    when = newest_widest(frame=economies, period="quarter", column="credit_gap")
+    if when is None:
+        return None
+    return Ranked(
+        when=when,
+        frame=ranked(frame=economies, period="quarter", column="credit_gap", when=when),
+    )
+
+
+def property_cycles(*, property_: pl.LazyFrame) -> Cycles:
+    # The leading economies the BIS gives real prices for, then those of the
+    # longest series, the earliest first and those of one first quarter by
+    # code, to CYCLES in all, so no leading one is left out by its code
     prices = property_.filter(
-        pl.col("real_house_prices").is_not_null(),
-        ~pl.col("area_code").is_in(list(PROPERTY_GROUPS)),
+        pl.col("real_house_prices").is_not_null(), ~pl.col("grouping")
     )
-    longest = (
+    leading = pl.col("area_code").is_in(LEADING)
+    drawn = (
         prices.group_by("area_code")
-        .agg(pl.col("quarter").min())
-        .sort("quarter", "area_code")
+        .agg(pl.col("quarter").min(), pl.col("area_name").first())
+        .sort(leading, "quarter", "area_code", descending=[True, False, False])
         .head(CYCLES)
-        .select("area_code")
+        .collect()
     )
-    return (
-        prices.join(longest, on="area_code")
+    names = dict(zip(drawn["area_code"], drawn["area_name"], strict=True))
+    frame = (
+        prices.join(drawn.lazy().select("area_code"), on="area_code")
         .select("quarter", series="area_name", index="real_house_prices")
         .sort("series", "quarter")
         .collect()
+    )
+    return Cycles(
+        frame=frame, leading=tuple(names[code] for code in LEADING if code in names)
     )
 
 

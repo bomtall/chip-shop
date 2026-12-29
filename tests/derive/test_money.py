@@ -3,7 +3,12 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from fryer.derive.money import europe, property_and_credit, real_policy_rates
+from fryer.derive.money import (
+    BIS_GROUPINGS,
+    europe,
+    property_and_credit,
+    real_policy_rates,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -73,37 +78,56 @@ def test_an_economy_s_name_may_hold_the_mark_between_code_and_name() -> None:
     assert set(built["area_name"]) == {"Fixture: Isles"}
 
 
-def test_property_prices_and_credit_are_set_side_by_side_each_quarter() -> None:
-    prices = _bis(
+def _property_prices(*, areas: Sequence[str]) -> pl.LazyFrame:
+    return _bis(
         columns={
-            "ref_area": [FIXTURELAND] * 3,
-            "value": ["real", "real", "nominal"],
-            "unit_measure": [INDEX, YEAR_ON_YEAR, INDEX],
-            "time_period": ["2024-Q2"] * 3,
-            "obs_value": [112.5, -1.5, 150.0],
+            "ref_area": [area for area in areas for _ in range(3)],
+            "value": ["real", "real", "nominal"] * len(areas),
+            "unit_measure": [INDEX, YEAR_ON_YEAR, INDEX] * len(areas),
+            "time_period": ["2024-Q2"] * 3 * len(areas),
+            "obs_value": [112.5, -1.5, 150.0] * len(areas),
         }
     )
-    credit = _bis(
+
+
+def _credit(*, areas: Sequence[str]) -> pl.LazyFrame:
+    return _bis(
         columns={
-            "borrowers_cty": [FIXTURELAND] * 3,
+            "borrowers_cty": [area for area in areas for _ in range(3)],
             "cg_dtype": [
                 "credit_to_gdp_ratios_actual_data",
                 "credit_to_gdp_gaps_actual_minus_trend",
                 "credit_to_gdp_trend_hp_filter",
-            ],
-            "time_period": ["2024-Q2", "2024-Q2", "2024-Q2"],
-            "obs_value": [140.0, 3.5, 136.5],
+            ]
+            * len(areas),
+            "time_period": ["2024-Q2"] * 3 * len(areas),
+            "obs_value": [140.0, 3.5, 136.5] * len(areas),
         }
     )
 
+
+def test_property_prices_and_credit_are_set_side_by_side_each_quarter() -> None:
     built = property_and_credit(
-        selected_residential_property_prices=prices, credit_to_gdp_gaps=credit
+        selected_residential_property_prices=_property_prices(areas=[FIXTURELAND]),
+        credit_to_gdp_gaps=_credit(areas=[FIXTURELAND]),
     ).collect()
 
     # The quarter as its first day, nominal prices and the trend left out
     assert built.rows() == [
-        ("ZZA", date(2024, 4, 1), "Fixtureland", 112.5, -1.5, 140.0, 3.5)
+        ("ZZA", date(2024, 4, 1), "Fixtureland", False, 112.5, -1.5, 140.0, 3.5)
     ]
+
+
+def test_the_bis_s_groups_of_economies_are_marked_apart() -> None:
+    groups = ["4T: Emerging markets", "5R: Advanced", "XM: Euro area", "XW: World"]
+
+    built = property_and_credit(
+        selected_residential_property_prices=_property_prices(areas=groups),
+        credit_to_gdp_gaps=_credit(areas=[FIXTURELAND, "XM: Euro area"]),
+    ).collect()
+
+    marked = dict(zip(built["area_code"], built["grouping"], strict=True))
+    assert marked == {"ZZA": False} | dict.fromkeys(BIS_GROUPINGS, True)
 
 
 def _eurostat(*, columns: Mapping[str, Sequence[object]]) -> pl.LazyFrame:

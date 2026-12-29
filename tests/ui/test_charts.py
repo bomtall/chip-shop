@@ -30,7 +30,6 @@ from fryer.ui.charts import (
     monthly_lines,
     ordered_lines,
     paired_lines,
-    quarterly_lines,
     ranked_bars,
     scatter,
     series_scale,
@@ -422,33 +421,23 @@ def test_a_measure_in_tenths_is_written_to_a_tenth_and_never_in_thousandths() ->
     assert spec["encoding"]["tooltip"][-1]["format"] == ",.1f"
 
 
-def test_quarterly_lines_name_each_quarter_as_people_write_it() -> None:
+def test_a_fine_share_is_written_to_hundredths_of_a_point() -> None:
+    # A policy rate of 5.25%, which a tenth would write 5.3%
     frame = pl.DataFrame(
-        {
-            "quarter": [date(2024, 1, 1), date(2024, 4, 1)],
-            "series": ["Fixtureland"] * 2,
-            "years": [100.0, 101.5],
-        }
+        {"month": [date(2023, 8, 1)], "series": ["Fixtureland"], "rate": [0.0525]}
     )
 
-    spec = quarterly_lines(
-        frame=frame, series=["Fixtureland"], measure=YEARS, titled=TITLED
+    spec = monthly_lines(
+        frame=frame,
+        series=["Fixtureland"],
+        measure=Measure(column="rate", title="Rate", unit=Unit.FINE_SHARE),
+        titled=TITLED,
     ).to_dict()
 
     lines, _, hit = _layers(spec=spec)
-    assert lines["encoding"]["x"]["field"] == QUARTER.column
-    assert lines["encoding"]["tooltip"][0] == {
-        "field": "quarter",
-        "format": "Q%q %Y",
-        "title": "Quarter",
-        "type": "temporal",
-    }
-    # Each quarter lists every series, by its place, as each month does
-    assert [each["field"] for each in hit["encoding"]["tooltip"]] == [
-        "quarter",
-        "series_0",
-    ]
-    assert hit["encoding"]["tooltip"][1]["title"] == "Fixtureland"
+    assert lines["encoding"]["tooltip"][-1]["format"] == ".2%"
+    assert hit["encoding"]["tooltip"][-1]["format"] == ".2%"
+    assert lines["encoding"]["y"]["axis"]["format"] == "~%"
 
 
 def _scatter(*, groups: list[str], x_scale: AxisScale) -> dict[str, Any]:
@@ -544,4 +533,11 @@ def test_small_multiples_draw_a_panel_a_series_on_one_axis() -> None:
     assert spec["facet"] == {"field": "series", "title": None, "type": "nominal"}
     assert spec["columns"] == PANELS
     assert spec["spec"]["encoding"]["y"]["field"] == "years"
+    # Each quarter named as people write it
+    assert spec["spec"]["encoding"]["tooltip"][0] == {
+        "field": "quarter",
+        "format": "Q%q %Y",
+        "title": "Quarter",
+        "type": "temporal",
+    }
     assert spec["title"] == {"text": "A chart", "subtitle": "Of synthetic numbers"}

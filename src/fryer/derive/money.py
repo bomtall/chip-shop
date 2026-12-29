@@ -1,9 +1,16 @@
-from functools import reduce
-
 import polars as pl
+
+from fryer.derive.joined import side_by_side, with_names
+from fryer.derive.periods import first_of_month, first_of_quarter
 
 # BIS writes each economy as its code and its name, as US: United States
 NAMED = ": "
+# The BIS's euro area, by its code
+BIS_EURO_AREA = "XM"
+# The BIS's groups of economies in its property prices and credit, which are
+# no economy: emerging and advanced economies, the euro area and the world.
+# The euro area has one policy rate, so is an economy of the policy rates
+BIS_GROUPINGS = frozenset({"4T", "5R", BIS_EURO_AREA, "XW"})
 BY_MONTH = ("area_code", "month")
 BY_QUARTER = ("area_code", "quarter")
 BY_GEO = ("geo", "month")
@@ -58,7 +65,8 @@ def property_and_credit(
 ) -> pl.LazyFrame:
     # Homes' prices in real terms, as BIS deflates them by consumer prices,
     # beside credit to households and firms as a share of GDP and its gap
-    # from its long-run trend, each quarter either has
+    # from its long-run trend, each quarter either has, each group of
+    # economies marked apart
     prices = _areas(
         frame=selected_residential_property_prices.filter(pl.col("value") == "real")
     )
@@ -75,22 +83,26 @@ def property_and_credit(
             pl.col("cg_dtype") == "credit_to_gdp_gaps_actual_minus_trend"
         ),
     }
-    valued = reduce(
-        lambda left, right: left.join(right, on=BY_QUARTER, how="full", coalesce=True),
-        [
+    valued = side_by_side(
+        frames=[
             frame.filter(pl.col("obs_value").is_not_null()).select(
-                "area_code", quarter=_quarter(), **{name: "obs_value"}
+                "area_code",
+                quarter=first_of_quarter(period=pl.col("time_period")),
+                **{name: "obs_value"},
             )
             for name, frame in measures.items()
         ],
+        on=BY_QUARTER,
     )
-    # Named as each data set names them, so one that named an economy another
-    # way would give it two rows, which its primary key refuses
-    names = pl.concat(
-        [frame.select("area_code", "area_name") for frame in (prices, credit)]
-    )
-    return valued.join(names.unique(), on="area_code", how="left").select(
-        *BY_QUARTER, "area_name", *measures
+    return with_names(
+        valued=valued,
+        names=[frame.select("area_code", "area_name") for frame in (prices, credit)],
+        on="area_code",
+    ).select(
+        *BY_QUARTER,
+        "area_name",
+        grouping=pl.col("area_code").is_in(BIS_GROUPINGS),
+        **{name: name for name in measures},
     )
 
 
@@ -110,14 +122,14 @@ def europe(
         "youth_unemployment": jobless.filter(pl.col("age") == "Y_LT25"),
     }
     kept = pl.col("geo").is_in(MEMBERS | EUROPEAN_GROUPINGS)
-    valued = reduce(
-        lambda left, right: left.join(right, on=BY_GEO, how="full", coalesce=True),
-        [
+    valued = side_by_side(
+        frames=[
             frame.filter(kept, pl.col("obs_value").is_not_null()).select(
                 "geo", month=_month(), **{name: "obs_value"}
             )
             for name, frame in measures.items()
         ],
+        on=BY_GEO,
     )
     return valued.select(
         "geo",
@@ -137,14 +149,5 @@ def _areas(*, frame: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def _month() -> pl.Expr:
-    # A month as BIS and Eurostat write it, 2024-05, as its first day
-    return (pl.col("time_period") + "-01").str.to_date("%Y-%m-%d")
-
-
-def _quarter() -> pl.Expr:
-    # A quarter as BIS writes it, 2024-Q2, as its first day
-    year, quarter = (
-        pl.col("time_period").str.split_exact("-Q", 1).struct.field(field)
-        for field in ("field_0", "field_1")
-    )
-    return pl.date(year.cast(pl.Int32), (quarter.cast(pl.Int8) - 1) * 3 + 1, 1)
+    # Both the BIS and Eurostat write a row's month in time_period
+    return first_of_month(period=pl.col("time_period"))

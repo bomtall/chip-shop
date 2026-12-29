@@ -177,6 +177,8 @@ def _written(*, value: float, unit: Unit) -> str:
         return pounds(value=value)
     if unit is Unit.SHARE:
         return percent(value=value)
+    if unit is Unit.FINE_SHARE:
+        return fine_percent(value=value)
     if unit is Unit.TENTHS:
         return tenths(value=value)
     return whole(value=int(value))

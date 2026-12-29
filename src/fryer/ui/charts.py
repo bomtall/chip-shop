@@ -59,6 +59,9 @@ class Unit(StrEnum):
     POUNDS = auto()
     COUNT = auto()
     SHARE = auto()
+    # A share written to hundredths of a point, as a policy rate set in
+    # quarter points is, so 5.25% is never written 5.3%
+    FINE_SHARE = auto()
     # A measure written to a tenth, as years of life, deaths per 1,000, an
     # index or percentage points are
     TENTHS = auto()
@@ -71,6 +74,7 @@ _AXIS_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$~s",
     Unit.COUNT: "~s",
     Unit.SHARE: "~%",
+    Unit.FINE_SHARE: "~%",
     # Not ~s, which writes a half as 500m; with a precision, as without one
     # Vega picks one from the ticks and writes 200 as 2e+2
     Unit.TENTHS: ",.6~g",
@@ -79,6 +83,7 @@ _TOOLTIP_FORMAT: Mapping[Unit, str] = {
     Unit.POUNDS: "$,.0f",
     Unit.COUNT: ",.0f",
     Unit.SHARE: ".1%",
+    Unit.FINE_SHARE: ".2%",
     Unit.TENTHS: ",.1f",
 }
 # Months are shown as people write them
@@ -218,52 +223,25 @@ def monthly_lines(
     frame has month, series and the measure's column. A tooltip lists every
     series at the month the pointer is nearest, so no line has to be hit.
     """
-    return _dated_lines(
-        frame=frame, series=series, measure=measure, titled=titled, period=MONTH
-    )
-
-
-def quarterly_lines(
-    *,
-    frame: pl.DataFrame,
-    series: Sequence[str],
-    measure: Measure,
-    titled: Titled,
-) -> alt.TopLevelMixin:
-    # As monthly_lines, from quarter, each quarter's first day
-    return _dated_lines(
-        frame=frame, series=series, measure=measure, titled=titled, period=QUARTER
-    )
-
-
-def _dated_lines(
-    *,
-    frame: pl.DataFrame,
-    series: Sequence[str],
-    measure: Measure,
-    titled: Titled,
-    period: Period,
-) -> alt.TopLevelMixin:
     nearest = alt.selection_point(
         nearest=True,
         on="pointermove",
-        fields=[period.column],
+        fields=["month"],
         empty=False,
         clear="pointerout",
     )
-    dated = alt.X(f"{period.column}:T", title=None)
-    when = _when(period=period)
+    month = alt.X("month:T", title=None)
     lines = alt.Chart(frame, mark=alt.MarkDef(type="line")).encode(
-        x=dated,
+        x=month,
         y=_y(measure=measure),
         color=_colour(series=series),
         tooltip=[
-            when,
+            _when(period=MONTH),
             alt.Tooltip("series:N", title="Series"),
             tooltip_of(measure=measure),
         ],
     )
-    # One rule a period across every series, wide and unseen, which the
+    # One rule a month across every series, wide and unseen, which the
     # pointer finds the nearest of. Each series pivots into a column named by
     # its place, as a name holding a quote or a dot is not a field Vega reads
     places = {name: f"series_{place}" for place, name in enumerate(series)}
@@ -272,11 +250,11 @@ def _dated_lines(
             frame.with_columns(place=pl.col("series").replace_strict(places)),
             mark=alt.MarkDef(type="rule", strokeWidth=8, opacity=0),
         )
-        .transform_pivot("place", value=measure.column, groupby=[period.column])
+        .transform_pivot("place", value=measure.column, groupby=["month"])
         .encode(
-            x=dated,
+            x=month,
             tooltip=[
-                when,
+                _when(period=MONTH),
                 *(
                     tooltip_of(
                         measure=Measure(
@@ -291,7 +269,7 @@ def _dated_lines(
     )
     rule = (
         alt.Chart(frame, mark=alt.MarkDef(type="rule", color=AXIS, strokeWidth=1))
-        .encode(x=dated)
+        .encode(x=month)
         .transform_filter(nearest)
     )
     return _framed(chart=alt.LayerChart(layer=[lines, rule, hit]), titled=titled)

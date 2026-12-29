@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.derive.money import BIS_GROUPINGS
 from fryer.ui import money as m
 
 if TYPE_CHECKING:
@@ -116,19 +117,32 @@ def test_the_newest_month_most_economies_give_is_ranked() -> None:
 
     assert m.newest_widest(frame=RATES, period="month", column="real_rate") == when
     assert m.ranked(
-        frame=RATES, period="month", column="real_rate", when=when, excluded=()
+        frame=RATES, period="month", column="real_rate", when=when
     ).rows() == [("Qatarland", -2.0), ("United States", -7.6)]
+
+
+def test_real_rates_are_ranked_as_shares() -> None:
+    ranked = m.real_rates_ranked(rates=RATES)
+
+    assert ranked is not None
+    assert ranked.when == date(2022, 6, 1)
+    assert ranked.frame.with_columns(pl.col("value").round(4)).rows() == [
+        ("Qatarland", -0.02),
+        ("United States", -0.076),
+    ]
 
 
 def test_no_month_is_ranked_of_no_values() -> None:
     empty = RATES.filter(pl.lit(value=False))
 
     assert m.newest_widest(frame=empty, period="month", column="real_rate") is None
+    assert m.real_rates_ranked(rates=empty) is None
 
 
 def _property(
     *, rows: Sequence[tuple[str, date, str, float | None, float | None]]
 ) -> pl.LazyFrame:
+    # Each group of economies marked as the build marks it
     return pl.LazyFrame(
         rows,
         schema={
@@ -139,14 +153,15 @@ def _property(
             "credit_gap": pl.Float64,
         },
         orient="row",
-    )
+    ).with_columns(grouping=pl.col("area_code").is_in(BIS_GROUPINGS))
 
 
+SECOND_QUARTER = date(2024, 4, 1)
 PROPERTY = _property(
     rows=[
         ("QA", date(1970, 1, 1), "Qatarland", 50.0, None),
         ("QA", date(2007, 1, 1), "Qatarland", 150.0, 12.0),
-        ("QA", date(2024, 4, 1), "Qatarland", 120.0, -3.0),
+        ("QA", SECOND_QUARTER, "Qatarland", 120.0, -3.0),
         ("XW", date(1960, 1, 1), "World", 40.0, None),
         ("QB", date(2000, 1, 1), "Q Bay", None, 1.0),
     ]
@@ -156,8 +171,54 @@ PROPERTY = _property(
 def test_property_cycles_are_of_economies_not_the_bis_s_groups() -> None:
     cycles = m.property_cycles(property_=PROPERTY)
 
-    assert set(cycles["series"]) == {"Qatarland"}
-    assert cycles.columns == ["quarter", "series", "index"]
+    assert set(cycles.frame["series"]) == {"Qatarland"}
+    assert cycles.frame.columns == ["quarter", "series", "index"]
+    assert cycles.leading == ()
+
+
+def test_the_leading_economies_are_drawn_before_the_longest_series() -> None:
+    # Eight economies whose series start before the United States', and two
+    # that start with it, whose codes come first
+    earlier = [
+        (f"Q{letter}", date(1960, 1, 1), f"Q {letter}", 100.0, None)
+        for letter in "CDEFGHIJ"
+    ]
+    together = [
+        (code, date(1970, 1, 1), name, 100.0, None)
+        for code, name in (("AU", "Australia"), ("GB", "United Kingdom"))
+    ]
+    us = ("US", date(1970, 1, 1), "United States", 100.0, None)
+    euro_area = ("XM", date(1950, 1, 1), "Euro area", 100.0, None)
+    property_ = _property(rows=[*earlier, *together, us, euro_area])
+
+    cycles = m.property_cycles(property_=property_)
+
+    assert cycles.leading == ("United States", "United Kingdom")
+    assert set(cycles.frame["series"]) == {
+        "United States",
+        "United Kingdom",
+        *(name for _, _, name, _, _ in earlier[: m.CYCLES - 2]),
+    }
+
+
+def test_the_credit_gaps_ranked_leave_out_the_bis_s_groups() -> None:
+    groups = [
+        (code, SECOND_QUARTER, code, None, 20.0) for code in sorted(BIS_GROUPINGS)
+    ]
+
+    ranked = m.credit_gaps_ranked(
+        property_=pl.concat([PROPERTY, _property(rows=groups)])
+    )
+
+    assert ranked is not None
+    assert ranked.when == SECOND_QUARTER
+    assert ranked.frame.rows() == [("Qatarland", -3.0)]
+
+
+def test_no_quarter_is_ranked_without_an_economy_s_credit_gap() -> None:
+    groups = PROPERTY.filter(pl.col("grouping"))
+
+    assert m.credit_gaps_ranked(property_=groups) is None
 
 
 def test_a_property_cycle_runs_from_its_peak_to_now() -> None:

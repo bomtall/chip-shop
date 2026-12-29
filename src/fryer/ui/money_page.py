@@ -5,6 +5,7 @@ import marimo as mo
 import polars as pl
 
 from fryer.core.load import load_declaration
+from fryer.derive.money import BIS_EURO_AREA
 from fryer.run.status import freshness
 from fryer.store.exported import exported
 from fryer.ui import money as m
@@ -29,9 +30,10 @@ from fryer.ui.dashboard import (
 from fryer.ui.html import shown
 from fryer.ui.published import Compared, compared
 from fryer.ui.snapshot import Published, Snapshot, newest_snapshot, published
-from fryer.ui.written import month_text, percent, tenths, whole
+from fryer.ui.written import fine_percent, month_text, percent, tenths, whole
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import date
     from pathlib import Path
 
@@ -43,6 +45,8 @@ TITLE = "# Money, prices and property"
 ECONOMY, MEMBER = "economy", "member"
 ASSETS = (m.RATES, m.PROPERTY, m.EUROPE)
 RATE = Measure(column="rate", title="Per cent a year", unit=Unit.SHARE)
+# A policy rate, set in quarter points, and what is worked out from one
+POLICY_RATE = Measure(column="rate", title="Per cent a year", unit=Unit.FINE_SHARE)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -149,26 +153,46 @@ def cycle_text(*, cycle: m.Cycle) -> str:
     if cycle.first_rise is None:
         said = (
             f"The policy rate of {named} has not risen above its low since"
-            f" {m.CYCLE_FROM.year}, {tenths(value=cycle.low)}%."
+            f" {m.CYCLE_FROM.year}, {_rate(value=cycle.low)}."
         )
     else:
         said = (
-            f"The policy rate of {named} first rose from {tenths(value=cycle.low)}%"
+            f"The policy rate of {named} first rose from {_rate(value=cycle.low)}"
             f" in {month_text(month=cycle.first_rise)} and peaked at"
-            f" {tenths(value=cycle.peak)}% in {month_text(month=cycle.peak_month)}."
+            f" {_rate(value=cycle.peak)} in {month_text(month=cycle.peak_month)}."
         )
     if cycle.lowest_real is None or cycle.lowest_real_month is None:
         return said
     said += (
         " Less inflation, it was lowest in"
         f" {month_text(month=cycle.lowest_real_month)},"
-        f" at {tenths(value=cycle.lowest_real)} points"
+        f" at {_rate(value=cycle.lowest_real)}"
     )
     if cycle.latest_real is None or cycle.latest_month == cycle.lowest_real_month:
         return f"{said}."
     return (
-        f"{said}, and was {tenths(value=cycle.latest_real)} in"
+        f"{said}, and was {_rate(value=cycle.latest_real)} in"
         f" {month_text(month=cycle.latest_month)}."
+    )
+
+
+def _rate(*, value: float) -> str:
+    # A policy rate, or one less inflation, in per cent as the BIS gives it
+    return fine_percent(value=value / 100)
+
+
+def steering_text(*, codes: Sequence[str]) -> str:
+    # Said wherever the euro area is drawn, as its step down that month is
+    # mostly the BIS's change of rate
+    if BIS_EURO_AREA not in codes:
+        return ""
+    changed = m.STEERING_RATE_CHANGED
+    return (
+        " The BIS gives the euro area's rate as the ECB's deposit facility rate"
+        f" from {changed.day} {month_text(month=changed)}, when the ECB came to"
+        " steer by it, and as the rate on its main refinancing operations"
+        " before, so most of the series' fall that month is the change of"
+        " rate, not a cut."
     )
 
 
@@ -184,12 +208,14 @@ def _rates(*, money: Money, code: str) -> list[object]:
         mo.md(
             "## Rates and the rises of 2022\n\nA central bank's rate less"
             " inflation is its real rate: below zero, money lent at it loses"
-            " value. " + ("" if cycle is None else cycle_text(cycle=cycle))
+            " value. "
+            + ("" if cycle is None else cycle_text(cycle=cycle))
+            + steering_text(codes=shown_codes)
         ),
         monthly_lines(
             frame=real,
             series=series,
-            measure=Measure(column="rate", title="Points a year", unit=Unit.SHARE),
+            measure=POLICY_RATE,
             titled=Titled(
                 title="Real policy rates",
                 subtitle=(
@@ -198,11 +224,13 @@ def _rates(*, money: Money, code: str) -> list[object]:
                 ),
             ),
         ),
-        table_view(frame=real, title="Real policy rates", units={"rate": Unit.SHARE}),
+        table_view(
+            frame=real, title="Real policy rates", units={"rate": Unit.FINE_SHARE}
+        ),
         monthly_lines(
             frame=own,
             series=["Policy rate", "Inflation"],
-            measure=RATE,
+            measure=POLICY_RATE,
             titled=Titled(
                 title=f"The policy rate and inflation in {names[code]}",
                 subtitle="Consumer prices' rise on the same month a year before",
@@ -211,42 +239,38 @@ def _rates(*, money: Money, code: str) -> list[object]:
         table_view(
             frame=own,
             title=f"The policy rate and inflation in {shown(text=names[code])}",
-            units={"rate": Unit.SHARE},
+            units={"rate": Unit.FINE_SHARE},
         ),
     ]
 
 
 def _ranked_rates(*, money: Money) -> list[object]:
-    when = m.newest_widest(frame=money.rates.frame, period="month", column="real_rate")
-    if when is None:
+    ranked = m.real_rates_ranked(rates=money.rates.frame)
+    if ranked is None:
         return []
-    ranked = m.ranked(
-        frame=money.rates.frame,
-        period="month",
-        column="real_rate",
-        when=when,
-        excluded=(),
-    ).with_columns(pl.col("value") / 100)
-    below = ranked.filter(pl.col("value") < 0).height
+    when, rates = month_text(month=ranked.when), ranked.frame
+    below = rates.filter(pl.col("value") < 0).height
     return [
         mo.md(
-            f"In {month_text(month=when)}, the newest month most economies give,"
-            f" {whole(value=below)} of the {whole(value=ranked.height)} had a"
+            f"In {when}, the newest month most economies give,"
+            f" {whole(value=below)} of the {whole(value=rates.height)} had a"
             " policy rate below inflation."
         ),
         ranked_bars(
-            frame=ranked,
-            measure=Measure(column="value", title="Real policy rate", unit=Unit.SHARE),
+            frame=rates,
+            measure=Measure(
+                column="value", title="Real policy rate", unit=Unit.FINE_SHARE
+            ),
             reference=None,
             titled=Titled(
-                title=f"Real policy rates in {month_text(month=when)}",
+                title=f"Real policy rates in {when}",
                 subtitle="The policy rate less consumer prices' rise on a year before",
             ),
         ),
         table_view(
-            frame=ranked,
-            title=f"Real policy rates in {month_text(month=when)}",
-            units={"value": Unit.SHARE},
+            frame=rates,
+            title=f"Real policy rates in {when}",
+            units={"value": Unit.FINE_SHARE},
         ),
     ]
 
@@ -282,44 +306,43 @@ def _property(*, money: Money, code: str) -> list[object]:
             + property_text(cycle=own, named=names.get(code, code))
         ),
         small_multiples(
-            frame=cycles,
+            frame=cycles.frame,
             measure=Measure(column="index", title="2010 = 100", unit=Unit.TENTHS),
             period=QUARTER,
             columns=4,
             titled=Titled(
                 title="Homes' real prices",
                 subtitle=(
-                    f"The {m.CYCLES} economies of the longest series, 2010 = 100,"
-                    " each on the same scale"
+                    f"{cycles_text(cycles=cycles)}; 2010 = 100, each on the same scale"
                 ),
             ),
         ),
         table_view(
-            frame=cycles, title="Homes' real prices", units={"index": Unit.TENTHS}
+            frame=cycles.frame,
+            title="Homes' real prices",
+            units={"index": Unit.TENTHS},
         ),
     ]
 
 
+def cycles_text(*, cycles: m.Cycles) -> str:
+    # Which economies are drawn, as property_cycles picks them
+    first = f"{', '.join(cycles.leading)}, then the" if cycles.leading else "The"
+    return f"{first} economies of the longest series, {m.CYCLES} in all"
+
+
 def _credit(*, money: Money) -> list[object]:
-    when = m.newest_widest(
-        frame=money.property_.frame, period="quarter", column="credit_gap"
-    )
-    if when is None:
+    ranked = m.credit_gaps_ranked(property_=money.property_.frame)
+    if ranked is None:
         return []
-    gaps = m.ranked(
-        frame=money.property_.frame,
-        period="quarter",
-        column="credit_gap",
-        when=when,
-        excluded=m.PROPERTY_GROUPS,
-    )
+    when, gaps = _quarter(when=ranked.when), ranked.frame
     above = gaps.filter(pl.col("value") >= m.FULL_BUFFER_GAP).height
     return [
         mo.md(
             "## Credit gaps\n\nCredit growing far faster than GDP has come"
             " before banking crises, so the Basel Committee asks for a buffer"
             " of capital once credit as a share of GDP is well above its trend."
-            f" In {_quarter(when=when)}, {whole(value=above)} of the"
+            f" In {when}, {whole(value=above)} of the"
             f" {whole(value=gaps.height)} economies the BIS gives were"
             f" {m.FULL_BUFFER_GAP} points or more above it."
         ),
@@ -330,7 +353,7 @@ def _credit(*, money: Money) -> list[object]:
                 value=m.FULL_BUFFER_GAP, label="The Basel Committee's full buffer"
             ),
             titled=Titled(
-                title=f"Credit-to-GDP gaps in {_quarter(when=when)}",
+                title=f"Credit-to-GDP gaps in {when}",
                 subtitle=(
                     "Credit to households and firms as a share of GDP, less its"
                     " long-run trend"
@@ -339,7 +362,7 @@ def _credit(*, money: Money) -> list[object]:
         ),
         table_view(
             frame=gaps,
-            title=f"Credit-to-GDP gaps in {_quarter(when=when)}",
+            title=f"Credit-to-GDP gaps in {when}",
             units={"value": Unit.TENTHS},
         ),
     ]

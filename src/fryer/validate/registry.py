@@ -20,6 +20,7 @@ from fryer.validate.distribution import (
     StandardDeviation,
 )
 from fryer.validate.formats import TextFormat
+from fryer.validate.parts import PartsWithinWhole
 from fryer.validate.primary_key import PrimaryKeyNotNull, PrimaryKeyUnique
 from fryer.validate.published import (
     PublishedMean,
@@ -99,6 +100,7 @@ VALIDATORS: Mapping[ValidatorName, type[Validator]] = {
         PublishedTotal,
         PublishedMean,
         PublishedValue,
+        PartsWithinWhole,
     )
 }
 

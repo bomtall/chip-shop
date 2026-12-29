@@ -1,10 +1,16 @@
+from dataclasses import replace
+from datetime import date
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
 from fryer.core.keys import ALL_KEY
 from fryer.ui.money import EUROPE, PROPERTY, RATES
 from fryer.ui.world import DEVELOPMENT, EMISSIONS, HEALTH
+from fryer.validate.kinds import identifier_columns
+from fryer.validate.profiler import profile_data
+from fryer.validate.validator import ValidatorName
 from tests.examples.corrupted import Found, judged
 from tests.examples.derived_checks import (
     FIGURES,
@@ -14,6 +20,7 @@ from tests.examples.derived_checks import (
 )
 from tests.examples.golden import (
     declaration,
+    declared_table,
     derived_keys,
     fixtures,
     input_fixtures,
@@ -21,6 +28,8 @@ from tests.examples.golden import (
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from fryer.validate.validator import Check, Subject
 
 # Step 12.5e's aggregates, each one key built from every key of its inputs
 ASSETS = (
@@ -77,13 +86,60 @@ def test_the_example_passes_every_check_against_its_inputs(
     assert measured_nothing(checks=checks, of=FIGURES) == []
 
 
-@pytest.mark.parametrize(
-    "asset",
-    [asset for asset in ASSETS if asset != PROPERTY],
-)
+@pytest.mark.parametrize("asset", ASSETS)
 def test_the_example_brings_the_rows_its_figures_are_of(asset: str) -> None:
     # The base examples' places are synthetic, so hold no row of a real one
     assert any(
         input_fixtures(asset=asset, read=read) != fixtures(asset=read)
         for read in declaration(asset=asset).reads
+    )
+
+
+def _failed(*, subject: Subject, data: pl.LazyFrame) -> set[tuple[str, str | None]]:
+    # The checks the subject's asset fails of data in place of its own rows
+    table = declared_table(asset=subject.asset)
+    checks: list[Check] = derived_checks(
+        subject=replace(
+            subject,
+            data=data,
+            profile=profile_data(
+                data=data, identifiers=identifier_columns(table=table)
+            ),
+        )
+    )
+    return {
+        (check.validator, check.column_name) for check in checks if not check.passed
+    }
+
+
+def test_inflation_written_as_a_share_of_one_is_caught(tmp_path: Path) -> None:
+    # The real data's highest rise, Bulgaria's 547.6 of December 1997, which
+    # as a share of one, 5.476, would be within a bound of a few per cent
+    subject = derived_subject(asset=EUROPE, key=ALL_KEY, location=tmp_path)
+    highest = subject.data.head(1).with_columns(
+        geo=pl.lit("BG"), month=pl.lit(date(1997, 12, 1)), inflation=pl.lit(547.6)
+    )
+    rows = pl.concat([subject.data, highest])
+
+    shared = _failed(subject=subject, data=rows.with_columns(pl.col("inflation") / 100))
+
+    assert (ValidatorName.MAXIMUM, "inflation") not in _failed(
+        subject=subject, data=rows
+    )
+    assert (ValidatorName.MAXIMUM, "inflation") in shared
+
+
+def test_an_aggregate_taken_for_an_economy_is_caught(tmp_path: Path) -> None:
+    # Sub-Saharan Africa, the example's region, made as large as the World
+    subject = derived_subject(asset=DEVELOPMENT, key=ALL_KEY, location=tmp_path)
+    region = pl.col("economy_code") == "ZG"
+    taken = subject.data.with_columns(
+        grouping=pl.col("grouping") & ~region,
+        population=pl.when(region)
+        .then(pl.col("population").max().over("year"))
+        .otherwise(pl.col("population")),
+    )
+
+    assert (ValidatorName.PARTS_WITHIN_WHOLE, "population") in _failed(
+        subject=subject, data=taken
     )

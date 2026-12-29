@@ -63,6 +63,42 @@ class Fit:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SoFar:
+    # The newest year while it is still being filled in, as each country's
+    # figures are added as it reports them: fewer countries have reported it
+    # than the year before
+    year: int
+    countries: int
+    before: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class IncomeSpread:
+    # The spread of each year as whole as it will be, the newest left out
+    # while it is still being reported
+    frame: pl.DataFrame
+    so_far: SoFar | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpreadEnds:
+    # One series of the spread, in its first year and its last
+    series: str
+    first_year: int
+    first: float
+    last_year: int
+    last: float
+
+
+@dataclass(frozen=True, kw_only=True)
+class Counted:
+    # The newest year of under-five mortality as whole as it will be, the
+    # one after it left out while it is still being reported
+    year: int
+    so_far: SoFar | None
+
+
+@dataclass(frozen=True, kw_only=True)
 class Progress:
     # Under-five mortality against the 2030 target
     year: int
@@ -70,9 +106,10 @@ class Progress:
     met: int
     world: float
     # The world's yearly fall since the goals began, and the fall a year it
-    # needs from now to reach the target by 2030, each a share
+    # needs from now to reach the target by 2030, each a share; none needed
+    # is told from 2030 on
     fallen: float
-    needed: float
+    needed: float | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -132,18 +169,36 @@ def years(*, development: pl.LazyFrame) -> tuple[int, ...]:
     )
 
 
+def reported(*, rows: pl.LazyFrame) -> SoFar | None:
+    # Of rows a country's year each: the newest year, while fewer countries
+    # have it than the year before
+    counts = dict(rows.group_by("year").agg(pl.len()).collect().iter_rows())
+    if not counts:
+        return None
+    year = max(counts)
+    countries, before = counts[year], counts.get(year - 1, 0)
+    if countries >= before:
+        return None
+    return SoFar(year=year, countries=countries, before=before)
+
+
+def curve_rows(*, development: pl.LazyFrame) -> pl.LazyFrame:
+    # Each country's year with all three figures the curve is drawn from
+    return development.filter(
+        ~pl.col("grouping"),
+        pl.all_horizontal(
+            pl.col("life_expectancy", "gdp_per_head", "population").is_not_null()
+        ),
+    )
+
+
 def preston(*, development: pl.LazyFrame, year: int, place: str) -> pl.DataFrame:
     # Every economy of the year with all three figures, the one picked
     # apart, drawn over the rest
     picked = pl.col("economy_iso3_code") == place
     return (
-        development.filter(
-            ~pl.col("grouping"),
-            pl.col("year") == year,
-            pl.all_horizontal(
-                pl.col("life_expectancy", "gdp_per_head", "population").is_not_null()
-            ),
-        )
+        curve_rows(development=development)
+        .filter(pl.col("year") == year)
         .select(
             name="economy_name",
             group=pl.when(picked).then("economy_name").otherwise(pl.lit(COUNTRIES)),
@@ -182,15 +237,19 @@ def fit(*, curve: pl.DataFrame) -> Fit | None:
     )
 
 
-def spread(*, development: pl.LazyFrame) -> pl.DataFrame:
+def spread(*, development: pl.LazyFrame) -> IncomeSpread:
     # How many times the GDP per head at the top tenth is the bottom tenth's,
     # each year: of countries, each counted once, and of people, each
-    # country counted by its population, as China and India move the second
+    # country counted by its population, as China and India move the second,
+    # so a year they have not reported yet is left out
     countries = development.filter(
         ~pl.col("grouping"),
         pl.col("gdp_per_head").is_not_null(),
         pl.col("population").is_not_null(),
     )
+    so_far = reported(rows=countries)
+    if so_far is not None:
+        countries = countries.filter(pl.col("year") != so_far.year)
     once = countries.group_by("year").agg(
         ratio=pl.col("gdp_per_head").quantile(TOP, interpolation="linear")
         / pl.col("gdp_per_head").quantile(BOTTOM, interpolation="linear"),
@@ -207,12 +266,29 @@ def spread(*, development: pl.LazyFrame) -> pl.DataFrame:
             series=pl.lit("People"),
         )
     )
-    return (
+    frame = (
         pl.concat([once, weighted])
         .select("year", "series", "ratio")
         .sort("year", "series")
         .collect()
     )
+    return IncomeSpread(frame=frame, so_far=so_far)
+
+
+def spread_ends(*, frame: pl.DataFrame) -> tuple[SpreadEnds, ...]:
+    # Of the spread's frame, each series by name
+    ends = (
+        frame.sort("year")
+        .group_by("series")
+        .agg(
+            first_year=pl.col("year").first(),
+            first=pl.col("ratio").first(),
+            last_year=pl.col("year").last(),
+            last=pl.col("ratio").last(),
+        )
+        .sort("series")
+    )
+    return tuple(SpreadEnds(**row) for row in ends.iter_rows(named=True))
 
 
 def who_code(*, place: str) -> str:
@@ -251,26 +327,34 @@ def under_five_over_time(
     return pl.concat([rates, target.cast({"rate": pl.Float64})]).sort("year", "series")
 
 
-def _countries_of(*, health: pl.LazyFrame, year: int) -> pl.LazyFrame:
+def mortality_series(*, rates: pl.DataFrame, named: str) -> list[str]:
+    # The world and the target first, so each keeps its hue whichever place
+    # is picked, the world among them, then the place, where WHO rates it
+    held = set(rates["series"]) - {WORLD_NAME, TARGET}
+    return [WORLD_NAME, TARGET, *([named] if named in held else [])]
+
+
+def _rated_countries(*, health: pl.LazyFrame) -> pl.LazyFrame:
     return health.filter(
         pl.col("location_type") == "COUNTRY",
         pl.col("sex_code") == BOTH_SEXES,
-        pl.col("year") == year,
         pl.col("under_five_mortality").is_not_null(),
     )
 
 
-def latest_under_five(*, health: pl.LazyFrame) -> int | None:
-    # The newest year a country's rate is given for
-    return (
-        health.filter(
-            pl.col("location_type") == "COUNTRY",
-            pl.col("under_five_mortality").is_not_null(),
-        )
-        .select(pl.col("year").max())
-        .collect()
-        .item()
-    )
+def _countries_of(*, health: pl.LazyFrame, year: int) -> pl.LazyFrame:
+    return _rated_countries(health=health).filter(pl.col("year") == year)
+
+
+def counted_under_five(*, health: pl.LazyFrame) -> Counted | None:
+    # The newest year a country's rate is given for, or the year before it
+    # while that one is still being reported; None of no rate
+    rows = _rated_countries(health=health)
+    newest = rows.select(pl.col("year").max()).collect().item()
+    if newest is None:
+        return None
+    so_far = reported(rows=rows)
+    return Counted(year=newest if so_far is None else newest - 1, so_far=so_far)
 
 
 def furthest_from_target(
@@ -315,7 +399,9 @@ def progress(*, health: pl.LazyFrame, year: int) -> Progress | None:
         met=met,
         world=now,
         fallen=1 - (now / then) ** (1 / (year - GOALS_BEGAN)),
-        needed=1 - (UNDER_FIVE_TARGET / now) ** (1 / (TARGET_YEAR - year)),
+        needed=None
+        if year >= TARGET_YEAR
+        else 1 - (UNDER_FIVE_TARGET / now) ** (1 / (TARGET_YEAR - year)),
     )
 
 

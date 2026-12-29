@@ -1,14 +1,16 @@
-from functools import reduce
-
 import polars as pl
+
+from fryer.derive.joined import side_by_side, with_names
 
 # The World Bank's aggregates of economies, its regions, income groups and
 # other groups, by the code of two letters or digits its Indicators API gives
-# each: the 49 its list of economies, /v2/country, puts in the region
-# Aggregates. An indicator lists them with the economies, and four income
-# groups and Not classified with no code of three letters, so the code of two
-# is what tells them apart. One the World Bank adds is taken for an economy
-# until it is named here
+# each: the 49 the World Development Indicators list, /v2/sources/2/country,
+# of the 79 its list of economies, /v2/country, puts in the region Aggregates
+# for every source. An indicator lists them with the economies, and four
+# income groups and Not classified with no code of three letters, so the code
+# of two is what tells them apart. One the World Bank adds is taken for an
+# economy until it is named here, which the declaration's check of the
+# economies' people against the World's catches if it is a large one
 GROUPINGS = frozenset(
     {
         *("1A", "1W", "4E", "7E", "8S", "B8", "EU", "F2", "OE", "S1", "S2", "S3"),
@@ -56,7 +58,7 @@ def development(  # noqa: PLR0913 - a build takes each input it reads
         "extreme_poverty": extreme_poverty,
         "electricity_access": access_to_electricity,
     }
-    valued = _joined(
+    valued = side_by_side(
         frames=[
             frame.filter(pl.col("value").is_not_null()).select(
                 *BY_ECONOMY, pl.col("value").alias(name)
@@ -65,10 +67,11 @@ def development(  # noqa: PLR0913 - a build takes each input it reads
         ],
         on=BY_ECONOMY,
     )
-    # Named as the indicators name them, so one that named an economy another
-    # way would give it two rows, which its primary key refuses
-    economies = pl.concat([frame.select(ECONOMY) for frame in measures.values()])
-    return valued.join(economies.unique(), on="economy_code", how="left").select(
+    return with_names(
+        valued=valued,
+        names=[frame.select(ECONOMY) for frame in measures.values()],
+        on="economy_code",
+    ).select(
         *ECONOMY,
         grouping=pl.col("economy_code").is_in(GROUPINGS),
         year="year",
@@ -92,7 +95,7 @@ def health(
             pl.col("dim3_code") == EVERY_HOUSEHOLD
         ),
     }
-    return _joined(
+    return side_by_side(
         frames=[
             frame.filter(pl.col("value").is_not_null()).select(
                 "location_type",
@@ -116,11 +119,4 @@ def emissions(*, co2_and_greenhouse_gas_emissions: pl.LazyFrame) -> pl.LazyFrame
         grouping=pl.col("iso_code").is_null() & (pl.col("country") != UNCODED_COUNTRY),
         year="year",
         **{name: name for name in EMISSIONS},
-    )
-
-
-def _joined(*, frames: list[pl.LazyFrame], on: tuple[str, ...]) -> pl.LazyFrame:
-    return reduce(
-        lambda left, right: left.join(right, on=on, how="full", coalesce=True),
-        frames,
     )

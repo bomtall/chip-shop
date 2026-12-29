@@ -69,6 +69,7 @@ class ValidatorName(StrEnum):
     PUBLISHED_TOTAL = auto()
     PUBLISHED_MEAN = auto()
     PUBLISHED_VALUE = auto()
+    PARTS_WITHIN_WHOLE = auto()
 
 
 class Check(FrozenModel):

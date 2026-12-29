@@ -5,23 +5,31 @@ import polars as pl
 import pytest
 
 from fryer.cli.checkout import DATASETS
+from fryer.store.exported import exported
+from fryer.store.interface import StoreError
 from fryer.ui import world as w
 from fryer.ui.published import Outcome
+from fryer.ui.snapshot import newest_snapshot, published
 from fryer.ui.world_page import (
+    ASSETS,
     NO_MAP,
     TITLE,
     World,
     numbers_text,
     place_picker,
+    progress_text,
     reported_so_far,
+    spread_text,
     world,
     world_page,
     year_picker,
 )
+from tests.examples.golden import declaration
+from tests.ui.dashboard_space import without_objects
 from tests.ui.international_space import world_space
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
-from tests.ui.test_world import DEVELOPMENT, HEALTH, emissions_frame
+from tests.ui.test_world import DEVELOPMENT, HEALTH, NEWEST, emissions_frame
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -125,8 +133,26 @@ def test_a_year_in_numbers_says_what_it_has() -> None:
     text = numbers_text(numbers=numbers)
 
     assert text.startswith("## Synthetic in 2024")
+    assert "the fertility rate" not in text
     assert "life expectancy at birth was 70.2 years, GDP per head was 1,234" in text
     assert "50.0% had electricity. 10.0% lived on less than $3 a day in 2022" in text
+
+
+def test_fertility_is_said_as_births_per_woman_at_the_year_s_rates() -> None:
+    numbers = w.InNumbers(
+        name="Synthetic",
+        year=2024,
+        life_expectancy=None,
+        gdp_per_head=None,
+        fertility_rate=2.34,
+        electricity_access=None,
+        extreme_poverty=None,
+        poverty_year=None,
+    )
+
+    assert numbers_text(numbers=numbers).endswith(
+        "In 2024, the fertility rate was 2.3 births per woman at that year's rates."
+    )
 
 
 def test_a_year_without_figures_says_so() -> None:
@@ -214,7 +240,7 @@ def test_a_newest_year_fewer_countries_have_reported_says_so(
 
     drawn = _page(panels=_with(panels=panels, development=development), asked=Address())
 
-    said = reported_so_far(year=2024, countries=reported, before=3)
+    said = reported_so_far(so_far=w.SoFar(year=2024, countries=reported, before=3))
     assert (f"{said}." in read(drawn=drawn)) is partial
     subtitle = chart_specs(drawn=drawn)["Life expectancy against GDP per head in 2024"][
         "title"
@@ -223,10 +249,123 @@ def test_a_newest_year_fewer_countries_have_reported_says_so(
 
 
 def test_a_year_still_being_reported_says_how_many_countries_have() -> None:
-    assert reported_so_far(year=2024, countries=150, before=180) == (
-        "2024 holds only the 150 countries that have reported both so far,"
-        " against 180 in 2023"
+    so_far = w.SoFar(year=2024, countries=150, before=180)
+
+    assert reported_so_far(so_far=so_far) == (
+        "2024 holds only the 150 countries reported so far, against 180 in 2023"
     )
+
+
+def test_a_newest_year_still_being_reported_is_said_and_left_out_of_the_spread(
+    panels: World,
+) -> None:
+    # The example's 2024 as 2023 too, and two of its three countries in 2024
+    frame = panels.development.frame.filter(pl.col("year") == NEWEST)
+    development = pl.concat(
+        [
+            frame.with_columns(year=pl.lit(2023, dtype=pl.Int64)),
+            frame.filter(
+                pl.col("grouping") | pl.col("economy_iso3_code").is_in(["QMA", "QNA"])
+            ),
+        ]
+    )
+
+    drawn = _page(panels=_with(panels=panels, development=development), asked=Address())
+
+    said = reported_so_far(so_far=w.SoFar(year=2024, countries=2, before=3))
+    assert f"{said}, so it is left out." in read(drawn=drawn)
+    spread = chart_specs(drawn=drawn)["How far apart incomes are"]
+    drawn_years = spread["datasets"][spread["data"]["name"]]
+    assert {row["year"] for row in drawn_years} == {2023}
+
+
+def test_a_newest_year_of_child_mortality_still_being_reported_is_said(
+    panels: World,
+) -> None:
+    # One country of three has reported 2025
+    later = HEALTH.filter(
+        pl.col("location_code") == "QMA", pl.col("year") == NEWEST
+    ).with_columns(year=pl.lit(NEWEST + 1, dtype=pl.Int64))
+    health = pl.concat([HEALTH, later])
+
+    page = _drawn(panels=_with(panels=panels, health=health), asked=Address())
+
+    said = reported_so_far(so_far=w.SoFar(year=2025, countries=1, before=3))
+    assert f"{said}, so 2024 is the newest year counted and ranked." in page
+    assert "Furthest from the target in 2024" in page
+    assert "In 2024, 2 of the 3 countries WHO gives a rate for" in page
+
+
+def test_the_spread_is_compared_from_its_first_year_to_its_last() -> None:
+    ends = w.SpreadEnds(
+        series="Countries", first_year=1990, first=30.25, last_year=2024, last=20.0
+    )
+
+    assert spread_text(ends=ends) == (
+        "Counting countries, the top tenth's GDP per head was 30.2 times the"
+        " bottom tenth's in 1990 and 20.0 times in 2024: the gap narrowed."
+    )
+    assert spread_text(ends=replace(ends, last=31.0)).endswith("did not narrow.")
+
+
+def test_a_spread_of_one_year_is_not_compared() -> None:
+    ends = w.SpreadEnds(
+        series="People", first_year=2024, first=12.0, last_year=2024, last=12.0
+    )
+
+    assert spread_text(ends=ends) == (
+        "Counting people, the top tenth's GDP per head was 12.0 times the"
+        " bottom tenth's in 2024."
+    )
+
+
+def test_progress_needs_no_fall_once_the_target_s_year_is_told() -> None:
+    progress = w.Progress(
+        year=w.TARGET_YEAR, countries=3, met=2, world=30.0, fallen=0.04, needed=None
+    )
+
+    text = progress_text(progress=progress)
+
+    assert text.endswith("fell by 4.0% a year from 2015.")
+    assert "would have to fall" not in text
+
+
+@pytest.mark.parametrize("place", [w.WORLD, "QMA"])
+def test_the_world_and_the_target_keep_their_hues_whichever_place_is_picked(
+    panels: World, place: str
+) -> None:
+    drawn = _page(
+        panels=_with(panels=panels, health=HEALTH), asked=Address(place=place)
+    )
+
+    lines = chart_specs(drawn=drawn)["Deaths before the age of five"]
+
+    domain = lines["encoding"]["color"]["scale"]["domain"]
+    assert domain[:2] == [w.WORLD_NAME, w.TARGET]
+
+
+def test_the_page_reads_its_aggregates_and_never_what_they_are_built_from(
+    space: Path, tmp_path: Path
+) -> None:
+    # The space again, without the objects of anything but the three panels,
+    # the World Bank's, WHO's and Our World in Data's among them, so a read of
+    # any would fail
+    root = without_objects(space=space, kept=ASSETS, to=tmp_path / "space")
+    found = exported(root=root)
+    snapshot = newest_snapshot(exported=found)
+    assert snapshot is not None
+    inputs = {each for asset in ASSETS for each in declaration(asset=asset).reads}
+    for each in inputs:
+        with pytest.raises(StoreError):
+            published(root=root, exported=found, snapshot=snapshot, asset=each)
+
+    kept = world(root=root, datasets=DATASETS)
+
+    assert kept is not None
+    page = _drawn(panels=kept, asked=Address(place="QMA", year="2024"))
+    assert "Synthetic Economy A in 2024" in page
+    assert "Life expectancy against GDP per head in 2024" in page
+    assert "Furthest from the target in 2024" in page
 
 
 def test_an_older_year_is_never_said_to_be_still_reported(panels: World) -> None:
@@ -245,7 +384,8 @@ def test_an_older_year_is_never_said_to_be_still_reported(panels: World) -> None
         _with(panels=panels, development=development), years=("2024", "2023")
     )
 
-    page = _drawn(panels=shown, asked=Address(year="2023"))
+    drawn = _page(panels=shown, asked=Address(year="2023"))
 
-    assert "Life expectancy against GDP per head in 2023" in page
-    assert "reported both so far" not in page
+    curve = chart_specs(drawn=drawn)["Life expectancy against GDP per head in 2023"]
+    assert "reported so far" not in curve["title"]["subtitle"]
+    assert "2023 holds only" not in read(drawn=drawn)
