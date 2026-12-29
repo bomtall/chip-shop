@@ -1,20 +1,24 @@
 import html
 import importlib.util
+import json
 import os
+import shutil
 import socket
 import sys
 import time
 from contextlib import contextmanager
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import httpx
 
 from fryer.cli.checkout import CONSOLE
 from fryer.cli.console import HOST, Console, start_console
+from fryer.store.exported import exported
 from fryer.store.ledger import Ledger
 from fryer.store.lookup import ACCESS_CLASS
+from fryer.ui.snapshot import newest_snapshot
 from tests.store.sample_export import SECOND, sample_rows
 
 if TYPE_CHECKING:
@@ -24,11 +28,14 @@ if TYPE_CHECKING:
     import marimo as mo
     import pytest
 
+    from fryer.core.declaration import AssetName
     from fryer.core.ids import RunId
     from fryer.store.ledger_export import Row
 
 # A server starts in a few seconds; a page that takes far longer is broken
 TRIES, PAUSE = 300, 0.1
+# What marimo writes each chart's Vega-Lite spec into, as a JSON string of it
+SPEC = "data-data='"
 
 
 class Page(StrEnum):
@@ -44,6 +51,7 @@ class Page(StrEnum):
     LOOKUP = "lookup.py"
     # The subject dashboards, in a folder of their own within the console's
     HOUSE_PRICES = "dashboards/house_prices.py"
+    CRIME = "dashboards/crime.py"
 
 
 def sample_space(*, folder: Path) -> Path:
@@ -66,9 +74,38 @@ def exported_space(*, folder: Path, rows: Sequence[Row], run: RunId) -> Path:
     return root
 
 
+def shown_only(*, space: Path, folder: Path, assets: Sequence[AssetName]) -> Path:
+    # The space again, in folder, without the objects of every asset of its
+    # newest snapshot but those a page shows, so a page that read any other
+    # would fail
+    snapshot = newest_snapshot(exported=exported(root=space))
+    assert snapshot is not None
+    shown = {content for asset in assets for content in snapshot.keys[asset].values()}
+    unshown = {
+        content for keys in snapshot.keys.values() for content in keys.values()
+    } - shown
+    return shutil.copytree(
+        space,
+        folder / "space",
+        symlinks=True,
+        ignore=shutil.ignore_patterns(*unshown),
+    )
+
+
 def read(*, drawn: mo.Html) -> str:
     # As a person reads it, each character reference read back
     return html.unescape(drawn.text)
+
+
+def chart_specs(*, drawn: mo.Html) -> dict[str, dict[str, Any]]:
+    # Each chart's spec by its title, read from the page as marimo writes it,
+    # each quote within the attribute escaped
+    chunks = drawn.text.split(SPEC)[1:]
+    specs = [
+        json.loads(json.loads(html.unescape(chunk.partition("'")[0])))
+        for chunk in chunks
+    ]
+    return {spec["title"]["text"]: spec for spec in specs}
 
 
 def page_text(*, page: Page, root: Path, monkeypatch: pytest.MonkeyPatch) -> str:

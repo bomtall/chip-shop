@@ -18,7 +18,14 @@ from fryer.ui.dashboard import (
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Compared, Outcome, compared
 from fryer.ui.snapshot import Published
-from fryer.ui.written import figure_text, fine_percent, percent, pounds, whole
+from fryer.ui.written import (
+    count_of,
+    figure_text,
+    fine_percent,
+    percent,
+    pounds,
+    whole,
+)
 from tests.cli.fixture import SALES
 from tests.examples.golden import declaration
 from tests.store.sample_export import sample_time, synthetic_hash
@@ -72,7 +79,7 @@ def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> N
         asset=BY_REGION,
         keys={"2024": CONTENT},
         frame=pl.LazyFrame(),
-        read={SALES: ("2024",)},
+        built_from={"2024": {SALES: ("2024",)}},
     )
     fresh = AssetFreshness(
         asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)
@@ -181,3 +188,12 @@ def test_numbers_are_written_as_people_read_them() -> None:
     assert figure_text(value=0.149779) == "0.1498"
     # Never in powers of ten, as four significant digits would write it
     assert figure_text(value=104_153.742) == "104,154"
+
+
+@pytest.mark.parametrize(
+    ("value", "written"), [(0, "0 months"), (1, "1 month"), (1_200, "1,200 months")]
+)
+def test_a_count_of_one_is_written_with_its_noun_as_it_is_of_one(
+    value: int, written: str
+) -> None:
+    assert count_of(value=value, noun="month") == written

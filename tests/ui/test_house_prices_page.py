@@ -1,8 +1,5 @@
-import html
-import json
-import shutil
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -26,7 +23,14 @@ from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from tests.cli.fixture import SALES
 from tests.ui.house_prices_space import SOLD, house_prices_space
-from tests.ui.space import Page, page_text, read, sample_space
+from tests.ui.space import (
+    Page,
+    chart_specs,
+    page_text,
+    read,
+    sample_space,
+    shown_only,
+)
 from tests.ui.test_dashboard import Address
 
 if TYPE_CHECKING:
@@ -39,8 +43,6 @@ NEWEST = max(SOLD)
 # The region the directory example places English postcodes in, whose code
 # sorts before England and Wales's name
 PLACED = "E12999001"
-# What marimo writes each chart's Vega-Lite spec into, as a JSON string of it
-SPEC = "data-data='"
 
 
 @pytest.fixture(scope="module")
@@ -66,17 +68,6 @@ def _drawn(*, house: HousePrices | None, asked: Address) -> mo.Html:
         region=region_picker(house=house, params=asked),
         year=year_picker(house=house, params=asked),
     )
-
-
-def _specs(*, drawn: mo.Html) -> dict[str, dict[str, Any]]:
-    # Each chart's spec by its title, read from the page as marimo writes it,
-    # each quote within the attribute escaped
-    chunks = drawn.text.split(SPEC)[1:]
-    specs = [
-        json.loads(json.loads(html.unescape(chunk.partition("'")[0])))
-        for chunk in chunks
-    ]
-    return {spec["title"]["text"]: spec for spec in specs}
 
 
 def test_a_space_without_the_aggregates_has_no_house_prices(tmp_path: Path) -> None:
@@ -220,7 +211,7 @@ def test_the_yearly_medians_keep_their_colours_and_say_the_newest_is_partial(
 ) -> None:
     house = house_prices(root=space, datasets=DATASETS)
 
-    specs = _specs(drawn=_drawn(house=house, asked=Address(region=PLACED)))
+    specs = chart_specs(drawn=_drawn(house=house, asked=Address(region=PLACED)))
 
     yearly = specs["Median price each year"]
     assert yearly["encoding"]["color"]["scale"]["domain"] == [
@@ -241,7 +232,7 @@ def test_the_map_and_the_bands_of_the_newest_year_say_it_is_partial(
 ) -> None:
     house = house_prices(root=space, datasets=DATASETS)
 
-    specs = _specs(drawn=_drawn(house=house, asked=Address(year=year)))
+    specs = chart_specs(drawn=_drawn(house=house, asked=Address(year=year)))
 
     said = registered_so_far(newest=int(NEWEST))
     for title in (f"Median price by region in {year}", f"Prices paid in {year}"):
@@ -253,23 +244,12 @@ def test_the_page_reads_the_aggregates_and_never_the_sales_they_count(
 ) -> None:
     # The space again, without the objects of what the page does not show,
     # the sales and the directory among them, so a read of any would fail
-    found = exported(root=space)
+    root = shown_only(
+        space=space, folder=tmp_path, assets=(BY_REGION, BY_BAND, REGIONS)
+    )
+    found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     assert snapshot is not None
-    shown = {
-        content
-        for asset in (BY_REGION, BY_BAND, REGIONS)
-        for content in snapshot.keys[asset].values()
-    }
-    unshown = {
-        content for keys in snapshot.keys.values() for content in keys.values()
-    } - shown
-    root = shutil.copytree(
-        space,
-        tmp_path / "space",
-        symlinks=True,
-        ignore=shutil.ignore_patterns(*unshown),
-    )
     with pytest.raises(StoreError):
         published(root=root, exported=found, snapshot=snapshot, asset=SALES)
 

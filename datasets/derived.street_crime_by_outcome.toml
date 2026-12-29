@@ -1,0 +1,94 @@
+name = "derived.street_crime_by_outcome"
+description = "Crimes reported to the police in England and Wales counted per year, region of England, and Wales, crime type and outcome as first published, each placed by its LSOA in the newest ONS Postcode Directory, one key per year."
+licence = "OGL-3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0. Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right. Contains Royal Mail data © Royal Mail copyright and database right. Contains GeoPlace data © Local Government Information House Limited copyright and database right."
+build = "fryer.derive.crime:by_outcome"
+
+# Each year's months by the newest directory, as derived.street_crime_by_region
+# reads them
+[reads]
+"police.street_crime" = "rollup"
+"ons.postcode_directory" = "latest"
+
+# Only the crimes with an outcome, so no count adds up to the rows it was
+# built from: anti-social behaviour has none, nor has a crime of a force that
+# publishes none, as British Transport Police and Northern Ireland's do not
+[table]
+primary_key = ["year", "region_code", "crime_type", "last_outcome_category"]
+
+# The year, the key's, which the rows of several keys are told apart by
+[table.columns.year]
+dtype = "i64"
+
+# A region of England, or Wales, by its GSS code
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+
+# The label of police.street_crime, which judges it
+[table.columns.crime_type]
+dtype = "str"
+
+# The outcome as police.uk first published the crime's month, a month or so
+# after it, which later archives update but no key reads
+[table.columns.last_outcome_category]
+dtype = "str"
+
+[table.columns.crimes]
+dtype = "i64"
+
+# No count of it adds up to the rows it was built from, so rows_conserved,
+# which its siblings are judged by, cannot judge it, and nothing is published
+# of outcomes as first published to set it against. Instead each outcome must
+# be one of police.uk's categories, as its API documents them at
+# https://data.police.uk/docs/method/outcomes-at-location/, as its street
+# files write the penalty notice, without "a", and as they wrote seven of
+# them until March 2014, the last seven: so a reader giving a crime with no
+# outcome an empty one rather than none, which would count anti-social
+# behaviour here, fails the key, as does a category police.uk adds, until the
+# dashboard places it in a group of outcomes. The street files of each
+# archive's own month, read for every quarter from December 2013 to
+# September 2025 and for January to May 2014, gave 33 of them, the older
+# seven only to March 2014, and court results, but "Court result
+# unavailable", only to June 2019; the real data, November 2025 to October
+# 2026, gave 14
+[[table.validators]]
+name = "allowed_values"
+params = { column = "last_outcome_category", allowed = [
+    "Under investigation",
+    "Investigation complete; no suspect identified",
+    "Unable to prosecute suspect",
+    "Suspect charged",
+    "Suspect charged as part of another case",
+    "Awaiting court outcome",
+    "Court result unavailable",
+    "Court case unable to proceed",
+    "Defendant sent to Crown Court",
+    "Defendant found not guilty",
+    "Offender sent to prison",
+    "Offender given suspended prison sentence",
+    "Offender given community sentence",
+    "Offender fined",
+    "Offender ordered to pay compensation",
+    "Offender given conditional discharge",
+    "Offender given absolute discharge",
+    "Offender deprived of property",
+    "Offender otherwise dealt with",
+    "Local resolution",
+    "Offender given a caution",
+    "Offender given a penalty notice",
+    "Offender given penalty notice",
+    "Offender given a drugs possession warning",
+    "Formal action is not in the public interest",
+    "Further action is not in the public interest",
+    "Further investigation is not in the public interest",
+    "Action to be taken by another organisation",
+    "Status update unavailable",
+    "No further action at this time",
+    "Offender imprisoned",
+    "Offender given community penalty",
+    "Offender sentenced as part of another case",
+    "Suspect sent to Crown Court",
+    "Suspect found not guilty",
+    "Offender required to pay compensation",
+] }

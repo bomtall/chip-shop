@@ -6,11 +6,13 @@ import pytest
 
 from fryer.ui.areas import Area
 from fryer.ui.charts import (
+    BAR_ROW,
     CATEGORICAL,
     DIVERGING,
     FONT,
     GRID,
     INK,
+    LEGEND_COLUMNS,
     OTHER,
     SEQUENTIAL,
     ChartError,
@@ -19,6 +21,7 @@ from fryer.ui.charts import (
     Unit,
     area_map,
     band_bars,
+    category_bars,
     monthly_lines,
     series_scale,
     yearly_lines,
@@ -229,3 +232,51 @@ def test_an_area_map_shades_the_areas_valued_over_grey_outlines_of_all() -> None
         "properties.median",
     ]
     assert shaded["projection"] == {"type": "mercator"}
+
+
+def test_category_bars_run_across_in_the_frame_s_order() -> None:
+    frame = pl.DataFrame(
+        {"category": ["Second", "First"], "series": ["Sales"] * 2, "sales": [9, -2]}
+    )
+
+    spec = category_bars(
+        frame=frame, category="Region", series=["Sales"], measure=SALES, titled=TITLED
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert encoding["y"]["sort"] == ["Second", "First"]
+    assert encoding["x"]["field"] == "sales"
+    assert encoding["x"]["axis"] == {"format": "~s", "grid": True, "tickCount": 6}
+    assert encoding["color"]["legend"] is None
+    assert spec["mark"] == {"type": "bar"}
+    assert spec["height"] == {"step": BAR_ROW}
+    assert [(each["field"], each["title"]) for each in encoding["tooltip"]] == [
+        ("category", "Region"),
+        ("sales", "Sales"),
+    ]
+
+
+def test_category_bars_stack_their_series_square_ended_with_a_legend() -> None:
+    frame = pl.DataFrame(
+        {
+            "category": ["Burglary", "Burglary"],
+            "series": ["Charged", "Not charged"],
+            "share": [0.25, 0.75],
+        }
+    )
+
+    spec = category_bars(
+        frame=frame,
+        category="Crime type",
+        series=["Charged", "Not charged"],
+        measure=SHARE,
+        titled=TITLED,
+    ).to_dict()
+
+    assert spec["mark"]["cornerRadiusEnd"] == 0
+    assert spec["encoding"]["color"]["legend"] == {"columns": LEGEND_COLUMNS}
+    assert [each["field"] for each in spec["encoding"]["tooltip"]] == [
+        "category",
+        "series",
+        "share",
+    ]

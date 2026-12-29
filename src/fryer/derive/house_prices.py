@@ -1,11 +1,7 @@
 import polars as pl
 
-# England's nine regions by their GSS codes, and Wales by its country's, as
-# it has no regions: the areas the ONS gives median prices for
-REGION = "region_code"
-# The directory gives a postcode outside England's regions a pseudo region,
-# W99999999 in Wales, which names no area, so its country's code stands in
-PSEUDO_SUFFIX = "99999999"
+from fryer.derive.regions import REGION, region_of
+
 # The width of a price band, in pounds
 BAND = 1_000
 
@@ -68,12 +64,5 @@ def _placed(
     # reads. A sale whose postcode is missing, not in the directory, or with no
     # grid reference, and so in no region, is left out, which the declaration
     # bounds by the share of sales it may lose
-    region = pl.col("region_code")
-    regions = postcode_directory.select(
-        "postcode",
-        pl.when(region.str.ends_with(PSEUDO_SUFFIX))
-        .then(pl.col("country_code"))
-        .otherwise(region)
-        .alias(REGION),
-    ).drop_nulls()
+    regions = postcode_directory.select("postcode", region_of()).drop_nulls()
     return price_paid.join(regions, on="postcode", how="inner")

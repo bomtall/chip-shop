@@ -28,11 +28,12 @@ class Snapshot:
 @dataclass(frozen=True, kw_only=True)
 class Published:
     # An asset as the snapshot holds it, every key as one frame read from the
-    # tree by content, and the keys of each asset its keys were built from
+    # tree by content, and, of each of its keys, the keys of each asset it
+    # was built from
     asset: AssetName
     keys: Mapping[Key, ContentHash]
     frame: pl.LazyFrame
-    read: Mapping[AssetName, tuple[Key, ...]]
+    built_from: Mapping[Key, Mapping[AssetName, tuple[Key, ...]]]
 
 
 def newest_snapshot(*, exported: Exported) -> Snapshot | None:
@@ -61,23 +62,38 @@ def published(
             asset=asset,
             scans={key: objects.scan(content=content) for key, content in keys.items()},
         ),
-        read=_read(exported=exported, asset=asset, keys=keys),
+        built_from=_built_from(exported=exported, asset=asset, keys=keys),
     )
 
 
-def _read(
+def read_of(*, published: Published) -> dict[AssetName, tuple[Key, ...]]:
+    # The keys of each asset any of its keys was built from
+    read: dict[AssetName, set[Key]] = {}
+    for inputs in published.built_from.values():
+        for asset, keys in inputs.items():
+            read.setdefault(asset, set()).update(keys)
+    return {each: tuple(sorted(read[each])) for each in sorted(read)}
+
+
+def _built_from(
     *, exported: Exported, asset: AssetName, keys: Mapping[Key, ContentHash]
-) -> dict[AssetName, tuple[Key, ...]]:
+) -> dict[Key, dict[AssetName, tuple[Key, ...]]]:
     # By the ledger's versions of the content readers see, as the data graph
     # draws its edges: what each was built from, which the declarations,
-    # changed since, may not say
+    # changed since, may not say. A key whose version readers see is an
+    # older one, as when a check holds the newest, was built from what that
+    # one read
     built = {
-        version.data_id
+        version.data_id: version.key
         for version in exported.versions
         if version.asset == asset and keys.get(version.key) == version.content_hash
     }
-    read: dict[AssetName, set[Key]] = {}
+    read: dict[Key, dict[AssetName, set[Key]]] = {}
     for row in exported.inputs:
         if row.data_id in built:
-            read.setdefault(row.input_asset, set()).add(row.input_key)
-    return {each: tuple(sorted(read[each])) for each in sorted(read)}
+            inputs = read.setdefault(built[row.data_id], {})
+            inputs.setdefault(row.input_asset, set()).add(row.input_key)
+    return {
+        key: {each: tuple(sorted(inputs[each])) for each in sorted(inputs)}
+        for key, inputs in sorted(read.items())
+    }
