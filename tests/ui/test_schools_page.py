@@ -1,3 +1,4 @@
+import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -6,10 +7,13 @@ import pytest
 
 from fryer.cli.checkout import DATASETS
 from fryer.derive.schools import Headline, Sector, percentile_of
+from fryer.store.exported import exported
+from fryer.store.interface import StoreError
 from fryer.ui.areas import OUTLINES, REGIONS
 from fryer.ui.published import Outcome
-from fryer.ui.schools import BY_AREA, PERCENTILES, SchoolInYear, year_label
+from fryer.ui.schools import BY_AREA, PERCENTILES, RESULTS, SchoolInYear, year_label
 from fryer.ui.schools_page import (
+    SMALL,
     TITLE,
     Picked,
     Schools,
@@ -17,6 +21,7 @@ from fryer.ui.schools_page import (
     council_picker,
     measure_picker,
     persistence_text,
+    provisional_text,
     regions_text,
     school_picker,
     school_text,
@@ -24,6 +29,8 @@ from fryer.ui.schools_page import (
     schools_view,
     year_picker,
 )
+from fryer.ui.snapshot import newest_snapshot, published
+from fryer.validate.published import Condition
 from tests.ui.schools_space import schools_space
 from tests.ui.space import Page, chart_specs, page_text, read, sample_space
 from tests.ui.test_dashboard import Address
@@ -38,6 +45,11 @@ if TYPE_CHECKING:
 COUNCIL = "E10999001"
 # Its highest ranked school, open in every year of the example
 FIRST = "999101"
+# The region the directory example places the council in, named by its code
+REGION = "E12999001"
+# What the page says after a title or a line of the example's newest year,
+# whose figures are provisional
+PROVISIONAL = f"; {provisional_text(years=(NEWEST,))}"
 
 
 @pytest.fixture(scope="module")
@@ -78,6 +90,8 @@ FOUND = SchoolInYear(
     value=51.25,
     percentile=0.8,
     ranked=3_000,
+    beaten=2_399,
+    tied=1,
 )
 
 
@@ -151,9 +165,9 @@ def test_the_page_follows_the_school_picked_from_the_aggregates(
     assert page.count(f"<td>{Outcome.WITHIN}</td>") == len(view.compared)
     # A score as declared, and a share of pupils as one, each with its range
     assert "<td>46.2</td>" in page
-    assert "<td>45.2 to 47.2</td>" in page
+    assert "<td>45.3 to 47.1</td>" in page
     assert "<td>46.30%</td>" in page
-    assert "<td>45.30% to 47.30%</td>" in page
+    assert "<td>45.40% to 47.20%</td>" in page
     assert "Licence: OGL-3.0." in page
 
 
@@ -183,8 +197,15 @@ def test_a_snapshot_without_the_outlines_draws_no_map(view: Schools) -> None:
 @pytest.mark.parametrize(
     ("changed", "said"),
     [
-        ({}, "Its Attainment 8 was 51.2, above 80.0% of the 3,000 schools ranked"),
-        ({}, "It had 120 pupils at the end of key stage 4, by the final figures."),
+        (
+            {},
+            (
+                "Its Attainment 8 was 51.2, at a percentile of 80.0% among the 3,000"
+                " schools ranked on it that year: it did better than 2,399 of them,"
+                " and as well as 1 besides itself."
+            ),
+        ),
+        ({}, "Community school. It had 120 pupils at the end of key stage 4."),
         (
             {"sector": Sector.SPECIAL},
             "It is not ranked: only state-funded mainstream schools are ranked",
@@ -198,7 +219,14 @@ def test_a_snapshot_without_the_outlines_draws_no_map(view: Schools) -> None:
             "No school's Attainment 8 is published for 2025/26.",
         ),
         ({"region": None}, "In Example County, of the type"),
-        ({"provisional": True}, "by the provisional figures"),
+        (
+            {"provisional": True},
+            "Community school. 2025/26's figures are provisional, to be revised.",
+        ),
+        (
+            {"provisional": True, "pupils": None},
+            "Community school. 2025/26's figures are provisional, to be revised.",
+        ),
         ({"pupils": None}, "Example County, in North East, of the type"),
     ],
 )
@@ -212,6 +240,7 @@ def test_a_school_s_year_is_said_as_its_figures_allow(
     assert text.startswith("## Example School 1 in 2025/26\n\n")
     assert said in text
     assert ("It had 120 pupils" in text) == ("pupils" not in changed)
+    assert ("provisional" in text) == ("provisional" in changed)
 
 
 def test_regions_are_said_from_highest_to_lowest() -> None:
@@ -237,7 +266,10 @@ def test_ranks_followed_through_years_are_listed_with_their_fifths(
 
     # Of one school alone, there is no correlation to give
     assert "2023/24 to 2024/25: of 2 schools, their percentiles correlated" in text
-    assert "2024/25 to 2025/26: of 1 schools, 0.0% stayed in the same fifth." in text
+    assert (
+        f"2024/25 to 2025/26: of 1 schools, 0.0% stayed in the same fifth{PROVISIONAL}."
+        in text
+    )
     # No pair ends in 2023/24, so the newest is shown
     assert "Where the schools of each fifth in 2024/25 were in 2025/26" in text
     assert "<td>&#8212;</td>" in text
@@ -254,6 +286,8 @@ def test_the_caveats_say_what_the_years_shown_lack(view: Schools) -> None:
     assert "provisional" not in text
     assert "1 special and 0 independent schools" in text
     assert "1 mainstream schools have no Attainment 8 that year." in text
+    # However many pupils a school ranked has
+    assert SMALL in text
 
 
 def test_the_dashboard_runs_as_marimo_runs_it(
@@ -283,14 +317,107 @@ def test_years_with_every_measure_need_no_word_on_what_they_lack(
 def test_a_year_of_provisional_figures_says_so_wherever_it_is_drawn(
     view: Schools, year: str, *, provisional: bool
 ) -> None:
+    # Of the year picked: the schools ranked, the school's own year, the
+    # regions mapped and both their tables, and the fifths followed into it
     drawn = _drawn(view=view, asked=Address(year=year))
-
-    said = ", by the provisional figures, to be revised"
-    assert (f"schools were ranked on Attainment 8{said}." in read(drawn=drawn)) is (
-        provisional
-    )
+    page = read(drawn=drawn)
     label = year_label(year=int(year))
+
+    assert (f"ranked on Attainment 8{PROVISIONAL}." in page) is provisional
+    own = f"Community school. {provisional_text(years=(NEWEST,))}."
+    assert (own in page) is provisional
     subtitle = chart_specs(drawn=drawn)[f"Attainment 8 by region in {label}"]["title"][
         "subtitle"
     ]
-    assert subtitle.endswith(said) is provisional
+    assert subtitle.endswith(PROVISIONAL) is provisional
+    assert (f"by region in {label}{PROVISIONAL}" in page) is provisional
+    assert (f"by council in {label}, in {REGION}{PROVISIONAL}" in page) is provisional
+    assert (f"were in {label}{PROVISIONAL}:" in page) is provisional
+
+
+def test_figures_over_the_years_say_which_are_provisional(view: Schools) -> None:
+    # The school's percentile and its figures each year, and each pair of
+    # years followed, whichever year is picked; the 2025/26 figures checked
+    drawn = _drawn(view=view, asked=Address(year="2024"))
+    page = read(drawn=drawn)
+    path = chart_specs(drawn=drawn)["Attainment 8: the school's percentile each year"]
+
+    assert path["title"]["subtitle"].endswith(PROVISIONAL)
+    assert f"The school's figures each year{PROVISIONAL}" in page
+    assert (
+        "2024/25 to 2025/26: of 3 schools, their percentiles correlated at 0.87, and"
+        f" 33.3% stayed in the same fifth{PROVISIONAL}." in page
+    )
+    assert "and 66.7% stayed in the same fifth." in page
+    newest = Condition(column="year", value=str(NEWEST))
+    labels = [each.figure.label for each in view.compared]
+    of_newest = [
+        each.figure.label for each in view.compared if newest in each.figure.where
+    ]
+    assert of_newest
+    assert all("provisional" in each for each in of_newest)
+    assert all(f"<td>{each}</td>" in page for each in labels)
+    assert sum("provisional" in each for each in labels) == len(of_newest)
+
+
+@pytest.mark.parametrize(
+    ("school", "said"),
+    [
+        (
+            FIRST,
+            (
+                "at a percentile of 83.3% among the 3 schools ranked on it that"
+                " year: it did better than 2 of them, and as well as 0 besides itself."
+            ),
+        ),
+        # Tied with the third school, whose percentile is its own
+        (
+            "999102",
+            (
+                "at a percentile of 33.3% among the 3 schools ranked on it that"
+                " year: it did better than 0 of them, and as well as 1 besides itself."
+            ),
+        ),
+    ],
+)
+def test_a_school_s_percentile_is_said_beside_the_schools_it_did_better_than(
+    view: Schools, school: str, said: str
+) -> None:
+    page = _page(view=view, asked=Address(school=school))
+
+    assert said in page
+
+
+def test_the_page_reads_the_aggregates_and_never_the_results_they_rank(
+    space: Path, tmp_path: Path
+) -> None:
+    # The space again, without the objects of what the page does not show,
+    # the results and the directory among them, so a read of any would fail;
+    # the results' declaration alone is read, for the names of its types
+    found = exported(root=space)
+    snapshot = newest_snapshot(exported=found)
+    assert snapshot is not None
+    shown = {
+        content
+        for asset in (PERCENTILES, BY_AREA, REGIONS)
+        for content in snapshot.keys[asset].values()
+    }
+    unshown = {
+        content for keys in snapshot.keys.values() for content in keys.values()
+    } - shown
+    root = shutil.copytree(
+        space,
+        tmp_path / "space",
+        symlinks=True,
+        ignore=shutil.ignore_patterns(*unshown),
+    )
+    with pytest.raises(StoreError):
+        published(root=root, exported=found, snapshot=snapshot, asset=RESULTS)
+
+    view = schools_view(root=root, datasets=DATASETS)
+    assert view is not None
+    page = _page(view=view, asked=Address())
+
+    assert "Example School 101 in 2025/26" in page
+    assert "Attainment 8 by region in 2025/26" in page
+    assert "Where the schools of each fifth in 2024/25 were in 2025/26" in page

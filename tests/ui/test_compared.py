@@ -6,6 +6,7 @@ from fryer.store.ledger_export import CheckRow, RunOutcome, RunRow, WaiverRow
 from fryer.ui.charts import Unit
 from fryer.ui.house_prices import BY_BAND, BY_REGION
 from fryer.ui.published import Outcome, compared, unit_of
+from fryer.ui.schools import PERCENTILES
 from fryer.ui.snapshot import Snapshot
 from fryer.validate.attached import table_validators
 from fryer.validate.drift import Change
@@ -114,6 +115,21 @@ def test_a_figure_of_a_column_of_no_unit_has_none() -> None:
     assert table is not None
 
     assert unit_of(figure=total, table=table) is None
+
+
+def test_a_figure_of_a_column_of_shares_is_written_as_a_share() -> None:
+    # The mean of each school's share of its pupils with grade 5 or above,
+    # beside the mean of its Attainment 8, a score of no unit
+    schools = declaration(asset=PERCENTILES)
+    assert schools.table is not None
+    figures = {
+        validator.column: validator
+        for validator in table_validators(table=schools.table, keys=schools.keys)
+        if isinstance(validator, PublishedFigure)
+    }
+
+    assert unit_of(figure=figures["engmath_5"], table=schools.table) is Unit.SHARE
+    assert unit_of(figure=figures["attainment8"], table=schools.table) is None
 
 
 def test_a_key_the_snapshot_does_not_hold_is_said_to_be_unpublished() -> None:
