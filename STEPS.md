@@ -295,11 +295,11 @@ Needs phase 8, and phase 15 for the text feeds. Each step reads the publisher's 
 
 ## Phase 17: Questions
 
-Decided 2026-12-29: the data is for answering questions, theme by theme, as the plan's [Objective](PLAN.md#objective-what-the-data-is-for) sets out. 17.0 first, then 17.1 and 17.2 in order. 17.3, the survey of the wanted sources, can run beside them, and so can 17.4 to 17.7, each built from data already held. The themes with no step yet, bringing up children, an ageing population, the weather, saving and investing, technology and starting a business, are cut into steps once 17.3 has found what they need.
+Decided 2026-12-29: the data is for answering questions, theme by theme, as the plan's [Objective](PLAN.md#objective-what-the-data-is-for) sets out. 17.0 first, then 17.1 and 17.2 in order. 17.3, the survey of the wanted sources, can run beside them, and so can 17.4 to 17.7, each built from data already held. The themes with no step yet, bringing up children, an ageing population, the weather, technology and starting a business, are cut into steps once 17.3 has found what they need.
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ◐ | 17.0 | The objective: what the data is for, as eleven themes of questions, each with the data held that answers it, the data wanted and what is to build, in PLAN.md; and this phase | Every asset the objective names as held is declared in `datasets/`, and every step it names is in this file |
+| ◐ | 17.0 | The objective: what the data is for, as ten themes of questions, each with the data held that answers it, the data wanted and what is to build, in PLAN.md; and this phase | Every asset the objective names as held is declared in `datasets/`, and every step it names is in this file |
 | ☐ | 17.1 | The questions as config: a file for each theme under `questions/`, read into frozen models, each question naming the derived assets and dashboards that answer it and the sources it still wants. The themes move there from PLAN.md | Each of 17.0's themes loads; a question naming an asset or a dashboard that does not exist fails loudly; a derived asset or dashboard that answers no question fails a test |
 | ☐ | 17.2 | The Questions page in the console: each theme and its questions, with the dashboards and assets that answer each, and what each still waits for | Every question links to what answers it, and one with no answer yet says what it waits for |
 | ☐ | 17.3 | The wanted sources surveyed, as phase 16's were: each one's terms, `robots.txt` and reachability read, and a row added to `catalogue/` for each that may be collected | Each wanted source is in `catalogue/`, or left out with its reason in PLAN.md |

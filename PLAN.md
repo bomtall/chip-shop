@@ -30,12 +30,9 @@ Decided 2026-12-29. The pipeline the goal describes is the means. The end is ins
 - an ageing population;
 - the weather;
 - the economy, in the UK and the world;
-- saving and investing for the long term;
 - the latest technology, and starting a business.
 
 Deriving data starts from a question. A derived asset is built because it answers one of the questions below, a dashboard shows the answers to a theme's questions, and a source is taken up because a question needs it. A source can still be collected before a question needs it, as the catalogue's are, but nothing is derived from it until one does.
-
-The questions are about everyday life, families, health, public services and long-term personal finances. Any public data can help answer them, financial data such as BIS's included; short-term and systematic trading is [not in scope](#not-in-scope).
 
 Phase 17 in [STEPS.md](STEPS.md) does the work. Step 17.1 moves the themes into config, where a test can check them, and they go from here then.
 
@@ -94,13 +91,6 @@ Each theme has its questions; the data **held**, already declared in `datasets/`
 - *Held.* Little yet: `owid.co2_and_greenhouse_gas_emissions` with `derived.world_emissions`, `who.fine_particulate_air_pollution`, and `estat.electricity_generation_monthly`.
 - *Wanted.* The Met Office's historic station data and its gridded observations, HadUK-Grid; and climate summaries by country, the World Bank's Climate Change Knowledge Portal being one candidate. NOAA's files are disallowed by its `robots.txt` (16.5d), and OWID's energy file waits on the Energy Institute's terms.
 - *To build.* Climate averages for each UK area and each country, and how each has moved, for the area profile and for countries compared.
-
-**Saving and investing for the long term**
-
-- *Questions.* What do savings, government bonds and fixed income funds yield, and what is that after inflation? How has each paid over the long run? How do the UK's yields compare with other countries'?
-- *Held.* `bis.central_bank_policy_rates` with `derived.real_policy_rates` and the money, prices and property dashboard; `bis.long_consumer_prices`; and `ons.consumer_price_inflation`, with `derived.economic_indicators_by_month`.
-- *Wanted.* Gilt yields and yield curves (the Bank of England, and the Debt Management Office); savings and mortgage rates (the Bank of England's statistics); government bond yields abroad (Eurostat, among others); and the yields of fixed income funds as their issuers publish them, where their terms allow.
-- *To build.* Yields in real terms over time, savings beside gilts beside funds, here and abroad.
 
 **Where to live in the world**
 
@@ -190,7 +180,6 @@ Fixed now so that steps written in parallel agree:
 - Public access or a login system. Access is through the tailnet.
 - A UI that changes production, at first. The console starts read-only and gains a fixed set of admin actions in phase 14.
 - Builds written in SQL. Builds are Python functions, so there is one way to write one and one way to hash it. DuckDB is used for querying.
-- Short-term and systematic trading: trading signals, strategies run by code, and pricing models. Any public data may still be collected and shown, financial and market data included, and longer-term research for personal saving and investing, such as the yields of fixed income funds, is in scope.
 - Parallel builds, at first. Keys are independent, so bounded parallelism can be added later without a design change.
 
 ## Principles
