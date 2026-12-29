@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -8,6 +9,8 @@ from fryer.ui.regions import GREAT_BRITAIN, REGION_NAMES, in_region
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+    from fryer.ui.snapshot import Published
 
 # What the road collisions dashboard works out from the collision aggregates,
 # each figure from the rows readers see, never typed in. Severity compared
@@ -19,6 +22,8 @@ if TYPE_CHECKING:
 BY_CIRCUMSTANCE = "derived.road_collisions_by_circumstance"
 BY_REGION = "derived.road_collisions_by_region"
 AGGREGATES = (BY_CIRCUMSTANCE, BY_REGION)
+# The collisions both count, whose versions say whether they count the same
+ROAD_COLLISIONS = "dft.road_collisions"
 SERIOUS = "serious"
 # The severities each month is drawn as, adjusted
 FATAL_OR_SERIOUS, SLIGHT = "Fatal or serious", "Slight"
@@ -222,11 +227,34 @@ def in_numbers(
     )
 
 
+class Alike(StrEnum):
+    # Whether the two aggregates' keys of a year count the same collisions,
+    # so one's figures can be set against the other's: both are published
+    # and were built from one version of the year's collisions; one is not
+    # published, as a check may hold it; or both are, but from two versions,
+    # as when a check holds the newest of one, and the two differ by the
+    # revision as much as by anything counted
+    ALIKE = auto()
+    UNPUBLISHED = auto()
+    APART = auto()
+
+
+def alike(*, by_circumstance: Published, by_region: Published, year: int) -> Alike:
+    key = str(year)
+    if key not in by_circumstance.keys or key not in by_region.keys:
+        return Alike.UNPUBLISHED
+    versions = {
+        aggregate.built_with.get(key, {}).get(ROAD_COLLISIONS)
+        for aggregate in (by_circumstance, by_region)
+    }
+    return Alike.ALIKE if len(versions) == 1 else Alike.APART
+
+
 def unplaced(
     *, by_circumstance: pl.LazyFrame, by_region: pl.LazyFrame, year: int
 ) -> int:
     # The collisions of the year counted in no region, as the circumstances
-    # count every one
+    # count every one; only of a year whose keys are alike
     every, placed = (
         frame.filter(when).select(pl.col("collisions").sum()).collect().item()
         for frame, when in (

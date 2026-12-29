@@ -8,6 +8,8 @@ from fryer.cli.checkout import DATASETS
 from fryer.derive.uk_economy import Indicator
 from fryer.store.exported import exported
 from fryer.store.interface import StoreError
+from fryer.ui import dashboard
+from fryer.ui.areas import REGIONS
 from fryer.ui.published import Outcome
 from fryer.ui.snapshot import newest_snapshot, published
 from fryer.ui.uk_economy import (
@@ -41,6 +43,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import marimo as mo
+
+    from fryer.core.declaration import AssetName
+    from fryer.store.exported import Exported
+    from fryer.ui.snapshot import Published, Snapshot
 
 # The examples' newest month, which the page sums up first, and the year ten
 # before it, which its charts start at
@@ -366,3 +372,25 @@ def test_the_page_reads_the_aggregates_and_never_the_series_they_choose_from(
 
     assert "In the 12 months to November 2026" in page
     assert "the UK's net worth was £13.5 trillion" in page
+
+
+def test_the_page_maps_nothing_so_reads_no_outlines(
+    space: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Through the loader every dashboard shares, which reads the outlines
+    # only for a page that maps the regions, and gives their licence only then
+    asked: list[str] = []
+
+    def recorded(
+        *, root: Path, exported: Exported, snapshot: Snapshot, asset: AssetName
+    ) -> Published | None:
+        asked.append(asset)
+        return published(root=root, exported=exported, snapshot=snapshot, asset=asset)
+
+    monkeypatch.setattr(dashboard, "published", recorded)
+    economy = uk_economy(root=space, datasets=DATASETS)
+
+    assert economy is not None
+    assert asked == [BY_MONTH, BY_YEAR]
+    assert REGIONS not in asked
+    assert [each.name for each in economy.declarations] == [BY_MONTH, BY_YEAR]

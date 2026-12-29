@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from fryer.core.declaration import AssetName, Key
     from fryer.core.ids import ContentHash
     from fryer.store.exported import Exported
-    from fryer.store.ledger_export import RunRow
+    from fryer.store.ledger_export import InputRow, RunRow
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,11 +29,12 @@ class Snapshot:
 class Published:
     # An asset as the snapshot holds it, every key as one frame read from the
     # tree by content, and, of each of its keys, the keys of each asset it
-    # was built from
+    # was built from, and the versions of them it read, by their content
     asset: AssetName
     keys: Mapping[Key, ContentHash]
     frame: pl.LazyFrame
     built_from: Mapping[Key, Mapping[AssetName, tuple[Key, ...]]]
+    built_with: Mapping[Key, Mapping[AssetName, frozenset[ContentHash]]]
 
 
 def newest_snapshot(*, exported: Exported) -> Snapshot | None:
@@ -55,6 +56,7 @@ def published(
     if keys is None:
         return None
     objects = ObjectStore(root=root)
+    read = _inputs(exported=exported, asset=asset, keys=keys)
     return Published(
         asset=asset,
         keys=keys,
@@ -62,7 +64,20 @@ def published(
             asset=asset,
             scans={key: objects.scan(content=content) for key, content in keys.items()},
         ),
-        built_from=_built_from(exported=exported, asset=asset, keys=keys),
+        built_from={
+            key: {
+                each: tuple(sorted({row.input_key for row in rows}))
+                for each, rows in inputs.items()
+            }
+            for key, inputs in read.items()
+        },
+        built_with={
+            key: {
+                each: frozenset(row.input_content_hash for row in rows)
+                for each, rows in inputs.items()
+            }
+            for key, inputs in read.items()
+        },
     )
 
 
@@ -75,9 +90,9 @@ def read_of(*, published: Published) -> dict[AssetName, tuple[Key, ...]]:
     return {each: tuple(sorted(read[each])) for each in sorted(read)}
 
 
-def _built_from(
+def _inputs(
     *, exported: Exported, asset: AssetName, keys: Mapping[Key, ContentHash]
-) -> dict[Key, dict[AssetName, tuple[Key, ...]]]:
+) -> dict[Key, dict[AssetName, list[InputRow]]]:
     # By the ledger's versions of the content readers see, as the data graph
     # draws its edges: what each was built from, which the declarations,
     # changed since, may not say. A key whose version readers see is an
@@ -88,12 +103,12 @@ def _built_from(
         for version in exported.versions
         if version.asset == asset and keys.get(version.key) == version.content_hash
     }
-    read: dict[Key, dict[AssetName, set[Key]]] = {}
+    read: dict[Key, dict[AssetName, list[InputRow]]] = {}
     for row in exported.inputs:
         if row.data_id in built:
             inputs = read.setdefault(built[row.data_id], {})
-            inputs.setdefault(row.input_asset, set()).add(row.input_key)
+            inputs.setdefault(row.input_asset, []).append(row)
     return {
-        key: {each: tuple(sorted(inputs[each])) for each in sorted(inputs)}
+        key: {each: inputs[each] for each in sorted(inputs)}
         for key, inputs in sorted(read.items())
     }

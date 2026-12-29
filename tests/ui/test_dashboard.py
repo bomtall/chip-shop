@@ -83,6 +83,7 @@ def test_the_version_says_the_snapshot_and_what_each_asset_was_built_from() -> N
         keys={"2024": CONTENT},
         frame=pl.LazyFrame(),
         built_from={"2024": {SALES: ("2024",)}},
+        built_with={"2024": {SALES: frozenset({CONTENT})}},
     )
     fresh = AssetFreshness(
         asset=BY_REGION, newest_key="2024", changed_at=sample_time(day=3, minute=8)

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.core.ids import ContentHash
 from fryer.derive.collisions import FATAL, UNKNOWN
 from fryer.ui import collisions as roads
 from fryer.ui.collisions import (
@@ -17,9 +18,12 @@ from fryer.ui.collisions import (
     LIMITS,
     NIGHT,
     NIGHT_AGAINST_DAY,
+    ROAD_COLLISIONS,
+    Alike,
     Hours,
     Ratios,
     YearInNumbers,
+    alike,
     by_speed_limit,
     clock_text,
     hourly,
@@ -32,10 +36,12 @@ from fryer.ui.collisions import (
     years_of,
 )
 from fryer.ui.regions import GREAT_BRITAIN
+from fryer.ui.snapshot import Published
 from tests.derive.regions import LONDON, WALES
+from tests.store.sample_export import synthetic_hash
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 # Synthetic collisions as the regions aggregate counts them
 BY_REGION = pl.LazyFrame(
@@ -335,3 +341,50 @@ def test_night_and_day_are_the_hours_the_comparison_is_made_of() -> None:
         "7pm",
     )
     assert NIGHT_AGAINST_DAY.name == ("Night, midnight to 5am, against day, 7am to 7pm")
+
+
+# Two versions of a year's collisions, as DfT's revision of it gives
+FIRST_READ, REVISED = (
+    ContentHash(synthetic_hash(label=label)) for label in ("collisions", "revised")
+)
+
+
+def aggregate_of(
+    *, asset: str, frame: pl.LazyFrame, read: Mapping[str, ContentHash]
+) -> Published:
+    # An aggregate whose key of each year given was built from that version
+    # of the year's collisions
+    return Published(
+        asset=asset,
+        keys={key: ContentHash(synthetic_hash(label=f"{asset} {key}")) for key in read},
+        frame=frame,
+        built_from={key: {ROAD_COLLISIONS: (key,)} for key in read},
+        built_with={
+            key: {ROAD_COLLISIONS: frozenset({each})} for key, each in read.items()
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("circumstances", "regions", "said"),
+    [
+        ({"2024": FIRST_READ}, {"2024": FIRST_READ}, Alike.ALIKE),
+        ({}, {"2024": FIRST_READ}, Alike.UNPUBLISHED),
+        ({"2024": FIRST_READ}, {}, Alike.UNPUBLISHED),
+        ({"2024": FIRST_READ}, {"2024": REVISED}, Alike.APART),
+    ],
+)
+def test_two_keys_of_a_year_are_alike_if_both_are_built_from_one_version(
+    circumstances: Mapping[str, ContentHash],
+    regions: Mapping[str, ContentHash],
+    said: Alike,
+) -> None:
+    found = alike(
+        by_circumstance=aggregate_of(
+            asset=roads.BY_CIRCUMSTANCE, frame=pl.LazyFrame(), read=circumstances
+        ),
+        by_region=aggregate_of(asset=roads.BY_REGION, frame=BY_REGION, read=regions),
+        year=2024,
+    )
+
+    assert found is said

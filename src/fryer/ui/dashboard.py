@@ -52,13 +52,14 @@ NO_VALUE = "—"
 @dataclass(frozen=True, kw_only=True)
 class DashboardReads:
     # What a subject dashboard reads of the newest snapshot, once a session:
-    # its aggregates as readers see them, in the order asked, never the rows
-    # they count; the declarations it gives the licences of; when each asset
-    # last changed; and the figures the aggregates are checked against.
-    # England's regions outlined, read as the aggregates are, are None where
-    # the snapshot holds no outlines, and the map is left out
+    # its aggregates as readers see them, by name, never the rows they count;
+    # the declarations it gives the licences of; when each asset last
+    # changed; and the figures the aggregates are checked against. England's
+    # regions outlined, read as the aggregates are, for a page that maps
+    # them; None for a page that does not, or where the snapshot holds no
+    # outlines, and the map is left out
     snapshot: Snapshot
-    aggregates: tuple[Published, ...]
+    aggregates: Mapping[AssetName, Published]
     declarations: tuple[Declaration, ...]
     freshness: tuple[AssetFreshness, ...]
     compared: tuple[Compared, ...]
@@ -67,22 +68,27 @@ class DashboardReads:
 
 
 def dashboard_reads(
-    *, root: Path, datasets: Path, aggregates: Sequence[AssetName]
+    *, root: Path, datasets: Path, aggregates: Sequence[AssetName], mapped: bool
 ) -> DashboardReads | None:
     # root is an access class's tree, read through its ledger export and its
-    # objects; None until every aggregate is published
+    # objects; None until every aggregate is published. Only a page that is
+    # mapped reads the outlines, and gives their licence
     found = exported(root=root)
     snapshot = newest_snapshot(exported=found)
     if snapshot is None:
         return None
-    held = [
-        published(root=root, exported=found, snapshot=snapshot, asset=asset)
+    held = {
+        asset: published(root=root, exported=found, snapshot=snapshot, asset=asset)
         for asset in aggregates
-    ]
-    shown_aggregates = tuple(each for each in held if each is not None)
-    if len(shown_aggregates) < len(aggregates):
+    }
+    shown_aggregates = {asset: each for asset, each in held.items() if each is not None}
+    if len(shown_aggregates) < len(held):
         return None
-    outlines = published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
+    outlines = (
+        published(root=root, exported=found, snapshot=snapshot, asset=REGIONS)
+        if mapped
+        else None
+    )
     declarations = {
         asset: load_declaration(path=datasets / f"{asset}.toml") for asset in aggregates
     }
@@ -102,6 +108,15 @@ def dashboard_reads(
         areas=None
         if outlines is None
         else areas_of(root=root, boundaries=outlines, key=OUTLINES),
+    )
+
+
+def not_published(*, asset: str, year: int) -> str:
+    # Said where the page would draw an aggregate's year, so a key a check
+    # holds, or one not built yet, is not read as a year with none in it
+    return (
+        f"Key {year} of {code(text=asset)} is not published here, as a check may"
+        " hold it, so nothing of it is shown."
     )
 
 
