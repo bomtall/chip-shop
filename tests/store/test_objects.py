@@ -114,6 +114,11 @@ RANGED = pl.LazyFrame(
 )
 
 
+# Row groups of four rows, so that for each size of range below a row group
+# spans two ranges
+SMALL_ROW_GROUPS = 4
+
+
 def _written(*, root: Path, table: pl.LazyFrame, primary_key: list[str]) -> bytes:
     content = ObjectStore(root=root).put(
         table=table, primary_key=primary_key, digits=DIGITS
@@ -121,28 +126,43 @@ def _written(*, root: Path, table: pl.LazyFrame, primary_key: list[str]) -> byte
     return (root / "objects" / content / DATA).read_bytes()
 
 
+def _sorted_once(*, path: Path, table: pl.LazyFrame, primary_key: list[str]) -> bytes:
+    # As the store wrote every table before it sorted a large one in ranges:
+    # one sort, by the key then the other columns, in its row groups
+    names = table.collect_schema().names()
+    order = [*primary_key, *(name for name in names if name not in primary_key)]
+    table.sort(order).sink_parquet(
+        path, compression="zstd", row_group_size=objects.ROW_GROUP_SIZE
+    )
+    return path.read_bytes()
+
+
 @pytest.mark.parametrize("most", [1, 2, 3, 4])
-def test_a_table_sorted_a_range_at_a_time_is_written_as_sorted_at_once(
+def test_a_table_sorted_a_range_at_a_time_is_written_as_one_sort_writes_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, most: int
 ) -> None:
-    at_once = _written(root=tmp_path / "once", table=RANGED, primary_key=["area"])
+    monkeypatch.setattr(objects, "ROW_GROUP_SIZE", SMALL_ROW_GROUPS)
     monkeypatch.setattr(objects, "SORTED_AT_ONCE", most)
 
     ranged = _written(root=tmp_path / "ranged", table=RANGED, primary_key=["area"])
 
-    assert ranged == at_once
+    assert ranged == _sorted_once(
+        path=tmp_path / "once.parquet", table=RANGED, primary_key=["area"]
+    )
 
 
 def test_rows_alike_in_every_column_are_sorted_as_one_range(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     alike = pl.LazyFrame({"id": ["a", "a", "a", "b"], "rate": [0.5, 0.5, 0.5, 0.25]})
-    at_once = _written(root=tmp_path / "once", table=alike, primary_key=["id"])
+    monkeypatch.setattr(objects, "ROW_GROUP_SIZE", 2)
     monkeypatch.setattr(objects, "SORTED_AT_ONCE", 1)
 
     ranged = _written(root=tmp_path / "ranged", table=alike, primary_key=["id"])
 
-    assert ranged == at_once
+    assert ranged == _sorted_once(
+        path=tmp_path / "once.parquet", table=alike, primary_key=["id"]
+    )
 
 
 def test_a_table_with_no_rows_is_written(tmp_path: Path) -> None:

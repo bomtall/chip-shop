@@ -165,11 +165,14 @@ def test_a_value_is_null_where_the_source_gives_none(asset: str) -> None:
     # The source writes NaN where no value can exist, on a holiday, or where
     # it withholds one, which is no value, not a broken one
     built = every_key(asset=asset)
-    missing = built["obs_status"].is_in(MISSING)
+    status = built["obs_status"]
+    # Never null, so no status is taken for a reason a value is missing
+    missing = status.is_in(MISSING).fill_null(value=False)
     nulls = built["obs_value"].is_null()
     unexplained = nulls & ~missing
     if asset in NO_VALUE_ON_SOME_BREAKS:
-        unexplained &= built["obs_status"] != BREAK
+        unexplained &= status.ne_missing(BREAK)
 
+    assert status.null_count() == 0
     assert not (missing & ~nulls).any()
     assert not unexplained.any()

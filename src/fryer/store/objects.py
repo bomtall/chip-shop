@@ -21,8 +21,8 @@ DATA = "data.parquet"
 # batches fall, which varies from run to run, and the same rows would be
 # written as different bytes
 ROW_GROUP_SIZE = 100_000
-# The most rows sorted at once. A larger table is written unsorted first, then
-# sorted a range of its rows at a time, each in a query of its own, so it is
+# The most rows sorted at once. A table is written unsorted first, then sorted
+# a range of its rows at a time, each in a query of its own, so a larger one is
 # never held whole: sorted at once, the 18.8 million rows of BIS's
 # international debt securities took 29.7 GB, and its locational banking
 # statistics, twice as many, more than 40 GB. A range is of the values of the
