@@ -32,7 +32,7 @@ def _file(*, name: str) -> File:
     return File(filename=name, url=f"https://files.example.org/{name}")
 
 
-def _source(*, fetch: str, params: Mapping[str, str | int]) -> Source:
+def _source(*, fetch: str, params: Mapping[str, str | int | bool]) -> Source:
     return Source(
         fetch=fetch,
         url=PAGE,
@@ -87,6 +87,33 @@ def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
     )
 
     assert (wanted.prefix, wanted.sheet, wanted.header) == (PREFIX, "Table_1", "A5")
+    # Left out, as for a table laid out as it is read
+    assert wanted.period_columns is False
+
+
+def test_a_table_of_period_columns_is_read_beside_where_the_table_is() -> None:
+    # Which the build reads, to read the table long, and the fetch passes over
+    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": True}
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.sheet, wanted.period_columns) == ("Table_1", True)
+
+
+def test_period_columns_that_are_no_flag_are_refused() -> None:
+    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": "true"}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    message = str(raised.value)
+    assert (
+        "and no others but params.period_columns, params.title, params.footer and"
+        " params.period_cells, which may be left out"
+    ) in message
+    assert "whether its periods are columns, true or false" in message
 
 
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
@@ -136,7 +163,8 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
         wanted_of(source=source, model=WantedSheet)
 
     assert (
-        "params.filename_suffix, each text, and no others but params.sheet, text too: "
+        "params.filename_suffix, each text, and no others but params.sheet, which may"
+        " be left out: "
     ) in str(raised.value)
 
 
@@ -153,7 +181,8 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.title, params.footer and params.period_cells, text too: ",
+            " params.period_columns, params.title, params.footer and"
+            " params.period_cells, which may be left out: ",
             id="a file's table",
         ),
     ],

@@ -67,9 +67,11 @@ def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:
     A number is written as the shortest text that reads back as the same
     double, in full, with no exponent and a whole number without a point; a
     flag as true or false; a date of an XLSX file in ISO 8601, as a date alone
-    at midnight; and text, an ODS file's dates among it, as written. A cell
-    holding only spaces shows nothing. A formula's value is the one the file
-    keeps. An error, or a time of day or a duration, fails the build.
+    at midnight; and text, an ODS file's dates among it, as written less the
+    whitespace at its ends, spaces, tabs, line breaks and non-breaking spaces
+    alike. A cell holding only whitespace shows nothing. A formula's value is
+    the one the file keeps. An error, or a time of day or a duration, fails
+    the build.
     """
     sheets = {each: _sheet(workbook=workbook, sheet=sheet, dtype=each) for each in Read}
     reads = {each: read.to_polars() for each, read in sheets.items()}
@@ -132,12 +134,18 @@ def _text(  # noqa: PLR0913 - a cell's place, for a refusal to name, and its fou
             )
             raise CleanError(msg)
         return _date_text(text=text)
-    if text is None or not text.strip():
+    if text is None:
         return None
-    if _is_error(text=text):
-        msg = f"{Cell(row=row, column=column).reference()} holds the error {text}"
+    # The whitespace a source leaves at either end of a text, as after Wave 84,
+    # is no part of it, so a key or a value reads as it would without it, and
+    # a cell of whitespace alone shows nothing
+    trimmed = text.strip()
+    if not trimmed:
+        return None
+    if _is_error(text=trimmed):
+        msg = f"{Cell(row=row, column=column).reference()} holds the error {trimmed}"
         raise CleanError(msg)
-    return text
+    return trimmed
 
 
 def _is_error(*, text: str) -> bool:

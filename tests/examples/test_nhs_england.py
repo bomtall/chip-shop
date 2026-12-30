@@ -9,7 +9,13 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
-from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys, ListedKeys, PageListing
+from fryer.core.declaration import (
+    RAW_PREFIX,
+    DiscoveredKeys,
+    ListedKeys,
+    NewestKeys,
+    PageListing,
+)
 from fryer.core.graph import load_graph
 from fryer.core.keys import ALL_KEY, expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, first_day, key_of, period_on
@@ -66,8 +72,9 @@ BEFORE, AFTER = "2025-02", "2026-10"
 PROVIDERS = "nhs_england.virtual_wards_by_provider"
 VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
-# England's row of the virtual ward workbooks, its region and codes -
-ENGLANDS = {"-", "ENGLAND*", "England"}
+# England's row of the virtual ward workbooks, its region and codes -, and
+# of the vaccinations', its code and its name, as their sources write them
+ENGLANDS = {"-", "ENGLAND*", "England", "X24", "England3"}
 # The tables whose totals a blank row parts from their rows, each read from
 # the row below them that its source names
 SITES = "nhs_england.mixed_sex_accommodation_breaches_by_site"
@@ -87,8 +94,17 @@ OUTCOMES = "nhs_england.ambulance_clinical_outcomes"
 CONTINUING = "nhs_england.continuing_healthcare"
 FOLLOW_UP = "nhs_england.patient_initiated_follow_up"
 DASHBOARD = "nhs_england.rtt_dashboard_by_provider"
-# Each series' file as its example's listing links to it
-NEWEST = {
+# And the workbooks so published: the series of mixed-sex accommodation's
+# breaches each month and of intermediate care each day, and the season of
+# each vaccination to date, a file a week
+TIME_SERIES = "nhs_england.mixed_sex_accommodation_time_series"
+INTERMEDIATE = "nhs_england.intermediate_care_daily_series"
+FLU = "nhs_england.flu_vaccinations_by_icb"
+COVID_19 = "nhs_england.covid_19_vaccinations_by_icb"
+RSV = "nhs_england.rsv_vaccinations_by_icb"
+VACCINATIONS = [FLU, COVID_19, RSV]
+# Each series' file as its example's listing links to it, the files of text
+NEWEST_TEXT = {
     SYSTEM: f"{UPLOADS}/2026/12/AmbSYS-to-Nov-2026-fixture.csv",
     OUTCOMES: f"{UPLOADS}/2026/12/AmbCO-until-2026-July-fixture.csv",
     CONTINUING: (
@@ -99,9 +115,30 @@ NEWEST = {
     ),
     DASHBOARD: f"{UPLOADS}/2026/12/20261110_Apr23_to_Oct26_input_provider-fixture.csv",
 }
+# And the workbooks
+NEWEST_WORKBOOKS = {
+    TIME_SERIES: f"{UPLOADS}/2026/12/MSA-Time-Series-October-2026-fixture.xlsx",
+    INTERMEDIATE: (
+        f"{UPLOADS}/2026/12/"
+        "Intermediate-care-timeseries-data-October-2022-November-2026-fixture.xlsx"
+    ),
+    FLU: f"{UPLOADS}/2026/12/Flu-vaccinations-24-December-2026-fixture.xlsx",
+    COVID_19: (
+        f"{UPLOADS}/2026/12/COVID-19-weekly-vaccinations-24-December-2026-fixture.xlsx"
+    ),
+    RSV: f"{UPLOADS}/2026/12/RSV-vaccinations-24-December-2026-fixture.xlsx",
+}
+NEWEST = {**NEWEST_TEXT, **NEWEST_WORKBOOKS}
 SERIES = list(NEWEST)
 # The series whose names say no period, so a second file so named is refused
-UNDATED = [CONTINUING, FOLLOW_UP, DASHBOARD]
+UNDATED_WORKBOOKS = [TIME_SERIES, INTERMEDIATE]
+UNDATED = [CONTINUING, FOLLOW_UP, DASHBOARD, *UNDATED_WORKBOOKS]
+# The flu vaccinations' file of the week before, linked below the newest, and
+# the newest file on the archive of the seasons before
+FLU_WEEK_BEFORE = f"{UPLOADS}/2026/12/Flu-vaccinations-17-December-2026-1-fixture.xlsx"
+FLU_ARCHIVED = f"{UPLOADS}/2026/04/Flu-vaccinations-16-April-2026-fixture.xlsx"
+# A file of the 2022-23 season that the flu work area's page links to
+FLU_OF_2022 = f"{UPLOADS}/2022/11/Flu-vaccinations-03-November-2022-fixture.xlsx"
 # England's codes and name in the series, as each source writes them
 ENGLAND_IN_SERIES = {"Eng", "E1", "England"}
 # The columns of the series that name an organisation, by its code or its
@@ -119,7 +156,7 @@ LINE_ENDINGS = {
     AE: "\r\n",
     CANCELLED: "\r\n",
     VTE: "\n",
-    **dict.fromkeys(SERIES, "\r\n"),
+    **dict.fromkeys(NEWEST_TEXT, "\r\n"),
 }
 # Before the dashboard's header, as its source writes one, which the build drops
 BOM = "\ufeff"
@@ -286,7 +323,7 @@ def test_pages_that_name_no_month_fail_the_listing() -> None:
     assert "links to no file named as a month key" in str(raised.value)
 
 
-@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS])
+@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS, *VACCINATIONS])
 def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
     built = every_key(asset=asset)
     # A treatment function's code is the national list's, as C_100, not an
@@ -319,7 +356,9 @@ def _headings(*, asset: str, into: Path) -> dict[Key, list[str]]:
     }
 
 
-@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS, WAITING_LISTS])
+@pytest.mark.parametrize(
+    "asset", [*WORKBOOKS, *BELOW_TOTALS, WAITING_LISTS, *NEWEST_WORKBOOKS]
+)
 def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
     # A cell to each column the key's file has, in the declared order, each by
     # one of the names its column is read by, as some releases head a column
@@ -425,7 +464,9 @@ class _Copy:
 
 FIRST_RTT, *OTHER_RTT = RTT
 # The RTT measures' listing, both virtual ward tables' listing and workbooks,
-# and the ambulance work area's page, which both its series are read from
+# the ambulance work area's page, which both its series are read from, and
+# mixed-sex accommodation's data page, which its files by site and its time
+# series are read from
 COPIES = [
     *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
     *(
@@ -433,6 +474,7 @@ COPIES = [
         for part in (LISTING, RAW)
     ),
     _Copy(asset=OUTCOMES, of=SYSTEM, part=LISTING),
+    _Copy(asset=TIME_SERIES, of=SITES, part=LISTING),
 ]
 
 
@@ -713,7 +755,7 @@ def _invented(*, text: str) -> bool:
     )
 
 
-@pytest.mark.parametrize("asset", SERIES)
+@pytest.mark.parametrize("asset", [*NEWEST_TEXT])
 def test_the_series_hold_no_real_rows(asset: str) -> None:
     built = every_key(asset=asset)
 
@@ -737,8 +779,8 @@ def _linked(*, text: str, url: str) -> str:
 
 @pytest.mark.parametrize("asset", SERIES)
 def test_the_listing_offers_the_one_key_at_the_series_newest_file(asset: str) -> None:
-    # Not the series' spreadsheets, the files of other series beside it, its
-    # specifications or the old series
+    # Not the series' spreadsheets or files of text, the files of other series
+    # beside it, its specifications, the old series or the weeks before
     assert _offers(asset=asset, text=_listing(asset=asset)) == {ALL_KEY: NEWEST[asset]}
 
 
@@ -748,7 +790,7 @@ def test_a_new_upload_is_found_at_its_new_url(asset: str) -> None:
     # the last, so the key moves to the new file with no change to code or
     # config
     text = _listing(asset=asset)
-    later = NEWEST[asset].replace("-fixture.csv", "-v2-fixture.csv")
+    later = NEWEST[asset].replace("-fixture.", "-v2-fixture.")
 
     assert _offers(asset=asset, text=text.replace(NEWEST[asset], later, 1)) == {
         ALL_KEY: later
@@ -773,7 +815,7 @@ def test_a_second_file_under_a_name_of_no_period_fails_the_listing(
     # Which is the series' file is not for a run to guess
     text = _listing(asset=asset)
     link = _linked(text=text, url=NEWEST[asset])
-    second = link.replace("-fixture.csv", "-1-fixture.csv")
+    second = link.replace("-fixture.", "-1-fixture.")
 
     with pytest.raises(FetchError) as raised:
         _offers(asset=asset, text=text.replace(link, f"{link}{second}", 1))
@@ -781,18 +823,22 @@ def test_a_second_file_under_a_name_of_no_period_fails_the_listing(
     assert "links to more than one file that may be the newest" in str(raised.value)
 
 
-@pytest.mark.parametrize("asset", SERIES)
-def test_a_series_no_longer_linked_as_a_file_of_text_fails_the_listing(
+@pytest.mark.parametrize("asset", [*NEWEST_TEXT, *UNDATED_WORKBOOKS])
+def test_a_series_no_longer_linked_as_its_kind_of_file_fails_the_listing(
     asset: str,
 ) -> None:
-    # As when the page offers the series as a spreadsheet alone
+    # As when the page offers the series as a PDF alone; not a vaccination,
+    # whose page links to the weeks before too, the latest of which it offers
+    keys = declaration(asset=asset).keys
+    assert isinstance(keys, NewestKeys)
+    suffix = keys.listing.suffix
     text = _listing(asset=asset)
-    spreadsheet = NEWEST[asset].replace(".csv", ".xlsx")
+    other = NEWEST[asset].replace(suffix, ".pdf")
 
     with pytest.raises(FetchError) as raised:
-        _offers(asset=asset, text=text.replace(NEWEST[asset], spreadsheet, 1))
+        _offers(asset=asset, text=text.replace(NEWEST[asset], other, 1))
 
-    assert "links to no .csv file named as" in str(raised.value)
+    assert f"links to no {suffix} file named as" in str(raised.value)
 
 
 @pytest.mark.parametrize("asset", SERIES)
@@ -806,3 +852,67 @@ def test_a_series_page_laid_out_otherwise_fails_the_listing(asset: str) -> None:
     assert "answered with a page without its link and the html of its content" in (
         str(raised.value)
     )
+
+
+def test_the_months_mixed_sex_accommodation_was_not_collected_are_null() -> None:
+    # From March 2020 to September 2021, when the collection was suspended,
+    # written N/A; the year and the month are still given
+    built = every_key(asset=TIME_SERIES)
+    suspended = built.filter(built["breaches"].is_null())
+
+    assert suspended.select("year", "month").rows() == [
+        ("2019/20", "March"),
+        ("2020/21", "April"),
+        ("2021/22", "September"),
+    ]
+    assert suspended["finished_consultant_episodes"].is_null().all()
+    assert suspended["breach_rate"].is_null().all()
+
+
+def test_where_those_discharged_went_is_null_before_it_was_asked() -> None:
+    # The collection asked it from 29 July 2024, when it became the
+    # Intermediate Care Data Collection, and writes - on each day before
+    built = every_key(asset=INTERMEDIATE)
+    asked = built["date"] >= date(2024, 7, 29)
+    where = [
+        name
+        for name in built.columns
+        if name.startswith("pathway_") or name in {"admitted_to_acute_hospital", "died"}
+    ]
+
+    assert built.filter(~asked).height
+    assert built.filter(asked).height
+    for name in where:
+        assert built.filter(~asked)[name].is_null().all(), name
+        assert built.filter(asked)[name].null_count() == 0, name
+
+
+@pytest.mark.parametrize("asset", VACCINATIONS)
+def test_a_new_weeks_file_linked_above_the_last_is_the_newest(asset: str) -> None:
+    # The season to date a week longer, under a name of its own, the week
+    # before still linked below it
+    text = _listing(asset=asset)
+    link = _linked(text=text, url=NEWEST[asset])
+    week = link.replace("24-December", "31-December").replace(
+        "24 December", "31 December"
+    )
+
+    offers = _offers(asset=asset, text=text.replace(link, f"{week}<br />\\n{link}", 1))
+
+    assert offers == {ALL_KEY: NEWEST[asset].replace("24-December", "31-December")}
+
+
+def test_a_flu_season_moved_to_the_archive_keeps_its_newest_file() -> None:
+    # As at a season's end; the work area's page links to a file of 2022 too,
+    # which, read alone, it would offer, so the archive is read with it
+    text = _listing(asset=FLU)
+    season = [_linked(text=text, url=url) for url in (NEWEST[FLU], FLU_WEEK_BEFORE)]
+    archived = _linked(text=text, url=FLU_ARCHIVED)
+    for link in season:
+        text = text.replace(link, "", 1)
+    moved = text.replace(archived, "".join([*season, archived]), 1)
+    archive, page = json.loads(moved)
+
+    assert archive["link"].endswith("-archive-weekly-and-monthly-publications/")
+    assert _offers(asset=FLU, text=moved) == {ALL_KEY: NEWEST[FLU]}
+    assert _offers(asset=FLU, text=json.dumps([page])) == {ALL_KEY: FLU_OF_2022}

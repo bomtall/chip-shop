@@ -1,0 +1,43 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_table_of_deciles_on_the_sheet_of_the_medians"
+key = "all"
+# Table 3a's ratios of each decile to each, headed as Table 4 is, as a release
+# that numbers its sheets otherwise would put on sheet 4
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_year_headed_twice_once_with_a_note"
+key = "all"
+# 2004/05 headed 2005/06 [p], the year after it, provisional
+build_error = "the table's header names more than one period once their notes are left out: 2005/06"
+
+# The built key
+
+[[variants]]
+name = "a_region_given_twice"
+key = "all"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_region_s_name_in_the_place_of_its_code"
+key = "all"
+# Fixture North, where its code is
+caught_by = [{ validator = "text_format", column_name = "country_or_region_code" }]
+
+[[variants]]
+name = "every_price_against_a_monthly_income"
+key = "all"
+# Twelve times each ratio
+caught_by = [
+    { validator = "minimum", column_name = "value" },
+    { validator = "maximum", column_name = "value" },
+]

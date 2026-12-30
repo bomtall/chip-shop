@@ -55,6 +55,10 @@ class FetchPattern(StrEnum):
     # One workbook a GOV.UK page attaches, found through the page as for
     # govuk_attachment, and read as http_spreadsheet's is
     GOVUK_SPREADSHEET = auto()
+    # One zip per key, as for http_zip, whose members' header row leaves
+    # labels holding commas unquoted, so the build checks it as written
+    # against the declared names and reads the rows by position
+    UNQUOTED_HEADER_ZIP = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -109,7 +113,8 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
         return [msg]
     if source.fetch in SPREADSHEET_PATTERNS:
         return _spreadsheet_problems(source=source, table=table)
-    return []
+    unquoted = source.fetch == FetchPattern.UNQUOTED_HEADER_ZIP
+    return _unquoted_header_problems(source=source, table=table) if unquoted else []
 
 
 def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
@@ -161,6 +166,19 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
         )
         return [msg]
     return []
+
+
+def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
+    # Its build checks the header row its members have, and reads an empty
+    # field left unquoted as the null it is
+    if table.header_row and not table.quotes_empty_fields:
+        return []
+    msg = (
+        f"table: {source.fetch} reads a header row as written, and fields that"
+        " leave an empty one unquoted, so header_row is true and"
+        " quotes_empty_fields false"
+    )
+    return [msg]
 
 
 def _layout_problems(*, source: Source) -> list[str]:

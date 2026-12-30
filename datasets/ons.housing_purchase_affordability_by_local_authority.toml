@@ -1,0 +1,77 @@
+name = "ons.housing_purchase_affordability_by_local_authority"
+description = "How affordable buying a home is in each local authority of England and Wales each financial year since the one ending in 1999: the median house price as a multiple of the median equivalised disposable income of households, from the ONS's housing purchase affordability by local authority, modelled local estimates that are official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from HM Land Registry's Price Paid Data, the Department for Work and Pensions' Households Below Average Income and the Annual Survey of Hours and Earnings, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for its year, holding one
+# file, named for its year in 2025's and otherwise in 2024's, so the file is
+# found by how its name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/housingpurchaseaffordabilitylocalauthorityareasenglandandwales"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/housingpurchaseaffordabilitylocalauthorityareasenglandandwales"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "housingpurchaseaffordability"
+filename_suffix = ".xlsx"
+# Its one table, on a sheet named 1, headed in row 3 below its title and its
+# source's line, a row an authority and a column a financial year, which each
+# release adds one to
+sheet = "1"
+header = "A3"
+period_columns = true
+
+# One key, all, as the file holds the whole series, from the financial year
+# ending in 1999, and each release replaces it with one a year longer, as a new
+# edition: the probe finds the new file by its url, and the key is fetched and
+# built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["local_authority_code", "period"]
+
+# The region of England the authority is in, or Wales, as W92000004, named as
+# private rental affordability's table of authorities names it
+[table.columns.country_or_region_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Region code"
+
+[table.columns.country_or_region_name]
+dtype = "str"
+source_name = "Region name"
+
+# The authority's GSS code, as E06000001
+[table.columns.local_authority_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Local authority code"
+
+[table.columns.local_authority_name]
+dtype = "str"
+source_name = "Local authority name"
+
+# The financial year, April to March, as each column is headed: 1998/99 for the
+# year ending in March 1999
+[table.columns.period]
+dtype = "str"
+
+# The house price as a multiple of the income, rounded to two places, and [x]
+# where there is no figure: for 23 authorities, most of them formed since from
+# others, before the year ending in 2004, and for West Devon in the years
+# ending in 2003 and 2004. Hashed to 15 significant digits, every digit a
+# double holds for certain, so each is kept as written.
+# Every authority's has run from 1.75 to 53.64, Kensington and Chelsea's in
+# the year ending in 2018, so a file of prices against a month's income, or
+# in per cent, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { minimum = [0.5, 10], maximum = [20, 200] }

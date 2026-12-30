@@ -1,3 +1,4 @@
+import hashlib
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import pytest
 
 from fryer.core.code_hash import (
     CodeHashError,
+    CodeReader,
     ReachedCode,
     reached_code,
 )
@@ -43,6 +45,33 @@ def shout(value):
     return value.upper() + "!"
 """,
 }
+
+# A package each Python must dump as PINNED_DUMP: without its docstrings, its
+# imports as 3.14 dumps them, without the is_lazy 3.15 adds, each ctx=Load()
+# kept, as 3.15 leaves it out, and each empty list left out, as 3.14 does
+PINNED = '''\
+"""Dropped, as a module's docstring is."""
+
+import polars as pl
+from polars import col
+
+
+def total(frame):
+    """Dropped, as a function's docstring is."""
+    rows = []
+    return frame.sum(), rows
+'''
+PINNED_DUMP = (
+    "Module(body=["
+    "Import(names=[alias(name='polars', asname='pl')]), "
+    "ImportFrom(module='polars', names=[alias(name='col')], level=0), "
+    "FunctionDef(name='total', args=arguments(args=[arg(arg='frame')]), body=["
+    "Assign(targets=[Name(id='rows', ctx=Store())], value=List(ctx=Load())), "
+    "Return(value=Tuple(elts=["
+    "Call(func=Attribute(value=Name(id='frame', ctx=Load()), attr='sum',"
+    " ctx=Load())), "
+    "Name(id='rows', ctx=Load())], ctx=Load()))])])"
+)
 
 
 def _write(*, root: Path, files: dict[str, str]) -> Path:
@@ -365,6 +394,26 @@ def test_several_entries_reach_what_each_reaches(tmp_path: Path) -> None:
     assert {"fryer.clean.text", "fryer.clean.unused"} <= set(reached.modules)
 
 
+def test_a_reader_reads_each_module_once_however_many_entries_reach_it(
+    tmp_path: Path,
+) -> None:
+    # A plan follows many entries that reach the same modules, so what one
+    # reader read for one entry is what it hashes for the next, and an entry
+    # asked for again is not followed again; a new reader reads them anew
+    root = _write(root=tmp_path, files=FILES)
+    text = "fryer.clean.text"
+    build = reached_code(root=root, entries=(BUILD,))
+    alone = reached_code(root=root, entries=(text,))
+    reader = CodeReader(root=root)
+    first = reader.reached(entries=(BUILD,))
+    _write(root=root, files={TEXT: TEXT_LOWER})
+
+    assert first == build
+    assert reader.reached(entries=(text,)) == alone
+    assert reader.reached(entries=(BUILD,)) is first
+    assert reached_code(root=root, entries=(text,)) != alone
+
+
 def test_fryer_itself_is_followed_from_its_own_source() -> None:
     root = Path(__file__).parents[2] / "src"
 
@@ -430,3 +479,14 @@ def test_a_compiled_extension_beside_a_module_is_refused(tmp_path: Path) -> None
     assert (
         "fryer.clean.text has a compiled extension beside its source; remove it"
     ) in str(raised.value)
+
+
+def test_each_python_dumps_a_module_as_pinned(tmp_path: Path) -> None:
+    # Every code hash is made of such text, so a change in how a Python dumps
+    # a tree fails here, not first in a golden, where every code hash moves
+    root = _write(root=tmp_path, files={"fryer/__init__.py": PINNED})
+
+    reached = reached_code(root=root, entries=("fryer",))
+
+    pinned = hashlib.sha256(f"fryer\n{PINNED_DUMP}\n".encode()).hexdigest()
+    assert reached.code_hash == pinned, "this dump moves every code hash"

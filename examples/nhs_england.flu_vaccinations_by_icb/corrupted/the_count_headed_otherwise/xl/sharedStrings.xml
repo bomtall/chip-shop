@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="118" uniqueCount="118">
+<si><t>Title:</t></si>
+<si><t>Flu Vaccinations in England by NHS Region and ICB of GP Practice</t></si>
+<si><t>Period:</t></si>
+<si><t>1 September 2026 to 20 December 2026</t></si>
+<si><t>Source:</t></si>
+<si><t>DPS (Data Processing Service) Direct Flow, NHS England</t></si>
+<si><t>Basis:</t></si>
+<si><t>England</t></si>
+<si><t>Published:</t></si>
+<si><t>24 December 2026</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t xml:space="preserve">Flu Vaccinations in England by NHS Region and ICB of GP Practice </t></si>
+<si><t>Summary:</t></si>
+<si><t>The number of vaccinations administered in England by NHS region and Integrated Care Board (ICB) of GP practice.</t></si>
+<si><t>Period1:</t></si>
+<si><t>Organisation code</t></si>
+<si><t>Organisation name</t></si>
+<si><t>Organisation type</t></si>
+<si><t xml:space="preserve">Number of flu vaccinations </t></si>
+<si><t>X24</t></si>
+<si><t>England3</t></si>
+<si><t>National</t></si>
+<si><t>0Y1</t></si>
+<si><t>FIXTURE East</t></si>
+<si><t>Region</t></si>
+<si><t>0A0A0</t></si>
+<si><t>NHS FIXTURE Moor Integrated Care Board</t></si>
+<si><t>ICB</t></si>
+<si><t>0B1</t></si>
+<si><t>NHS FIXTURE Fen and Marsh Integrated Care Board</t></si>
+<si><t>0C2</t></si>
+<si><t>NHS FIXTURE Downs Integrated Care Board</t></si>
+<si><t>0Y2</t></si>
+<si><t>FIXTURE Capital</t></si>
+<si><t>0D3</t></si>
+<si><t>NHS FIXTURE Coast Integrated Care Board</t></si>
+<si><t>0E4E4</t></si>
+<si><t>NHS FIXTURE Weald and Vale Integrated Care Board</t></si>
+<si><t>0F5</t></si>
+<si><t>NHS FIXTURE Heath Integrated Care Board</t></si>
+<si><t>0G6</t></si>
+<si><t>NHS FIXTURE Dale Integrated Care Board</t></si>
+<si><t>0Y3</t></si>
+<si><t>FIXTURE Middle</t></si>
+<si><t>0H7</t></si>
+<si><t>NHS FIXTURE Ridge Integrated Care Board</t></si>
+<si><t>0J8J1</t></si>
+<si><t>NHS FIXTURE Brook Integrated Care Board</t></si>
+<si><t>0K9</t></si>
+<si><t>NHS FIXTURE Forest Integrated Care Board</t></si>
+<si><t>0L0</t></si>
+<si><t>NHS FIXTURE Lake Integrated Care Board</t></si>
+<si><t>0M1</t></si>
+<si><t>NHS FIXTURE Glen Integrated Care Board</t></si>
+<si><t>0N2N5</t></si>
+<si><t>NHS FIXTURE Hill Integrated Care Board</t></si>
+<si><t>0P3</t></si>
+<si><t>NHS FIXTURE Mere Integrated Care Board</t></si>
+<si><t>0Q4</t></si>
+<si><t>NHS FIXTURE Ford Integrated Care Board</t></si>
+<si><t>0R5</t></si>
+<si><t>NHS FIXTURE Field Integrated Care Board</t></si>
+<si><t>0S6S2</t></si>
+<si><t>NHS FIXTURE Upper Moor Integrated Care Board</t></si>
+<si><t>0T7</t></si>
+<si><t>NHS FIXTURE Lower Moor Integrated Care Board</t></si>
+<si><t>0Y4</t></si>
+<si><t>FIXTURE North East</t></si>
+<si><t>0U8</t></si>
+<si><t>NHS FIXTURE Estuary Integrated Care Board</t></si>
+<si><t>0V9</t></si>
+<si><t>NHS FIXTURE Wold Integrated Care Board</t></si>
+<si><t>0W0W6</t></si>
+<si><t>NHS FIXTURE Combe Integrated Care Board</t></si>
+<si><t>0X1</t></si>
+<si><t>NHS FIXTURE Cliff Integrated Care Board</t></si>
+<si><t>0Y5</t></si>
+<si><t>FIXTURE North West</t></si>
+<si><t>0Z2</t></si>
+<si><t>NHS FIXTURE Bay Integrated Care Board</t></si>
+<si><t>0A3</t></si>
+<si><t>NHS FIXTURE Hollow Integrated Care Board</t></si>
+<si><t>0B4B3</t></si>
+<si><t>NHS FIXTURE Marshland Integrated Care Board</t></si>
+<si><t>0Y6</t></si>
+<si><t>FIXTURE South East</t></si>
+<si><t>0C5</t></si>
+<si><t>NHS FIXTURE Highland Integrated Care Board</t></si>
+<si><t>0D6</t></si>
+<si><t>NHS FIXTURE Lowland Integrated Care Board</t></si>
+<si><t>0E7</t></si>
+<si><t>NHS FIXTURE Riverside Integrated Care Board</t></si>
+<si><t>0F8F0</t></si>
+<si><t>NHS FIXTURE Fell Integrated Care Board</t></si>
+<si><t>0Y7</t></si>
+<si><t>FIXTURE South West</t></si>
+<si><t>0G9</t></si>
+<si><t>NHS FIXTURE Tor Integrated Care Board</t></si>
+<si><t>0H0</t></si>
+<si><t>NHS FIXTURE Saltmarsh Integrated Care Board</t></si>
+<si><t>0J1</t></si>
+<si><t>NHS FIXTURE Plain Integrated Care Board</t></si>
+<si><t>0K2K4</t></si>
+<si><t>NHS FIXTURE Peak Integrated Care Board</t></si>
+<si><t>0L3</t></si>
+<si><t>NHS FIXTURE Common Integrated Care Board</t></si>
+<si><t>0M4</t></si>
+<si><t>NHS FIXTURE Green Integrated Care Board</t></si>
+<si><t>0N5</t></si>
+<si><t>NHS FIXTURE Shore Integrated Care Board</t></si>
+<si><t>Data quality notes:</t></si>
+<si><t>1. Data was extracted on 21 December 2026.</t></si>
+<si><t>2. Regions and ICB are derived based on the region of an individuals GP practice.</t></si>
+<si><t>3. The sum of the regions will not equal the England total.</t></si>
+<si><t>Contact details:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Number of vaccinations</t></si>
+</sst>
