@@ -1,0 +1,119 @@
+name = "ons.average_house_prices"
+description = "The average price of a home sold each month since January 2011, in pounds, in the UK, Great Britain, each of its countries and each of England's regions, of every kind of home, not seasonally adjusted, from the ONS's UK House Price Index monthly price statistics, its sheet 2, from HM Land Registry's, Registers of Scotland's and HMRC's data; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from HM Land Registry's, Registers of Scotland's and HM Revenue and Customs' data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is an edition of its own, named for its day, as
+# 16december2026, holding one file named for the dataset, with a number after
+# it in some, so the file is found by how its name starts and ends, in the
+# newest edition
+url = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/ukhousepriceindexmonthlypricestatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/ukhousepriceindexmonthlypricestatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "ukhousepriceindexmonthlypricestatistics"
+filename_suffix = ".xlsx"
+# Its sheet 2, of the average prices, a row a month and a column a country or
+# region, headed in row 3 below its title and its notes' sentence. The
+# workbook's sheets are named by number, and its sheets 1, 2, 3 and 7 are
+# headed alike, so the sheet is read only while its title starts as this says,
+# before its notes
+sheet = "2"
+title = "UK House Price Index - Average price (£s), countries and regions"
+header = "A3"
+# Each recent month's cell gives a note after it in square brackets, [r] where
+# the month is revised, [p] where it is provisional, or a note's number, as Sep
+# 2026 [note 5], and June and July 2023 are written in full; each month is read
+# less its note, and named as %b names it
+period_cells = "time_period"
+
+# One key, all, as the file holds the whole series, from January 2011, and each
+# release replaces it with one a month longer, as a new edition: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["time_period"]
+# Every month from the first to the last
+suites = ["monthly_series"]
+
+# The month, written as Jan 2011, and kept as its first day
+[table.columns.time_period]
+dtype = "date"
+kind = "event_date"
+source_name = "Time period"
+time_format = "%b %Y"
+
+# Each average price, rounded to the pound. The UK's has run from 152,415 to
+# 274,460 pounds, so a file in thousands, or in pence, is caught
+[table.columns.united_kingdom]
+dtype = "i64"
+source_name = "United Kingdom"
+bounds = { minimum = [50_000, 200_000], maximum = [200_000, 1_000_000] }
+
+[table.columns.great_britain]
+dtype = "i64"
+source_name = "Great Britain"
+
+[table.columns.england]
+dtype = "i64"
+source_name = "England"
+
+[table.columns.wales]
+dtype = "i64"
+source_name = "Wales"
+
+[table.columns.scotland]
+dtype = "i64"
+source_name = "Scotland"
+
+# Northern Ireland's, which has a figure a quarter, copied forward to each
+# month until the next quarter's is in
+[table.columns.northern_ireland]
+dtype = "i64"
+source_name = "Northern Ireland [note 3]"
+
+# England's regions
+[table.columns.north_east]
+dtype = "i64"
+source_name = "North East"
+
+[table.columns.north_west]
+dtype = "i64"
+source_name = "North West"
+
+[table.columns.yorkshire_and_the_humber]
+dtype = "i64"
+source_name = "Yorkshire and The Humber"
+
+[table.columns.east_midlands]
+dtype = "i64"
+source_name = "East Midlands"
+
+[table.columns.west_midlands]
+dtype = "i64"
+source_name = "West Midlands"
+
+[table.columns.east]
+dtype = "i64"
+source_name = "East"
+
+[table.columns.london]
+dtype = "i64"
+source_name = "London"
+
+[table.columns.south_east]
+dtype = "i64"
+source_name = "South East"
+
+[table.columns.south_west]
+dtype = "i64"
+source_name = "South West"

@@ -25,6 +25,20 @@ ADDED = (PERIOD, VALUE)
 # the row its rows start in: the rows between its header and that row are its
 # totals, then the blank row. Right below the header when not given
 FIRST_ROW = "first_row"
+# And, for a sheet named by its number, which a release may number otherwise
+# under the same header, how its title reads, so a sheet holding another
+# table fails: how it starts, then, after each gap, text that follows in
+# order, a gap standing for what a release writes anew, as the years its
+# figures cover; and for a table whose rows a line runs straight into, as a
+# source line, with no blank row between, how that line starts
+TITLE = "title"
+GAP = "..."
+FOOTER = "footer"
+# And the declared column, if any, whose cells are periods written as people
+# write them, each read as the period one time_format reads: less the notes in
+# square brackets after it, as Aug 2026 [r], as a period's header cell is, and
+# with a month's name, in capitals or in full, as JAN or June, as %b writes it
+PERIOD_CELLS = "period_cells"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -43,13 +57,21 @@ class Cell(FrozenModel):
         return f"{column_letters(column=self.column)}{self.row}"
 
 
+# A sheet's title is its first cell, as an accessible statistics table puts it
+TITLE_CELL = Cell(row=1, column=1)
+
+
 class SheetLayout(FrozenModel):
     # Where the config-driven build finds a key's table in its workbook: on the
-    # sheet of this name, its header starting at this cell, and its rows
-    # starting in the row of this number
+    # sheet of this name, whose title reads so where one is given, its header
+    # starting at this cell, and its rows starting in the row of this number,
+    # ending before a row blank across the table, or one that starts with the
+    # footer where one is given
     sheet: str = Field(min_length=1)
+    title: str | None = Field(min_length=1)
     header: Cell
     first_row: int
+    footer: str | None = Field(min_length=1)
 
     @model_validator(mode="after")
     def _rows_below_header(self) -> Self:
@@ -74,8 +96,40 @@ def layout_of(*, source: Source) -> SheetLayout:
         raise LayoutError(msg)
     cell = cell_at(reference=header)
     return SheetLayout(
-        sheet=sheet, header=cell, first_row=_first_row(source=source, header=cell)
+        sheet=sheet,
+        title=_title_of(source=source),
+        header=cell,
+        first_row=_first_row(source=source, header=cell),
+        footer=_text_of(
+            source=source,
+            name=FOOTER,
+            says="how the line right below the table's rows starts",
+        ),
     )
+
+
+def _title_of(*, source: Source) -> str | None:
+    # Its start is what refuses a sheet given another table, so a title that
+    # starts with a gap, which any title fits, is refused
+    title = _text_of(source=source, name=TITLE, says="how the sheet's title reads")
+    if title is not None and not title.partition(GAP)[0].strip():
+        msg = (
+            f"params.{TITLE} starts with how the sheet's title starts, before any"
+            f" {GAP}, which tells a sheet given another table from it, not with a"
+            f" gap: {title}"
+        )
+        raise LayoutError(msg)
+    return title
+
+
+def _text_of(*, source: Source, name: str, says: str) -> str | None:
+    # None when not given, so a source that does not give it reads its table as
+    # every one did before
+    text = source.params.get(name)
+    if text is not None and not (isinstance(text, str) and text):
+        msg = f"params.{name} is text: {says}"
+        raise LayoutError(msg)
+    return text
 
 
 def _first_row(*, source: Source, header: Cell) -> int:
@@ -108,6 +162,15 @@ def period_columns_of(*, source: Source) -> bool:
         )
         raise LayoutError(msg)
     return periods
+
+
+def period_cells_of(*, source: Source) -> str | None:
+    # None when not given, so every cell is read as it is written, as before
+    return _text_of(
+        source=source,
+        name=PERIOD_CELLS,
+        says="the name of the column the table declares",
+    )
 
 
 def cell_at(*, reference: str) -> Cell:

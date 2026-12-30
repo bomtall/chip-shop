@@ -1,8 +1,9 @@
 import zipfile
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Self, override
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
+from fryer.core.written_header import starts_with_header
 from fryer.core.zip_members import (
     UNREADABLE,
     Members,
@@ -64,15 +65,30 @@ class RawZipMembers(RawValidator):
 
 
 class RawZipFieldCount(RawValidator):
-    # The build reads each member by its header row, or by position as the
-    # declared columns where it has none; a row with fewer fields than that
-    # would be read with the rest left null
+    # The build reads each member by its header row, by position as the
+    # declared columns where it has none, or by position after a header row
+    # it checks as written; a row with fewer fields than that would be read
+    # with the rest left null
     name = ValidatorName.RAW_ZIP_FIELD_COUNT
 
     members: Members
-    # The fields every row has where the members have no header row, the
-    # declared columns; None where each member's first row says
+    # The fields every row has where the members have no header row, or one
+    # read as text, the declared columns; None where each member's first row
+    # says
     fields: int | None = Field(ge=1)
+    # The first line of every member, as written, where the build reads it as
+    # text, not CSV, and the rows after it by position; None where a header
+    # row, if any, is read as CSV
+    header: str | None
+
+    @model_validator(mode="after")
+    def _header_with_its_fields(self) -> Self:
+        # A header read as text says nothing of how wide the rows after it
+        # are, so they are judged by the fields declared
+        if self.header is not None and self.fields is None:
+            msg = "a header read as written needs the fields every row after it has"
+            raise ValueError(msg)
+        return self
 
     @override
     def check(self, *, subject: RawSubject) -> Check:
@@ -89,12 +105,18 @@ class RawZipFieldCount(RawValidator):
             column_name=None,
             passed=passed,
             measured=measured,
-            expected=(
-                "every row of every member has as many fields as its header"
-                if self.fields is None
-                else f"every row of every member has {self.fields} fields"
-            ),
+            expected=self._expected(),
         )
+
+    def _expected(self) -> str:
+        if self.header is not None:
+            return (
+                "every member starts with its declared header, as written, and"
+                f" every row after it has {self.fields} fields"
+            )
+        if self.fields is None:
+            return "every row of every member has as many fields as its header"
+        return f"every row of every member has {self.fields} fields"
 
     def _other_rows(self, *, stream: BinaryIO) -> int:
         with zipfile.ZipFile(stream) as archive:
@@ -105,4 +127,11 @@ class RawZipFieldCount(RawValidator):
 
     def _member_rows(self, *, archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> int:
         with archive.open(info) as member:
-            return rows_of_another_width(stream=member, fields=self.fields)
+            # A first line other than the header declared is a row the build
+            # does not read, so is counted with the rows of another width
+            other_header = self.header is not None and not starts_with_header(
+                stream=member, header=self.header
+            )
+            return int(other_header) + rows_of_another_width(
+                stream=member, fields=self.fields
+            )

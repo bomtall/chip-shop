@@ -1,0 +1,79 @@
+# Each variant is the fixture key with one defect, judged as a run judges a
+# new download of the key: by the raw validators against the fixture readers
+# see now, then built, then by the validators the declaration attaches. A
+# folder holds the member it changes, laid over the key's fixture and zipped;
+# a file is the download as it is. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. The defects every BIS
+# file can have are shown on the six data sets of step 16.5c; these are this
+# declaration's own, and its pattern's, which checks the header as written
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under a type a zip may be served as
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_zip_members" },
+    { validator = "raw_zip_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_header_quoted"
+key = "all"
+# The two labels that hold commas quoted, as a header read as CSV needs
+# them, which would read as 51 columns, and which the declaration must then
+# read through http_zip instead
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "a_column_added"
+key = "all"
+# A new attribute after the last column, in the header and every row
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "two_columns_in_each_others_place"
+key = "all"
+# The economy and the counterpart area swapped, in the header and every row,
+# which a reader by position that did not check the header would read each
+# as the other
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+[[variants]]
+name = "a_member_cut_off_mid_row"
+key = "all"
+# The last row stops after its eighth field, in a zip that is otherwise whole
+caught_by = [{ validator = "raw_zip_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_code_bis_starts_to_write"
+key = "all"
+# A kind of issue the source does not write now, on one observation
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The table
+
+[[variants]]
+name = "every_value_a_hundredfold"
+key = "all"
+# Every value in tens of millions of its unit, not billions
+caught_by = [
+    { validator = "minimum", column_name = "obs_value" },
+    { validator = "maximum", column_name = "obs_value" },
+    { validator = "mean", column_name = "obs_value" },
+]

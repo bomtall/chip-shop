@@ -14,8 +14,9 @@ from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
+from fryer.clean.unquoted_header import build_unquoted_header
 from fryer.clean.zipped import build_zipped
-from fryer.core.code_hash import reached_code
+from fryer.core.code_hash import ModuleRead, ReachedCode, reached_code
 from fryer.core.data_id import DataIdParts, data_id
 from fryer.core.declaration import Declaration
 from fryer.core.graph import Graph, load_graph
@@ -162,28 +163,35 @@ def test_the_parts_of_a_table_and_the_fetch_code_are_hashed() -> None:
     assert hashes.tables[SALES].environment_hash == ENVIRONMENT
 
 
-def test_a_module_that_assets_share_is_followed_once_a_call() -> None:
-    # A plan names every asset, and most share the module that fetches or
-    # builds them, so each module is read once a plan, not once an asset
+def test_a_module_that_assets_share_is_read_once_a_call() -> None:
+    # A plan names every asset, most share the module that fetches or builds
+    # them, and those modules share most of what they reach, so each module
+    # is read once a plan, not once an asset or once a module that reaches it,
+    # and each module an asset names is followed once, not once an asset.
+    # Counted by what each makes: a ModuleRead a read, a ReachedCode a follow
     graph = load_graph(directory=DATASETS)
     tables = [
         "nhs_england.ae_attendances_and_emergency_admissions",
         "nhs_england.cancelled_elective_operations",
     ]
     raws = [f"raw.{table}" for table in tables]
+    fetch = reached_code(root=SRC, entries=("fryer.fetch.http_file",))
+    build = reached_code(root=SRC, entries=(build_configured.__module__,))
 
-    with mock.patch("fryer.run.code.reached_code", wraps=reached_code) as followed:
+    with (
+        mock.patch("fryer.core.code_hash.ModuleRead", wraps=ModuleRead) as read,
+        mock.patch("fryer.core.code_hash.ReachedCode", wraps=ReachedCode) as followed,
+    ):
         hashes = code_hashes(graph=graph, code=_code(source=SRC), assets=raws + tables)
 
+    # Each reaches fryer's core, so reading each alone would read it twice
+    assert set(fetch.modules) & set(build.modules)
+    assert read.call_count == len({*fetch.modules, *build.modules})
     assert followed.call_count == len(
         {"fryer.fetch.http_file", build_configured.__module__}
     )
-    assert {hashes.fetches[raw] for raw in raws} == {
-        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
-    }
-    assert {hashes.tables[table].code_hash for table in tables} == {
-        reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
-    }
+    assert {hashes.fetches[raw] for raw in raws} == {fetch.code_hash}
+    assert {hashes.tables[table].code_hash for table in tables} == {build.code_hash}
 
 
 def test_a_later_call_reads_the_code_as_it_is_then(tmp_path: Path) -> None:
@@ -389,6 +397,7 @@ def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
         build_sdmx_grouped,
         build_ukhsa,
         build_spreadsheet,
+        build_unquoted_header,
         build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
@@ -437,6 +446,7 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         build_sdmx_grouped,
         build_ukhsa,
         build_spreadsheet,
+        build_unquoted_header,
         build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
@@ -571,6 +581,7 @@ def test_the_reading_of_publications_is_reached_by_no_other_build() -> None:
         build_sdmx_grouped,
         build_ukhsa,
         build_spreadsheet,
+        build_unquoted_header,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not {
@@ -615,6 +626,7 @@ def test_the_carrying_of_groups_is_reached_by_no_other_build() -> None:
         build_gho,
         build_ukhsa,
         build_spreadsheet,
+        build_unquoted_header,
         build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
@@ -632,6 +644,7 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
         build_gho,
         build_sdmx_grouped,
         build_spreadsheet,
+        build_unquoted_header,
         build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
@@ -643,6 +656,7 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
 # The modules only the build of a spreadsheet reaches
 SPREADSHEET_READERS = frozenset(
     {
+        "fryer.clean.period_cells",
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.sheet_periods",
@@ -726,7 +740,54 @@ def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:
         build_gho,
         build_sdmx_grouped,
         build_ukhsa,
+        build_unquoted_header,
         build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not SPREADSHEET_READERS & set(reached.modules)
+
+
+def test_an_unquoted_header_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
+    graph = load_graph(directory=DATASETS)
+    debt = "bis.debt_securities_statistics"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{debt}", debt]
+    )
+
+    # Fetched as any zip is
+    assert hashes.fetches[f"raw.{debt}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_zip",)).code_hash
+    )
+    reader = reached_code(root=SRC, entries=(build_unquoted_header.__module__,))
+    assert hashes.tables[debt].code_hash == reader.code_hash
+    # It checks the header as written, then copies, cleans and slices the
+    # members as a zip's build does
+    assert {
+        "fryer.clean.unquoted_header",
+        "fryer.core.written_header",
+        "fryer.clean.zipped",
+        "fryer.clean.written",
+        "fryer.clean.table",
+    } <= set(reader.modules)
+
+
+def test_the_unquoted_header_reader_is_reached_by_no_other_build() -> None:
+    # So a change to how the header is checked as written moves this build's
+    # code hash alone, not those of the zips read by their header as CSV
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+        build_gho,
+        build_sdmx_grouped,
+        build_ukhsa,
+        build_spreadsheet,
+        build_publications,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert not {"fryer.clean.unquoted_header", "fryer.core.written_header"} & (
+            set(reached.modules)
+        )

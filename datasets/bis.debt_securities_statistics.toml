@@ -1,0 +1,325 @@
+name = "bis.debt_securities_statistics"
+description = "Debt securities that each economy's sectors have issued, as liabilities, or hold, as assets, as amounts outstanding at the end of each period and as transactions in it, by counterparty area and sector, instrument, maturity, currency, valuation and kind of issue, such as green or sustainability-linked, annual and quarterly, from the BIS's debt securities statistics, WS_NA_SEC_DSS, one row per observation, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, debt securities statistics."
+
+[source]
+fetch = "unquoted_header_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: one row per observation, each coded field written as its code and
+# its label. Its header row leaves two labels holding commas unquoted, though
+# its rows quote such fields, so as CSV it reads as 55 columns over rows of
+# 51, which no reader of a header row as CSV tells apart: so its header is
+# checked as written, the declared columns' names joined by commas, and its
+# rows read by position
+url = "https://data.bis.org/static/bulk/WS_NA_SEC_DSS_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_NA_SEC_DSS_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "adjustment", "ref_area", "counterpart_area", "ref_sector", "counterpart_sector", "consolidation", "accounting_entry", "sto", "instr_asset", "maturity", "expenditure", "unit_measure", "currency_denom", "valuation", "prices", "transformation", "cust_breakdown", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id, as the
+# reader checks the header against them in this order. A coded field that
+# says what a value means is mapped, so a new frequency, unit or status fails
+# the build; an open list, such as the economies, and notes are kept as
+# written
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_NA_SEC_DSS(1.0): Debt securities statistics" = "bis_ws_na_sec_dss_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "A: Annual" = "annual", "Q: Quarterly" = "quarterly" }
+
+# A dimension with one code now, a label that says a thing twice, shortened
+[table.columns.adjustment]
+dtype = "str"
+source_name = "ADJUSTMENT:Adjustment indicator"
+map = { "N: Neither seasonally adjusted nor calendar adjusted data" = "neither_seasonally_nor_calendar_adjusted" }
+
+# The economy, or group of them, whose sectors issue or hold the securities,
+# and those the securities are issued to or by, residents, non-residents or
+# the world, open lists of areas, kept as written
+[table.columns.ref_area]
+dtype = "str"
+source_name = "REF_AREA:Reference area"
+
+[table.columns.counterpart_area]
+dtype = "str"
+source_name = "COUNTERPART_AREA:Counterpart area"
+
+# A dimension: the sector that issues the securities, where the accounting
+# entry is of liabilities, or holds them, where it is of assets. A note after
+# a label, as the definition of other financial institutions or the NPISH
+# that says households and non-profit institutions again, is left out of its
+# name
+[table.columns.ref_sector]
+dtype = "str"
+source_name = "REF_SECTOR:Reporting institutional sector"
+map = { "S1: Total economy" = "total_economy", "S11: Non financial corporations" = "non_financial_corporations", "S12: Financial corporations" = "financial_corporations", "S121: Central bank" = "central_bank", "S122: Deposit taking corporations, except the Central Bank" = "deposit_taking_corporations_except_the_central_bank", "S123: Money market funds" = "money_market_funds", "S125A: Financial vehicle corporations engaged in securitisation" = "financial_vehicle_corporations_engaged_in_securitisation", "S12P: Other financial institutions (Financial corporations other than MFIs, insurance corporations and pension funds)" = "other_financial_institutions", "S12Q: Insurance corporations and Pension Funds" = "insurance_corporations_and_pension_funds", "S12T: Monetary financial institutions other than central bank" = "monetary_financial_institutions_other_than_central_bank", "S13: General government" = "general_government", "S1311: Central government excluding social security" = "central_government_excluding_social_security", "S1M: Households and non profit institutions serving households (NPISH)" = "households_and_non_profit_institutions_serving_households", "S1ZS: Public sector" = "public_sector" }
+
+# A dimension: the sector on the other side, the whole economy in most rows
+[table.columns.counterpart_sector]
+dtype = "str"
+source_name = "COUNTERPART_SECTOR:Counterpart institutional sector"
+map = { "S1: Total economy" = "total_economy", "S11: Non financial corporations" = "non_financial_corporations", "S12: Financial corporations" = "financial_corporations", "S13: General government" = "general_government", "S1M: Households and non profit institutions serving households (NPISH)" = "households_and_non_profit_institutions_serving_households" }
+
+# A dimension with one code now
+[table.columns.consolidation]
+dtype = "str"
+source_name = "CONSOLIDATION:Consolidation Status"
+map = { "N: Non-consolidated" = "non_consolidated" }
+
+# A dimension: securities held, or issued. What a transaction in them is, net
+# acquisition or net incurrence, is a note after the label, left out of its
+# name
+[table.columns.accounting_entry]
+dtype = "str"
+source_name = "ACCOUNTING_ENTRY:Accounting Entry"
+map = { "A: Assets (Net Acquisition of)" = "assets", "L: Liabilities (Net Incurrence of)" = "liabilities" }
+
+# A dimension: amounts outstanding at the end of the period, or transactions
+# in it. One of the two labels the header leaves unquoted
+[table.columns.sto]
+dtype = "str"
+source_name = "STO:Stocks, Transactions, Other Flows"
+map = { "F: Transactions in financial assets and liabilities" = "transactions_in_financial_assets_and_liabilities", "LE: Closing balance sheet/Positions/Stocks" = "closing_balance_sheet_positions_stocks" }
+
+# A dimension: every debt security, or those of a kind of rate. An example
+# after a label is left out of its name
+[table.columns.instr_asset]
+dtype = "str"
+source_name = "INSTR_ASSET:Instrument and Assets Classification"
+map = { "F3: Debt securities" = "debt_securities", "F3B: Debt securities, floating rate issues (e.g. variable interest)" = "debt_securities_floating_rate_issues", "F3FR: Debt securities, fixed rate" = "debt_securities_fixed_rate", "F3VR: Debt securities, variable rate" = "debt_securities_variable_rate", "F3VRA: Inflation-linked variable rate" = "inflation_linked_variable_rate", "F3VRB: Interest rate-linked variable rate" = "interest_rate_linked_variable_rate", "F3VRC: Asset price-linked variable rate" = "asset_price_linked_variable_rate" }
+
+# A dimension: how long the securities run from issue, or have left to run.
+# What long and short term mean, after a label, is left out of its name, as
+# the label of LS, long-term securities with a year or less left, says it
+[table.columns.maturity]
+dtype = "str"
+source_name = "MATURITY:Original and Residual Maturity"
+map = { "L: Long-term original maturity (over 1 year or no stated maturity)" = "long_term_original_maturity", "LS: Long-term original maturity (over 1 year) with short-term residual maturity (up to 1 year)" = "long_term_original_maturity_with_short_term_residual_maturity", "S: Short-term original maturity (up to 1 year)" = "short_term_original_maturity", "T: All original maturities" = "all_original_maturities", "TT: Total residual maturity" = "total_residual_maturity", "Y12: Original maturity over 1 year and up to 2 years" = "original_maturity_over_1_year_and_up_to_2_years", "Y25: Original maturity over 2 years and up to 5 years" = "original_maturity_over_2_years_and_up_to_5_years", "Y5A: Original maturity over 5 years and up to 10 years" = "original_maturity_over_5_years_and_up_to_10_years", "YA_: Original maturity over 10 years" = "original_maturity_over_10_years" }
+
+# A dimension with one code now. The other label the header leaves unquoted
+[table.columns.expenditure]
+dtype = "str"
+source_name = "EXPENDITURE:Expenditure (COFOG, COICOP, COPP or COPNI)"
+map = { "_Z: Not applicable" = "not_applicable" }
+
+# A dimension: the currency an amount is in, or years, for the average
+# maturity of central government's securities, which some economies give
+# yearly. A note after a label is left out of its name
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit"
+map = { "ARS: Argentine peso" = "argentine_peso", "AUD: Australian dollar" = "australian_dollar", "BRL: Brazilian real" = "brazilian_real", "CAD: Canadian dollar" = "canadian_dollar", "CHF: Swiss franc" = "swiss_franc", "CLP: Chilean peso" = "chilean_peso", "CNY: Chinese yuan renminbi" = "chinese_yuan_renminbi", "COP: Colombian peso" = "colombian_peso", "CZK: Czech koruna" = "czech_koruna", "DKK: Danish krone" = "danish_krone", "EUR: Euro" = "euro", "GBP: UK pound sterling" = "uk_pound_sterling", "HKD: Hong Kong dollar" = "hong_kong_dollar", "HUF: Hungarian forint" = "hungarian_forint", "IDR: Indonesian rupiah" = "indonesian_rupiah", "ILS: Israeli shekel" = "israeli_shekel", "INR: Indian rupee" = "indian_rupee", "ISK: Icelandic Króna" = "icelandic_krona", "JPY: Japanese yen" = "japanese_yen", "KRW: Korean won (Republic)" = "korean_won", "LBP: Lebanese pound" = "lebanese_pound", "MXN: Mexican peso" = "mexican_peso", "MYR: Malaysian ringgit" = "malaysian_ringgit", "NOK: Norwegian krone" = "norwegian_krone", "NZD: New Zealand dollar" = "new_zealand_dollar", "PEN: Peru nuevo sol" = "peru_nuevo_sol", "PHP: Philippine peso" = "philippine_peso", "PKR: Pakistan rupee" = "pakistan_rupee", "PLN: Polish zloty" = "polish_zloty", "RON: Romanian leu" = "romanian_leu", "RUB: Russian rouble" = "russian_rouble", "SAR: Saudi riyal" = "saudi_riyal", "SEK: Swedish krona" = "swedish_krona", "SGD: Singapore dollar" = "singapore_dollar", "THB: Thai baht" = "thai_baht", "TRY: Turkish lira" = "turkish_lira", "TWD: New Taiwan dollar" = "new_taiwan_dollar", "USD: US dollar" = "us_dollar", "YR: Years" = "years", "ZAR: South African rand" = "south_african_rand" }
+
+# A dimension: every currency, the issuer's own, or every other, mapped as a
+# kind of currency, not one, as WS_CBS_PUB's currency type is. A note after a
+# label is left out of its name
+[table.columns.currency_denom]
+dtype = "str"
+source_name = "CURRENCY_DENOM:Currency of denomination"
+map = { "_T: All currencies" = "all_currencies", "X1: All currencies except national domestic currency" = "all_currencies_except_national_domestic_currency", "XDC: Domestic currency (incl. conversion to current currency made using a fixed parity)" = "domestic_currency" }
+
+# A dimension: the securities at their face, market or nominal value
+[table.columns.valuation]
+dtype = "str"
+source_name = "VALUATION:Valuation"
+map = { "F: Face value" = "face_value", "M: Market value" = "market_value", "N: Nominal value" = "nominal_value" }
+
+# Dimensions with one code now
+[table.columns.prices]
+dtype = "str"
+source_name = "PRICES:Prices"
+map = { "V: Current prices" = "current_prices" }
+
+[table.columns.transformation]
+dtype = "str"
+source_name = "TRANSFORMATION:Transformation"
+map = { "N: Non transformed data" = "non_transformed_data" }
+
+# A dimension: every issue, the domestic or the international market, or the
+# green, sustainable and sustainability-linked issues, by the assurance and
+# the standard they are issued under, in either market. C01 and C02 are the
+# markets, as cust_breakdown_lb says
+[table.columns.cust_breakdown]
+dtype = "str"
+source_name = "CUST_BREAKDOWN:Custom breakdown codification"
+map = { "_T: Total" = "total", "C01: Custom 01" = "custom_01", "C02: Custom 02" = "custom_02", "G_SX: Green instruments (use of proceeds), second party opinion, standard unspecified" = "green_instruments_use_of_proceeds_second_party_opinion_standard_unspecified", "G_SX_C01: Green instruments (use of proceeds), second party opinion, standard unspecified; domestic market" = "green_instruments_use_of_proceeds_second_party_opinion_standard_unspecified_domestic_market", "G_SX_C02: Green instruments (use of proceeds), second party opinion, standard unspecified; international market" = "green_instruments_use_of_proceeds_second_party_opinion_standard_unspecified_international_market", "G_XX: Green instruments (use of proceeds), assurance level unspecified, standard unspecified" = "green_instruments_use_of_proceeds_assurance_level_unspecified_standard_unspecified", "G_XX_C01: Green instruments (use of proceeds), assurance level unspecified, standard unspecified; domestic market" = "green_instruments_use_of_proceeds_assurance_level_unspecified_standard_unspecified_domestic_market", "G_XX_C02: Green instruments (use of proceeds), assurance level unspecified, standard unspecified; international market" = "green_instruments_use_of_proceeds_assurance_level_unspecified_standard_unspecified_international_market", "L_SX: Sustainability-linked instruments, second party opinion, standard unspecified" = "sustainability_linked_instruments_second_party_opinion_standard_unspecified", "L_SX_C01: Sustainability-linked instruments, second party opinion, standard unspecified; domestic market" = "sustainability_linked_instruments_second_party_opinion_standard_unspecified_domestic_market", "L_SX_C02: Sustainability-linked instruments, second party opinion, standard unspecified; international market" = "sustainability_linked_instruments_second_party_opinion_standard_unspecified_international_market", "L_XX: Sustainability-linked instruments, assurance level unspecified, standard unspecified" = "sustainability_linked_instruments_assurance_level_unspecified_standard_unspecified", "L_XX_C01: Sustainability-linked instruments, assurance level unspecified, standard unspecified; domestic market" = "sustainability_linked_instruments_assurance_level_unspecified_standard_unspecified_domestic_market", "L_XX_C02: Sustainability-linked instruments, assurance level unspecified, standard unspecified; international market" = "sustainability_linked_instruments_assurance_level_unspecified_standard_unspecified_international_market", "S_SX: Sustainable instruments (use of proceeds), second party opinion, standard unspecified" = "sustainable_instruments_use_of_proceeds_second_party_opinion_standard_unspecified", "S_SX_C01: Sustainable instruments (use of proceeds), second party opinion, standard unspecified; domestic market" = "sustainable_instruments_use_of_proceeds_second_party_opinion_standard_unspecified_domestic_market", "S_SX_C02: Sustainable instruments (use of proceeds), second party opinion, standard unspecified; international market" = "sustainable_instruments_use_of_proceeds_second_party_opinion_standard_unspecified_international_market", "S_XX: Sustainable instruments (use of proceeds), assurance level unspecified, standard unspecified" = "sustainable_instruments_use_of_proceeds_assurance_level_unspecified_standard_unspecified", "S_XX_C01: Sustainable instruments (use of proceeds), assurance level unspecified, standard unspecified; domestic market" = "sustainable_instruments_use_of_proceeds_assurance_level_unspecified_standard_unspecified_domestic_market", "S_XX_C02: Sustainable instruments (use of proceeds), assurance level unspecified, standard unspecified; international market" = "sustainable_instruments_use_of_proceeds_assurance_level_unspecified_standard_unspecified_international_market" }
+
+# As the source writes it, as 2024-Q2 or 2024, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period"
+
+# Billions of a currency, or years, as unit_measure and unit_mult say, so a
+# bound is of the whole column, as a declaration has no way to bound one
+# unit's values alone. NaN where the status says no value can exist, or was
+# not collected. The source writes at most 14 significant digits, which 15
+# hold exactly. The bounds hold every value since 1946, the falls of
+# transactions below nought among them, and catch the column written a
+# hundredfold either way. Nearly half the values are nought, most of them of
+# green, sustainable and sustainability-linked issues, which most sectors have
+# none of, so the median is nought, which a hundredfold leaves as it is, and
+# the mean is bounded in its place
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-1e6, 0], maximum = [1e6, 1e8], mean = [300, 30000] }
+
+# Empty in every row the source writes now, so it has no codes to map
+[table.columns.comment_dset]
+dtype = "str"
+source_name = "COMMENT_DSET:Dataset comment"
+
+[table.columns.ref_period_detail]
+dtype = "str"
+source_name = "REF_PERIOD_DETAIL:Reference period detail [deprecated]"
+
+[table.columns.repyearstart]
+dtype = "str"
+source_name = "REPYEARSTART:Reference year start"
+
+[table.columns.repyearend]
+dtype = "str"
+source_name = "REPYEAREND:Reference year end"
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time format"
+
+[table.columns.time_per_collect]
+dtype = "str"
+source_name = "TIME_PER_COLLECT:Time period collection"
+
+# What cust_breakdown is, as text, empty on the annual rows
+[table.columns.cust_breakdown_lb]
+dtype = "str"
+source_name = "CUST_BREAKDOWN_LB:Label for custom breakdown"
+
+[table.columns.ref_year_price]
+dtype = "str"
+source_name = "REF_YEAR_PRICE:Reference year (price)"
+
+# The decimals a value is shown to, which says nothing of what it means
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.table_identifier]
+dtype = "str"
+source_name = "TABLE_IDENTIFIER:Table identifier"
+
+[table.columns.title]
+dtype = "str"
+source_name = "TITLE:Title"
+
+[table.columns.title_compl]
+dtype = "str"
+source_name = "TITLE_COMPL:Title Complement"
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit multiplier"
+map = { "0: Units" = "units", "9: Billions" = "billions" }
+
+[table.columns.last_update]
+dtype = "str"
+source_name = "LAST_UPDATE:Last Update Date"
+
+# The central bank, statistics office or other body that compiled the series,
+# an open list, kept as written
+[table.columns.compiling_org]
+dtype = "str"
+source_name = "COMPILING_ORG:Compiling organisation"
+
+[table.columns.coll_period]
+dtype = "str"
+source_name = "COLL_PERIOD:Collection period"
+
+[table.columns.comment_ts]
+dtype = "str"
+source_name = "COMMENT_TS:Series comment"
+
+[table.columns.gfs_ecofunc]
+dtype = "str"
+source_name = "GFS_ECOFUNC:GFS economic function"
+
+[table.columns.gfs_taxcat]
+dtype = "str"
+source_name = "GFS_TAXCAT:GFS tax category"
+
+# Where the BIS computed the series itself
+[table.columns.data_comp]
+dtype = "str"
+source_name = "DATA_COMP:Underlying compilation"
+
+[table.columns.currency]
+dtype = "str"
+source_name = "CURRENCY:Currency code used for compilation"
+
+[table.columns.diss_org]
+dtype = "str"
+source_name = "DISS_ORG:Dissemination organisation"
+
+# The value before a break in the series, where there is one, or NaN
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Observation pre-break value"
+nulls = ["NaN"]
+digits = 15
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation status"
+map = { "A: Normal" = "normal", "B: Time series break" = "time_series_break", "E: Estimated value" = "estimated_value", "L: Missing value; data exist but were not collected" = "missing_value_data_exist_but_were_not_collected", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist", "P: Provisional value" = "provisional_value" }
+
+# Who may publish the value. A note after the label says it again, so is
+# left out of its name
+[table.columns.conf_status]
+dtype = "str"
+source_name = "CONF_STATUS:Confidentiality status"
+map = { "F: Free (free for publication)" = "free" }
+
+[table.columns.comment_obs]
+dtype = "str"
+source_name = "COMMENT_OBS:Comments to the observation value"
+
+[table.columns.embargo_date]
+dtype = "str"
+source_name = "EMBARGO_DATE:Embargo date"
+
+[table.columns.obs_edp_wbb]
+dtype = "str"
+source_name = "OBS_EDP_WBB:EDP working balance basis"

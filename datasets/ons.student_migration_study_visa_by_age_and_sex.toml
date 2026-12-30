@@ -1,0 +1,69 @@
+name = "ons.student_migration_study_visa_by_age_and_sex"
+description = "How many long-term migrants who are not EU+ nationals arrived in the UK on a study visa in each year to June since 2021, and their share of it, by age band on arrival and sex, from the ONS's provisional estimates of long-term international student migration, official statistics in development, its table 19; one key holding every cohort the latest release estimates."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# release is an edition of its own, named for the years its cohorts arrived in,
+# as july2020tojune2026, holding one file named for its month, as
+# internationalstudentsupdatedec2026.xlsx, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/peoplepopulationandcommunity/populationandmigration/internationalmigration/datasets/longterminternationalstudentmigrationprovisionalestimates"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/peoplepopulationandcommunity/populationandmigration/internationalmigration/datasets/longterminternationalstudentmigrationprovisionalestimates"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "internationalstudentsupdate"
+filename_suffix = ".xlsx"
+# Its sheet 19, of non-EU+ nationals on a study visa, a row an age band and sex
+# a cohort, headed in row 4 below its title and two lines. The workbook's
+# sheets are named by number, which February 2026's release gave otherwise, its
+# tables of nationality 10 to 12 and of age and sex 15 to 17, under the same
+# headers, so the sheet is read only while its title reads as this says, ...
+# standing for the years its cohorts cover, which move on
+sheet = "19"
+title = "Table 19: Cohorts of long-term non-EU+ nationals who arrived in the UK between ... on study visas over time by age and sex"
+header = "A4"
+
+# One key, all, as the file holds every cohort the release estimates, and each
+# release replaces it, its cohorts revised, and moved on a year once a year,
+# as a new edition: the probe finds the new file by its url, and the key is
+# fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["cohort", "age", "sex"]
+
+# The year the cohort arrived in, as YE June 2025, the year ending 30 June 2025
+[table.columns.cohort]
+dtype = "str"
+source_name = "Cohort"
+
+# The age band on arrival, as 18-25 years, of four
+[table.columns.age]
+dtype = "str"
+source_name = "Age"
+
+# Female or Male
+[table.columns.sex]
+dtype = "str"
+source_name = "Sex"
+
+# How many arrived, each rounded to the nearest 100
+[table.columns.counts]
+dtype = "i64"
+source_name = "Counts"
+
+# Their share of the cohort, a proportion of one rounded to two decimal places.
+# Every share has been at most 0.46, so a file in per cent is caught
+[table.columns.proportions]
+dtype = "f64"
+source_name = "Proportions"
+digits = 15
+bounds = { minimum = [0, 0.1], maximum = [0.1, 1] }
