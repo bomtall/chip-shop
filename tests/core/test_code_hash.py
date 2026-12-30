@@ -6,6 +6,7 @@ import pytest
 
 from fryer.core.code_hash import (
     CodeHashError,
+    CodeReader,
     ReachedCode,
     reached_code,
 )
@@ -391,6 +392,26 @@ def test_several_entries_reach_what_each_reaches(tmp_path: Path) -> None:
     reached = reached_code(root=root, entries=(BUILD, "fryer.clean.unused"))
 
     assert {"fryer.clean.text", "fryer.clean.unused"} <= set(reached.modules)
+
+
+def test_a_reader_reads_each_module_once_however_many_entries_reach_it(
+    tmp_path: Path,
+) -> None:
+    # A plan follows many entries that reach the same modules, so what one
+    # reader read for one entry is what it hashes for the next, and an entry
+    # asked for again is not followed again; a new reader reads them anew
+    root = _write(root=tmp_path, files=FILES)
+    text = "fryer.clean.text"
+    build = reached_code(root=root, entries=(BUILD,))
+    alone = reached_code(root=root, entries=(text,))
+    reader = CodeReader(root=root)
+    first = reader.reached(entries=(BUILD,))
+    _write(root=root, files={TEXT: TEXT_LOWER})
+
+    assert first == build
+    assert reader.reached(entries=(text,)) == alone
+    assert reader.reached(entries=(BUILD,)) is first
+    assert reached_code(root=root, entries=(text,)) != alone
 
 
 def test_fryer_itself_is_followed_from_its_own_source() -> None:

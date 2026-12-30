@@ -37,19 +37,27 @@ def estimate(
         asset: tuple(each.key for each in keys) for asset, keys in expected.items()
     }
     attempts = last_attempts(steps=holdings.steps)
-    sizes = _sizes(
-        snapshot=holdings.snapshot, versions=holdings.versions, steps=holdings.steps
-    )
-    durations = {
-        ref: sum(
-            (row.ended_at - row.started_at for row in rows if row.ended_at),
-            timedelta(0),
+    sizes = _by_asset(
+        known=_sizes(
+            snapshot=holdings.snapshot, versions=holdings.versions, steps=holdings.steps
         )
-        # A step still open when its run was cut short tells no duration
-        for ref, rows in attempts.items()
-        if any(row.ended_at for row in rows)
-    }
-    spends = {ref: sum(row.spend_gbp for row in rows) for ref, rows in attempts.items()}
+    )
+    durations = _by_asset(
+        known={
+            ref: sum(
+                (row.ended_at - row.started_at for row in rows if row.ended_at),
+                timedelta(0),
+            )
+            # A step still open when its run was cut short tells no duration
+            for ref, rows in attempts.items()
+            if any(row.ended_at for row in rows)
+        }
+    )
+    spends = _by_asset(
+        known={
+            ref: sum(row.spend_gbp for row in rows) for ref, rows in attempts.items()
+        }
+    )
     return {
         ref: Cost(
             bytes=_nearest(ref=ref, order=order[ref.asset], known=sizes),
@@ -88,16 +96,28 @@ def _sizes(
     return sizes
 
 
+def _by_asset[T](*, known: Mapping[KeyRef, T]) -> dict[AssetName, dict[Key, T]]:
+    # Each asset's known values by key, so the nearest is looked up by key
+    # alone: a plan with little history asks of nearly every key, and a KeyRef
+    # made for each key of the asset's order each time cost far more
+    grouped: dict[AssetName, dict[Key, T]] = {}
+    for ref, value in known.items():
+        grouped.setdefault(ref.asset, {})[ref.key] = value
+    return grouped
+
+
 def _nearest[T](
-    *, ref: KeyRef, order: tuple[Key, ...], known: Mapping[KeyRef, T]
+    *,
+    ref: KeyRef,
+    order: tuple[Key, ...],
+    known: Mapping[AssetName, Mapping[Key, T]],
 ) -> T | None:
-    if ref in known:
-        return known[ref]
+    held = known.get(ref.asset, {})
+    if ref.key in held:
+        return held[ref.key]
     nearest = nearest_first(
-        order=order,
-        key=ref.key,
-        among=(key for key in order if KeyRef(asset=ref.asset, key=key) in known),
+        order=order, key=ref.key, among=(key for key in order if key in held)
     )
     if not nearest:
         return None
-    return known[KeyRef(asset=ref.asset, key=nearest[0])]
+    return held[nearest[0]]
