@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, ClassVar, Protocol
 from pydantic import Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
-from fryer.core.sheet_layout import HEADER, SHEET
+from fryer.core.sheet_layout import HEADER, PERIOD_COLUMNS, SHEET
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import MEDIA_TYPE
 
@@ -42,14 +42,18 @@ class Wanted(FrozenModel):
 
 
 class WantedTable(Wanted):
-    # As Wanted, and where the file's table is, which the build reads and the
-    # fetch does not, but which a source of a workbook's table may not leave out
+    # As Wanted, and how the build reads the file's table, which the fetch does
+    # not: where it is, which a source of a workbook's table may not leave out,
+    # and whether its periods are columns, false when left out, as the build
+    # reads it. Said once, for every pattern that finds its workbook by its name
     SAYS: ClassVar[str] = (
-        "the type its file is served as, how the file's name starts and ends, and"
-        " the sheet and first header cell of its table"
+        "the type its file is served as, how the file's name starts and ends, the"
+        " sheet and first header cell of its table, and whether its periods are"
+        " columns, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
+    period_columns: bool = Field(alias=PERIOD_COLUMNS, default=False, strict=True)
 
 
 def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
@@ -58,10 +62,13 @@ def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
     try:
         return model.model_validate(source.params)
     except ValidationError as error:
-        names = [f"params.{field.alias}" for field in model.model_fields.values()]
+        fields = model.model_fields.values()
+        names = [f"params.{each.alias}" for each in fields if each.is_required()]
+        optional = [f"params.{each.alias}" for each in fields if not each.is_required()]
+        may = f" but {', '.join(optional)}, which may be left out" if optional else ""
         msg = (
             f"{source.fetch} needs {', '.join(names[:-1])} and {names[-1]}, each"
-            f" text, and no others: {model.SAYS}: {error}"
+            f" text, and no others{may}: {model.SAYS}: {error}"
         )
         raise FetchError(msg) from error
 

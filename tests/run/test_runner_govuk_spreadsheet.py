@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from fryer.core.graph import Graph, load_graph
 from fryer.core.settings import Env, Settings
+from fryer.core.workbook import WorkbookFormat
 from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
 from fryer.run.key_filter import EVERY_KEY
@@ -11,7 +12,9 @@ from fryer.run.output import Built
 from fryer.run.runner import run
 from fryer.store.disk import DiskStore
 from fryer.store.ledger_export import RunOutcome
+from tests.clean.homes import COLUMNS, homes
 from tests.clean.visits import MEDIA_TYPES
+from tests.core.declarations import GOVUK_WIDE_SPREADSHEET
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.examples.test_govuk import TABLE_SHEET
 from tests.examples.zipped import zip_folder
@@ -87,16 +90,20 @@ def _routes(*, attached: str, files: dict[str, bytes]) -> Routes:
     return Routes(replies={PAGE: [page], **replies})
 
 
-def _graph(*, tmp_path: Path) -> Graph:
+def _graph(*, tmp_path: Path, name: str, text: str) -> Graph:
     # The one dataset, so no other source is asked
     folder = tmp_path / "datasets"
     folder.mkdir(exist_ok=True)
-    name = f"{USE}.toml"
-    (folder / name).write_bytes((DATASETS / name).read_bytes())
+    (folder / f"{name}.toml").write_text(text, encoding="utf-8")
     return load_graph(directory=folder)
 
 
-def _run(*, tmp_path: Path, routes: Routes, sleep: Sleeper) -> RunOutput:
+def _declared(*, tmp_path: Path) -> Graph:
+    text = (DATASETS / f"{USE}.toml").read_text(encoding="utf-8")
+    return _graph(tmp_path=tmp_path, name=USE, text=text)
+
+
+def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> RunOutput:
     with HttpClient(
         transport=mock_transport(routes=routes),
         policy=POLITE,
@@ -110,7 +117,7 @@ def _run(*, tmp_path: Path, routes: Routes, sleep: Sleeper) -> RunOutput:
                 path_read=(),
                 min_free_bytes=HEADROOM,
             ),
-            graph=_graph(tmp_path=tmp_path),
+            graph=graph,
             clock=sleep.clock,
             client=client,
             code=CODE,
@@ -138,8 +145,9 @@ def test_a_run_finds_the_workbook_through_its_page_and_publishes_its_table(
     tmp_path: Path,
 ) -> None:
     routes = _first(tmp_path=tmp_path)
+    graph = _declared(tmp_path=tmp_path)
 
-    output = _run(tmp_path=tmp_path, routes=routes, sleep=sleeper())
+    output = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleeper())
 
     assert output.run.outcome == RunOutcome.SUCCEEDED
     assert _built(output=output) == {(RAW, KEY), (USE, KEY)}
@@ -152,11 +160,12 @@ def test_a_page_that_attaches_the_same_workbook_is_only_asked(
     tmp_path: Path,
 ) -> None:
     sleep = sleeper()
-    _run(tmp_path=tmp_path, routes=_first(tmp_path=tmp_path), sleep=sleep)
+    graph = _declared(tmp_path=tmp_path)
+    _run(tmp_path=tmp_path, graph=graph, routes=_first(tmp_path=tmp_path), sleep=sleep)
     sleep.clock.advance(by=timedelta(days=1))
     routes = _first(tmp_path=tmp_path)
 
-    again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
+    again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
 
     assert again.results == ()
     assert routes.downloads() == [PAGE]
@@ -164,11 +173,12 @@ def test_a_page_that_attaches_the_same_workbook_is_only_asked(
 
 def test_a_release_is_found_by_its_new_url_and_published(tmp_path: Path) -> None:
     sleep = sleeper()
-    _run(tmp_path=tmp_path, routes=_first(tmp_path=tmp_path), sleep=sleep)
+    graph = _declared(tmp_path=tmp_path)
+    _run(tmp_path=tmp_path, graph=graph, routes=_first(tmp_path=tmp_path), sleep=sleep)
     sleep.clock.advance(by=timedelta(days=1))
     routes = _routes(attached=RELEASED, files={RELEASED: _release(into=tmp_path)})
 
-    again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
+    again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
 
     assert again.run.outcome == RunOutcome.SUCCEEDED
     assert _built(output=again) == {(RAW, KEY), (USE, KEY)}
@@ -179,3 +189,44 @@ def test_a_release_is_found_by_its_new_url_and_published(tmp_path: Path) -> None
     assert published != read_golden(asset=USE).content[KEY]
     years = store.scan_object(content=published).collect()["year"]
     assert years.max() == ADDED
+
+
+# A synthetic table of a column a year, its workbook attached by a page
+HOMES = "example.homes"
+HOMES_PAGE = "https://data.example.org/api/content/homes"
+HOMES_FILE = "https://data.example.org/media/0d4e5f60718293a4b5c6d7e8/homes_2026.xlsx"
+
+
+def test_a_table_of_a_column_a_year_is_found_through_its_page_and_read_long(
+    tmp_path: Path,
+) -> None:
+    # Its fetch passes over the flag, as ons_dataset's does, and the build
+    # reads the table as a row for each area and year
+    data = homes(form=WorkbookFormat.XLSX, columns=COLUMNS)
+    page = content_item(
+        attachments=[
+            workbook(filename="homes_2026.xlsx", url=HOMES_FILE, size=len(data))
+        ],
+        updated="2026-06-29T09:30:00+00:00",
+    )
+    served = Reply(status=200, headers={"content-type": XLSX}, body=data)
+    routes = Routes(replies={HOMES_PAGE: [page], HOMES_FILE: [served]})
+    graph = _graph(tmp_path=tmp_path, name=HOMES, text=GOVUK_WIDE_SPREADSHEET)
+
+    output = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleeper())
+
+    assert output.run.outcome == RunOutcome.SUCCEEDED
+    assert _built(output=output) == {(f"raw.{HOMES}", KEY), (HOMES, KEY)}
+    assert routes.downloads() == [HOMES_PAGE, HOMES_FILE]
+    built = DiskStore(location=tmp_path / "space").scan(asset=HOMES).collect()
+    rows = built.sort("area_code", "period").select("area_code", "period", "value")
+    assert rows.rows() == [
+        ("E99000001", 2015, 1200),
+        ("E99000001", 2016, 1250),
+        ("E99000001", 2017, 1300),
+        ("E99000002", 2015, None),
+        ("E99000002", 2016, None),
+        ("E99000002", 2017, 655),
+        ("E99000003", 2016, None),
+        ("E99000003", 2017, None),
+    ]
