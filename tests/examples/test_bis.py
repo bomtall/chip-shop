@@ -25,6 +25,7 @@ AREAS = {
     "bis.consolidated_banking_statistics": ("l_rep_cty", "l_cp_country"),
     "bis.credit_to_gdp_gaps": ("borrowers_cty",),
     "bis.credit_to_the_non_financial_sector": ("borrowers_cty",),
+    "bis.debt_securities_statistics": ("ref_area", "counterpart_area"),
     "bis.debt_service_ratios": ("borrowers_cty",),
     "bis.detailed_residential_property_prices": ("ref_area",),
     "bis.effective_exchange_rates": ("ref_area",),
@@ -69,10 +70,11 @@ PERIODS = {
     "daily": "9999-99-99",
 }
 # The statuses of a value that does not exist, as on a day the markets close,
-# or that the source withholds
+# that the source withholds, or that it did not collect
 MISSING = frozenset(
     {
         "missing_value_data_cannot_exist",
+        "missing_value_data_exist_but_were_not_collected",
         "missing_value_holiday_or_weekend",
         "missing_value_suppressed",
     }
@@ -143,12 +145,17 @@ def test_the_fixture_is_the_one_member_its_source_names(asset: str) -> None:
     members = members_of(source=declared_source(asset=asset), key=KEY)
     header = member.read_text(encoding="utf-8").partition("\n")[0]
 
+    names = list(declared_table(asset=asset).source_names().values())
+
     assert member.name.startswith(members.prefix)
     assert member.name.endswith(members.suffix)
-    # In the source's order, as each declaration lists its columns
-    assert header.split(",") == list(
-        declared_table(asset=asset).source_names().values()
-    )
+    # In the source's order, as each declaration lists its columns, and
+    # unquoted, as BIS writes it. A header read as CSV holds no label with a
+    # comma; one read as written may, as it is the names joined by commas
+    if declared_source(asset=asset).fetch == FetchPattern.UNQUOTED_HEADER_ZIP:
+        assert header == ",".join(names)
+    else:
+        assert header.split(",") == names
 
 
 @pytest.mark.parametrize("asset", sorted(AREAS))

@@ -1,5 +1,5 @@
 import zipfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import polars as pl
 
@@ -34,23 +34,35 @@ if TYPE_CHECKING:
 CLEANED_AT_ONCE = 1_000_000
 
 
+class MemberReader(Protocol):
+    # How a member copied out of the zip is read: as text, a field a column,
+    # each named by its source name, before a row is cleaned
+    def __call__(
+        self, *, table: Table, key: Key, name: str, path: Path
+    ) -> pl.LazyFrame: ...
+
+
 def build_zipped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
-    # The build of a zip that names none: each member the source names for the
-    # key is copied out into raw's folder, read by its header row, or by
-    # position where it has none, and cleaned as the columns declare. What is
-    # cleaned is written there too, and read when the frame is collected, so
-    # the folder is kept until then. One module, so the code hash of such a
-    # dataset follows the readers as well as the cleaning
+    # The build of a zip that names none: each member is read by its header
+    # row, or by position where it has none. One module, so the code hash of
+    # such a dataset follows the readers as well as the cleaning
+    return build_zipped_by(table=table, raw=raw, reader=_scanned)
+
+
+def build_zipped_by(*, table: Table, raw: RawKey, reader: MemberReader) -> pl.LazyFrame:
+    # Each member the source names for the key is copied out into raw's
+    # folder, read by the reader given, and cleaned as the columns declare.
+    # What is cleaned is written there too, and read when the frame is
+    # collected, so the folder is kept until then
     copies = _copied(
         members=members_of(source=raw.source, key=raw.key), raw=raw.path, into=raw.into
     )
-    added = [
-        name for name in ADDED if name in table.source_names_in(key=raw.key).values()
-    ]
     cleaned = [
         part
         for name, path in copies.items()
-        for part in _member(table=table, key=raw.key, name=name, path=path, added=added)
+        for part in _member(
+            table=table, key=raw.key, name=name, path=path, reader=reader
+        )
     ]
     return pl.scan_parquet(cleaned, glob=False)
 
@@ -75,9 +87,10 @@ def _copied(*, members: Members, raw: Path, into: Path) -> dict[str, Path]:
 
 
 def _member(
-    *, table: Table, key: Key, name: str, path: Path, added: list[str]
+    *, table: Table, key: Key, name: str, path: Path, reader: MemberReader
 ) -> list[Path]:
-    read = _scanned(table=table, key=key, name=name, path=path)
+    added = [each for each in ADDED if each in table.source_names_in(key=key).values()]
+    read = reader(table=table, key=key, name=name, path=path)
     fields = read.collect_schema().names()
     read = read.with_row_index(name=ROW, offset=1)
     read = read.with_columns(
