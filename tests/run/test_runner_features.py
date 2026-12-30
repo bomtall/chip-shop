@@ -15,6 +15,7 @@ from fryer.store.ledger_export import RunOutcome
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.fetch.local import Reply, Routes, Sleeper, mock_transport, sleeper
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_runner import CODE, ROOMY
 
 if TYPE_CHECKING:
@@ -77,7 +78,12 @@ def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> Run
         sleep=sleep,
     ) as client:
         return run(
-            settings=Settings(env=Env.DEV, path_write=tmp_path / "space", path_read=()),
+            settings=Settings(
+                env=Env.DEV,
+                path_write=tmp_path / "space",
+                path_read=(),
+                min_free_bytes=HEADROOM,
+            ),
             graph=graph,
             clock=sleep.clock,
             client=client,
@@ -86,6 +92,7 @@ def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> Run
             waivers=(),
             asked=EVERY_KEY,
             goldens=UNDECLARED,
+            free_space=PLENTY,
         )
 
 

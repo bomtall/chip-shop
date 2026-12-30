@@ -88,6 +88,19 @@ class DiskStore:
         # between its link and its swap
         self._manifests.discard(run=run)
 
+    def runs(self) -> tuple[RunId, ...]:
+        # Each run whose manifest is kept, as fryer.run.retention judges them
+        return self._manifests.runs()
+
+    def contents(self) -> tuple[ContentHash, ...]:
+        # Each built object kept, not raw, which is kept for ever
+        return self._objects.contents()
+
+    def remove(self, *, content: ContentHash) -> None:
+        # A built object no snapshot kept points at. Only the run that holds
+        # the single-writer lock may: a run may be taking it up again
+        self._objects.remove(content=content)
+
     def scan(self, *, asset: AssetName, at: RunId | None = None) -> pl.LazyFrame:
         keys = self.resolve(asset=asset, at=at)
         if not keys:

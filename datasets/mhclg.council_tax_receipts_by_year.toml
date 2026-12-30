@@ -1,0 +1,72 @@
+name = "mhclg.council_tax_receipts_by_year"
+description = "How much council tax the local authorities of England collected each financial year since 2000 to 2001, in millions of pounds: for the year billed, for years before it and for the year after, and all they collected, whatever year it was for, from the Ministry of Housing, Communities and Local Government's live tables on local government finance, its receipts of council tax, table 1; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# and under a name of its quarter, as CT_Receipts_Live_Table_Q2_2026-27.ods,
+# so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-local-government-finance"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-local-government-finance"
+
+# The workbook's sheet Table_1 holds the table under its title and six lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "CT_Receipts_Live_Table_"
+filename_suffix = ".ods"
+sheet = "Table_1"
+header = "A8"
+
+# One key, all, as the sheet holds the whole series, which June's release
+# makes a year longer. The workbook is issued anew each quarter: the probe
+# finds it by its url, and the key is fetched and built again whole. The
+# receipts by quarter and by authority, on the workbook's other sheets, and the
+# page's other files are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["financial_year"]
+
+# April to March, as 2025 to 2026, its spaces at either end dropped, as the
+# latest year's has one after it
+[table.columns.financial_year]
+dtype = "str"
+source_name = "Year"
+
+# Each in millions of pounds, kept as the file keeps it to the last digit, as
+# 16392.402260000003. Each is hashed to 15 significant digits, every digit a
+# double holds for certain, so it is kept as written. For 2009 to 2010 the
+# three parts do not add up to the whole, as the table's notes say
+
+[table.columns.billing_year_gbp_million]
+dtype = "f64"
+source_name = "Receipts of council taxes in respect of the billing year"
+digits = 15
+
+[table.columns.previous_years_gbp_million]
+dtype = "f64"
+source_name = "Receipts of previous years council taxes"
+digits = 15
+
+[table.columns.next_year_gbp_million]
+dtype = "f64"
+source_name = "Receipts of council taxes in respect of the subsequent billing year"
+digits = 15
+
+# Up to about £44 billion, in 2025 to 2026, so a file in thousands or billions
+# of pounds is caught
+[table.columns.total_gbp_million]
+dtype = "f64"
+source_name = "Total receipts of council taxes collected during the financial year"
+digits = 15
+bounds = { maximum = [10_000, 1_000_000] }

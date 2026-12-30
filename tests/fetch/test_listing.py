@@ -18,6 +18,7 @@ from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
 from fryer.fetch.listing import discover, keys_linked
 from fryer.fetch.policy import POLITE
+from fryer.fetch.wordpress_pages import MOST_PAGES
 from tests.fetch.local import NOT_FOUND, Reply, Routes, mock_transport, sleeper
 
 if TYPE_CHECKING:
@@ -278,3 +279,113 @@ def test_pages_that_link_to_no_file_of_the_series_fail_the_listing(
         _discover_pages(html=html, into=tmp_path, keys=NEWEST)
 
     assert f"{PAGES} links to no .csv file named as Sales to %B %Y" in str(raised.value)
+
+
+QUARTERS = DiscoveredKeys(
+    kind="discovered",
+    step=Step.QUARTER,
+    listing=PageListing(
+        kind="wordpress_pages",
+        url=f"{PAGES}&_fields=id",
+        media_type=JSON,
+        names=("Assessments {financial_year}: Quarter {financial_quarter}",),
+        suffix=".csv",
+        start="2026-Q2",
+    ),
+)
+# The year pages under the work area, asked for their ids alone, then the
+# quarters' pages under all of them, each in one request
+YEARS_ASKED = f"{PAGES}&_fields=id&per_page=100"
+QUARTERS_ASKED = (
+    "https://www.example.org/wp-json/wp/v2/pages?parent=31,32"
+    "&_fields=link,content&per_page=100"
+)
+
+
+def _quarter(*, year: str, quarter: int, name: str) -> dict[str, object]:
+    html = f'<a href="/files/{name}">Assessments {year}: Quarter {quarter} (CSV)</a>'
+    return {
+        "link": f"https://www.example.org/{year}/q{quarter}/",
+        "content": {"rendered": html},
+    }
+
+
+# The quarters' pages of 2026-27, as their year page's children
+QUARTER_PAGES: list[object] = [
+    _quarter(year="2026-27", quarter=2, name="q2-x1.csv"),
+    _quarter(year="2026-27", quarter=1, name="q1-y2.csv"),
+]
+
+
+def _year_pages(*, years: list[object], quarters: list[object]) -> Routes:
+    return Routes(
+        replies={
+            YEARS_ASKED: [_page(body=json.dumps(years).encode(), media_type=JSON)],
+            QUARTERS_ASKED: [
+                _page(body=json.dumps(quarters).encode(), media_type=JSON)
+            ],
+        }
+    )
+
+
+def _discover_quarters(*, routes: Routes, into: Path) -> dict[str, str]:
+    sleep = sleeper()
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        return discover(
+            client=client, source=_source(url=None), keys=QUARTERS, into=into
+        )
+
+
+def test_files_on_the_pages_children_are_found_in_two_requests(
+    tmp_path: Path,
+) -> None:
+    routes = _year_pages(years=[{"id": 32}, {"id": 31}], quarters=QUARTER_PAGES)
+
+    found = _discover_quarters(routes=routes, into=tmp_path)
+
+    assert found == {
+        "2026-Q2": "https://www.example.org/files/q1-y2.csv",
+        "2026-Q3": "https://www.example.org/files/q2-x1.csv",
+    }
+    assert routes.downloads() == [YEARS_ASKED, QUARTERS_ASKED]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pages_without_children_to_ask_for_fail_the_listing(tmp_path: Path) -> None:
+    routes = _year_pages(years=[], quarters=QUARTER_PAGES)
+
+    with pytest.raises(FetchError) as raised:
+        _discover_quarters(routes=routes, into=tmp_path)
+
+    assert "answered with no pages, so none has children to ask for" in str(
+        raised.value
+    )
+    assert routes.downloads() == [YEARS_ASKED]
+
+
+@pytest.mark.parametrize(
+    ("quarters", "problem"),
+    [
+        (
+            [QUARTER_PAGES[0]] * MOST_PAGES,
+            "answered with 100 pages, as many as WordPress gives at once",
+        ),
+        ([{"id": 41}], "answered with a page without its link and the html"),
+    ],
+    ids=["a full answer", "a page of its id alone"],
+)
+def test_a_childrens_answer_laid_out_otherwise_names_the_url_asked(
+    tmp_path: Path, quarters: list[object], problem: str
+) -> None:
+    # The second request's, not the first's, which asked for ids alone
+    routes = _year_pages(years=[{"id": 32}, {"id": 31}], quarters=quarters)
+
+    with pytest.raises(FetchError) as raised:
+        _discover_quarters(routes=routes, into=tmp_path)
+
+    assert f"{QUARTERS_ASKED} {problem}" in str(raised.value)

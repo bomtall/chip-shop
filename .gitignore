@@ -164,3 +164,5 @@ cython_debug/
 # Project specific
 .ignore-notebooks/
 .ignore_notebooks/
+# marimo's snapshots of a notebook's outputs, which can hold rows of real data
+__marimo__/

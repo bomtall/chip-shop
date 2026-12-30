@@ -1,0 +1,95 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2026-10"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2026-10"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "the_sheet_renamed"
+key = "2026-10"
+# Table 4 named Table 4 - Total, so the workbook has no sheet of the name
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_note_more_above_the_header"
+key = "2026-10"
+# A fourth note, as January 2025 has, so the header is in row 6 and the
+# fourth note is read as the first column's name
+build_error = "column B holds values in the table's rows, below B5, a blank cell of its header"
+
+[[variants]]
+name = "a_service_added"
+key = "2026-10"
+# A service more, after the last column
+build_error = "the source has columns that are not declared: (CYP) Fixture neurodevelopmental service"
+
+[[variants]]
+name = "no_column_of_codes"
+key = "2026-10"
+# The organisations by type and name alone, as June and July 2023 have them
+build_error = "Organisation Code not in the table"
+
+[[variants]]
+name = "an_icb_named_as_another_type"
+key = "2026-10"
+# An ICB whose type is Integrated Care Board
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The table
+
+[[variants]]
+name = "a_provider_listed_twice"
+key = "2026-10"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_name"
+key = "2026-10"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_month_without_englands_row"
+key = "2026-10"
+# Without England's row, the largest counts are a region's
+caught_by = [
+    { validator = "maximum", column_name = "adult_musculoskeletal" },
+    { validator = "maximum", column_name = "cyp_community_paediatrics" },
+]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "2026-10"
+caught_by = [
+    { validator = "maximum", column_name = "adult_musculoskeletal" },
+    { validator = "maximum", column_name = "cyp_community_paediatrics" },
+]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2026-10"
+caught_by = [{ validator = "minimum", column_name = "adult_musculoskeletal" }]

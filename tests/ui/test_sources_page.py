@@ -4,11 +4,11 @@ from typing import TYPE_CHECKING
 from fryer.store.exported import exported
 from fryer.store.ledger_export import StepAction
 from fryer.ui.sources import sources
-from fryer.ui.sources_page import probe_line, row, section, sources_page
+from fryer.ui.sources_page import probe_line, probe_saw, row, section, sources_page
 from tests.run.sample_output import THIRD
 from tests.store.sample_export import RAW, RAW_2024
 from tests.ui.space import Page, page_text, read, sample_space
-from tests.ui.test_sources import DOWN, step, third_run
+from tests.ui.test_sources import CHANGED_ETAG, DOWN, step, third_run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,6 +46,10 @@ def test_a_key_row_says_what_was_fetched_and_when_its_content_changed(
         "—",
         "150,000,000",
         RAW_2024[:12],
+        (
+            '2026-11-03T02:01:00Z, run sample-run-3, stale: ETag "etag-2024, again",'
+            f" Last-Modified —, bytes 150,000,000; {CHANGED_ETAG}"
+        ),
         "2026-11-01T02:03:00Z, run sample-run-1",
         RAW_2024[:12],
         "—",
@@ -63,10 +67,27 @@ def test_a_failing_source_shows_its_failures_and_when_it_is_tried_again(
     assert f"## <code>{DOWN}</code>" in text
     assert "From —. Last probe: never." in text
     assert (
-        "<td>2026</td>" + "<td>—</td>" * 7 + "<td>2 in a row, the last failed at"
+        "<td>2026</td>" + "<td>—</td>" * 8 + "<td>2 in a row, the last failed at"
         " fetch in run sample-run-2: the source answered 503; tried again from"
         " 2026-11-02T04:01:00Z</td>"
     ) in text
+
+
+def test_a_key_whose_source_could_not_be_asked_says_why(tmp_path: Path) -> None:
+    (source,) = sources(exported=exported(root=sample_space(folder=tmp_path)))
+    _, k2025 = source.keys
+
+    assert probe_saw(probe=k2025.probed) == (
+        "2026-11-02T02:01:00Z, run sample-run-2, failed; the source could not be"
+        " asked whether it changed, so it is fetched again: example.com answered 503"
+    )
+
+
+def test_a_key_no_probe_asked_after_shows_none(tmp_path: Path) -> None:
+    known = exported(root=sample_space(folder=tmp_path))
+    (source,) = sources(exported=known.model_copy(update={"probes": ()}))
+
+    assert {row(key=each)[6] for each in source.keys} == {"—"}
 
 
 def test_a_probe_that_failed_says_why() -> None:

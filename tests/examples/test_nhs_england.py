@@ -3,17 +3,19 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
+from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
-from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys
+from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys, ListedKeys, PageListing
 from fryer.core.graph import load_graph
-from fryer.core.keys import expected_keys
-from fryer.core.period import Step, key_of, period_on
+from fryer.core.keys import ALL_KEY, expected_keys
+from fryer.core.period import MONTHS, QUARTERS, Step, first_day, key_of, period_on
 from fryer.core.sheet_layout import layout_of
 from fryer.fetch.errors import FetchError
-from fryer.fetch.listing import offered as listing_offers
+from fryer.fetch.wordpress_pages import children_asked, lists_parents, pages_asked
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
     DATASETS,
@@ -26,6 +28,7 @@ from tests.examples.golden import (
     declared_table,
     every_key,
     fixtures,
+    listing_offered,
     offered,
 )
 from tests.examples.zipped import served
@@ -45,18 +48,83 @@ FAKE_NAME = "FIXTURE"
 ENGLAND = "TOTAL"
 UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
 NOVEMBER = f"{UPLOADS}/2026/12/November-2026-CSV-fixture.csv"
+INCOMPLETE = "nhs_england.rtt_incomplete_pathways"
+ADMITTED = "nhs_england.rtt_admitted_pathways"
 # The referral to treatment measures, each by how its file's name starts
 RTT = {
-    "nhs_england.rtt_incomplete_pathways": "Incomplete-Provider",
-    "nhs_england.rtt_admitted_pathways": "Admitted-Provider",
+    INCOMPLETE: "Incomplete-Provider",
+    ADMITTED: "Admitted-Provider",
     "nhs_england.rtt_non_admitted_pathways": "NonAdmitted-Provider",
     "nhs_england.rtt_new_periods": "New-Periods-Provider",
 }
+# The month of 2023 each measure's listing starts in: every file of April
+# 2023 is an XLS workbook, and admitted pathways' of May 2023 too
+RTT_FIRST_MONTHS = {**dict.fromkeys(RTT, 5), ADMITTED: 6}
+# Months of the incomplete pathways fixture before and after March 2025,
+# when the share waiting over 52 weeks was added
+BEFORE, AFTER = "2025-02", "2026-10"
 PROVIDERS = "nhs_england.virtual_wards_by_provider"
 VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
 # England's row of the virtual ward workbooks, its region and codes -
 ENGLANDS = {"-", "ENGLAND*", "England"}
+# The tables whose totals a blank row parts from their rows, each read from
+# the row below them that its source names
+SITES = "nhs_england.mixed_sex_accommodation_breaches_by_site"
+IMAGING = "nhs_england.diagnostic_imaging_by_provider"
+CENTRES = "nhs_england.community_diagnostic_centre_activity"
+BELOW_TOTALS = [SITES, IMAGING, CENTRES]
+# How their total rows name what they total
+TOTALS = {"England", "ENGLAND", "Total"}
+# Read by the names of financial years: community health services' months and
+# VTE risk assessment's quarters, the second on its year pages' children
+WAITING_LISTS = "nhs_england.community_health_services_waiting_lists"
+VTE = "nhs_england.vte_risk_assessment"
+# The series published whole, each upload at a new url, each one key at the
+# newest file its work area's page links to
+SYSTEM = "nhs_england.ambulance_system_indicators"
+OUTCOMES = "nhs_england.ambulance_clinical_outcomes"
+CONTINUING = "nhs_england.continuing_healthcare"
+FOLLOW_UP = "nhs_england.patient_initiated_follow_up"
+DASHBOARD = "nhs_england.rtt_dashboard_by_provider"
+# Each series' file as its example's listing links to it
+NEWEST = {
+    SYSTEM: f"{UPLOADS}/2026/12/AmbSYS-to-Nov-2026-fixture.csv",
+    OUTCOMES: f"{UPLOADS}/2026/12/AmbCO-until-2026-July-fixture.csv",
+    CONTINUING: (
+        f"{UPLOADS}/2026/11/CHC-and-FNC-Data-File-Q1-2017-18-to-Q2-2026-27-fixture.csv"
+    ),
+    FOLLOW_UP: (
+        f"{UPLOADS}/2026/12/PIFU-Activity-by-month-and-provider-data-extract-fixture.csv"
+    ),
+    DASHBOARD: f"{UPLOADS}/2026/12/20261110_Apr23_to_Oct26_input_provider-fixture.csv",
+}
+SERIES = list(NEWEST)
+# The series whose names say no period, so a second file so named is refused
+UNDATED = [CONTINUING, FOLLOW_UP, DASHBOARD]
+# England's codes and name in the series, as each source writes them
+ENGLAND_IN_SERIES = {"Eng", "E1", "England"}
+# The columns of the series that name an organisation, by its code or its
+# name; a region's row of the ambulance series names its region by name where
+# a service's row gives its region's code
+NAMING = {
+    SYSTEM: ["region", "org_code", "org_name"],
+    OUTCOMES: ["region", "org_code", "org_name"],
+    CONTINUING: ["organisation_code", "organisation_name"],
+    FOLLOW_UP: ["provider_code", "provider_name", "region_name", "region_code"],
+    DASHBOARD: ["provider_code"],
+}
+# The sources of CSV files, each by how its files end a line
+LINE_ENDINGS = {
+    AE: "\r\n",
+    CANCELLED: "\r\n",
+    VTE: "\n",
+    **dict.fromkeys(SERIES, "\r\n"),
+}
+# Before the dashboard's header, as its source writes one, which the build drops
+BOM = "\ufeff"
+# What each source writes before its header, where it writes anything
+BEFORE_HEADER = {DASHBOARD: BOM}
 
 
 def _listing(*, asset: str) -> str:
@@ -66,8 +134,8 @@ def _listing(*, asset: str) -> str:
 def _offers(*, asset: str, text: str) -> dict[Key, str]:
     declared = declaration(asset=asset)
     assert declared.source is not None
-    assert isinstance(declared.keys, DiscoveredKeys)
-    return listing_offers(text=text, source=declared.source, keys=declared.keys)
+    assert isinstance(declared.keys, ListedKeys)
+    return listing_offered(text=text, source=declared.source, keys=declared.keys)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -96,11 +164,14 @@ def test_the_fixture_has_no_real_rows(asset: str) -> None:
         assert all(each == ENGLAND or FAKE_NAME in each for each in built[name])
 
 
-@pytest.mark.parametrize("asset", ASSETS)
-def test_the_fixture_is_headed_as_the_source_is(asset: str) -> None:
+@pytest.mark.parametrize(
+    ("asset", "ending"), LINE_ENDINGS.items(), ids=list(LINE_ENDINGS)
+)
+def test_the_fixture_is_headed_as_the_source_is(asset: str, ending: str) -> None:
     table = declared_table(asset=asset)
     for raw in fixtures(asset=asset).values():
-        header = raw.read_bytes().decode("utf-8").partition("\r\n")[0]
+        text = raw.read_bytes().decode("utf-8")
+        header = text.removeprefix(BEFORE_HEADER.get(asset, "")).partition(ending)[0]
         assert header.replace('"', "").split(",") == list(table.source_names().values())
 
 
@@ -215,7 +286,7 @@ def test_pages_that_name_no_month_fail_the_listing() -> None:
     assert "links to no file named as a month key" in str(raised.value)
 
 
-@pytest.mark.parametrize("asset", WORKBOOKS)
+@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS])
 def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
     built = every_key(asset=asset)
     # A treatment function's code is the national list's, as C_100, not an
@@ -237,14 +308,33 @@ def test_the_workbooks_hold_no_real_rows(asset: str) -> None:
         assert all(each in ENGLANDS or FAKE_NAME in each for each in built[name])
 
 
-@pytest.mark.parametrize("asset", WORKBOOKS)
-def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
-    table = declared_table(asset=asset)
+def _headings(*, asset: str, into: Path) -> dict[Key, list[str]]:
+    # The header of each key's table, as the build reads it
     layout = layout_of(source=declared_source(asset=asset))
-    for raw in fixtures(asset=asset).values():
-        header = read_sheet_table(path=served(raw=raw, into=tmp_path), layout=layout)
+    return {
+        key: read_sheet_table(path=served(raw=raw, into=into), layout=layout)
+        .collect_schema()
+        .names()
+        for key, raw in fixtures(asset=asset).items()
+    }
 
-        assert header.collect_schema().names() == list(table.source_names().values())
+
+@pytest.mark.parametrize("asset", [*WORKBOOKS, *BELOW_TOTALS, WAITING_LISTS])
+def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
+    # A cell to each column the key's file has, in the declared order, each by
+    # one of the names its column is read by, as some releases head a column
+    # otherwise and some have a column others do not
+    table = declared_table(asset=asset)
+    for key, heading in _headings(asset=asset, into=tmp_path).items():
+        names = [
+            each
+            for name, each in table.read_names().items()
+            if table.columns[name].held_in(key=key)
+        ]
+        assert len(heading) == len(names), heading
+        assert all(cell in each for cell, each in zip(heading, names, strict=True)), (
+            heading
+        )
 
 
 @pytest.mark.parametrize(("asset", "file"), RTT.items())
@@ -252,23 +342,25 @@ def test_each_rtt_listing_offers_its_own_measures_months_from_its_start(
     asset: str, file: str
 ) -> None:
     # Not the other measures' files of the same months, the commissioners', the
-    # zips of CSV files or the months of 2025-26
+    # zips of CSV files, the XLS workbooks or March 2023's, before the start
     offers = _offers(asset=asset, text=_listing(asset=asset))
 
     assert set(offers) == _months(
-        first=_Month(year=2026, month=4), last=_Month(year=2026, month=10)
+        first=_Month(year=2023, month=RTT_FIRST_MONTHS[asset]),
+        last=_Month(year=2026, month=10),
     )
     assert all(f"/{file}-" in url for url in offers.values())
 
 
 def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:
-    # Not the national time series of each year, or the months of 2025-26
+    # Not the national time series of each year, or the months of 2024-25,
+    # before the sheet of providers
     provider, icb = (
         _offers(asset=asset, text=_listing(asset=asset)) for asset in VIRTUAL_WARDS
     )
 
     assert set(provider) == _months(
-        first=_Month(year=2026, month=4), last=_Month(year=2026, month=11)
+        first=_Month(year=2025, month=4), last=_Month(year=2026, month=11)
     )
     assert provider == icb
 
@@ -298,6 +390,26 @@ def test_an_occupancy_past_the_capacity_or_not_reported_is_null(asset: str) -> N
     )
 
 
+def test_the_share_over_52_weeks_is_null_in_the_months_before_it_was_added() -> None:
+    month = collected(
+        asset=INCOMPLETE, key=BEFORE, raw=fixtures(asset=INCOMPLETE)[BEFORE]
+    )
+
+    # The share alone, as the count over 52 weeks is still given
+    assert month["share_over_52_weeks"].is_null().all()
+    assert month["over_52_weeks"].null_count() == 0
+
+
+def test_a_month_before_the_share_over_52_weeks_was_added_must_not_have_it() -> None:
+    # As a later month's file at its link would
+    with pytest.raises(CleanError) as refused:
+        collected(asset=INCOMPLETE, key=BEFORE, raw=fixtures(asset=INCOMPLETE)[AFTER])
+
+    assert f"the source has % 52 plus weeks, declared absent from key {BEFORE}" in str(
+        refused.value
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class _Copy:
     # A part of one example that another holds too, as the source serves both
@@ -312,13 +424,15 @@ class _Copy:
 
 
 FIRST_RTT, *OTHER_RTT = RTT
-# The RTT measures' listing, and both virtual ward tables' listing and workbooks
+# The RTT measures' listing, both virtual ward tables' listing and workbooks,
+# and the ambulance work area's page, which both its series are read from
 COPIES = [
     *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
     *(
         _Copy(asset=VIRTUAL_WARDS[1], of=PROVIDERS, part=part)
         for part in (LISTING, RAW)
     ),
+    _Copy(asset=OUTCOMES, of=SYSTEM, part=LISTING),
 ]
 
 
@@ -337,3 +451,358 @@ def test_examples_of_one_source_file_hold_the_same_copy(copy: _Copy) -> None:
     held = _held(path=EXAMPLES / copy.asset / copy.part)
 
     assert held == _held(path=EXAMPLES / copy.of / copy.part)
+
+
+@pytest.mark.parametrize(
+    ("asset", "column"), [(SITES, "breaches"), (CENTRES, "year_to_date")]
+)
+def test_a_column_one_release_heads_otherwise_is_read_by_either_name(
+    tmp_path: Path, asset: str, column: str
+) -> None:
+    # August 2025 writes the notes defining its breaches as digits, not
+    # superscripts, and a year once over heads its sum Year, not Year to date
+    last = {heading[-1] for heading in _headings(asset=asset, into=tmp_path).values()}
+
+    assert last == set(declared_table(asset=asset).read_names()[column])
+
+
+@pytest.mark.parametrize("asset", BELOW_TOTALS)
+def test_no_total_above_the_rows_is_read_as_a_row(asset: str) -> None:
+    built = every_key(asset=asset)
+    texts = [name for name, dtype in built.schema.items() if dtype == pl.String]
+
+    assert built.height
+    assert not [name for name in texts if TOTALS & set(built[name])]
+
+
+def test_the_mixed_sex_accommodation_listing_offers_every_month_from_june_2025() -> (
+    None
+):
+    # Not May 2025's, linked to a macro-enabled workbook, the months before
+    # it, or the time series
+    offers = _offers(asset=SITES, text=_listing(asset=SITES))
+
+    assert set(offers) == _months(
+        first=_Month(year=2025, month=6), last=_Month(year=2026, month=10)
+    )
+    assert all("/MSA-" in url and "Time-Series" not in url for url in offers.values())
+
+
+def test_the_imaging_listing_offers_each_year_from_2018_by_either_name() -> None:
+    # Table 1 is linked as DID Table 1 some years and Table 1 others; not the
+    # other tables, the provisional ones of 2026-27, named by their day, or
+    # 2017-18's tables 1a to 1l
+    offers = _offers(asset=IMAGING, text=_listing(asset=IMAGING))
+
+    assert set(offers) == {str(year) for year in range(2018, 2026)}
+    assert all("Table-1-20" in url for url in offers.values())
+
+
+def test_the_centres_listing_offers_each_year_from_2025() -> None:
+    # Not the CSV files of the same years, the time series, the summaries of
+    # submissions, or the one file of 2021-22 to 2024-25
+    offers = _offers(asset=CENTRES, text=_listing(asset=CENTRES))
+
+    assert set(offers) == {"2025", "2026"}
+    assert all(
+        "/CDC-Activity-by-Provider-202" in url and url.endswith(".xlsx")
+        for url in offers.values()
+    )
+
+
+def test_the_year_under_way_is_found_at_each_months_new_file() -> None:
+    # The centres' file of 2026-27 is replaced each month under a new name
+    october = f"{UPLOADS}/2026/12/CDC-Activity-by-Provider-2026-27_October-fixture.xlsx"
+    november = october.replace("2026/12", "2027/01").replace("October", "November")
+    text = _listing(asset=CENTRES)
+    assert october in text
+
+    offers = _offers(asset=CENTRES, text=text.replace(october, november, 1))
+
+    assert offers["2026"] == november
+
+
+def test_the_months_still_to_come_are_null() -> None:
+    # 2026-27's file holds April to October, and 2025-26's every month
+    to_come = ["november", "december", "january", "february", "march"]
+    for key, raw in fixtures(asset=CENTRES).items():
+        year = collected(asset=CENTRES, key=key, raw=raw)
+        empty = [name for name in year.columns if year[name].null_count()]
+
+        assert empty == (to_come if key == "2026" else [])
+
+
+def test_a_suppressed_count_and_a_month_without_data_are_null() -> None:
+    # A count below 3 is written *, and a month a provider sent nothing for
+    # . to 2021-22 and left blank since
+    for key, raw in fixtures(asset=IMAGING).items():
+        year = collected(asset=IMAGING, key=key, raw=raw)
+        once = year.filter(year["modality"].str.starts_with("Single Photon"))
+        suppressed = year.filter(year["modality"].str.starts_with("Positron"))
+
+        assert once.select("april", "may", "march", "year").row(0) == (5, None, None, 5)
+        assert suppressed.select("may", "august").row(0) == (None, None)
+
+
+def test_the_waiting_lists_hold_no_real_organisation() -> None:
+    built = every_key(asset=WAITING_LISTS)
+    england = built.filter(built["organisation_type"] == "National")
+    others = built.filter(built["organisation_type"] != "National")
+
+    assert england["organisation_name"].to_list() == ["England", "England"]
+    assert england["organisation_code"].null_count() == england.height
+    assert all(code.startswith(FAKE_CODE) for code in others["organisation_code"])
+    assert all(FAKE_NAME in name for name in others["organisation_name"])
+
+
+def test_a_service_is_given_for_england_alone_where_it_would_disclose() -> None:
+    built = every_key(asset=WAITING_LISTS)
+    others = built.filter(built["organisation_type"] != "National")
+
+    for name in ("adult_safeguarding", "cyp_looked_after_children", "cyp_safeguarding"):
+        assert built[name].null_count() == others.height, name
+
+
+def test_the_waiting_lists_offer_each_month_of_its_financial_year() -> None:
+    # January to March of 2025-26 are 2026's, and the months before February
+    # 2025 are passed over, as January 2025's header is a row lower
+    offers = _offers(asset=WAITING_LISTS, text=_listing(asset=WAITING_LISTS))
+
+    assert set(offers) == _months(
+        first=_Month(year=2025, month=2), last=_Month(year=2026, month=10)
+    )
+    assert offers["2026-01"].endswith("-2025-26-January-fixture.xlsx")
+    assert offers["2026-04"].endswith("-2026-27-April-fixture.xlsx")
+
+
+def test_a_month_after_december_is_a_key_of_the_next_year() -> None:
+    text = _listing(asset=WAITING_LISTS)
+    october = "Community-health-services-waiting-lists-2026-27-October"
+    link = (
+        f'<li><a href=\\"{UPLOADS}/2026/12/{october}-fixture.xlsx\\">{october}</a></li>'
+    )
+    assert link in text
+    later = [
+        link.replace("October", month).replace("2026/12", folder)
+        for month, folder in (
+            ("January", "2027/03"),
+            ("December", "2027/02"),
+            ("November", "2027/01"),
+        )
+    ]
+
+    offers = _offers(
+        asset=WAITING_LISTS, text=text.replace(link, "\\n".join([*later, link]), 1)
+    )
+
+    assert list(offers)[-3:] == ["2026-11", "2026-12", "2027-01"]
+    assert offers["2027-01"].endswith("-2026-27-January-fixture.xlsx")
+
+
+def test_the_vte_fixture_holds_no_real_provider() -> None:
+    built = every_key(asset=VTE)
+
+    assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
+    for name in ("org_name", "icb_name", "region"):
+        assert all(FAKE_NAME in each for each in built[name]), name
+
+
+def test_each_vte_key_holds_the_months_of_its_quarter() -> None:
+    for key, raw in fixtures(asset=VTE).items():
+        first = first_day(step=Step.QUARTER, key=key)
+        months = collected(asset=VTE, key=key, raw=raw)["month"]
+
+        assert set(months) == {
+            date(first.year, first.month + each, 1)
+            for each in range(MONTHS // QUARTERS)
+        }
+
+
+def test_vte_alone_of_the_page_listings_lists_parents() -> None:
+    # Only the _fields=id of its url sends it through a second request, so
+    # its declaration is held to it here, as its example's listing is the
+    # second request's answer
+    graph = load_graph(directory=DATASETS)
+    listings = {
+        name: each.keys.listing
+        for name, each in graph.declarations.items()
+        if isinstance(each.keys, DiscoveredKeys)
+        and isinstance(each.keys.listing, PageListing)
+    }
+
+    assert len(listings) > 1
+    assert [name for name, each in listings.items() if lists_parents(listing=each)] == [
+        VTE
+    ]
+
+
+def test_vte_asks_for_its_year_pages_then_the_pages_under_them() -> None:
+    keys = declaration(asset=VTE).keys
+    assert isinstance(keys, DiscoveredKeys)
+    assert isinstance(keys.listing, PageListing)
+    pages = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages"
+    years = json.dumps([{"id": 32}, {"id": 31}])
+
+    assert pages_asked(listing=keys.listing) == (
+        f"{pages}?parent=40937&_fields=id&per_page=100"
+    )
+    assert children_asked(text=years, listing=keys.listing) == (
+        f"{pages}?parent=31,32&_fields=link,content&per_page=100"
+    )
+
+
+def test_the_vte_listing_offers_the_quarters_of_2026_27() -> None:
+    # Each quarter before was republished on a page of its own, beside the
+    # one it supersedes, and is passed over
+    offers = _offers(asset=VTE, text=_listing(asset=VTE))
+
+    file = "VTE-Risk-Assessment-2026-27-Quarter"
+    assert offers == {
+        "2026-Q2": f"{UPLOADS}/2026/08/{file}-1-fixture.csv",
+        "2026-Q3": f"{UPLOADS}/2026/12/{file}-2-fixture.csv",
+    }
+
+
+def _vte_page(*, quarter: int, folder: str, text: str) -> dict[str, object]:
+    # A quarter's page of 2026-27, laid out as the fixture's others
+    pages = json.loads(_listing(asset=VTE))
+    page = pages[0]
+    file = f"VTE-Risk-Assessment-2026-27-Quarter-{quarter}-fixture.csv"
+    html = page["content"]["rendered"]
+    html = html.replace(
+        "2026/12/VTE-Risk-Assessment-2026-27-Quarter-2-fixture.csv", f"{folder}/{file}"
+    )
+    html = html.replace("VTE risk assessment 2026-27: Quarter 2 (CSV, 133KB)", text)
+    return {"link": page["link"], "content": {"rendered": html}}
+
+
+def test_a_new_quarters_page_is_a_new_key() -> None:
+    pages = json.loads(_listing(asset=VTE))
+    third = _vte_page(
+        quarter=3,
+        folder="2027/03",
+        text="VTE risk assessment 2026-27: Quarter 3 (CSV, 140KB)",
+    )
+
+    offers = _offers(asset=VTE, text=json.dumps([third, *pages]))
+
+    assert list(offers) == ["2026-Q2", "2026-Q3", "2026-Q4"]
+
+
+def test_a_quarter_from_the_start_republished_beside_its_first_fails() -> None:
+    # As NHS England revises the two newest quarters each six months: which
+    # file is the quarter's is not for a run to choose
+    pages = json.loads(_listing(asset=VTE))
+    revised = _vte_page(
+        quarter=1,
+        folder="2027/02",
+        text="VTE risk assessment 2026-27: Quarter 1 (revised 2027-02-11) (CSV, 150KB)",
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=VTE, text=json.dumps([revised, *pages]))
+
+    assert "links to more than one file for 2026-Q2" in str(raised.value)
+
+
+def _invented(*, text: str) -> bool:
+    return (
+        text in ENGLAND_IN_SERIES
+        or text.startswith(FAKE_CODE)
+        or FAKE_NAME in text.upper()
+    )
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_the_series_hold_no_real_rows(asset: str) -> None:
+    built = every_key(asset=asset)
+
+    for name in NAMING[asset]:
+        assert all(_invented(text=each) for each in built[name]), name
+
+
+def test_the_dashboards_file_begins_with_a_byte_order_mark_as_the_sources() -> None:
+    # Which the build drops, so the first column is read by its name
+    raw = fixtures(asset=DASHBOARD)[ALL_KEY]
+
+    assert raw.read_bytes().startswith(BOM.encode())
+    assert every_key(asset=DASHBOARD)["month_end"].null_count() == 0
+
+
+def _linked(*, text: str, url: str) -> str:
+    # The html of the link to a file, as the listing writes it in JSON
+    start = text.index(f'<a href=\\"{url}\\"')
+    return text[start : text.index("</a>", start) + len("</a>")]
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_the_listing_offers_the_one_key_at_the_series_newest_file(asset: str) -> None:
+    # Not the series' spreadsheets, the files of other series beside it, its
+    # specifications or the old series
+    assert _offers(asset=asset, text=_listing(asset=asset)) == {ALL_KEY: NEWEST[asset]}
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_a_new_upload_is_found_at_its_new_url(asset: str) -> None:
+    # Uploaded the next month, under a name of its own, its link replacing
+    # the last, so the key moves to the new file with no change to code or
+    # config
+    text = _listing(asset=asset)
+    later = NEWEST[asset].replace("-fixture.csv", "-v2-fixture.csv")
+
+    assert _offers(asset=asset, text=text.replace(NEWEST[asset], later, 1)) == {
+        ALL_KEY: later
+    }
+
+
+def test_an_older_upload_left_beside_the_newest_is_passed_over() -> None:
+    # A name of a period reads the latest month its links run to
+    text = _listing(asset=SYSTEM)
+    link = _linked(text=text, url=NEWEST[SYSTEM])
+    older = link.replace("Nov-2026", "Oct-2026").replace("to November", "to October")
+
+    offers = _offers(asset=SYSTEM, text=text.replace(link, f"{older}{link}", 1))
+
+    assert offers == {ALL_KEY: NEWEST[SYSTEM]}
+
+
+@pytest.mark.parametrize("asset", UNDATED)
+def test_a_second_file_under_a_name_of_no_period_fails_the_listing(
+    asset: str,
+) -> None:
+    # Which is the series' file is not for a run to guess
+    text = _listing(asset=asset)
+    link = _linked(text=text, url=NEWEST[asset])
+    second = link.replace("-fixture.csv", "-1-fixture.csv")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=asset, text=text.replace(link, f"{link}{second}", 1))
+
+    assert "links to more than one file that may be the newest" in str(raised.value)
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_a_series_no_longer_linked_as_a_file_of_text_fails_the_listing(
+    asset: str,
+) -> None:
+    # As when the page offers the series as a spreadsheet alone
+    text = _listing(asset=asset)
+    spreadsheet = NEWEST[asset].replace(".csv", ".xlsx")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=asset, text=text.replace(NEWEST[asset], spreadsheet, 1))
+
+    assert "links to no .csv file named as" in str(raised.value)
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_a_series_page_laid_out_otherwise_fails_the_listing(asset: str) -> None:
+    pages = json.loads(_listing(asset=asset))
+    pages[0]["content"] = pages[0]["content"]["rendered"]
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=asset, text=json.dumps(pages))
+
+    assert "answered with a page without its link and the html of its content" in (
+        str(raised.value)
+    )

@@ -24,6 +24,7 @@ from tests.examples.golden import (
 from tests.examples.test_ukhsa import HOSPITAL, KEYS
 from tests.fetch.local import Reply, Routes, Sleeper, at, mock_transport
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 from tests.run.test_runner import CODE, ROOMY
 
 if TYPE_CHECKING:
@@ -78,7 +79,12 @@ def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> Run
         sleep=sleep,
     ) as client:
         return run(
-            settings=Settings(env=Env.DEV, path_write=tmp_path / "space", path_read=()),
+            settings=Settings(
+                env=Env.DEV,
+                path_write=tmp_path / "space",
+                path_read=(),
+                min_free_bytes=HEADROOM,
+            ),
             graph=graph,
             clock=sleep.clock,
             client=client,
@@ -87,6 +93,7 @@ def _run(*, tmp_path: Path, graph: Graph, routes: Routes, sleep: Sleeper) -> Run
             waivers=(),
             goldens=UNDECLARED,
             asked=EVERY_KEY,
+            free_space=PLENTY,
         )
 
 

@@ -14,7 +14,12 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
 from fryer.fetch.wordpress_newest import newest_file
-from fryer.fetch.wordpress_pages import files_offered, pages_asked
+from fryer.fetch.wordpress_pages import (
+    children_asked,
+    files_offered,
+    lists_parents,
+    pages_asked,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,11 +36,7 @@ if TYPE_CHECKING:
 
 
 def discover(
-    *,
-    client: HttpClient,
-    source: Source,
-    keys: ListedKeys,
-    into: Path,
+    *, client: HttpClient, source: Source, keys: ListedKeys, into: Path
 ) -> dict[Key, str]:
     """List the keys a source offers now, each with its file's url.
 
@@ -46,14 +47,31 @@ def discover(
     of offering nothing.
     """
     listing = keys.listing
-    text = page_text(
+    media_type = listing.media_type
+    url = _asked(listing=listing)
+    text = _read(
+        client=client, source=source, media_type=media_type, url=url, into=into
+    )
+    if isinstance(listing, PageListing) and lists_parents(listing=listing):
+        # The pages answered say only which to ask for next, their children
+        url = children_asked(text=text, listing=listing)
+        text = _read(
+            client=client, source=source, media_type=media_type, url=url, into=into
+        )
+    return offered(text=text, source=source, keys=keys, asked=url)
+
+
+def _read(
+    *, client: HttpClient, source: Source, media_type: str, url: str, into: Path
+) -> str:
+    # Refused if not of the type the listing declares
+    return page_text(
         client=client,
         source=source,
-        url=_asked(listing=listing),
-        media_types=frozenset({listing.media_type}),
+        url=url,
+        media_types=frozenset({media_type}),
         into=into,
     )
-    return offered(text=text, source=source, keys=keys)
 
 
 def _asked(*, listing: Listing | NewestListing) -> str:
@@ -63,10 +81,13 @@ def _asked(*, listing: Listing | NewestListing) -> str:
     return listing.url
 
 
-def offered(*, text: str, source: Source, keys: ListedKeys) -> dict[Key, str]:
-    # What a listing's text offers, each key with its file's url
+def offered(
+    *, text: str, source: Source, keys: ListedKeys, asked: str
+) -> dict[Key, str]:
+    # What a listing's text offers, each key with its file's url; asked is the
+    # url the text answers, as a listing of pages asks at more than one
     if isinstance(keys, NewestKeys):
-        return {ALL_KEY: newest_file(text=text, listing=keys.listing)}
+        return {ALL_KEY: newest_file(text=text, listing=keys.listing, asked=asked)}
     listing = keys.listing
     if isinstance(listing, ItemListing):
         found = items_offered(text=text, listing=listing, step=keys.step)
@@ -75,7 +96,7 @@ def offered(*, text: str, source: Source, keys: ListedKeys) -> dict[Key, str]:
             raise FetchError(msg)
         return found
     if isinstance(listing, PageListing):
-        found = files_offered(text=text, listing=listing, step=keys.step)
+        found = files_offered(text=text, listing=listing, step=keys.step, asked=asked)
         if not found:
             msg = f"{listing.url} links to no file named as a {keys.step} key"
             raise FetchError(msg)

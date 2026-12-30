@@ -11,6 +11,7 @@ from tests.cli.commits import NO_COMMITS
 from tests.examples.golden import DATASETS, fixtures
 from tests.fetch.local import CSV, Reply, Routes, mock_transport
 from tests.run.goldens import UNDECLARED
+from tests.run.headroom import HEADROOM, PLENTY
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -69,6 +70,10 @@ def fixture_datasets(*, folder: Path) -> Path:
 
 
 def fixture_routes(*, files: Mapping[str, Reply]) -> Routes:
+    return Routes(replies=fixture_replies(files=files))
+
+
+def fixture_replies(*, files: Mapping[str, Reply]) -> dict[str, list[Reply]]:
     # Each file at the published url, which moves it to prod1, as the source does
     replies: dict[str, list[Reply]] = {}
     for key, reply in files.items():
@@ -76,7 +81,7 @@ def fixture_routes(*, files: Mapping[str, Reply]) -> Routes:
         moved = f"http://prod1.{LAND_REGISTRY}/pp-{key}.csv"
         replies[asked] = [Reply(status=301, headers={"location": moved})]
         replies[moved] = [reply]
-    return Routes(replies=replies)
+    return replies
 
 
 def served_fixture() -> Routes:
@@ -120,11 +125,16 @@ def fixture_machine(
         commits=NO_COMMITS,
         console=CONSOLE,
         serve=Served(),
+        free_space=PLENTY,
     )
 
 
 def in_space(*, folder: Path) -> dict[str, str]:
-    return {"FRYER_ENV": "dev", "FRYER_PATH_WRITE": str(folder / "space")}
+    return {
+        "FRYER_ENV": "dev",
+        "FRYER_PATH_WRITE": str(folder / "space"),
+        "FRYER_MIN_FREE_BYTES": str(HEADROOM),
+    }
 
 
 def said(*, argv: Sequence[str], machine: Machine) -> Said:

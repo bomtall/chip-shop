@@ -1,0 +1,132 @@
+name = "home_office.sponsor_licence_applications"
+description = "Applications from organisations for a licence to sponsor workers or students in the United Kingdom each quarter since the start of 2020, by the route or routes applied for, skilled worker, study or temporary worker: how many were received, rejected and withdrawn, how many were straightforward and decided within the service standard, how many remain outstanding, and how many were granted and refused, from UK Visas and Immigration's sponsorship transparency data, its table SP_04; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# sponsorship-transparency-data-jul-to-sep-2026.ods, so the file is found by
+# its name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/migration-transparency-data"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/migration-transparency-data"
+
+# The workbook, an ODS file, holds the table on its sheet SP_04, under its title
+# and a link back to the contents, so a release that adds a line above it moves
+# the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "sponsorship-transparency-data-"
+filename_suffix = ".ods"
+sheet = "SP_04"
+header = "A3"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The workbook's action
+# taken against sponsors is home_office.actions_against_sponsors; its other
+# sheets, sponsors registered, new applications by route since 2014, student
+# sponsors' status and the average days to decide, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. A row a quarter and route: the real sheet,
+# of 189 rows, holds no key twice
+header_row = true
+primary_key = ["quarter", "route"]
+
+# The year and its quarter, as 2026 Q3, kept as written, so the quarters sort
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+
+# The route applied for, or the routes, as an organisation may apply to sponsor
+# under more than one, kept in lower case, so a route added fails the build
+[table.columns.route]
+dtype = "str"
+source_name = "Route"
+
+[table.columns.route.map]
+"Skilled Worker" = "skilled_worker"
+"Skilled Worker & Study" = "skilled_worker_and_study"
+"Skilled Worker & Study & Temporary Worker" = "skilled_worker_and_study_and_temporary_worker"
+"Skilled Worker & Temporary Worker" = "skilled_worker_and_temporary_worker"
+"Study" = "study"
+"Study & Temporary Worker" = "study_and_temporary_worker"
+"Temporary Worker" = "temporary_worker"
+
+# Every application received, the sum of those rejected, those withdrawn, and
+# the straightforward and the others. Up to about 13,400 a quarter, so a file
+# in thousands is caught
+[table.columns.applications_received]
+dtype = "i64"
+source_name = "Total Applications Received"
+bounds = { maximum = [1_000, 100_000] }
+
+[table.columns.applications_rejected]
+dtype = "i64"
+source_name = "Total Applications Rejected"
+
+[table.columns.applications_withdrawn]
+dtype = "i64"
+source_name = "Total applications withdrawn by the organisation applying"
+
+# A straightforward application is held to the service standard, as eight
+# weeks before a licence; another is not
+[table.columns.straightforward_received]
+dtype = "i64"
+source_name = "Straightforward Applications Received"
+
+[table.columns.non_straightforward_received]
+dtype = "i64"
+source_name = "Non straightforward Applications Received"
+
+# A count the sheet heads Data Quality, which its notes do not define, nor is
+# it among those the applications received sum
+[table.columns.data_quality]
+dtype = "i64"
+source_name = "Data Quality"
+
+[table.columns.straightforward_completed_within_standard]
+dtype = "i64"
+source_name = "Of those Straightforward Applications received, the number completed within Service Standard"
+
+# As a share of those straightforward, from 0 to 1, though headed a percentage,
+# shown as 99.9%; a dash where none was straightforward, read as null. Hashed
+# to 15 significant digits, every digit a double holds for certain, so it is
+# kept as written
+[table.columns.straightforward_completed_within_standard_share]
+dtype = "f64"
+kind = "share"
+source_name = "Of those Straightforward Applications received, the percentage completed within Service Standard"
+nulls = ["-"]
+digits = 15
+
+[table.columns.straightforward_decided_outside_standard]
+dtype = "i64"
+source_name = "Total number of straightforward applications which were decided outside of the service standard"
+
+[table.columns.non_straightforward_decided]
+dtype = "i64"
+source_name = "Total number of non-straightforward applications which have been decided"
+
+[table.columns.straightforward_outstanding]
+dtype = "i64"
+source_name = "Of the straightforward applications received, subject to the service standard, the number which remain outstanding"
+
+[table.columns.non_straightforward_outstanding]
+dtype = "i64"
+source_name = "Of the non-straightforward applications received, exempt from the service standard, the number which remain outstanding"
+
+[table.columns.applications_granted]
+dtype = "i64"
+source_name = "Of the applications decided, the number granted"
+
+[table.columns.applications_refused]
+dtype = "i64"
+source_name = "Of the applications decided, the number refused"

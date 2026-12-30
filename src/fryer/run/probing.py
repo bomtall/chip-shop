@@ -9,11 +9,13 @@ from fryer.run.cleared import cleared
 from fryer.run.code import pattern_of, source_of
 from fryer.run.discovery import located
 from fryer.store.interface import KeyRef
-from fryer.store.ledger_export import StepAction
+from fryer.store.ledger_export import ProbeOutcome, ProbeRow, StepAction
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from datetime import datetime
 
+    from fryer.core.clock import Clock
     from fryer.core.declaration import AssetName
     from fryer.core.graph import Graph
     from fryer.core.ids import ContentHash, RunId
@@ -41,10 +43,14 @@ class Probes(FrozenModel):
     heads: dict[KeyRef, Probed]
     # The keys among them a run fetches again, each with why
     stale: dict[KeyRef, str]
+    # What the ledger keeps of each key asked after, in the order asked
+    rows: tuple[ProbeRow, ...]
 
 
 def probe_held(  # noqa: PLR0913 - each is read once, by the run
     *,
+    run: RunId,
+    clock: Clock,
     client: HttpClient,
     graph: Graph,
     expected: Mapping[AssetName, tuple[ExpectedKey, ...]],
@@ -62,6 +68,7 @@ def probe_held(  # noqa: PLR0913 - each is read once, by the run
     )
     heads: dict[KeyRef, Probed] = {}
     stale: dict[KeyRef, str] = {}
+    rows: list[ProbeRow] = []
     for asset, keys in expected.items():
         if not asset.startswith(RAW_PREFIX):
             continue
@@ -73,6 +80,7 @@ def probe_held(  # noqa: PLR0913 - each is read once, by the run
             held = snapshot.get(ref)
             if held is None:
                 continue
+            probed_at = clock.now()
             try:
                 probed = probe(
                     client=client,
@@ -91,6 +99,15 @@ def probe_held(  # noqa: PLR0913 - each is read once, by the run
                     "the source could not be asked whether it changed, so it is "
                     f"fetched again: {error}"
                 )
+                rows.append(
+                    _row(
+                        run=run,
+                        ref=ref,
+                        probed_at=probed_at,
+                        probed=None,
+                        reason=stale[ref],
+                    )
+                )
                 continue
             heads[ref] = probed
             why = stale_reason(
@@ -103,7 +120,41 @@ def probe_held(  # noqa: PLR0913 - each is read once, by the run
             )
             if why is not None:
                 stale[ref] = why
-    return Probes(heads=heads, stale=stale)
+            rows.append(
+                _row(run=run, ref=ref, probed_at=probed_at, probed=probed, reason=why)
+            )
+    return Probes(heads=heads, stale=stale, rows=tuple(rows))
+
+
+def _row(
+    *,
+    run: RunId,
+    ref: KeyRef,
+    probed_at: datetime,
+    probed: Probed | None,
+    reason: str | None,
+) -> ProbeRow:
+    # probed is None where the source could not be asked, and reason None
+    # where it said the key is unchanged
+    outcome = (
+        ProbeOutcome.FAILED
+        if probed is None
+        else ProbeOutcome.UNCHANGED
+        if reason is None
+        else ProbeOutcome.STALE
+    )
+    return ProbeRow(
+        run=run,
+        asset=ref.asset,
+        key=ref.key,
+        probed_at=probed_at,
+        outcome=outcome,
+        url=None if probed is None else probed.url,
+        etag=None if probed is None else probed.etag,
+        last_modified=None if probed is None else probed.last_modified,
+        size=None if probed is None else probed.size,
+        reason=reason,
+    )
 
 
 def stale_reason(  # noqa: PLR0913 - what the ledger holds of the key, each apart

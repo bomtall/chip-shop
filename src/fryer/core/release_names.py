@@ -1,0 +1,74 @@
+from typing import TYPE_CHECKING
+
+from fryer.core.declaration import ItemListing, ListedKeys, WordPressListing
+
+if TYPE_CHECKING:
+    from fryer.core.declaration import Keys
+
+# Codes of fryer's own beside strftime's, for a name of a release that gives a
+# period of a financial year, April to March, which no strftime code reads:
+# the year, as its first year and the last two digits of the next joined by a
+# hyphen, as 2025-26, and a quarter of it, its one digit, 1 for April to June.
+# Braced, as fryer's own codes in a url are, so no strftime code can clash.
+# Read by fryer.fetch.released, and checked here as a declaration loads
+FINANCIAL_YEAR = "{financial_year}"
+FINANCIAL_QUARTER = "{financial_quarter}"
+# The codes by which strftime reads a month, the only ones a name of a
+# financial year may hold: strptime checks a day against the year it reads,
+# the first, where January to March are of the second, and any other year's
+# code would be a second year
+MONTH_CODES = ("%b", "%B", "%m")
+WHERE = "keys.listing.names"
+
+
+def name_problems(*, keys: Keys | None) -> list[str]:
+    # A name a listing could not read as it says, refused as it loads rather
+    # than offering no key, or no newest file, when the listing runs; a
+    # derived asset has no keys
+    if not isinstance(keys, ListedKeys):
+        return []
+    listing = keys.listing
+    if not isinstance(listing, ItemListing | WordPressListing):
+        return []
+    return [
+        problem
+        for name in listing.names
+        if (problem := _problem(name=name)) is not None
+    ]
+
+
+def _problem(*, name: str) -> str | None:
+    quarter = FINANCIAL_QUARTER in name
+    if FINANCIAL_YEAR not in name:
+        if quarter:
+            return (
+                f"{WHERE}: {name} has {FINANCIAL_QUARTER} without {FINANCIAL_YEAR},"
+                " the year it is a quarter of"
+            )
+        return None
+    codes = _codes(name=name)
+    other = [code for code in codes if code not in MONTH_CODES]
+    if other:
+        return (
+            f"{WHERE}: {name} has {other[0]} beside {FINANCIAL_YEAR}, which is read"
+            f" with no strftime code but a month's, {', '.join(MONTH_CODES)}"
+        )
+    if quarter and codes:
+        return (
+            f"{WHERE}: {name} has {codes[0]} beside {FINANCIAL_QUARTER}, as a name"
+            " gives its quarter or its month, not both"
+        )
+    return None
+
+
+def _codes(*, name: str) -> list[str]:
+    # Each strftime code a name holds, a % and the character after it, as
+    # strftime writes one; %% is a % written as text, so not a code
+    codes: list[str] = []
+    rest = name
+    while "%" in rest:
+        rest = rest.partition("%")[2]
+        if rest[:1] != "%":
+            codes.append(f"%{rest[:1]}")
+        rest = rest[1:]
+    return codes

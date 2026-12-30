@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The defects every workbook a GOV.UK page attaches could have are shown once,
+# on desnz.petroleum_product_prices_monthly; these are this table's own
+
+# The build
+
+[[variants]]
+name = "an_application_type_added"
+key = "all"
+# A route the declaration does not map, as Irish citizens' was in 2025
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "a_key_held_twice"
+key = "all"
+# A second row of one quarter, route and nationality, alike but for its count,
+# as a pivot table's source may hold one
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "grants" }]

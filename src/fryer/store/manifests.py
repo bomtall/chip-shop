@@ -8,7 +8,15 @@ from pydantic import ValidationError
 from fryer.core.declaration import AssetName, Key
 from fryer.core.frozen import FrozenModel
 from fryer.core.ids import ContentHash, Digest, RunId
-from fryer.store.files import READ_ONLY, is_current, linked, point, run_name, sync
+from fryer.store.files import (
+    READ_ONLY,
+    is_current,
+    is_run_name,
+    linked,
+    point,
+    run_name,
+    sync,
+)
 from fryer.store.interface import KeyRef, StoreError
 
 if TYPE_CHECKING:
@@ -16,6 +24,7 @@ if TYPE_CHECKING:
 
 MANIFESTS = "manifests"
 CURRENT = "current"
+SUFFIX = ".json"
 
 
 class Manifest(FrozenModel):
@@ -82,14 +91,33 @@ class Manifests:
             current=self._current, target=Path(MANIFESTS) / _file_name(run=run)
         )
 
+    def runs(self) -> tuple[RunId, ...]:
+        # Every run a manifest is kept for, whether current ever named it or
+        # not; a name no run could have is no manifest, so is left alone
+        if not self._manifests.is_dir():
+            return ()
+        named = (path.name for path in self._manifests.iterdir())
+        return tuple(
+            sorted(
+                RunId(name.removesuffix(SUFFIX))
+                for name in named
+                if name.endswith(SUFFIX) and is_run_name(name=name.removesuffix(SUFFIX))
+            )
+        )
+
     def discard(self, *, run: RunId) -> None:
-        # A manifest current never named, which a publish killed between its
-        # link and its swap leaves: readers of current never saw it, and one
-        # reading as of its run must not see a snapshot that was never published
+        # A manifest readers of current do not see: one current never named,
+        # which a publish killed between its link and its swap leaves, so one
+        # reading as of its run must not see a snapshot never published; or
+        # one retention no longer keeps. Never the one current names
         if self.is_current(run=run):
             msg = f"run {run} is the snapshot readers see, so cannot be discarded"
             raise StoreError(msg)
-        (self._manifests / _file_name(run=run)).unlink(missing_ok=True)
+        path = self._manifests / _file_name(run=run)
+        if linked(path=path):
+            path.unlink()
+            # Gone from disk too, so a power cut cannot bring it back
+            sync(directory=self._manifests)
 
     def resolve(
         self, *, asset: AssetName, at: RunId | None
@@ -126,7 +154,7 @@ class Manifests:
 
 
 def _file_name(*, run: RunId) -> str:
-    return f"{run_name(run=run)}.json"
+    return f"{run_name(run=run)}{SUFFIX}"
 
 
 def _link(*, temporary: Path, target: Path, run: RunId) -> None:

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from fryer.core.declaration import proof_level
 from fryer.core.ids import ContentHash, DataId, RunId
 from fryer.store.ledger_export import (
     RunOutcome,
@@ -172,7 +173,12 @@ def _versions() -> list[VersionRow]:
 
 
 def promote(
-    *, run: RunId, asset: AssetName, outcome: StepOutcome, error: str | None
+    *,
+    run: RunId,
+    asset: AssetName,
+    outcome: StepOutcome,
+    error: str | None,
+    proof: str | None,
 ) -> StepRow:
     at = sample_time(day=4 if run == FOURTH else 3, minute=1)
     return StepRow(
@@ -186,17 +192,47 @@ def promote(
         spend_gbp=0.0,
         outcome=outcome,
         error=error,
+        proof_kind=None if proof is None else proof_level(verify=proof).kind,
+        proof_keys=None if proof is None else proof_level(verify=proof).keys,
     )
 
 
 def _steps() -> list[StepRow]:
     succeeded = StepOutcome.SUCCEEDED
     return [
-        promote(run=THIRD, asset=ENDED, outcome=StepOutcome.HELD, error="held once"),
-        promote(run=FOURTH, asset=SALES, outcome=StepOutcome.HELD, error=REASON),
-        promote(run=FOURTH, asset=ALIASED, outcome=succeeded, error=None),
-        promote(run=FOURTH, asset=PROMOTED, outcome=succeeded, error=None),
-        promote(run=FOURTH, asset=ENDED, outcome=StepOutcome.SKIPPED, error=None),
+        promote(
+            run=THIRD,
+            asset=ENDED,
+            outcome=StepOutcome.HELD,
+            error="held once",
+            proof="full",
+        ),
+        # Held under a level its declaration has changed from since
+        promote(
+            run=FOURTH,
+            asset=SALES,
+            outcome=StepOutcome.HELD,
+            error=REASON,
+            proof="keys:2",
+        ),
+        promote(
+            run=FOURTH,
+            asset=ALIASED,
+            outcome=succeeded,
+            error=None,
+            proof="keys:1",
+        ),
+        promote(
+            run=FOURTH, asset=PROMOTED, outcome=succeeded, error=None, proof="full"
+        ),
+        # The end of a hold decides nothing, so is under no level
+        promote(
+            run=FOURTH,
+            asset=ENDED,
+            outcome=StepOutcome.SKIPPED,
+            error=None,
+            proof=None,
+        ),
     ]
 
 

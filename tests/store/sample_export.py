@@ -11,6 +11,8 @@ from fryer.store.ledger_export import (
     CheckRow,
     FetchRow,
     InputRow,
+    ProbeOutcome,
+    ProbeRow,
     ProfileRow,
     Row,
     RunOutcome,
@@ -96,6 +98,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -108,6 +112,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -120,6 +126,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -132,6 +140,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -144,6 +154,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -156,6 +168,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -168,6 +182,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -180,6 +196,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -192,6 +210,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.HELD,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=FIRST,
@@ -204,6 +224,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=SECOND,
@@ -216,6 +238,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=SECOND,
@@ -228,6 +252,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=SECOND,
@@ -240,6 +266,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=SECOND,
@@ -252,6 +280,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
         StepRow(
             run=SECOND,
@@ -264,6 +294,8 @@ def _steps() -> list[StepRow]:
             spend_gbp=0.0,
             outcome=StepOutcome.SUCCEEDED,
             error=None,
+            proof_kind=None,
+            proof_keys=None,
         ),
     ]
 
@@ -472,6 +504,38 @@ def _waivers() -> list[WaiverRow]:
     ]
 
 
+def _probes() -> list[ProbeRow]:
+    # The second run asks after what the first published: 2024 is as fetched,
+    # and 2025's source could not be asked
+    return [
+        ProbeRow(
+            run=SECOND,
+            asset=RAW,
+            key="2024",
+            probed_at=sample_time(day=2, minute=1),
+            outcome=ProbeOutcome.UNCHANGED,
+            url="https://example.com/pp-2024.csv",
+            etag='"etag-2024"',
+            last_modified=None,
+            size=150_000_000,
+            reason=None,
+        ),
+        ProbeRow(
+            run=SECOND,
+            asset=RAW,
+            key="2025",
+            probed_at=sample_time(day=2, minute=1),
+            outcome=ProbeOutcome.FAILED,
+            url=None,
+            etag=None,
+            last_modified=None,
+            size=None,
+            reason="the source could not be asked whether it changed, so it is "
+            "fetched again: example.com answered 503",
+        ),
+    ]
+
+
 def sample_rows() -> dict[Table, list[Row]]:
     # The first run holds 2025 on a check; a waiver releases it in the second
     return {
@@ -484,6 +548,7 @@ def sample_rows() -> dict[Table, list[Row]]:
         Table.PROFILES: [*_profiles()],
         Table.CHECKS: [*_checks()],
         Table.WAIVERS: [*_waivers()],
+        Table.PROBES: [*_probes()],
     }
 
 
@@ -505,7 +570,11 @@ def written_before(*, path: Path) -> None:
         frame = pl.read_parquet(file)
         older = [
             pl.col(name).cast(
-                pl.Enum(sorted(frame[name].unique().cast(pl.String), reverse=True))
+                pl.Enum(
+                    sorted(
+                        frame[name].drop_nulls().unique().cast(pl.String), reverse=True
+                    )
+                )
             )
             for name, dtype in frame.schema.items()
             if isinstance(dtype, pl.Enum)

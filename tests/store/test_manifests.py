@@ -234,6 +234,29 @@ def test_a_manifest_current_never_named_is_discarded(tmp_path: Path) -> None:
     assert manifests.is_current(run=FIRST)
 
 
+def test_discarding_a_manifest_already_gone_changes_nothing(tmp_path: Path) -> None:
+    manifests = _killed_before_the_swap(tmp_path=tmp_path)
+    manifests.discard(run=SECOND)
+
+    manifests.discard(run=SECOND)
+
+    assert manifests.runs() == (FIRST,)
+
+
+def test_each_run_with_a_manifest_is_listed_and_nothing_else(tmp_path: Path) -> None:
+    manifests = _killed_before_the_swap(tmp_path=tmp_path)
+    folder = tmp_path / "open" / "manifests"
+    # Names no run could have, so nothing retention may take for a manifest
+    for name in ("notes.txt", ".json", "a.b.json"):
+        (folder / name).write_text("{}", encoding="utf-8")
+
+    assert manifests.runs() == (FIRST, SECOND)
+
+
+def test_no_run_is_listed_before_anything_is_published(tmp_path: Path) -> None:
+    assert _manifests(tmp_path=tmp_path).runs() == ()
+
+
 def test_the_manifest_readers_see_is_never_discarded(tmp_path: Path) -> None:
     manifests = _killed_before_the_swap(tmp_path=tmp_path)
 

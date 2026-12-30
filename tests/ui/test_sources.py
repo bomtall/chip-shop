@@ -3,7 +3,8 @@ from typing import TYPE_CHECKING
 
 from fryer.core.ids import ContentHash, RunId
 from fryer.store.exported import NOTHING, exported
-from fryer.store.ledger_export import StepAction, StepOutcome, StepRow
+from fryer.store.interface import Keyed, KeyRef
+from fryer.store.ledger_export import ProbeOutcome, StepAction, StepOutcome, StepRow
 from fryer.ui.sources import sources
 from tests.run.sample_output import THIRD
 from tests.store.sample_export import (
@@ -20,6 +21,8 @@ from tests.ui.space import sample_space
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
     from fryer.store.exported import Exported
 
 # A source no fetch of which has yet got through
@@ -27,6 +30,7 @@ DOWN = "raw.example.down"
 # A source fetched, but never published
 HELD = "raw.example.held"
 NEW_2025 = ContentHash(synthetic_hash(label="raw 2025, republished"))
+CHANGED_ETAG = f"the source changed since run {FIRST} fetched it: its ETag changed"
 
 
 def step(*, run: RunId, action: StepAction, asset: str | None, day: int) -> StepRow:
@@ -42,6 +46,8 @@ def step(*, run: RunId, action: StepAction, asset: str | None, day: int) -> Step
         spend_gbp=0.0,
         outcome=StepOutcome.FAILED if failed else StepOutcome.SUCCEEDED,
         error="the source answered 503" if failed else None,
+        proof_kind=None,
+        proof_keys=None,
     )
 
 
@@ -50,6 +56,16 @@ def third_run(*, known: Exported) -> Exported:
     # under a new ETag and 2025 to new bytes, and fails a second time in a
     # row to fetch from a source that is down
     fetched_2024, fetched_2025 = known.fetches
+    probed_2024, _ = known.probes
+    changed = probed_2024.model_copy(
+        update={
+            "run": THIRD,
+            "probed_at": sample_time(day=3, minute=1),
+            "outcome": ProbeOutcome.STALE,
+            "etag": '"etag-2024, again"',
+            "reason": CHANGED_ETAG,
+        }
+    )
     again = {"run": THIRD, "fetched_at": sample_time(day=3, minute=3)}
     again_2024 = fetched_2024.model_copy(update=again | {"etag": '"etag-2024, again"'})
     again_2025 = fetched_2025.model_copy(update=again | {"content_hash": NEW_2025})
@@ -62,6 +78,7 @@ def third_run(*, known: Exported) -> Exported:
                 step(run=THIRD, action=StepAction.PROBE, asset=None, day=3),
             ),
             "fetches": (*known.fetches, again_2024, again_2025),
+            "probes": (*known.probes, changed),
         }
     )
 
@@ -98,6 +115,40 @@ def test_a_fetch_of_the_same_bytes_is_no_change(tmp_path: Path) -> None:
     assert k2025.changed.content_hash == NEW_2025
     # Readers see the new bytes only once a run publishes them
     assert k2025.seen == RAW_2025
+
+
+def test_each_key_shows_what_its_newest_probe_saw(tmp_path: Path) -> None:
+    known = third_run(known=exported(root=sample_space(folder=tmp_path)))
+
+    down, raw = sources(exported=known)
+    k2024, k2025 = raw.keys
+
+    assert k2024.probed == known.probes[-1]
+    # The third run's probe of 2025 is not in the ledger, as an older one's
+    # would not be, so the newest it kept stands
+    assert k2025.probed == known.probes[1]
+    assert k2025.probed.outcome == ProbeOutcome.FAILED
+    (never,) = down.keys
+    assert never.probed is None
+
+
+def test_each_fetch_and_probe_is_keyed_once_however_many_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The probes gain a row for every held raw key on every run that probes,
+    # so a page that scanned them all for each key would slow with its square
+    known = third_run(known=exported(root=sample_space(folder=tmp_path)))
+    keyed: list[Keyed] = []
+
+    def counted(cls: type[KeyRef], *, item: Keyed) -> KeyRef:
+        keyed.append(item)
+        return cls(asset=item.asset, key=item.key)
+
+    monkeypatch.setattr(KeyRef, "of", classmethod(counted))
+
+    sources(exported=known)
+
+    assert len(keyed) == len(known.fetches) + len(known.probes)
 
 
 def test_a_run_probing_what_readers_see_probes_every_source_fetched(

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>Fire and rescue incident statistics</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>Synthetic data, invented for fryer's tests.</t></is></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>To access data tables, select the table number or tabs.</t></is></c></row>
+<row r="4"><c r="A4" t="inlineStr"><is><t>Sheet | Title</t></is></c></row>
+<row r="5"><c r="A5" t="inlineStr"><is><t>Data - annual | Raw annual data for the main data table</t></is></c></row>
+<row r="6"><c r="A6" t="inlineStr"><is><t>Data - quarterly | Raw data on a moving annual average basis</t></is></c></row>
+<row r="7"><c r="A7" t="inlineStr"><is><t>FIRE1001 | Synthetic average response times by location and authority or geographical category</t></is></c></row>
+</sheetData>
+</worksheet>

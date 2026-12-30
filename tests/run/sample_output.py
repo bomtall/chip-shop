@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum, auto
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -24,7 +25,9 @@ from fryer.run.output import (
     PlannedKey,
     PlanOutput,
     Rebuilds,
+    Removed,
     Reproduced,
+    RetainOutput,
     RollbackOutput,
     RunOutput,
     Skipped,
@@ -374,6 +377,28 @@ def sample_rollback() -> RollbackOutput:
     )
 
 
+RETAINED_AT = datetime(2026, 12, 5, 2, 0, tzinfo=UTC)
+# Built by a run killed before it recorded the version
+KILLED = ContentHash(synthetic_hash(label="killed build"))
+
+
+def sample_retain() -> RetainOutput:
+    # A month and more after run 2 replaced run 1's snapshot: run 1's goes, and
+    # with it its sales 2024, which a later rebuild replaced, while a version
+    # killed before it was recorded left an object that nothing points at
+    return RetainOutput(
+        retained_at=RETAINED_AT,
+        dry_run=False,
+        replaced_before=RETAINED_AT - timedelta(days=30),
+        pinned=(),
+        snapshots=(FIRST,),
+        objects=(
+            Removed(content_hash=SALES_2024, bytes=1_200),
+            Removed(content_hash=KILLED, bytes=900),
+        ),
+    )
+
+
 SAMPLES: Mapping[Command, Callable[[], Output]] = {
     Command.PLAN: sample_plan,
     Command.RUN: sample_run,
@@ -383,6 +408,7 @@ SAMPLES: Mapping[Command, Callable[[], Output]] = {
     Command.PLAN_AGAINST: sample_against,
     Command.VERIFY: sample_verify,
     Command.ROLLBACK: sample_rollback,
+    Command.RETAIN: sample_retain,
 }
 
 

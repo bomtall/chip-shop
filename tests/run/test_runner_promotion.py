@@ -26,6 +26,7 @@ from fryer.store.ledger_export import (
 from fryer.store.lookup import ACCESS_CLASS
 from tests.fetch.local import mock_transport, sleeper
 from tests.run.goldens import UNDECLARED, FixedGoldens
+from tests.run.headroom import PLENTY
 from tests.run.test_runner import (
     CODE,
     FIXTURES,
@@ -105,6 +106,7 @@ def _promoting(*, tmp_path: Path, sleep: Sleeper, night: _Night) -> RunOutput:
             waivers=night.waivers,
             asked=night.asked,
             goldens=night.goldens,
+            free_space=PLENTY,
         )
 
 
@@ -145,6 +147,18 @@ def _promotions(*, tmp_path: Path, run: str) -> list[tuple[str | None, StepOutco
         (step.asset, step.outcome)
         for step in _ledger(tmp_path=tmp_path).read(row_type=StepRow)
         if step.run == run and step.action == StepAction.PROMOTE
+    ]
+
+
+def _decided_under(*, tmp_path: Path, run: str) -> list[str | None]:
+    # The proof level each promote step of the run recorded, as it is named
+    return [
+        None if level is None else level.named()
+        for level in (
+            step.proof()
+            for step in _ledger(tmp_path=tmp_path).read(row_type=StepRow)
+            if step.run == run and step.action == StepAction.PROMOTE
+        )
     ]
 
 
@@ -378,6 +392,8 @@ def test_a_hold_whose_change_is_undone_stands_no_more(tmp_path: Path) -> None:
     assert _promotions(tmp_path=tmp_path, run=undone.run.run) == [
         (SALES, StepOutcome.SKIPPED)
     ]
+    # The end of a hold decides nothing, so is under no proof level
+    assert _decided_under(tmp_path=tmp_path, run=undone.run.run) == [None]
     assert _status_holds(tmp_path=tmp_path, sleep=sleep) == []
 
 

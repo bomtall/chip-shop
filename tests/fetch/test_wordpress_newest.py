@@ -7,6 +7,9 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.wordpress_newest import newest_file
 
 PAGES = "https://www.example.org/wp-json/wp/v2/pages?include=7"
+# As a run asks for them, every page at once, which an answer not laid out as
+# pages names
+ASKED = f"{PAGES}&per_page=100"
 SITE = "https://www.example.org/statistics"
 FILES = f"{SITE}/uploads"
 
@@ -37,9 +40,13 @@ def _answer(*links: str, link: str = f"{SITE}/sales/") -> str:
     return json.dumps([{"link": link, "content": {"rendered": html}}])
 
 
+def _newest(*, text: str, listing: NewestListing) -> str:
+    return newest_file(text=text, listing=listing, asked=ASKED)
+
+
 def _refused(*, text: str, listing: NewestListing) -> str:
     with pytest.raises(FetchError) as raised:
-        newest_file(text=text, listing=listing)
+        _newest(text=text, listing=listing)
     return str(raised.value)
 
 
@@ -53,7 +60,7 @@ def test_the_newest_file_is_the_one_whose_link_names_the_latest_period() -> None
     # In whichever order the page links to them, and by any of the names
     text = _answer(SECOND, THIRD, FIRST)
 
-    assert newest_file(text=text, listing=WEEKLY) == f"{FILES}/w-3-a0.csv"
+    assert _newest(text=text, listing=WEEKLY) == f"{FILES}/w-3-a0.csv"
 
 
 def test_a_name_of_no_period_reads_the_one_link_it_starts() -> None:
@@ -62,7 +69,7 @@ def test_a_name_of_no_period_reads_the_one_link_it_starts() -> None:
         _link(name="by-area.csv", text="Sales by month and area data extract"),
     )
 
-    assert newest_file(text=text, listing=EXTRACT) == f"{FILES}/extract.csv"
+    assert _newest(text=text, listing=EXTRACT) == f"{FILES}/extract.csv"
 
 
 @pytest.mark.parametrize(
@@ -78,7 +85,7 @@ def test_a_name_of_no_period_reads_the_one_link_it_starts() -> None:
 def test_a_link_named_or_typed_otherwise_is_passed_over(name: str, text: str) -> None:
     answer = _answer(_link(name=name, text=text), SECOND, FIRST)
 
-    assert newest_file(text=answer, listing=WEEKLY) == f"{FILES}/w-2-y2.csv"
+    assert _newest(text=answer, listing=WEEKLY) == f"{FILES}/w-2-y2.csv"
 
 
 def test_one_file_linked_twice_is_one_file() -> None:
@@ -87,13 +94,13 @@ def test_one_file_linked_twice_is_one_file() -> None:
         _link(name="extract.csv", text="Sales by month data extract (CSV)"),
     )
 
-    assert newest_file(text=text, listing=EXTRACT) == f"{FILES}/extract.csv"
+    assert _newest(text=text, listing=EXTRACT) == f"{FILES}/extract.csv"
 
 
 def test_a_relative_link_is_read_from_its_page() -> None:
     link = '<a href="../uploads/extract.csv">Sales by month data extract</a>'
 
-    assert newest_file(text=_answer(link), listing=EXTRACT) == f"{FILES}/extract.csv"
+    assert _newest(text=_answer(link), listing=EXTRACT) == f"{FILES}/extract.csv"
 
 
 def test_two_files_under_a_name_of_no_period_are_refused() -> None:
@@ -134,8 +141,8 @@ def test_pages_that_link_to_no_file_so_named_are_refused() -> None:
     ) in _refused(text=text, listing=WEEKLY)
 
 
-def test_an_answer_that_is_not_pages_is_refused() -> None:
+def test_an_answer_that_is_not_pages_is_refused_naming_the_url_asked() -> None:
     # Read as a listing of pages reads it, so refused alike
-    assert f"{PAGES} answered with no list of pages" in _refused(
+    assert f"{ASKED} answered with no list of pages" in _refused(
         text=json.dumps({"code": "rest_no_route"}), listing=EXTRACT
     )
