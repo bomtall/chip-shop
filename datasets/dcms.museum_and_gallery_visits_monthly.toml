@@ -1,0 +1,88 @@
+name = "dcms.museum_and_gallery_visits_monthly"
+description = "The number of visits to each museum and gallery the Department for Culture, Media and Sport sponsors, each month since January 2019, by site and by group of sites, with the total for them all, excluding corporate events, from the department's museums and galleries monthly visits, its table 1a; one key holding the whole series as last revised, each release adding a quarter's months."
+licence = "OGL-3.0"
+attribution = "Contains Department for Culture, Media and Sport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are the museums' and galleries' own."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own, under a name with the last month it counts between its start and
+# end, as
+# Monthly_and_Quarterly_Visits_to_DCMS-sponsored_Museums_and_Galleries_-_to_September_2026_data_tables.ods,
+# so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/museums-and-galleries-monthly-visits"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/museums-and-galleries-monthly-visits"
+
+# The workbook's sheet Table_1a holds the table under its title and two lines
+# of notes, a row a museum and a column a month, which each release adds three
+# to, then a column of notes, so a release that adds a note moves the header
+# and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Monthly_and_Quarterly_Visits_to_DCMS-sponsored_Museums_and_Galleries_-_to_"
+filename_suffix = "_data_tables.ods"
+sheet = "Table_1a"
+header = "A4"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it with one a quarter longer: the probe finds the new workbook by its url,
+# and the key is fetched and built again whole. The visits by quarter, on the
+# sheet Table_1b, some of whose revised cells give their mark beside the
+# figure, as 45,253 [r], which no declaration can read yet, and the visits by
+# month and by quarter of each financial year to 2018-19, on the sheets
+# Table_2a and Table_2b, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each museum and month
+header_row = true
+primary_key = ["museum", "period"]
+
+# The site or group of sites as written, its notes among it, as Tate Liverpool
+# [Note 3] [Note 14], each group's total so named, as Tate Total, and the total
+# of them all, DCMS Total
+[table.columns.museum]
+dtype = "str"
+source_name = "Museum Name"
+
+# The group the museum is of, a site's group or the group itself, as Tate
+[table.columns.museum_group]
+dtype = "str"
+source_name = "Museum Group"
+
+# Whether the row is of a site, of a group of sites, or of them all, kept in
+# lower case, so another fails the build
+[table.columns.coverage]
+dtype = "str"
+source_name = "Coverage"
+map = { "All DCMS-sponsored museums" = "all dcms-sponsored museums", "Museum group" = "museum group", "Museum site" = "museum site" }
+
+# The note on the row's latest figures, as [Note 2] [This note applies to cell
+# CO5.], a revision, and empty for most
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# The month, as each column is headed, January 2019, read as its first day, so
+# a month spelt otherwise fails the build
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "%B %Y"
+
+# Visits, 0 for a month a museum was closed, and x, which note 19 says marks a
+# month a site was not operating, though none does now, as each is 0; two are
+# fractions, April 2026's totals of all and of National Museums Liverpool. Each
+# is hashed to 15 significant digits, every digit a double holds for certain,
+# so it is kept as written. They have been up to about 5.4 million a month, all
+# of them, in August 2019, so a file in thousands is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["x"]
+bounds = { maximum = [1_000_000, 100_000_000] }

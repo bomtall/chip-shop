@@ -1,0 +1,80 @@
+name = "mhclg.dwelling_stock_by_local_authority"
+description = "The estimated number of dwellings in each local authority district of England at 31 March each year since 2001, unrounded, with England and its regions, and the districts since merged into unitary authorities for the years before, from the Ministry of Housing, Communities and Local Government's live tables on dwelling stock, its table 125, each census year's the census count and the years between it and the last calibrated to it, provisional from 2022; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its estimates rest on the Office for National Statistics's censuses of 2001, 2011 and 2021."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-dwelling-stock-including-vacants"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-dwelling-stock-including-vacants"
+
+# The workbook's sheet LT_125_unrounded holds the table under its title and
+# four lines of notes, a row an area and a column a year, which each release
+# adds one to, then a column of notes, so a release that adds a note moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "LiveTable125"
+filename_suffix = ".ods"
+sheet = "LT_125_unrounded"
+header = "A6"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The same estimates
+# rounded, the regions' and England's to thousands and the districts' to tens,
+# on the sheet LT_125_rounded, and the page's other tables, as of stock by
+# tenure, which ons.dwelling_stock_by_tenure reads, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and year
+header_row = true
+primary_key = ["area_code", "period"]
+
+# The district's code before the GSS codes, as 00EB, kept as written, and empty
+# for England, the regions and the authorities formed since
+[table.columns.former_area_code]
+dtype = "str"
+source_name = "Old ONS code"
+
+# The area's GSS code, as E06000001, a region's, or England's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "New ONS code"
+
+# As written, a unitary authority marked so, as Hartlepool UA
+[table.columns.area_name]
+dtype = "str"
+source_name = "Area"
+
+# A column headed Notes after the years, empty in every row now, each cell an
+# empty text
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# The year, at whose 31 March the dwellings are estimated, its notes left out,
+# as 2024 [r] [p], revised and provisional, or 2002 [note 6], of the years
+# whose figures are less robust
+[table.columns.period]
+dtype = "i64"
+
+# Dwellings, unrounded, so some are fractions, as 1209.5, [x] for a year an
+# area was not one, before it was formed or after it was merged into another.
+# Each is hashed to 15 significant digits, every digit a double holds for
+# certain, so it is kept as written. England has had up to about 25.8 million,
+# in 2025, so a file in thousands, or in millions, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [10_000_000, 100_000_000] }
