@@ -1379,6 +1379,11 @@ PERIODS = 'period_cells = "month"\n'
             id="an empty title",
         ),
         pytest.param(
+            f'{PERIODS}title = "... by area"\n',
+            "source.params: params.title starts with how the sheet's title starts",
+            id="a title of a gap first",
+        ),
+        pytest.param(
             f"{PERIODS}footer = false\n",
             "source.params: params.footer is text: how the line right below the"
             " table's rows starts",
@@ -1396,6 +1401,38 @@ def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
     path = write_declaration(directory=tmp_path, name="example.prices", text=text)
 
     assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize("column", ["period", "value"])
+def test_a_column_of_periods_that_period_columns_adds_is_refused(
+    tmp_path: Path, column: str
+) -> None:
+    # It is added once the sheet's own columns are read, so none of its cells
+    # would be read as a period
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "{column}"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        f"source.params: params.period_cells names {column}, which"
+        " params.period_columns adds once the sheet's own columns are read"
+    ) in _problems(path=path)
+
+
+def test_an_id_column_of_periods_of_a_table_of_period_columns_loads(
+    tmp_path: Path,
+) -> None:
+    # The sheet holds it, so its cells are read as periods
+    old = "period_columns = true\n"
+    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "notes"\n', 1)
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.homes", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_cells"] == "notes"
 
 
 NO_SHEET = 'sheet = "Table_1"\n'

@@ -38,8 +38,8 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     so a sheet named by its number that a release gives another table of the
     same header fails too, though the years its title names move on. Where
     it gives a footer, the rows end at the first row whose cell in the
-    table's first column starts with it, as a source line right below them,
-    with no blank row between, does.
+    table's first column starts with it and whose other cells are blank, as
+    a source line right below them, with no blank row between, is.
     """
     data = path.read_bytes()
     try:
@@ -107,7 +107,7 @@ def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
             row
             for row in range(first, cells.height + 1)
             if _blank(columns=columns, row=row)
-            or _footed(column=columns[0], row=row, footer=layout.footer)
+            or _footed(columns=columns, row=row, footer=layout.footer)
         ),
         cells.height + 1,
     )
@@ -160,10 +160,20 @@ def _refuse_moved(
         raise CleanError(msg)
 
 
-def _footed(*, column: tuple[str | None, ...], row: int, footer: str | None) -> bool:
-    # Whether the row's cell in the table's first column starts with the footer
-    text = column[row - 1]
-    return footer is not None and text is not None and text.startswith(footer)
+def _footed(
+    *, columns: Sequence[tuple[str | None, ...]], row: int, footer: str | None
+) -> bool:
+    # Whether the row's cell in the table's first column starts with the
+    # footer and the rest of it is blank, as a source line is, so a row of
+    # values whose first cell starts so is read as a row
+    first, *others = columns
+    text = first[row - 1]
+    return (
+        footer is not None
+        and text is not None
+        and text.startswith(footer)
+        and _blank(columns=others, row=row)
+    )
 
 
 def _blank(*, columns: Sequence[tuple[str | None, ...]], row: int) -> bool:

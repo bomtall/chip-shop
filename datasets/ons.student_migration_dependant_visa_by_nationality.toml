@@ -23,8 +23,7 @@ filename_suffix = ".xlsx"
 # title and two lines. The workbook's sheets are named by number, which
 # February 2026's release gave otherwise, its tables of nationality 10 to 12
 # and of age and sex 15 to 17, under the same headers, so the sheet is read
-# only while its title reads as this says, ... standing for the years of its
-# cohorts, which move on
+# only while its title starts as this says, before the years its cohorts cover
 sheet = "14"
 title = "Table 14: Top 10 nationalities of cohorts of long-term non-EU+ nationals who arrived in the UK on a study-dependant visa"
 header = "A4"

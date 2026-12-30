@@ -361,6 +361,29 @@ def test_a_line_right_below_the_rows_is_a_row_where_no_footer_is_given(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_a_row_of_values_whose_first_cell_starts_as_the_footer_is_a_row(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # A footer is a line alone, blank in the table's other columns, so one that
+    # a row's first cell starts with does not end the table there
+    cells = {**CELLS, "A6": "Source: synthetic gallery", "C6": 950}
+
+    read = _laid_out(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**cells, **SOURCE_LINE},
+        title=None,
+        footer=FOOTER,
+    )
+
+    assert read.collect()["Site"].to_list() == [
+        "Fixtureland Museum",
+        "Source: synthetic gallery",
+        "Fixtureland Museum",
+    ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_the_rows_below_totals_and_a_blank_row_are_read_from_the_first_row(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:

@@ -23,8 +23,8 @@ filename_suffix = ".xlsx"
 # headed in row 4 below its title and two lines. The workbook's sheets are
 # named by number, which February 2026's release gave otherwise, its tables of
 # nationality 10 to 12 and of age and sex 15 to 17, under the same headers, so
-# the sheet is read only while its title reads as this says, ... standing for
-# the years of its cohorts, which move on
+# the sheet is read only while its title starts as this says, before the year
+# its one cohort arrived in
 sheet = "12"
 title = "Table 12: Top five nationalities of long-term EU+ nationals who arrived in the UK on any study-related visa"
 header = "A4"
@@ -46,7 +46,7 @@ primary_key = ["cohort", "nationality"]
 dtype = "str"
 source_name = "Cohort"
 
-# Each of the five nationalities most of the cohort held, as Indian
+# Each of the five nationalities most of the cohort held, as German
 [table.columns.nationality]
 dtype = "str"
 source_name = "Nationality"

@@ -23,7 +23,7 @@ filename_suffix = ".xlsx"
 # workbook's sheets are named by number, which February 2026's release gave
 # otherwise, its tables of nationality 10 to 12 and of age and sex 15 to 17,
 # under the same headers, so the sheet is read only while its title reads as
-# this says, ... standing for the years of its cohorts, which move on
+# this says, ... standing for the years its cohorts cover, which move on
 sheet = "20"
 title = "Table 20: Cohorts of long-term non-EU+ nationals who arrived in the UK between ... on study-dependant visas over time by age and sex"
 header = "A4"

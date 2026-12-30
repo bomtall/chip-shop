@@ -79,7 +79,9 @@ def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
 
 
 def _listed(*, names: Sequence[str]) -> str:
-    return f"{', '.join(names[:-1])} and {names[-1]}"
+    # One name alone, or the last after and
+    *rest, last = names
+    return f"{', '.join(rest)} and {last}" if rest else last
 
 
 class Named(Protocol):

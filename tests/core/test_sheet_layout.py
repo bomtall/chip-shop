@@ -229,6 +229,29 @@ def test_a_title_or_footer_that_is_no_text_is_refused(
     assert f"params.{param} is text: how the " in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    "title",
+    [
+        pytest.param("... visits by site", id="a gap first"),
+        pytest.param("...", id="a gap alone"),
+        pytest.param("  ... visits", id="spaces before a gap"),
+    ],
+)
+def test_a_title_that_does_not_start_with_how_the_title_starts_is_refused(
+    title: str,
+) -> None:
+    # Any title would fit it, so a sheet given another table would be read
+    source = _source(params={"sheet": "11", "header": "A4", "title": title})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert (
+        "params.title starts with how the sheet's title starts, before any ...,"
+        f" which tells a sheet given another table from it, not with a gap: {title}"
+    ) in str(raised.value)
+
+
 def test_a_source_names_the_column_whose_cells_are_periods() -> None:
     named = _source(params={"sheet": "1", "header": "A3", "period_cells": "month"})
     unnamed = _source(params={"sheet": "1", "header": "A3"})

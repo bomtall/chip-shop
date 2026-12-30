@@ -97,23 +97,37 @@ def layout_of(*, source: Source) -> SheetLayout:
     cell = cell_at(reference=header)
     return SheetLayout(
         sheet=sheet,
-        title=_text_of(source=source, name=TITLE, line="the sheet's title reads"),
+        title=_title_of(source=source),
         header=cell,
         first_row=_first_row(source=source, header=cell),
         footer=_text_of(
             source=source,
             name=FOOTER,
-            line="the line right below the table's rows starts",
+            says="how the line right below the table's rows starts",
         ),
     )
 
 
-def _text_of(*, source: Source, name: str, line: str) -> str | None:
+def _title_of(*, source: Source) -> str | None:
+    # Its start is what refuses a sheet given another table, so a title that
+    # starts with a gap, which any title fits, is refused
+    title = _text_of(source=source, name=TITLE, says="how the sheet's title reads")
+    if title is not None and not title.partition(GAP)[0].strip():
+        msg = (
+            f"params.{TITLE} starts with how the sheet's title starts, before any"
+            f" {GAP}, which tells a sheet given another table from it, not with a"
+            f" gap: {title}"
+        )
+        raise LayoutError(msg)
+    return title
+
+
+def _text_of(*, source: Source, name: str, says: str) -> str | None:
     # None when not given, so a source that does not give it reads its table as
     # every one did before
     text = source.params.get(name)
     if text is not None and not (isinstance(text, str) and text):
-        msg = f"params.{name} is text: how {line}"
+        msg = f"params.{name} is text: {says}"
         raise LayoutError(msg)
     return text
 
@@ -152,13 +166,11 @@ def period_columns_of(*, source: Source) -> bool:
 
 def period_cells_of(*, source: Source) -> str | None:
     # None when not given, so every cell is read as it is written, as before
-    column = source.params.get(PERIOD_CELLS)
-    if column is not None and not (isinstance(column, str) and column):
-        msg = (
-            f"params.{PERIOD_CELLS} is text: the name of the column the table declares"
-        )
-        raise LayoutError(msg)
-    return column
+    return _text_of(
+        source=source,
+        name=PERIOD_CELLS,
+        says="the name of the column the table declares",
+    )
 
 
 def cell_at(*, reference: str) -> Cell:

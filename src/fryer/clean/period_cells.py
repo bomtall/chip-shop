@@ -3,27 +3,19 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.sheet_periods import period_of
+from fryer.core.months import MONTH_NAMES
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Table
 
-# Each month by how %b writes it, as a time_format reads it, and in full, so a
-# month written either way, in any case, is written as %b writes it
-MONTHS = (
-    ("Jan", "January"),
-    ("Feb", "February"),
-    ("Mar", "March"),
-    ("Apr", "April"),
-    ("May", "May"),
-    ("Jun", "June"),
-    ("Jul", "July"),
-    ("Aug", "August"),
-    ("Sep", "September"),
-    ("Oct", "October"),
-    ("Nov", "November"),
-    ("Dec", "December"),
-)
-NAMED = {name.upper(): short for short, full in MONTHS for name in (short, full)}
+# Each month's name in full or as %b writes it, its first three letters, in
+# any case, by how %b writes it
+ABBREVIATED = 3
+NAMED = {
+    written.upper(): name[:ABBREVIATED]
+    for name in MONTH_NAMES
+    for written in (name, name[:ABBREVIATED])
+}
 # What parts a period's words
 SPACE = " "
 

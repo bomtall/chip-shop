@@ -1,7 +1,8 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
+from pydantic import Field
 
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
@@ -120,6 +121,23 @@ def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> 
         raised.value
     )
     assert "first_row" in str(raised.value)
+
+
+class WantedSheet(Wanted):
+    # A file and one param more it may give, as no pattern's model has yet
+    SAYS: ClassVar[str] = "the type its file is served as, and its sheet"
+    sheet: str | None = Field(default=None, alias="sheet", min_length=1, strict=True)
+
+
+def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
+    source = _source(fetch="synthetic_pattern", params={"media_type": "text/csv"})
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=source, model=WantedSheet)
+
+    assert (
+        "params.filename_suffix, each text, and no others but params.sheet, text too: "
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize(
