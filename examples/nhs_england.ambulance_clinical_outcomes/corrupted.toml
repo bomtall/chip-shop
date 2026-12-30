@@ -1,0 +1,71 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops after its third field, which the build would pad with
+# nulls, as a row read by its header is
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "the_system_indicators_at_the_link"
+key = "all"
+# The other series' file, as when the link of one is copied for the other,
+# with more and other columns
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_time_written_in_hours_and_minutes"
+key = "all"
+# 2:21 in place of 141.25 minutes
+build_error = "conversion from `str` to `f64` failed in column 'k1m'"
+
+# The table
+
+[[variants]]
+name = "a_service_listed_twice"
+key = "all"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "r1n" }]
+
+[[variants]]
+name = "a_series_without_englands_rows"
+key = "all"
+# Without England's rows, the largest count is a region's
+caught_by = [{ validator = "maximum", column_name = "r1n" }]
+
+[[variants]]
+name = "times_in_seconds"
+key = "all"
+# The mean time from a stroke's 999 call to hospital in seconds, not minutes
+caught_by = [
+    { validator = "minimum", column_name = "k1m" },
+    { validator = "maximum", column_name = "k1m" },
+]

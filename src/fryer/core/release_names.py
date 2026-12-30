@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import DiscoveredKeys, ItemListing, PageListing
+from fryer.core.declaration import ItemListing, ListedKeys, WordPressListing
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Keys
@@ -23,11 +23,12 @@ WHERE = "keys.listing.names"
 
 def name_problems(*, keys: Keys | None) -> list[str]:
     # A name a listing could not read as it says, refused as it loads rather
-    # than offering no key when the listing runs; a derived asset has no keys
-    if not isinstance(keys, DiscoveredKeys):
+    # than offering no key, or no newest file, when the listing runs; a
+    # derived asset has no keys
+    if not isinstance(keys, ListedKeys):
         return []
     listing = keys.listing
-    if not isinstance(listing, (ItemListing, PageListing)):
+    if not isinstance(listing, ItemListing | WordPressListing):
         return []
     return [
         problem

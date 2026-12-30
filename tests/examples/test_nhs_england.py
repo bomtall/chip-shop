@@ -9,9 +9,9 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
-from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys, PageListing
+from fryer.core.declaration import RAW_PREFIX, DiscoveredKeys, ListedKeys, PageListing
 from fryer.core.graph import load_graph
-from fryer.core.keys import expected_keys
+from fryer.core.keys import ALL_KEY, expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, first_day, key_of, period_on
 from fryer.core.sheet_layout import layout_of
 from fryer.fetch.errors import FetchError
@@ -80,8 +80,51 @@ TOTALS = {"England", "ENGLAND", "Total"}
 # VTE risk assessment's quarters, the second on its year pages' children
 WAITING_LISTS = "nhs_england.community_health_services_waiting_lists"
 VTE = "nhs_england.vte_risk_assessment"
+# The series published whole, each upload at a new url, each one key at the
+# newest file its work area's page links to
+SYSTEM = "nhs_england.ambulance_system_indicators"
+OUTCOMES = "nhs_england.ambulance_clinical_outcomes"
+CONTINUING = "nhs_england.continuing_healthcare"
+FOLLOW_UP = "nhs_england.patient_initiated_follow_up"
+DASHBOARD = "nhs_england.rtt_dashboard_by_provider"
+# Each series' file as its example's listing links to it
+NEWEST = {
+    SYSTEM: f"{UPLOADS}/2026/12/AmbSYS-to-Nov-2026-fixture.csv",
+    OUTCOMES: f"{UPLOADS}/2026/12/AmbCO-until-2026-July-fixture.csv",
+    CONTINUING: (
+        f"{UPLOADS}/2026/11/CHC-and-FNC-Data-File-Q1-2017-18-to-Q2-2026-27-fixture.csv"
+    ),
+    FOLLOW_UP: (
+        f"{UPLOADS}/2026/12/PIFU-Activity-by-month-and-provider-data-extract-fixture.csv"
+    ),
+    DASHBOARD: f"{UPLOADS}/2026/12/20261110_Apr23_to_Oct26_input_provider-fixture.csv",
+}
+SERIES = list(NEWEST)
+# The series whose names say no period, so a second file so named is refused
+UNDATED = [CONTINUING, FOLLOW_UP, DASHBOARD]
+# England's codes and name in the series, as each source writes them
+ENGLAND_IN_SERIES = {"Eng", "E1", "England"}
+# The columns of the series that name an organisation, by its code or its
+# name; a region's row of the ambulance series names its region by name where
+# a service's row gives its region's code
+NAMING = {
+    SYSTEM: ["region", "org_code", "org_name"],
+    OUTCOMES: ["region", "org_code", "org_name"],
+    CONTINUING: ["organisation_code", "organisation_name"],
+    FOLLOW_UP: ["provider_code", "provider_name", "region_name", "region_code"],
+    DASHBOARD: ["provider_code"],
+}
 # The sources of CSV files, each by how its files end a line
-LINE_ENDINGS = {AE: "\r\n", CANCELLED: "\r\n", VTE: "\n"}
+LINE_ENDINGS = {
+    AE: "\r\n",
+    CANCELLED: "\r\n",
+    VTE: "\n",
+    **dict.fromkeys(SERIES, "\r\n"),
+}
+# Before the dashboard's header, as its source writes one, which the build drops
+BOM = "\ufeff"
+# What each source writes before its header, where it writes anything
+BEFORE_HEADER = {DASHBOARD: BOM}
 
 
 def _listing(*, asset: str) -> str:
@@ -91,7 +134,7 @@ def _listing(*, asset: str) -> str:
 def _offers(*, asset: str, text: str) -> dict[Key, str]:
     declared = declaration(asset=asset)
     assert declared.source is not None
-    assert isinstance(declared.keys, DiscoveredKeys)
+    assert isinstance(declared.keys, ListedKeys)
     return listing_offered(text=text, source=declared.source, keys=declared.keys)
 
 
@@ -127,7 +170,8 @@ def test_the_fixture_has_no_real_rows(asset: str) -> None:
 def test_the_fixture_is_headed_as_the_source_is(asset: str, ending: str) -> None:
     table = declared_table(asset=asset)
     for raw in fixtures(asset=asset).values():
-        header = raw.read_bytes().decode("utf-8").partition(ending)[0]
+        text = raw.read_bytes().decode("utf-8")
+        header = text.removeprefix(BEFORE_HEADER.get(asset, "")).partition(ending)[0]
         assert header.replace('"', "").split(",") == list(table.source_names().values())
 
 
@@ -380,13 +424,15 @@ class _Copy:
 
 
 FIRST_RTT, *OTHER_RTT = RTT
-# The RTT measures' listing, and both virtual ward tables' listing and workbooks
+# The RTT measures' listing, both virtual ward tables' listing and workbooks,
+# and the ambulance work area's page, which both its series are read from
 COPIES = [
     *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
     *(
         _Copy(asset=VIRTUAL_WARDS[1], of=PROVIDERS, part=part)
         for part in (LISTING, RAW)
     ),
+    _Copy(asset=OUTCOMES, of=SYSTEM, part=LISTING),
 ]
 
 
@@ -657,3 +703,106 @@ def test_a_quarter_from_the_start_republished_beside_its_first_fails() -> None:
         _offers(asset=VTE, text=json.dumps([revised, *pages]))
 
     assert "links to more than one file for 2026-Q2" in str(raised.value)
+
+
+def _invented(*, text: str) -> bool:
+    return (
+        text in ENGLAND_IN_SERIES
+        or text.startswith(FAKE_CODE)
+        or FAKE_NAME in text.upper()
+    )
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_the_series_hold_no_real_rows(asset: str) -> None:
+    built = every_key(asset=asset)
+
+    for name in NAMING[asset]:
+        assert all(_invented(text=each) for each in built[name]), name
+
+
+def test_the_dashboards_file_begins_with_a_byte_order_mark_as_the_sources() -> None:
+    # Which the build drops, so the first column is read by its name
+    raw = fixtures(asset=DASHBOARD)[ALL_KEY]
+
+    assert raw.read_bytes().startswith(BOM.encode())
+    assert every_key(asset=DASHBOARD)["month_end"].null_count() == 0
+
+
+def _linked(*, text: str, url: str) -> str:
+    # The html of the link to a file, as the listing writes it in JSON
+    start = text.index(f'<a href=\\"{url}\\"')
+    return text[start : text.index("</a>", start) + len("</a>")]
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_the_listing_offers_the_one_key_at_the_series_newest_file(asset: str) -> None:
+    # Not the series' spreadsheets, the files of other series beside it, its
+    # specifications or the old series
+    assert _offers(asset=asset, text=_listing(asset=asset)) == {ALL_KEY: NEWEST[asset]}
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_a_new_upload_is_found_at_its_new_url(asset: str) -> None:
+    # Uploaded the next month, under a name of its own, its link replacing
+    # the last, so the key moves to the new file with no change to code or
+    # config
+    text = _listing(asset=asset)
+    later = NEWEST[asset].replace("-fixture.csv", "-v2-fixture.csv")
+
+    assert _offers(asset=asset, text=text.replace(NEWEST[asset], later, 1)) == {
+        ALL_KEY: later
+    }
+
+
+def test_an_older_upload_left_beside_the_newest_is_passed_over() -> None:
+    # A name of a period reads the latest month its links run to
+    text = _listing(asset=SYSTEM)
+    link = _linked(text=text, url=NEWEST[SYSTEM])
+    older = link.replace("Nov-2026", "Oct-2026").replace("to November", "to October")
+
+    offers = _offers(asset=SYSTEM, text=text.replace(link, f"{older}{link}", 1))
+
+    assert offers == {ALL_KEY: NEWEST[SYSTEM]}
+
+
+@pytest.mark.parametrize("asset", UNDATED)
+def test_a_second_file_under_a_name_of_no_period_fails_the_listing(
+    asset: str,
+) -> None:
+    # Which is the series' file is not for a run to guess
+    text = _listing(asset=asset)
+    link = _linked(text=text, url=NEWEST[asset])
+    second = link.replace("-fixture.csv", "-1-fixture.csv")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=asset, text=text.replace(link, f"{link}{second}", 1))
+
+    assert "links to more than one file that may be the newest" in str(raised.value)
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_a_series_no_longer_linked_as_a_file_of_text_fails_the_listing(
+    asset: str,
+) -> None:
+    # As when the page offers the series as a spreadsheet alone
+    text = _listing(asset=asset)
+    spreadsheet = NEWEST[asset].replace(".csv", ".xlsx")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=asset, text=text.replace(NEWEST[asset], spreadsheet, 1))
+
+    assert "links to no .csv file named as" in str(raised.value)
+
+
+@pytest.mark.parametrize("asset", SERIES)
+def test_a_series_page_laid_out_otherwise_fails_the_listing(asset: str) -> None:
+    pages = json.loads(_listing(asset=asset))
+    pages[0]["content"] = pages[0]["content"]["rendered"]
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=asset, text=json.dumps(pages))
+
+    assert "answered with a page without its link and the html of its content" in (
+        str(raised.value)
+    )

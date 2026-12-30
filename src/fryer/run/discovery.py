@@ -5,6 +5,7 @@ from fryer.core.declaration import (
     AssetName,
     DiscoveredKeys,
     Key,
+    ListedKeys,
     Source,
 )
 from fryer.core.frozen import FrozenModel
@@ -36,10 +37,11 @@ class Listed(FrozenModel):
 
 
 class _Lister(FrozenModel):
-    # A raw asset whose keys are what its source lists
+    # A raw asset whose keys are what its source lists, or whose one key's
+    # file is the newest its source links to
     asset: AssetName
     source: Source
-    keys: DiscoveredKeys
+    keys: ListedKeys
 
 
 def _listers(*, graph: Graph) -> list[_Lister]:
@@ -50,7 +52,7 @@ def _listers(*, graph: Graph) -> list[_Lister]:
         if asset.startswith(RAW_PREFIX)
         and (declaration := graph.declarations[asset.removeprefix(RAW_PREFIX)])
         and declaration.source is not None
-        and isinstance(declaration.keys, DiscoveredKeys)
+        and isinstance(declaration.keys, ListedKeys)
     ]
 
 
@@ -59,6 +61,7 @@ def list_keys(
 ) -> tuple[Listed, ...]:
     """Ask each source that lists its keys what it offers now, one by one.
 
+    A source whose one key holds a whole series is asked for its newest file.
     A listing that cannot be read is a probe that failed, not a run that
     did: every other source is still asked.
     """
@@ -99,10 +102,17 @@ def discovered_keys(
     a plan, which does not reach the network, that is all there is.
     """
     offered = {each.asset: frozenset(each.offered) for each in listed}
+    # The one key of a series whose newest file is listed is declared, not
+    # discovered
+    discovering = [
+        lister.asset
+        for lister in _listers(graph=graph)
+        if isinstance(lister.keys, DiscoveredKeys)
+    ]
     return {
         asset: frozenset(ref.key for ref in snapshot if ref.asset == asset)
         | offered.get(asset, frozenset())
-        for asset in (lister.asset for lister in _listers(graph=graph))
+        for asset in discovering
     }
 
 

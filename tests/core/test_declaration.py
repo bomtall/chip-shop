@@ -9,6 +9,8 @@ from fryer.core.declaration import (
     CollectedKeys,
     DiscoveredKeys,
     ItemListing,
+    NewestKeys,
+    NewestListing,
     PageListing,
     ProofKind,
     ProofLevel,
@@ -25,9 +27,11 @@ from tests.core.declarations import (
     FEED_ITEMS,
     GOVUK_SPREADSHEET,
     MINIMAL,
+    NEWEST,
     SPREADSHEET,
     WIDE_SPREADSHEET,
     derived,
+    newest,
     ranged,
     write_declaration,
 )
@@ -971,6 +975,108 @@ def test_a_listing_of_pages_with_a_source_url_is_refused(tmp_path: Path) -> None
     assert "a listing of pages gives each key its link's url" in _problems(path=path)
 
 
+def test_a_series_whose_newest_file_is_listed_needs_no_source_url(
+    tmp_path: Path,
+) -> None:
+    text = newest(name="example.sales")
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.url is None
+    assert isinstance(declaration.keys, NewestKeys)
+    assert isinstance(declaration.keys.listing, NewestListing)
+    assert declaration.keys.listing.names == ("Sales to %B %Y",)
+    assert declaration.keys.listing.suffix == ".csv"
+
+
+@pytest.mark.parametrize(
+    ("replace", "expected"),
+    [
+        pytest.param(
+            ("https://data.example.org/wp-json", "https://www.example.org/wp-json"),
+            "keys.listing.url is on www.example.org, which is not in source.hosts",
+            id="pages on an undeclared host",
+        ),
+        pytest.param(
+            ("include=7", "include=7&per_page=10"),
+            "the url pages its answer with per_page, which a listing of pages leaves",
+            id="pages paged",
+        ),
+        pytest.param(
+            ('names = ["Sales to %B %Y"]', "names = []"),
+            "keys.newest.listing.names: Tuple should have at least 1 item",
+            id="no names",
+        ),
+        pytest.param(
+            ('suffix = ".csv"', 'suffix = ""'),
+            "keys.newest.listing.suffix: String should have at least 1 character",
+            id="no suffix",
+        ),
+        pytest.param(
+            ('kind = "wordpress_newest"', 'kind = "wordpress_pages"'),
+            "keys.newest.listing.kind: Input should be 'wordpress_newest'",
+            id="a listing of keys",
+        ),
+    ],
+)
+def test_a_listing_of_the_newest_file_must_be_able_to_find_it(
+    tmp_path: Path, replace: tuple[str, str], expected: str
+) -> None:
+    text = newest(name="example.sales")
+    assert replace[0] in text
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=text.replace(*replace, 1)
+    )
+
+    assert expected in _problems(path=path)
+
+
+def test_a_name_the_newest_file_could_not_be_read_by_is_refused_as_it_loads(
+    tmp_path: Path,
+) -> None:
+    # As a listing of pages' names are, as both are read alike
+    name = "Sales {financial_year} %d %B"
+    text = newest(name="example.sales").replace("Sales to %B %Y", name, 1)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert f"keys.listing.names: {name} has %d beside {{financial_year}}" in (
+        _problems(path=path)
+    )
+
+
+def test_a_workbook_of_a_series_may_be_its_newest_file_too(tmp_path: Path) -> None:
+    # Read by http_spreadsheet as a file of text is by http_file, as the
+    # listing gives either pattern its key's url alike
+    keys = NEWEST.replace('suffix = ".csv"', 'suffix = ".ods"', 1)
+    text = SPREADSHEET.replace('kind = "static"\nvalues = ["all"]', keys, 1).replace(
+        'url = "https://data.example.org/visits-{key}.ods"\n', "", 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "http_spreadsheet"
+    assert isinstance(declaration.keys, NewestKeys)
+    assert declaration.keys.listing.suffix == ".ods"
+
+
+def test_a_listing_of_the_newest_file_with_a_source_url_is_refused(
+    tmp_path: Path,
+) -> None:
+    # It would name a second place for the key's file
+    text = newest(name="example.sales").replace(
+        'fetch = "http_file"\n',
+        'fetch = "http_file"\nurl = "https://data.example.org/sales.csv"\n',
+        1,
+    )
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert "a listing of pages gives each key its link's url" in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     ("column", "expected"),
     [
@@ -1408,6 +1514,12 @@ def test_a_column_says_the_keys_whose_files_have_it(tmp_path: Path) -> None:
             'kind = "static"\nvalues = ["2020", "2022"]',
             "the keys need a step: range or discovered",
             id="keys with no step",
+        ),
+        pytest.param(
+            'kind = "range"\nstep = "year"\nstart = "2020"',
+            NEWEST,
+            "the keys need a step: range or discovered",
+            id="the one key of the newest file",
         ),
         pytest.param(
             'attribution = "Synthetic"',

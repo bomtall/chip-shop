@@ -16,6 +16,7 @@ from tests.core.declarations import (
     MONTHLY,
     derived,
     listed,
+    newest,
     ranged,
     write_declaration,
     yearly,
@@ -229,6 +230,23 @@ def test_discovered_keys_are_what_the_source_offers(tmp_path: Path) -> None:
     keys = _keys(graph=graph, at=WINTER, asset="example.releases", discovered=offer)
 
     assert keys == ["2024-11", "2025-05"]
+
+
+def test_a_series_whose_newest_file_is_listed_has_the_one_key_all(
+    tmp_path: Path,
+) -> None:
+    # Declared, not discovered, so expected without an offer
+    graph = _graph(
+        directory=tmp_path, texts={"example.series": newest(name="example.series")}
+    )
+
+    assert _keys(graph=graph, at=WINTER, asset="example.series", discovered={}) == [
+        ALL_KEY
+    ]
+    assert (
+        "discovered keys were given for assets that do not discover their keys:"
+        " raw.example.series"
+    ) in _refusal(graph=graph, discovered={"raw.example.series": frozenset({"x"})})
 
 
 def test_same_keeps_each_key(tmp_path: Path) -> None:

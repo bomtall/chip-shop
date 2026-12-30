@@ -8,6 +8,7 @@ from fryer.core.declaration import (
     DiscoveredKeys,
     Key,
     KeyMapping,
+    NewestKeys,
     RangeKeys,
     StaticKeys,
 )
@@ -21,7 +22,8 @@ if TYPE_CHECKING:
     from fryer.core.clock import Clock
     from fryer.core.graph import Graph
 
-# The one key of an asset built from every key of its inputs
+# The one key of an asset built from every key of its inputs, and of a source
+# whose whole series is in the newest file it links to
 ALL_KEY = "all"
 # The steps a rollup to years can start from
 ROLLS_UP = frozenset({Step.QUARTER, Step.MONTH, Step.DAY})
@@ -222,6 +224,10 @@ def _declared(
             # Sorted as strings, so latest picks the newest only where the
             # values sort by date, as years do
             return tuple(sorted(keys.values))
+        case NewestKeys():
+            # Declared, not discovered, so expected whether or not its
+            # listing could be read this run
+            return (ALL_KEY,)
     # Collected keys, the only kind left for a source
     msg = f"{raw} collects its keys, which are listed from step 15.1"
     raise KeysError(msg)

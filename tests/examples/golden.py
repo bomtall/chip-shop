@@ -13,6 +13,7 @@ from fryer.core.declaration import (
     Declaration,
     DiscoveredKeys,
     Key,
+    ListedKeys,
     Source,
     Table,
 )
@@ -91,9 +92,7 @@ def offered() -> dict[AssetName, frozenset[Key]]:
     return found
 
 
-def listing_offered(
-    *, text: str, source: Source, keys: DiscoveredKeys
-) -> dict[Key, str]:
+def listing_offered(*, text: str, source: Source, keys: ListedKeys) -> dict[Key, str]:
     # What an example's listing offers, a refusal naming the url its listing
     # declares, as the example stands for whichever answer a run reads
     return listing_offers(text=text, source=source, keys=keys, asked=keys.listing.url)

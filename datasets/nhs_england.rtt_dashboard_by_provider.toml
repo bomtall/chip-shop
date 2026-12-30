@@ -1,0 +1,95 @@
+name = "nhs_england.rtt_dashboard_by_provider"
+description = "Patients waiting to start consultant-led treatment in England at the end of each month, the incomplete pathways, by provider and treatment function, all of them and those with a decision to admit: those waiting, those within 18 weeks and those over 52, 65, 78 and 104 weeks, from the provider data behind NHS England's referral to treatment (RTT) dashboard; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Referral to Treatment (RTT) Waiting Times, RTT dashboard data. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each upload of the series is under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes, beginning with a
+# byte order mark, which the build drops
+params = { media_type = "application/octet-stream" }
+
+# One key, all, as the series is published whole, each month's upload a month
+# longer, under a new name whose link replaces the last. The new upload is
+# found at its new url, which the probe sees moved, so the key is fetched and
+# built again whole: an older upload is kept only as a version of the key, in
+# its history, not apart from it
+[keys]
+kind = "newest"
+# The RTT dashboard data page, below Referral to Treatment Waiting Times,
+# from the statistics site's REST API: the series' file is its link of
+# Provider data, to a CSV, so the commissioners' data beside it is passed
+# over. The name says no period, so a second file so named fails the
+# listing. The series starts where the newest file does, now with April 2023
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=120561&_fields=link,content", media_type = "application/json", names = ["Provider data"], suffix = ".csv" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# A row a month for each treatment function of each provider, and for its
+# pathways with a decision to admit
+primary_key = ["month_end", "provider_code", "treatment_function_code", "pathways"]
+# Every month from the first to the last has its rows
+suites = ["monthly_series"]
+
+# In the order of the source's columns
+
+# The month's last day, as 30/04/2023
+[table.columns.month_end]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+time_format = "%d/%m/%Y"
+
+# The provider's ODS code, three letters and digits for an NHS trust, five
+# for an independent provider
+[table.columns.provider_code]
+dtype = "str"
+source_name = "Provider Code"
+
+# The treatment function by its code, as 100 or X02, 999 being the provider's
+# total
+[table.columns.treatment_function_code]
+dtype = "str"
+source_name = "Treatment Code"
+
+# Every incomplete pathway, or those with a decision to admit
+[table.columns.pathways]
+dtype = "str"
+source_name = "DTA"
+map = { "Total" = "all", "With DTA" = "with_decision_to_admit" }
+
+# Patients still waiting at the month's end. A provider's total, its row of
+# 999, was at most 204,846, and no treatment function's above 51,711, so the
+# bounds catch a month in thousands or a series without the totals
+[table.columns.waiting]
+dtype = "i64"
+source_name = "Total waiting"
+bounds = { minimum = [0, 10], maximum = [100000, 2000000] }
+
+# Those waiting up to 18 weeks since referral
+[table.columns.within_18_weeks]
+dtype = "i64"
+source_name = "Total within 18 weeks"
+
+# Those waiting more than 52, 65, 78 and 104 weeks
+
+[table.columns.weeks_52_plus]
+dtype = "i64"
+source_name = "Total 52 weeks plus"
+
+[table.columns.weeks_65_plus]
+dtype = "i64"
+source_name = "Total 65 weeks plus"
+
+[table.columns.weeks_78_plus]
+dtype = "i64"
+source_name = "Total 78 weeks plus"
+
+[table.columns.weeks_104_plus]
+dtype = "i64"
+source_name = "Total 104 weeks plus"

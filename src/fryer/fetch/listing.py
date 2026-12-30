@@ -1,11 +1,19 @@
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import KEY_FIELD, ItemListing, PageListing
+from fryer.core.declaration import (
+    KEY_FIELD,
+    ItemListing,
+    NewestKeys,
+    PageListing,
+    WordPressListing,
+)
+from fryer.core.keys import ALL_KEY
 from fryer.core.period import KeyFormatError, first_day
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
+from fryer.fetch.wordpress_newest import newest_file
 from fryer.fetch.wordpress_pages import (
     children_asked,
     files_offered,
@@ -16,55 +24,70 @@ from fryer.fetch.wordpress_pages import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fryer.core.declaration import DiscoveredKeys, Key, Listing, Source
+    from fryer.core.declaration import (
+        Key,
+        ListedKeys,
+        Listing,
+        NewestListing,
+        Source,
+    )
     from fryer.core.period import Step
     from fryer.fetch.client import HttpClient
 
 
 def discover(
-    *, client: HttpClient, source: Source, keys: DiscoveredKeys, into: Path
+    *, client: HttpClient, source: Source, keys: ListedKeys, into: Path
 ) -> dict[Key, str]:
     """List the keys a source offers now, each with its file's url.
 
-    Read through the run's client, so the listing is fetched as politely as
-    any file, and refused if it is not of the type declared or offers no key:
-    a listing that has changed its layout fails loudly instead of offering
-    nothing.
+    A source whose one key holds a whole series offers that key, at its
+    newest file. Read through the run's client, so the listing is fetched as
+    politely as any file, and refused if it is not of the type declared or
+    offers no key: a listing that has changed its layout fails loudly instead
+    of offering nothing.
     """
     listing = keys.listing
+    media_type = listing.media_type
     url = _asked(listing=listing)
-    text = _read(client=client, source=source, listing=listing, url=url, into=into)
+    text = _read(
+        client=client, source=source, media_type=media_type, url=url, into=into
+    )
     if isinstance(listing, PageListing) and lists_parents(listing=listing):
         # The pages answered say only which to ask for next, their children
         url = children_asked(text=text, listing=listing)
-        text = _read(client=client, source=source, listing=listing, url=url, into=into)
+        text = _read(
+            client=client, source=source, media_type=media_type, url=url, into=into
+        )
     return offered(text=text, source=source, keys=keys, asked=url)
 
 
 def _read(
-    *, client: HttpClient, source: Source, listing: Listing, url: str, into: Path
+    *, client: HttpClient, source: Source, media_type: str, url: str, into: Path
 ) -> str:
+    # Refused if not of the type the listing declares
     return page_text(
         client=client,
         source=source,
         url=url,
-        media_types=frozenset({listing.media_type}),
+        media_types=frozenset({media_type}),
         into=into,
     )
 
 
-def _asked(*, listing: Listing) -> str:
+def _asked(*, listing: Listing | NewestListing) -> str:
     # A listing of pages asks for as many as WordPress gives itself
-    if isinstance(listing, PageListing):
+    if isinstance(listing, WordPressListing):
         return pages_asked(listing=listing)
     return listing.url
 
 
 def offered(
-    *, text: str, source: Source, keys: DiscoveredKeys, asked: str
+    *, text: str, source: Source, keys: ListedKeys, asked: str
 ) -> dict[Key, str]:
     # What a listing's text offers, each key with its file's url; asked is the
     # url the text answers, as a listing of pages asks at more than one
+    if isinstance(keys, NewestKeys):
+        return {ALL_KEY: newest_file(text=text, listing=keys.listing, asked=asked)}
     listing = keys.listing
     if isinstance(listing, ItemListing):
         found = items_offered(text=text, listing=listing, step=keys.step)

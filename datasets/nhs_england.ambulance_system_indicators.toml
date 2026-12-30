@@ -1,0 +1,954 @@
+name = "nhs_england.ambulance_system_indicators"
+description = "What England's ambulance services did each month, by service, region and for England: contacts and 999 calls and how fast they were answered, incidents by category and how fast each was reached, how patients were treated or conveyed, and handovers at hospital, from NHS England's Ambulance System Indicators (AmbSYS), part of its Ambulance Quality Indicators; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Ambulance Quality Indicators, Ambulance System Indicators. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each upload of the series is under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# One key, all, as the series is published whole, each month's upload a month
+# longer and revising the months before it, under a new name whose link
+# replaces the last. The new upload is found at its new url, which the probe
+# sees moved, so the key is fetched and built again whole: an older upload is
+# kept only as a version of the key, in its history, not apart from it
+[keys]
+kind = "newest"
+# The work area's page, from the statistics site's REST API: the series' file
+# is its link of AmbSYS November 2018 to and the month the series runs to, to
+# a CSV, so the spreadsheet of the same series, the clinical outcomes, the
+# specifications and the old series to March 2018 beside it are passed over.
+# The series starts where the newest file does, now with August 2017, though
+# its link says November 2018; the old series, to March 2018, is a file of its
+# own, which this key does not read
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=39621&_fields=link,content", media_type = "application/json", names = ["AmbSYS November 2018 to %B %Y"], suffix = ".csv" }
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# A row a month for England, for each of its seven regions and for each
+# ambulance service
+primary_key = ["year", "month", "org_code"]
+
+# In the order of the source's columns
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The month, from 1 to 12
+[table.columns.month]
+dtype = "i64"
+source_name = "Month"
+
+# The region a service reports to, by its code, as Y60; for a region's own
+# row its name, and Eng for England's
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+# The service's ODS code, as RX9, a region's, as Y60, or Eng for England
+[table.columns.org_code]
+dtype = "str"
+source_name = "Org Code"
+
+[table.columns.org_name]
+dtype = "str"
+source_name = "Org Name"
+
+# Each indicator by its code in the source's header, A0 to A148, as NHS
+# England's AmbSYS specification and its indicator list name them, with the
+# list's description of it. A count is of a month, and a time in seconds,
+# whole. The source writes . where it has no value, as for an indicator before
+# it was collected, or a service merged into another. C1 to C5 are the
+# response categories, C1T the C1 incidents in which a patient was conveyed,
+# HCP an incident from a healthcare professional's call, IFT a transfer
+# between facilities, and ED an emergency department
+
+# Contact: count
+[table.columns.a0]
+dtype = "i64"
+source_name = "A0"
+nulls = ["."]
+
+# 999 call: count. England's row was from 141,028 to 1,014,505 a month
+# from August 2017 to November 2026, and no region's above 240,914, so the
+# bounds catch a month in thousands or a series without England's rows
+[table.columns.a1]
+dtype = "i64"
+source_name = "A1"
+nulls = ["."]
+bounds = { minimum = [0, 10000], maximum = [500000, 5000000] }
+
+# 999 call answer: total time, in seconds
+[table.columns.a2]
+dtype = "i64"
+source_name = "A2"
+nulls = ["."]
+
+# 999 call answer: mean time, in seconds
+[table.columns.a3]
+dtype = "i64"
+source_name = "A3"
+nulls = ["."]
+
+# 999 call answer: 50th centile time, in seconds
+[table.columns.a4]
+dtype = "i64"
+source_name = "A4"
+nulls = ["."]
+
+# 999 call answer: 90th centile time, in seconds
+[table.columns.a114]
+dtype = "i64"
+source_name = "A114"
+nulls = ["."]
+
+# 999 call answer: 95th centile time, in seconds
+[table.columns.a5]
+dtype = "i64"
+source_name = "A5"
+nulls = ["."]
+
+# 999 call answer: 99th centile time, in seconds
+[table.columns.a6]
+dtype = "i64"
+source_name = "A6"
+nulls = ["."]
+
+# C1 from 111: incident count
+[table.columns.a111]
+dtype = "i64"
+source_name = "A111"
+nulls = ["."]
+
+# Non-emergency conveyance: incident count
+[table.columns.a112]
+dtype = "i64"
+source_name = "A112"
+nulls = ["."]
+
+# C5s on scene: incident count
+[table.columns.a113]
+dtype = "i64"
+source_name = "A113"
+nulls = ["."]
+
+# All: incident count. England's row was up to 894,930 a month, and no
+# region's above 185,639
+[table.columns.a7]
+dtype = "i64"
+source_name = "A7"
+nulls = ["."]
+bounds = { minimum = [0, 10000], maximum = [400000, 4000000] }
+
+# C1: incident count
+[table.columns.a8]
+dtype = "i64"
+source_name = "A8"
+nulls = ["."]
+
+# C1T: incident count
+[table.columns.a9]
+dtype = "i64"
+source_name = "A9"
+nulls = ["."]
+
+# C2: incident count
+[table.columns.a10]
+dtype = "i64"
+source_name = "A10"
+nulls = ["."]
+
+# C3: incident count
+[table.columns.a11]
+dtype = "i64"
+source_name = "A11"
+nulls = ["."]
+
+# C4: incident count
+[table.columns.a12]
+dtype = "i64"
+source_name = "A12"
+nulls = ["."]
+
+# C1 response: total time, in seconds
+[table.columns.a24]
+dtype = "i64"
+source_name = "A24"
+nulls = ["."]
+
+# C1 response: mean time, in seconds, from 314 to 991 in every row, so the
+# bounds catch times in minutes or in hours
+[table.columns.a25]
+dtype = "i64"
+source_name = "A25"
+nulls = ["."]
+bounds = { minimum = [120, 600], maximum = [600, 3600] }
+
+# C1 response: 90th centile time, in seconds
+[table.columns.a26]
+dtype = "i64"
+source_name = "A26"
+nulls = ["."]
+
+# C1T response: total time, in seconds
+[table.columns.a27]
+dtype = "i64"
+source_name = "A27"
+nulls = ["."]
+
+# C1T response: mean time, in seconds
+[table.columns.a28]
+dtype = "i64"
+source_name = "A28"
+nulls = ["."]
+
+# C1T response: 90th centile time, in seconds
+[table.columns.a29]
+dtype = "i64"
+source_name = "A29"
+nulls = ["."]
+
+# C2 response: total time, in seconds
+[table.columns.a30]
+dtype = "i64"
+source_name = "A30"
+nulls = ["."]
+
+# C2 response: mean time, in seconds
+[table.columns.a31]
+dtype = "i64"
+source_name = "A31"
+nulls = ["."]
+
+# C2 response: 90th centile time, in seconds
+[table.columns.a32]
+dtype = "i64"
+source_name = "A32"
+nulls = ["."]
+
+# C3 response: total time, in seconds
+[table.columns.a33]
+dtype = "i64"
+source_name = "A33"
+nulls = ["."]
+
+# C3 response: mean time, in seconds
+[table.columns.a34]
+dtype = "i64"
+source_name = "A34"
+nulls = ["."]
+
+# C3 response: 90th centile time, in seconds
+[table.columns.a35]
+dtype = "i64"
+source_name = "A35"
+nulls = ["."]
+
+# C4 response: total time, in seconds
+[table.columns.a36]
+dtype = "i64"
+source_name = "A36"
+nulls = ["."]
+
+# C4 response: mean time, in seconds
+[table.columns.a37]
+dtype = "i64"
+source_name = "A37"
+nulls = ["."]
+
+# C4 response: 90th centile time, in seconds
+[table.columns.a38]
+dtype = "i64"
+source_name = "A38"
+nulls = ["."]
+
+# Non-ambulance conveyance: incident count
+[table.columns.a126]
+dtype = "i64"
+source_name = "A126"
+nulls = ["."]
+
+# Refer to ED: incident count
+[table.columns.a127]
+dtype = "i64"
+source_name = "A127"
+nulls = ["."]
+
+# C5 clinical assessment: incident count
+[table.columns.a128]
+dtype = "i64"
+source_name = "A128"
+nulls = ["."]
+
+# C5 clinical assessment: total time, in seconds
+[table.columns.a129]
+dtype = "i64"
+source_name = "A129"
+nulls = ["."]
+
+# C5 clinical assessment: mean time, in seconds
+[table.columns.a130]
+dtype = "i64"
+source_name = "A130"
+nulls = ["."]
+
+# C5 clinical assessment: 90th centile time, in seconds
+[table.columns.a131]
+dtype = "i64"
+source_name = "A131"
+nulls = ["."]
+
+# Hear & Treat: incident count
+[table.columns.a17]
+dtype = "i64"
+source_name = "A17"
+nulls = ["."]
+
+# Closed, initially non-C5: incident count
+[table.columns.a18]
+dtype = "i64"
+source_name = "A18"
+nulls = ["."]
+
+# Referred, initially non-C5: incident count
+[table.columns.a19]
+dtype = "i64"
+source_name = "A19"
+nulls = ["."]
+
+# Call back, initially non-C5: incident count
+[table.columns.a20]
+dtype = "i64"
+source_name = "A20"
+nulls = ["."]
+
+# Closed, initially C5: incident count
+[table.columns.a21]
+dtype = "i64"
+source_name = "A21"
+nulls = ["."]
+
+# Referred, initially C5: incident count
+[table.columns.a22]
+dtype = "i64"
+source_name = "A22"
+nulls = ["."]
+
+# Call back, initially C5: incident count
+[table.columns.a23]
+dtype = "i64"
+source_name = "A23"
+nulls = ["."]
+
+# Clinical validation: incident count
+[table.columns.a132]
+dtype = "i64"
+source_name = "A132"
+nulls = ["."]
+
+# Clinical validation: total time, in seconds
+[table.columns.a133]
+dtype = "i64"
+source_name = "A133"
+nulls = ["."]
+
+# Clinical validation: mean time, in seconds
+[table.columns.a134]
+dtype = "i64"
+source_name = "A134"
+nulls = ["."]
+
+# Clinical validation: 90th centile time, in seconds
+[table.columns.a135]
+dtype = "i64"
+source_name = "A135"
+nulls = ["."]
+
+# Closed after clinical validation: incident count
+[table.columns.a136]
+dtype = "i64"
+source_name = "A136"
+nulls = ["."]
+
+# Referred after clinical validation: incident count
+[table.columns.a137]
+dtype = "i64"
+source_name = "A137"
+nulls = ["."]
+
+# Same / lower cat. after clinical validation: incident count
+[table.columns.a138]
+dtype = "i64"
+source_name = "A138"
+nulls = ["."]
+
+# Upgraded after clinical validation: incident count
+[table.columns.a139]
+dtype = "i64"
+source_name = "A139"
+nulls = ["."]
+
+# Convey to ED: incident count
+[table.columns.a53]
+dtype = "i64"
+source_name = "A53"
+nulls = ["."]
+
+# Convey to non-ED: incident count
+[table.columns.a54]
+dtype = "i64"
+source_name = "A54"
+nulls = ["."]
+
+# See & Treat: incident count
+[table.columns.a55]
+dtype = "i64"
+source_name = "A55"
+nulls = ["."]
+
+# On scene: incident count
+[table.columns.a56]
+dtype = "i64"
+source_name = "A56"
+nulls = ["."]
+
+# C1 allocated: resource count
+[table.columns.a39]
+dtype = "i64"
+source_name = "A39"
+nulls = ["."]
+
+# C1 arriving: resource count
+[table.columns.a40]
+dtype = "i64"
+source_name = "A40"
+nulls = ["."]
+
+# C1T allocated: resource count
+[table.columns.a41]
+dtype = "i64"
+source_name = "A41"
+nulls = ["."]
+
+# C1T arriving: resource count
+[table.columns.a42]
+dtype = "i64"
+source_name = "A42"
+nulls = ["."]
+
+# C2 allocated: resource count
+[table.columns.a43]
+dtype = "i64"
+source_name = "A43"
+nulls = ["."]
+
+# C2 arriving: resource count
+[table.columns.a44]
+dtype = "i64"
+source_name = "A44"
+nulls = ["."]
+
+# C3 allocated: resource count
+[table.columns.a45]
+dtype = "i64"
+source_name = "A45"
+nulls = ["."]
+
+# C3 arriving: resource count
+[table.columns.a46]
+dtype = "i64"
+source_name = "A46"
+nulls = ["."]
+
+# C4 allocated: resource count
+[table.columns.a47]
+dtype = "i64"
+source_name = "A47"
+nulls = ["."]
+
+# C4 arriving: resource count
+[table.columns.a48]
+dtype = "i64"
+source_name = "A48"
+nulls = ["."]
+
+# HCP Level 1 response: incident count
+[table.columns.a74]
+dtype = "i64"
+source_name = "A74"
+nulls = ["."]
+
+# HCP Level 1 response: total time, in seconds
+[table.columns.a82]
+dtype = "i64"
+source_name = "A82"
+nulls = ["."]
+
+# HCP Level 1 response: mean time, in seconds
+[table.columns.a83]
+dtype = "i64"
+source_name = "A83"
+nulls = ["."]
+
+# HCP Level 1 response: 90th centile time, in seconds
+[table.columns.a84]
+dtype = "i64"
+source_name = "A84"
+nulls = ["."]
+
+# IFT Level 1 response: incident count
+[table.columns.a78]
+dtype = "i64"
+source_name = "A78"
+nulls = ["."]
+
+# IFT Level 1 response: total time, in seconds
+[table.columns.a94]
+dtype = "i64"
+source_name = "A94"
+nulls = ["."]
+
+# IFT Level 1 response: mean time, in seconds
+[table.columns.a95]
+dtype = "i64"
+source_name = "A95"
+nulls = ["."]
+
+# IFT Level 1 response: 90th centile time, in seconds
+[table.columns.a96]
+dtype = "i64"
+source_name = "A96"
+nulls = ["."]
+
+# C1 exc. HCP & IFT response: incident count
+[table.columns.a115]
+dtype = "i64"
+source_name = "A115"
+nulls = ["."]
+
+# C1 exc. HCP & IFT response: total time, in seconds
+[table.columns.a116]
+dtype = "i64"
+source_name = "A116"
+nulls = ["."]
+
+# C1 exc. HCP & IFT response: mean time, in seconds
+[table.columns.a117]
+dtype = "i64"
+source_name = "A117"
+nulls = ["."]
+
+# C1 exc. HCP & IFT response: 90th centile time, in seconds
+[table.columns.a118]
+dtype = "i64"
+source_name = "A118"
+nulls = ["."]
+
+# HCP Level 2 response: incident count
+[table.columns.a75]
+dtype = "i64"
+source_name = "A75"
+nulls = ["."]
+
+# HCP Level 2 response: total time, in seconds
+[table.columns.a85]
+dtype = "i64"
+source_name = "A85"
+nulls = ["."]
+
+# HCP Level 2 response: mean time, in seconds
+[table.columns.a86]
+dtype = "i64"
+source_name = "A86"
+nulls = ["."]
+
+# HCP Level 2 response: 90th centile time, in seconds
+[table.columns.a87]
+dtype = "i64"
+source_name = "A87"
+nulls = ["."]
+
+# IFT Level 2 response: incident count
+[table.columns.a79]
+dtype = "i64"
+source_name = "A79"
+nulls = ["."]
+
+# IFT Level 2 response: total time, in seconds
+[table.columns.a97]
+dtype = "i64"
+source_name = "A97"
+nulls = ["."]
+
+# IFT Level 2 response: mean time, in seconds
+[table.columns.a98]
+dtype = "i64"
+source_name = "A98"
+nulls = ["."]
+
+# IFT Level 2 response: 90th centile time, in seconds
+[table.columns.a99]
+dtype = "i64"
+source_name = "A99"
+nulls = ["."]
+
+# C2 exc. HCP & IFT response: incident count
+[table.columns.a119]
+dtype = "i64"
+source_name = "A119"
+nulls = ["."]
+
+# C2 exc. HCP & IFT response: total time, in seconds
+[table.columns.a120]
+dtype = "i64"
+source_name = "A120"
+nulls = ["."]
+
+# C2 exc. HCP & IFT response: mean time, in seconds
+[table.columns.a121]
+dtype = "i64"
+source_name = "A121"
+nulls = ["."]
+
+# C2 exc. HCP & IFT response: 90th centile time, in seconds
+[table.columns.a122]
+dtype = "i64"
+source_name = "A122"
+nulls = ["."]
+
+# HCP Level 3 response: incident count
+[table.columns.a76]
+dtype = "i64"
+source_name = "A76"
+nulls = ["."]
+
+# HCP Level 3 response: total time, in seconds
+[table.columns.a88]
+dtype = "i64"
+source_name = "A88"
+nulls = ["."]
+
+# HCP Level 3 response: mean time, in seconds
+[table.columns.a89]
+dtype = "i64"
+source_name = "A89"
+nulls = ["."]
+
+# HCP Level 3 response: 90th centile time, in seconds
+[table.columns.a90]
+dtype = "i64"
+source_name = "A90"
+nulls = ["."]
+
+# IFT Level 3 response: incident count
+[table.columns.a80]
+dtype = "i64"
+source_name = "A80"
+nulls = ["."]
+
+# IFT Level 3 response: total time, in seconds
+[table.columns.a100]
+dtype = "i64"
+source_name = "A100"
+nulls = ["."]
+
+# IFT Level 3 response: mean time, in seconds
+[table.columns.a101]
+dtype = "i64"
+source_name = "A101"
+nulls = ["."]
+
+# IFT Level 3 response: 90th centile time, in seconds
+[table.columns.a102]
+dtype = "i64"
+source_name = "A102"
+nulls = ["."]
+
+# HCP Level 4 response: incident count
+[table.columns.a77]
+dtype = "i64"
+source_name = "A77"
+nulls = ["."]
+
+# HCP Level 4 response: total time, in seconds
+[table.columns.a91]
+dtype = "i64"
+source_name = "A91"
+nulls = ["."]
+
+# HCP Level 4 response: mean time, in seconds
+[table.columns.a92]
+dtype = "i64"
+source_name = "A92"
+nulls = ["."]
+
+# HCP Level 4 response: 90th centile time, in seconds
+[table.columns.a93]
+dtype = "i64"
+source_name = "A93"
+nulls = ["."]
+
+# IFT Level 4 response: incident count
+[table.columns.a81]
+dtype = "i64"
+source_name = "A81"
+nulls = ["."]
+
+# IFT Level 4 response: total time, in seconds
+[table.columns.a103]
+dtype = "i64"
+source_name = "A103"
+nulls = ["."]
+
+# IFT Level 4 response: mean time, in seconds
+[table.columns.a104]
+dtype = "i64"
+source_name = "A104"
+nulls = ["."]
+
+# IFT Level 4 response: 90th centile time, in seconds
+[table.columns.a105]
+dtype = "i64"
+source_name = "A105"
+nulls = ["."]
+
+# Bystander CPR started: incident count
+[table.columns.a49]
+dtype = "i64"
+source_name = "A49"
+nulls = ["."]
+
+# Bystander CPR started: total time, in seconds
+[table.columns.a50]
+dtype = "i64"
+source_name = "A50"
+nulls = ["."]
+
+# Bystander CPR started: mean time, in seconds
+[table.columns.a51]
+dtype = "i64"
+source_name = "A51"
+nulls = ["."]
+
+# Bystander CPR started: 90th centile time, in seconds
+[table.columns.a52]
+dtype = "i64"
+source_name = "A52"
+nulls = ["."]
+
+# Nature of Call identified: incident count
+[table.columns.a13]
+dtype = "i64"
+source_name = "A13"
+nulls = ["."]
+
+# Nature of Call identified: total time, in seconds
+[table.columns.a14]
+dtype = "i64"
+source_name = "A14"
+nulls = ["."]
+
+# Nature of Call identified: mean time, in seconds
+[table.columns.a15]
+dtype = "i64"
+source_name = "A15"
+nulls = ["."]
+
+# Nature of Call identified: 90th centile time, in seconds
+[table.columns.a16]
+dtype = "i64"
+source_name = "A16"
+nulls = ["."]
+
+# Section 136 response: incident count
+[table.columns.a106]
+dtype = "i64"
+source_name = "A106"
+nulls = ["."]
+
+# Section 136 response: total time, in seconds
+[table.columns.a107]
+dtype = "i64"
+source_name = "A107"
+nulls = ["."]
+
+# Section 136 response: mean time, in seconds
+[table.columns.a108]
+dtype = "i64"
+source_name = "A108"
+nulls = ["."]
+
+# Section 136 response: 90th centile time, in seconds
+[table.columns.a109]
+dtype = "i64"
+source_name = "A109"
+nulls = ["."]
+
+# Section 136 conveyed: incident count
+[table.columns.a110]
+dtype = "i64"
+source_name = "A110"
+nulls = ["."]
+
+# At ED and non-ED, with known time: handover count
+[table.columns.a140]
+dtype = "i64"
+source_name = "A140"
+nulls = ["."]
+
+# Handover: total time, in seconds
+[table.columns.a141]
+dtype = "i64"
+source_name = "A141"
+nulls = ["."]
+
+# Handover: mean time, in seconds
+[table.columns.a142]
+dtype = "i64"
+source_name = "A142"
+nulls = ["."]
+
+# Handover: 90th centile time, in seconds
+[table.columns.a143]
+dtype = "i64"
+source_name = "A143"
+nulls = ["."]
+
+# Over 15 minutes: handover count
+[table.columns.a144]
+dtype = "i64"
+source_name = "A144"
+nulls = ["."]
+
+# Over 30 minutes: handover count
+[table.columns.a145]
+dtype = "i64"
+source_name = "A145"
+nulls = ["."]
+
+# Over 60 minutes: handover count
+[table.columns.a146]
+dtype = "i64"
+source_name = "A146"
+nulls = ["."]
+
+# Handover time beyond 30 minutes: total time, in seconds
+[table.columns.a147]
+dtype = "i64"
+source_name = "A147"
+nulls = ["."]
+
+# At ED and non-ED, with unknown time: handover count
+[table.columns.a148]
+dtype = "i64"
+source_name = "A148"
+nulls = ["."]
+
+# Diverts in: call count
+[table.columns.a124]
+dtype = "i64"
+source_name = "A124"
+nulls = ["."]
+
+# Diverts out: call count
+[table.columns.a125]
+dtype = "i64"
+source_name = "A125"
+nulls = ["."]
+
+# HCP non-emergency conveyance: incident count
+[table.columns.a57]
+dtype = "i64"
+source_name = "A57"
+nulls = ["."]
+
+# Sixteen indicators stopped before 2020, which the indicator list no longer
+# describes, named by their codes alone; the specification of 2017 defines
+# them
+
+[table.columns.a58]
+dtype = "i64"
+source_name = "A58"
+nulls = ["."]
+
+[table.columns.a59]
+dtype = "i64"
+source_name = "A59"
+nulls = ["."]
+
+[table.columns.a60]
+dtype = "i64"
+source_name = "A60"
+nulls = ["."]
+
+[table.columns.a61]
+dtype = "i64"
+source_name = "A61"
+nulls = ["."]
+
+[table.columns.a62]
+dtype = "i64"
+source_name = "A62"
+nulls = ["."]
+
+[table.columns.a63]
+dtype = "i64"
+source_name = "A63"
+nulls = ["."]
+
+[table.columns.a64]
+dtype = "i64"
+source_name = "A64"
+nulls = ["."]
+
+[table.columns.a65]
+dtype = "i64"
+source_name = "A65"
+nulls = ["."]
+
+[table.columns.a66]
+dtype = "i64"
+source_name = "A66"
+nulls = ["."]
+
+[table.columns.a67]
+dtype = "i64"
+source_name = "A67"
+nulls = ["."]
+
+[table.columns.a68]
+dtype = "i64"
+source_name = "A68"
+nulls = ["."]
+
+[table.columns.a69]
+dtype = "i64"
+source_name = "A69"
+nulls = ["."]
+
+[table.columns.a70]
+dtype = "i64"
+source_name = "A70"
+nulls = ["."]
+
+[table.columns.a71]
+dtype = "i64"
+source_name = "A71"
+nulls = ["."]
+
+[table.columns.a72]
+dtype = "i64"
+source_name = "A72"
+nulls = ["."]
+
+[table.columns.a73]
+dtype = "i64"
+source_name = "A73"
+nulls = ["."]

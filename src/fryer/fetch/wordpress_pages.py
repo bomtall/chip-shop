@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import date
 
-    from fryer.core.declaration import Key, PageListing
+    from fryer.core.declaration import Key, PageListing, WordPressListing
     from fryer.core.period import Step
 
 # The most pages the WordPress REST API answers with at once, which the listing
@@ -46,7 +46,15 @@ class _File:
     url: str
 
 
-def pages_asked(*, listing: PageListing) -> str:
+@dataclass(frozen=True, kw_only=True)
+class NamedFile:
+    # A file a link goes to, and the day its text names: the first of its
+    # period, or one day alike for every link of a name of no period
+    day: date
+    url: str
+
+
+def pages_asked(*, listing: WordPressListing) -> str:
     # Every page at once, as many as WordPress gives, which the declared url
     # leaves out, so the most is said here alone
     return _asked(url=listing.url, fields={PER_PAGE_FIELD: MOST_PAGES})
@@ -119,8 +127,9 @@ def files_offered(
     """
     start = period_on(step=step, day=first_day(step=step, key=listing.start))
     found: dict[int, str] = {}
-    pages = _pages(text=text, url=asked)
-    for file in _linked(pages=pages, listing=listing, step=step, start=start):
+    for file in _linked(
+        text=text, listing=listing, step=step, start=start, asked=asked
+    ):
         _refuse_doubles(found=found, file=file, listing=listing, step=step)
         found[file.period] = file.url
     _refuse_gaps(found=found, start=start, listing=listing, step=step)
@@ -128,16 +137,27 @@ def files_offered(
 
 
 def _linked(
-    *, pages: list[_Page], listing: PageListing, step: Step, start: int
+    *, text: str, listing: PageListing, step: Step, start: int, asked: str
 ) -> Iterator[_File]:
-    for page in pages:
+    for file in named_files(text=text, listing=listing, asked=asked):
+        if (period := period_on(step=step, day=file.day)) >= start:
+            yield _File(period=period, url=file.url)
+
+
+def named_files(
+    *, text: str, listing: WordPressListing, asked: str
+) -> Iterator[NamedFile]:
+    # Every file the pages link to whose url ends as the listing says and
+    # whose link's text starts with what one of its names reads; asked is the
+    # url the text answers, which a refusal names
+    for page in _pages(text=text, url=asked):
         for link in links_in(html=page.html):
             url = urljoin(page.link, link.href)
             if not urlsplit(url).path.endswith(listing.suffix):
                 continue
             day = _named(text=link.text, names=listing.names)
-            if day is not None and (period := period_on(step=step, day=day)) >= start:
-                yield _File(period=period, url=url)
+            if day is not None:
+                yield NamedFile(day=day, url=url)
 
 
 def _refuse_doubles(
