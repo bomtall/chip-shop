@@ -1,6 +1,7 @@
 import shutil
 import tomllib
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -154,6 +155,42 @@ def test_the_parts_of_a_table_and_the_fetch_code_are_hashed() -> None:
     )
     assert list(hashes.tables) == [SALES]
     assert hashes.tables[SALES].environment_hash == ENVIRONMENT
+
+
+def test_a_module_that_assets_share_is_followed_once_a_call() -> None:
+    # A plan names every asset, and most share the module that fetches or
+    # builds them, so each module is read once a plan, not once an asset
+    graph = load_graph(directory=DATASETS)
+    tables = [
+        "nhs_england.ae_attendances_and_emergency_admissions",
+        "nhs_england.cancelled_elective_operations",
+    ]
+    raws = [f"raw.{table}" for table in tables]
+
+    with mock.patch("fryer.run.code.reached_code", wraps=reached_code) as followed:
+        hashes = code_hashes(graph=graph, code=_code(source=SRC), assets=raws + tables)
+
+    assert followed.call_count == len(
+        {"fryer.fetch.http_file", build_configured.__module__}
+    )
+    assert {hashes.fetches[raw] for raw in raws} == {
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    }
+    assert {hashes.tables[table].code_hash for table in tables} == {
+        reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
+    }
+
+
+def test_a_later_call_reads_the_code_as_it_is_then(tmp_path: Path) -> None:
+    # What one call followed is not kept for the next, so a change made
+    # between two plans of one checkout changes the data id
+    shutil.copytree(SRC / "fryer", tmp_path / "fryer")
+    before = _data_id(source=tmp_path, datasets=DATASETS)
+    module, (old, new) = next(iter(LOGIC.items()))
+    path = tmp_path / module
+    path.write_text(path.read_text(encoding="utf-8").replace(old, new, 1))
+
+    assert _data_id(source=tmp_path, datasets=DATASETS) != before
 
 
 def test_a_named_build_is_refused(tmp_path: Path) -> None:
