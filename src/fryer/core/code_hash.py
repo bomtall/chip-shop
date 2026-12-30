@@ -57,6 +57,10 @@ class RefusedName(StrEnum):
 # reaches it, it is not seen, as no reading of the source follows values
 SYS_MODULES = "sys.modules"
 
+# The field 3.15 adds to each import, true only for a lazy import, which 3.14
+# cannot parse
+IS_LAZY = "is_lazy"
+
 
 class CodeHashError(Exception):
     pass
@@ -375,7 +379,24 @@ def _dump(*, tree: ast.Module) -> str:
             body = node.body
             if body and _is_docstring(node=body[0]):
                 node.body = body[1:] or [ast.Pass()]
-    return ast.dump(tree, annotate_fields=True, include_attributes=False)
+        _drop_left_out(node=node)
+    # 3.15 dumps the text 3.14 does, so moving to it moves no code hash,
+    # unless a string holds a character only 3.15's newer Unicode counts as
+    # printable, which repr escapes on 3.14. 3.15 leaves out each ctx=Load()
+    # 3.14 prints unless show_empty is set, and with it 3.14 prints each
+    # empty list it would leave out, so those are dropped first
+    return ast.dump(
+        tree, annotate_fields=True, include_attributes=False, show_empty=True
+    )
+
+
+def _drop_left_out(*, node: ast.AST) -> None:
+    # An empty list, which 3.14 leaves out of the dump, and a false is_lazy,
+    # which 3.15 adds to each import that is not lazy. A field dropped reads
+    # as missing, or as its class's None, and the dump leaves out both
+    for name, value in list(ast.iter_fields(node)):
+        if value == [] or (name == IS_LAZY and value == 0):
+            delattr(node, name)
 
 
 def _is_docstring(*, node: ast.stmt) -> bool:
