@@ -44,13 +44,13 @@ dtype = "i64"
 source_name = "Year"
 
 # Written as its months, the same quarter spelt more than one way, as Jul to
-# Sep and July to Sep, or Jan to Mar with a space after it, and kept as Q1 to
-# Q4, so a key is one quarter however it is spelt, and a quarter spelt anew
-# fails the build
+# Sep and July to Sep, and kept as Q1 to Q4, so a key is one quarter however
+# it is spelt, and a quarter spelt anew fails the build. Jan to Mar is written
+# with a space after it in places, which the reader trims
 [table.columns.quarter]
 dtype = "str"
 source_name = "Quarter [Note 1, 2]"
-map = { "Jan to Mar" = "Q1", "Jan to Mar " = "Q1", "Apr to Jun" = "Q2", "Jul to Sep" = "Q3", "July to Sep" = "Q3", "Oct to Dec" = "Q4" }
+map = { "Jan to Mar" = "Q1", "Apr to Jun" = "Q2", "Jul to Sep" = "Q3", "July to Sep" = "Q3", "Oct to Dec" = "Q4" }
 
 # Customers who moved, to the nearest thousand. Up to about 1.5 million a
 # quarter, so a file in thousands is caught

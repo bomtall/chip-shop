@@ -15,6 +15,7 @@ from tests.examples.golden import (
     collected,
     declaration,
     declared_source,
+    declared_table,
     fixtures,
     read_golden,
 )
@@ -54,6 +55,9 @@ class Sheets:
 # and notes, then the table read and another beside it
 COVER = "Cover"
 REAL_TIME = Sheets(first=(COVER, "Contents", "Notes"), after=1)
+# The housing analysis team's affordability workbooks: contents, metadata and
+# terms, then a table a sheet, the last read
+AFFORDABILITY = ("Contents", "Metadata", "Terms and Conditions")
 # Each of the others by every sheet before the table read
 LAYOUTS = {
     "ons.automotive_fuel_spending": REAL_TIME,
@@ -64,7 +68,16 @@ LAYOUTS = {
     "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
     "ons.gas_system_average_price": REAL_TIME,
+    "ons.housing_purchase_affordability_by_local_authority": Sheets(
+        first=AFFORDABILITY, after=0
+    ),
+    "ons.housing_purchase_affordability_by_region": Sheets(
+        first=(*AFFORDABILITY, "3a"), after=0
+    ),
     "ons.potential_redundancies": REAL_TIME,
+    "ons.private_rental_affordability_by_local_authority": Sheets(
+        first=(*AFFORDABILITY, "Table 3"), after=0
+    ),
     "ons.private_rents": Sheets(first=("Cover sheet", "Contents", "Notes"), after=0),
     "ons.producer_price_indices": Sheets(
         first=("Cover sheet", "Contents", "Notes", "Description", "Weights"), after=0
@@ -86,8 +99,9 @@ LAYOUTS = {
 GAS = "ons.gas_system_average_price"
 BICS = "ons.business_insights_trading_status"
 # The survey's smallest band of size, which it writes with a space after it in
-# the waves from 139, and the one name it is read to
-SMALLEST, SPACED, BAND = ">0 - 9<", ">0 - 9 <", "0_to_9"
+# the waves from 139, as its fixture's shared strings hold each, and the one
+# name it is read to
+SMALLEST, SPACED, BAND = "0 - 9", "0 - 9 ", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
 
@@ -113,7 +127,10 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.dwelling_stock_by_tenure",
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
+        "ons.housing_purchase_affordability_by_local_authority",
+        "ons.housing_purchase_affordability_by_region",
         "ons.potential_redundancies",
+        "ons.private_rental_affordability_by_local_authority",
         "ons.private_rents",
         "ons.producer_price_indices",
         "ons.region_to_region_payment_flows",
@@ -184,12 +201,17 @@ def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
 
 
 def test_a_band_the_survey_writes_with_a_space_after_it_is_one_band() -> None:
+    # As the reader trims the space, which the map need not list
     raw = fixtures(asset=BICS)[KEY]
     strings = (raw / "xl/sharedStrings.xml").read_text(encoding="utf-8")
+    bands = declared_table(asset=BICS).columns["industry_or_size_band"].map
     built = collected(asset=BICS, key=KEY, raw=raw)
 
-    assert SMALLEST in strings
-    assert SPACED in strings
+    assert f">{SMALLEST}<" in strings
+    assert f">{SPACED}<" in strings
+    assert bands is not None
+    assert SMALLEST in bands
+    assert SPACED not in bands
     # One row of it a wave, under one name
     assert built.filter(pl.col("industry_or_size_band") == BAND).height == (
         built["wave"].n_unique()

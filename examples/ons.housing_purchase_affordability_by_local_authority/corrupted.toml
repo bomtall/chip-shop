@@ -1,0 +1,37 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_ratio_given_a_note"
+key = "all"
+# 3.67 [r], a revised ratio marked in its own cell
+build_error = "conversion from `str` to `f64` failed in column 'value'"
+
+[[variants]]
+name = "the_heading_of_the_authority_codes_renamed"
+key = "all"
+# LA code, as private rental affordability heads it, so read as a period until
+# the column it names is found missing
+build_error = "Local authority code not in the table"
+
+# The built key
+
+[[variants]]
+name = "an_authority_given_twice"
+key = "all"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_price_against_a_monthly_income"
+key = "all"
+# Twelve times each ratio
+caught_by = [
+    { validator = "minimum", column_name = "value" },
+    { validator = "maximum", column_name = "value" },
+]
