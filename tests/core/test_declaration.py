@@ -844,6 +844,62 @@ def test_a_listing_of_pages_needs_no_source_url(tmp_path: Path) -> None:
     assert declaration.keys.listing.start == "2025-11"
 
 
+# A column of the day each file was published as a revision of its month,
+# which a source of publications declares, and how its source names its fetch
+REVISED_ON = """
+[table.columns.revised_on]
+dtype = "date"
+source_name = "key_revised_on"
+"""
+
+
+def _publications(*, text: str) -> str:
+    return text.replace('fetch = "http_file"', 'fetch = "http_publications"', 1)
+
+
+def test_a_source_of_publications_loads_with_a_listing_of_pages(
+    tmp_path: Path,
+) -> None:
+    text = _publications(text=_pages()) + REVISED_ON
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "http_publications"
+    assert declaration.table is not None
+    assert declaration.table.columns["revised_on"].source_name == "key_revised_on"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _publications(text=MINIMAL) + REVISED_ON,
+            (
+                "keys: http_publications keys each file by when the page linking"
+                " to it was published, so its keys are discovered by a"
+                " wordpress_pages listing"
+            ),
+        ),
+        (
+            _publications(text=_pages()),
+            (
+                "table: http_publications keys each of a period's files apart, so"
+                " the table declares a column read from key_revised_on"
+            ),
+        ),
+    ],
+    ids=["keys of a range", "no column of the day revised"],
+)
+def test_a_source_of_publications_it_cannot_tell_apart_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     "name",
     [

@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -10,7 +11,7 @@ from fryer.fetch.html_links import links_in
 from fryer.fetch.released import released_on
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterable, Iterator
     from datetime import date
 
     from fryer.core.declaration import Key, PageListing, WordPressListing
@@ -21,37 +22,44 @@ if TYPE_CHECKING:
 MOST_PAGES = 100
 # How the REST API is asked for the pages under others, by their ids, and for
 # only some fields of each page: a page's id, or what the listing reads of it,
-# its link and its content, whose html is rendered
+# its link, its content, whose html is rendered, and when it was published, in
+# UTC, which tells a period's files apart where a source republishes one
 PARENT_FIELD = "parent"
 FIELDS_FIELD = "_fields"
 ID_FIELD = "id"
 LINK_FIELD = "link"
 CONTENT_FIELD = "content"
 RENDERED_FIELD = "rendered"
-READ_FIELDS = f"{LINK_FIELD},{CONTENT_FIELD}"
+PUBLISHED_FIELD = "date_gmt"
+READ_FIELDS = f"{LINK_FIELD},{CONTENT_FIELD},{PUBLISHED_FIELD}"
 
 
 @dataclass(frozen=True, kw_only=True)
 class _Page:
-    # Where a page is, against which its relative links are read, and the
-    # html of its content
+    # Where a page is, against which its relative links are read, the html of
+    # its content, and when it was published, where the answer says
     link: str
     html: str
+    published: datetime | None
 
 
 @dataclass(frozen=True, kw_only=True)
-class _File:
-    # A file a link goes to, and the period its text names
+class LinkedFile:
+    # A file a link goes to, the period its text names, and when the page
+    # linking to it was published, where the answer says
     period: int
     url: str
+    published: datetime | None
 
 
 @dataclass(frozen=True, kw_only=True)
 class NamedFile:
-    # A file a link goes to, and the day its text names: the first of its
-    # period, or one day alike for every link of a name of no period
+    # A file a link goes to, the day its text names, the first of its period
+    # or one day alike for every link of a name of no period, and when the
+    # page linking to it was published, where the answer says
     day: date
     url: str
+    published: datetime | None
 
 
 def pages_asked(*, listing: WordPressListing) -> str:
@@ -75,7 +83,8 @@ def children_asked(*, text: str, listing: PageListing) -> str:
     work area's year pages each have a page a quarter under them, takes two
     requests however many pages there are: the second asks as the declared
     url does, but for the pages under those the first gave, each with its
-    link and the html of its content, and as many as WordPress gives at once.
+    link, the html of its content and when it was published, and as many as
+    WordPress gives at once.
     """
     ids = sorted(
         {
@@ -125,23 +134,26 @@ def files_offered(
     answer not laid out as pages are names, as a listing of parents asks for
     their children at a url of its own.
     """
-    start = period_on(step=step, day=first_day(step=step, key=listing.start))
     found: dict[int, str] = {}
-    for file in _linked(
-        text=text, listing=listing, step=step, start=start, asked=asked
-    ):
+    for file in linked(text=text, listing=listing, step=step, asked=asked):
         _refuse_doubles(found=found, file=file, listing=listing, step=step)
         found[file.period] = file.url
-    _refuse_gaps(found=found, start=start, listing=listing, step=step)
+    refuse_gaps(periods=found.keys(), listing=listing, step=step)
     return {key_of(step=step, period=period): found[period] for period in sorted(found)}
 
 
-def _linked(
-    *, text: str, listing: PageListing, step: Step, start: int, asked: str
-) -> Iterator[_File]:
+def linked(
+    *, text: str, listing: PageListing, step: Step, asked: str
+) -> Iterator[LinkedFile]:
+    # Every file the pages link to of a period from the listing's start on
+    start = start_of(listing=listing, step=step)
     for file in named_files(text=text, listing=listing, asked=asked):
         if (period := period_on(step=step, day=file.day)) >= start:
-            yield _File(period=period, url=file.url)
+            yield LinkedFile(period=period, url=file.url, published=file.published)
+
+
+def start_of(*, listing: PageListing, step: Step) -> int:
+    return period_on(step=step, day=first_day(step=step, key=listing.start))
 
 
 def named_files(
@@ -157,11 +169,11 @@ def named_files(
                 continue
             day = _named(text=link.text, names=listing.names)
             if day is not None:
-                yield NamedFile(day=day, url=url)
+                yield NamedFile(day=day, url=url, published=page.published)
 
 
 def _refuse_doubles(
-    *, found: dict[int, str], file: _File, listing: PageListing, step: Step
+    *, found: dict[int, str], file: LinkedFile, listing: PageListing, step: Step
 ) -> None:
     # Which file is a key's, or which key a file is, is not for a run to guess,
     # as when a page names one month's file as another's, or a link copied for
@@ -173,15 +185,27 @@ def _refuse_doubles(
             f" {file.url}"
         )
         raise FetchError(msg)
-    keys = sorted(
-        key_of(step=step, period=period)
-        for period, url in {**found, file.period: file.url}.items()
-        if url == file.url
+    refuse_one_file_for_many(
+        periods=[
+            period
+            for period, url in {**found, file.period: file.url}.items()
+            if url == file.url
+        ],
+        url=file.url,
+        listing=listing,
+        step=step,
     )
+
+
+def refuse_one_file_for_many(
+    *, periods: Iterable[int], url: str, listing: PageListing, step: Step
+) -> None:
+    # The periods a file is linked for, of which there may be one
+    keys = sorted({key_of(step=step, period=period) for period in periods})
     if len(keys) > 1:
         msg = (
             f"{listing.url} links to one file for more than one key,"
-            f" {' and '.join(keys)}: {file.url}"
+            f" {' and '.join(keys)}: {url}"
         )
         raise FetchError(msg)
 
@@ -211,13 +235,36 @@ def _answer(*, text: str, url: str) -> list[object]:
 def _page(*, item: object, url: str) -> _Page:
     # A page without its link and the html of its content is not laid out as
     # the listing reads it, so it fails rather than offer nothing
-    link = item.get(LINK_FIELD) if isinstance(item, dict) else None
-    content = item.get(CONTENT_FIELD) if isinstance(item, dict) else None
+    fields = item if isinstance(item, dict) else {}
+    link = fields.get(LINK_FIELD)
+    content = fields.get(CONTENT_FIELD)
     html = content.get(RENDERED_FIELD) if isinstance(content, dict) else None
     if not (isinstance(link, str) and isinstance(html, str)):
         msg = f"{url} answered with a page without its link and the html of its content"
         raise FetchError(msg)
-    return _Page(link=link, html=html)
+    return _Page(
+        link=link,
+        html=html,
+        published=_published(value=fields.get(PUBLISHED_FIELD), url=url),
+    )
+
+
+def _published(*, value: object, url: str) -> datetime | None:
+    # WordPress writes when a page was published in UTC as a time with no
+    # zone, as 2026-02-12T09:30:10; an answer not asked for it gives none
+    if value is None:
+        return None
+    try:
+        published = datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        published = None
+    if published is None or published.tzinfo is not None:
+        msg = (
+            f"{url} answered with a page whose {PUBLISHED_FIELD} is not a time"
+            f" with no zone: {value!r}"
+        )
+        raise FetchError(msg)
+    return published.replace(tzinfo=UTC)
 
 
 def _id(*, item: object, url: str) -> int:
@@ -244,16 +291,16 @@ def _named(*, text: str, names: tuple[str, ...]) -> date | None:
     return None
 
 
-def _refuse_gaps(
-    *, found: dict[int, str], start: int, listing: PageListing, step: Step
-) -> None:
-    if not found:
+def refuse_gaps(*, periods: Collection[int], listing: PageListing, step: Step) -> None:
+    # The periods a listing found files of, every one from its start to the
+    # newest
+    if not periods:
         return
-    newest = max(found)
+    newest = max(periods)
     missing = [
         key_of(step=step, period=period)
-        for period in range(start, newest + 1)
-        if period not in found
+        for period in range(start_of(listing=listing, step=step), newest + 1)
+        if period not in periods
     ]
     if missing:
         msg = (
