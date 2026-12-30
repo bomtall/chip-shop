@@ -67,6 +67,14 @@ def _graph(*, tmp_path: Path, text: str, name: str) -> Graph:
     return load_graph(directory=folder)
 
 
+def _change(*, path: Path, change: tuple[str, str]) -> None:
+    # A change of logic in a copy of the source, which must find what it changes
+    old, new = change
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
 def _data_id(*, source: Path, datasets: Path) -> str:
     hashes = code_hashes(
         graph=load_graph(directory=datasets), code=_code(source=source), assets=[SALES]
@@ -102,11 +110,7 @@ def test_a_change_to_the_reader_or_the_cleaning_changes_the_data_id(
     tmp_path: Path, module: str, change: tuple[str, str]
 ) -> None:
     shutil.copytree(SRC / "fryer", tmp_path / "fryer")
-    path = tmp_path / module
-    old, new = change
-    text = path.read_text(encoding="utf-8")
-    assert old in text
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    _change(path=tmp_path / module, change=change)
 
     assert _data_id(source=tmp_path, datasets=DATASETS) != _data_id(
         source=SRC, datasets=DATASETS
@@ -186,9 +190,8 @@ def test_a_later_call_reads_the_code_as_it_is_then(tmp_path: Path) -> None:
     # between two plans of one checkout changes the data id
     shutil.copytree(SRC / "fryer", tmp_path / "fryer")
     before = _data_id(source=tmp_path, datasets=DATASETS)
-    module, (old, new) = next(iter(LOGIC.items()))
-    path = tmp_path / module
-    path.write_text(path.read_text(encoding="utf-8").replace(old, new, 1))
+    module, change = next(iter(LOGIC.items()))
+    _change(path=tmp_path / module, change=change)
 
     assert _data_id(source=tmp_path, datasets=DATASETS) != before
 
