@@ -10,7 +10,7 @@ from fryer.clean.sdmx_grouped import (
     UNSPANNED,
     build_sdmx_grouped,
 )
-from fryer.core.declaration import DUPLICATE, REPEAT, Column, DType, Source, Table
+from fryer.core.declaration import REPEAT, Column, DType, Source, Table
 from tests.core.zips import deflated
 
 if TYPE_CHECKING:
@@ -106,10 +106,10 @@ def test_an_observation_given_again_is_numbered_once_its_group_is_carried(
 
     built = _built_as(table=repeating, rows=rows, tmp_path=tmp_path)
 
-    assert built.select("obs_value", "unit_measure", REPEAT, DUPLICATE).rows() == [
-        (101.5, "Index", 1, False),
-        (101.5, "Index", 2, True),
-        (99.5, "Index", 3, False),
+    assert built.select("obs_value", "unit_measure", REPEAT).rows() == [
+        (101.5, "Index", 1),
+        (101.5, "Index", 2),
+        (99.5, "Index", 3),
     ]
 
 

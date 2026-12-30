@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import polars as pl
 import pytest
 
-from fryer.core.declaration import DUPLICATE, REPEAT, Column, DType, Table
+from fryer.core.declaration import REPEAT, Column, DType, Table
 from fryer.core.vocabulary import BoundStatistic, ColumnKind, Suite
 from fryer.validate.attached import table_validators
 from fryer.validate.dates import Interval, NoDateGaps, NotInTheFuture
@@ -195,7 +195,7 @@ def test_a_land_registry_year_missing_a_month_is_caught(
 
 
 def test_a_table_whose_source_repeats_keys_is_judged_as_it_is_built() -> None:
-    # Its key with each row's repeat, and the two columns its build adds
+    # Its key with each row's repeat, and the column its build adds
     table = Table(
         primary_key=("quarter",),
         repeats_keys=True,
@@ -206,13 +206,12 @@ def test_a_table_whose_source_repeats_keys_is_judged_as_it_is_built() -> None:
     )
 
     assert table_validators(table=table, keys=None) == (
-        ColumnsMatch(columns=("quarter", "visits", REPEAT, DUPLICATE)),
+        ColumnsMatch(columns=("quarter", "visits", REPEAT)),
         PrimaryKeyUnique(columns=("quarter", REPEAT)),
         PrimaryKeyNotNull(columns=("quarter", REPEAT)),
         _text(name="quarter"),
         ColumnType(column="visits", dtype=DType.I64),
         ColumnType(column=REPEAT, dtype=DType.I64),
-        ColumnType(column=DUPLICATE, dtype=DType.BOOL),
     )
 
 

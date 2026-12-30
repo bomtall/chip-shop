@@ -465,12 +465,10 @@ class DeclaredValidator(FrozenModel):
     params: dict[Identifier, str | int | float | bool | tuple[str, ...]]
 
 
-# The columns the config-driven build adds to a table whose source repeats
+# The column the config-driven build adds to a table whose source repeats
 # keys, after those declared: each row's place among its key's rows, 1, 2 and
-# on in the order the source gives them, and whether the row is a whole copy
-# of an earlier row of its key
+# on in the order the source gives them
 REPEAT = "repeat"
-DUPLICATE = "duplicate"
 
 
 class Table(FrozenModel):
@@ -484,11 +482,10 @@ class Table(FrozenModel):
     # null, quoted or not. A file without a header row is always read so
     quotes_empty_fields: bool = False
     # Whether the source gives a key on more than one row, with no column to
-    # tell the rows apart, as a pivot table's source may. Every row is kept:
-    # its repeat joins the key, and a whole copy of an earlier row, every
-    # column alike, is flagged duplicate, so a total that skips flagged rows
-    # counts none twice. The rows are numbered in the source's order, so a
-    # source that reorders them renumbers them
+    # tell the rows apart, as a pivot table's source may. Every row is kept
+    # and counted, a whole copy of another too, as the publisher's own totals
+    # count them, and its repeat joins the key. The rows are numbered in the
+    # source's order, so a source that reorders them renumbers them
     repeats_keys: bool = False
     # In the order of the source's columns, for a source file without a header row
     columns: dict[Identifier, Column] = Field(min_length=1)
@@ -504,19 +501,14 @@ class Table(FrozenModel):
         # order, then those the build adds
         if not self.repeats_keys:
             return dict(self.columns)
-        return {
-            **self.columns,
-            REPEAT: Column(dtype=DType.I64),
-            DUPLICATE: Column(dtype=DType.BOOL),
-        }
+        return {**self.columns, REPEAT: Column(dtype=DType.I64)}
 
     @model_validator(mode="after")
-    def _added_columns_free(self) -> Self:
-        taken = [name for name in (REPEAT, DUPLICATE) if name in self.columns]
-        if self.repeats_keys and taken:
+    def _added_column_free(self) -> Self:
+        if self.repeats_keys and REPEAT in self.columns:
             msg = (
-                f"repeats_keys adds the columns {REPEAT} and {DUPLICATE}, so the"
-                f" table cannot declare {', '.join(taken)}"
+                f"repeats_keys adds the column {REPEAT}, so the table cannot"
+                " declare one of that name"
             )
             raise ValueError(msg)
         return self

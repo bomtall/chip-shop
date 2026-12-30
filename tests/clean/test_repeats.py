@@ -10,7 +10,7 @@ from fryer.clean.configured import build_configured
 from fryer.clean.raw_key import RawKey
 from fryer.clean.repeats import number_repeats
 from fryer.clean.table import clean_rows, clean_table
-from fryer.core.declaration import DUPLICATE, REPEAT, Source, Table
+from fryer.core.declaration import REPEAT, Source, Table
 from fryer.validate.primary_key import PrimaryKeyUnique
 from fryer.validate.profiler import profile_data
 from fryer.validate.validator import NO_INPUTS, Baseline, Subject
@@ -52,35 +52,29 @@ def _raw(*, rows: Sequence[Row]) -> pl.LazyFrame:
     )
 
 
-def _numbered(*, rows: Sequence[Row]) -> list[tuple[int, bool]]:
+def _numbered(*, rows: Sequence[Row]) -> list[int]:
     built = clean_table(table=REPEATING, raw=_raw(rows=rows), key=KEY).collect()
-    return built.select(REPEAT, DUPLICATE).rows()
+    return built[REPEAT].to_list()
 
 
-def test_a_key_given_again_is_numbered_in_order_and_a_whole_copy_flagged() -> None:
+def test_a_key_given_again_is_numbered_in_the_order_read() -> None:
     # Of one key: a row, another alike but for its count, then a copy of the first
-    assert _numbered(rows=[NORTH, NORTH_AGAIN, NORTH]) == [
-        (1, False),
-        (2, False),
-        (3, True),
-    ]
+    assert _numbered(rows=[NORTH, NORTH_AGAIN, NORTH]) == [1, 2, 3]
 
 
-def test_each_whole_copy_after_the_first_is_flagged() -> None:
-    assert _numbered(rows=[NORTH, NORTH, NORTH]) == [(1, False), (2, True), (3, True)]
+def test_a_whole_copy_is_kept_and_counted_as_any_other_row() -> None:
+    raw = _raw(rows=[NORTH, NORTH, NORTH])
+
+    built = clean_table(table=REPEATING, raw=raw, key=KEY).collect()
+
+    assert built[REPEAT].to_list() == [1, 2, 3]
+    assert built["visits"].to_list() == [5, 5, 5]
 
 
 def test_each_key_is_numbered_from_one_wherever_its_rows_are() -> None:
     rows = [NORTH, SOUTH, LATER, NORTH_AGAIN, SOUTH, NORTH]
 
-    assert _numbered(rows=rows) == [
-        (1, False),
-        (1, False),
-        (1, False),
-        (2, False),
-        (2, True),
-        (3, True),
-    ]
+    assert _numbered(rows=rows) == [1, 1, 1, 2, 2, 3]
 
 
 @given(order=st.permutations([NORTH, NORTH_AGAIN, NORTH, SOUTH, SOUTH, LATER, NORTH]))
@@ -88,60 +82,19 @@ def test_a_row_is_numbered_by_the_rows_of_its_key_read_before_it(
     order: list[Row],
 ) -> None:
     expected = [
-        (
-            1 + sum(earlier[:2] == row[:2] for earlier in order[:place]),
-            row in order[:place],
-        )
+        1 + sum(earlier[:2] == row[:2] for earlier in order[:place])
         for place, row in enumerate(order)
     ]
 
     assert _numbered(rows=order) == expected
 
 
-def test_rows_are_alike_as_they_are_built_not_as_they_are_written() -> None:
-    # Two codes of one area, and one count written two ways, are one key and
-    # one row once cleaned
-    assert _numbered(rows=[NORTH, ("2024 Q1", "North", "05")]) == [
-        (1, False),
-        (2, True),
-    ]
+def test_rows_share_a_key_as_they_are_built_not_as_they_are_written() -> None:
+    # Two codes of one area are one key once mapped, so numbered, not refused
+    assert _numbered(rows=[NORTH, ("2024 Q1", "North", "3")]) == [1, 2]
 
 
-def test_an_empty_value_is_alike_with_an_empty_value() -> None:
-    held_back = ("2024 Q1", "N", None)
-
-    assert _numbered(rows=[held_back, NORTH, held_back]) == [
-        (1, False),
-        (2, False),
-        (3, True),
-    ]
-
-
-def test_floats_are_alike_as_polars_compares_them() -> None:
-    # A share written two ways, two NaNs, and -0.0 and 0.0, each a pair alike
-    shares = Table.model_validate(
-        {
-            "primary_key": ["quarter"],
-            "repeats_keys": True,
-            "columns": {
-                "quarter": {"dtype": "str"},
-                "share": {"dtype": "f64", "digits": 6},
-            },
-        }
-    )
-    raw = pl.LazyFrame(
-        {
-            "quarter": ["2024 Q1"] * 6,
-            "share": ["1.5", "1.50", "NaN", "NaN", "-0.0", "0.0"],
-        }
-    )
-
-    built = clean_table(table=shares, raw=raw, key=KEY).collect()
-
-    assert built[DUPLICATE].to_list() == [False, True, False, True, False, True]
-
-
-def test_the_two_columns_follow_those_declared() -> None:
+def test_the_column_follows_those_declared() -> None:
     built = clean_table(table=REPEATING, raw=_raw(rows=[NORTH]), key=KEY)
 
     assert built.collect_schema() == pl.Schema(
@@ -150,7 +103,6 @@ def test_the_two_columns_follow_those_declared() -> None:
             "area": pl.String,
             "visits": pl.Int64,
             REPEAT: pl.Int64,
-            DUPLICATE: pl.Boolean,
         }
     )
     assert built.collect_schema().names() == list(REPEATING.built_columns())
@@ -206,8 +158,8 @@ def test_a_file_of_text_is_numbered_in_the_order_its_rows_are_read(
         table=REPEATING, raw=RawKey(path=path, source=SOURCE, key=KEY, into=tmp_path)
     ).collect()
 
-    assert built.select("area", REPEAT, DUPLICATE).rows() == [
-        ("north", 1, False),
-        ("south", 1, False),
-        ("north", 2, True),
+    assert built.select("area", REPEAT).rows() == [
+        ("north", 1),
+        ("south", 1),
+        ("north", 2),
     ]

@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import (
-    DUPLICATE,
     REPEAT,
     Access,
     AssetFormat,
@@ -1547,7 +1546,7 @@ def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
 REPEATS = ('primary_key = ["id"]\n', 'primary_key = ["id"]\nrepeats_keys = true\n')
 
 
-def test_a_table_whose_source_repeats_keys_is_built_with_two_columns_more(
+def test_a_table_whose_source_repeats_keys_is_built_with_a_column_more(
     tmp_path: Path,
 ) -> None:
     text = MINIMAL.replace(*REPEATS, 1)
@@ -1562,7 +1561,6 @@ def test_a_table_whose_source_repeats_keys_is_built_with_two_columns_more(
     assert {name: each.dtype for name, each in table.built_columns().items()} == {
         "id": DType.STR,
         REPEAT: DType.I64,
-        DUPLICATE: DType.BOOL,
     }
 
 
@@ -1587,11 +1585,10 @@ def test_a_table_whose_source_repeats_no_key_is_built_as_declared(
     [
         pytest.param(
             "example.sales",
-            MINIMAL.replace(*REPEATS, 1)
-            + '\n[table.columns.duplicate]\ndtype = "bool"\n',
-            "repeats_keys adds the columns repeat and duplicate, so the table cannot"
-            " declare duplicate",
-            id="a column of a name the build adds",
+            MINIMAL.replace(*REPEATS, 1) + '\n[table.columns.repeat]\ndtype = "i64"\n',
+            "repeats_keys adds the column repeat, so the table cannot declare one"
+            " of that name",
+            id="a column of the name the build adds",
         ),
         pytest.param(
             "example.sales",

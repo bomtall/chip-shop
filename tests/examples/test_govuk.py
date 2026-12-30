@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
-from fryer.core.declaration import DUPLICATE, REPEAT, DType
+from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import HEADER, SHEET, cell_at
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -415,14 +415,15 @@ def test_the_home_office_tables_that_repeat_keys() -> None:
 def test_each_fixture_that_repeats_keys_shows_a_key_given_again_and_a_copy(
     asset: str,
 ) -> None:
-    # A key's later row that differs is kept as one more, and a whole copy of
-    # an earlier row flagged, so the build is seen doing both
+    # A key's later row that differs and a whole copy of its first are each
+    # kept and numbered, so the build is seen doing both
     built = every_key(asset=asset)
-    again = built.filter(pl.col(REPEAT) > 1)
+    again = built.filter(pl.col(REPEAT) > 1).drop(REPEAT)
+    first = built.filter(pl.col(REPEAT) == 1).drop(REPEAT)
 
-    assert again.filter(~pl.col(DUPLICATE)).height
-    assert again.filter(pl.col(DUPLICATE)).height
-    assert not built.filter(pl.col(REPEAT) == 1)[DUPLICATE].any()
+    copies = again.join(first, on=again.columns, how="semi", nulls_equal=True)
+
+    assert 0 < copies.height < again.height
 
 
 @dataclass(frozen=True, kw_only=True)

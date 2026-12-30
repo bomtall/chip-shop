@@ -48,7 +48,7 @@ LOGIC = {
     "fryer/clean/written.py": ('EMPTY = ""', 'EMPTY = "-"'),
     "fryer/clean/table.py": ("if source != name", "if source"),
     "fryer/clean/cast.py": ("strict=True", "strict=False"),
-    "fryer/clean/repeats.py": ("> 1", ">= 1"),
+    "fryer/clean/repeats.py": ("pl.int_range(1,", "pl.int_range(0,"),
 }
 
 

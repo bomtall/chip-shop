@@ -7,7 +7,7 @@ from fryer.clean import zipped
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.clean.zipped import build_zipped
-from fryer.core.declaration import DUPLICATE, REPEAT, Column, DType, Source, Table
+from fryer.core.declaration import REPEAT, Column, DType, Source, Table
 from tests.core.zips import (
     OTHER_STREET,
     OUTCOMES,
@@ -165,12 +165,7 @@ def test_a_key_is_numbered_across_members_and_slices_in_the_order_read(
 
     built = _built(table=REPEATING, data=data, tmp_path=tmp_path)
 
-    assert built.select("id", REPEAT, DUPLICATE).rows() == [
-        ("1", 1, False),
-        ("2", 1, False),
-        ("1", 2, True),
-        ("1", 3, False),
-    ]
+    assert built.select("id", REPEAT).rows() == [("1", 1), ("2", 1), ("1", 2), ("1", 3)]
 
 
 def test_a_value_that_does_not_clean_in_a_later_slice_fails_the_build(

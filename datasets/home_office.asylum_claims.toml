@@ -40,11 +40,13 @@ values = ["all"]
 # holds to. Its key is every column but the count, and of its 87,449 rows six
 # keys are each on two rows, all of one nationality, in 2007 Q1 and Q2, 2008
 # Q1 and Q2 and 2014 Q2, three of the pairs whole copies, count and all, so no
-# column tells them apart. Every row is kept, numbered by its repeat in the
-# sheet's order, and a whole copy of an earlier row is flagged duplicate. The
-# Home Office's own total of 2014, in its summary table Asy_01b, is the sum of
-# every row, both of 2014 Q2's pair, which differ, among them; its summary
-# tables start in 2010, so say nothing of the copies
+# column tells them apart. Every row is kept and counted, a whole copy too,
+# and numbered by its repeat in the sheet's order, as the owners decided on
+# 2026-12-30, since the Home Office's own totals count every row, the copies
+# in its citizenship applications among them. Here its total of 2014, in its
+# summary table Asy_01b, is the sum of every row, both of 2014 Q2's pair,
+# which differ, among them; its summary tables start in 2010, so say nothing
+# of this table's copies
 header_row = true
 repeats_keys = true
 primary_key = [

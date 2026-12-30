@@ -40,11 +40,12 @@ values = ["all"]
 # column but the count, and of its 25,952 rows 4,229 are on 888 keys held more
 # than once, two to eleven rows a key, all in 2021 Q4 and 2022 Q1, Q2 and Q4,
 # 676 of them whole copies of an earlier row, count and all, so no column
-# tells them apart. Every row is kept, numbered by its repeat in the sheet's
-# order, and a whole copy of an earlier row is flagged duplicate. The Home
-# Office's own totals of 2021 and 2022, in its summary table Cit_01, are the
-# sums of every row, flagged ones included, as they are of each group: a total
-# that skips flagged rows is 745 and 1,408 short of them
+# tells them apart. Every row is kept and counted, a whole copy too, and
+# numbered by its repeat in the sheet's order, as the owners decided on
+# 2026-12-30, as the Home Office's own totals count every row: those of 2021
+# and 2022, in its summary table Cit_01, are the sums of every row, the
+# copies included, as they are of each group, and a total without the copies
+# is 745 and 1,408 short of them
 header_row = true
 repeats_keys = true
 primary_key = ["quarter", "application_type_group", "nationality"]
