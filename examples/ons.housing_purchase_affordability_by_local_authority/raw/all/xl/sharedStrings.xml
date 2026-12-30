@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="42" uniqueCount="42">
+<si><t xml:space="preserve">Synthetic housing purchase affordability ratios, local authority areas, England and Wales</t></si>
+<si><t xml:space="preserve">Table of Contents</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Sheet name</t></si>
+<si><t xml:space="preserve">Table description</t></si>
+<si><t xml:space="preserve">Metadata</t></si>
+<si><t xml:space="preserve">Terms and Conditions</t></si>
+<si><t xml:space="preserve">1</t></si>
+<si><t xml:space="preserve">Synthetic housing purchase affordability ratios, local authority areas, England and Wales, financial year ending (FYE) 2002 to 2005</t></si>
+<si><t xml:space="preserve">Feedback - Click a link - tell us what you think</t></si>
+<si><t xml:space="preserve">This met my needs, please produce it next year</t></si>
+<si><t xml:space="preserve">I need something slightly different (please specify)</t></si>
+<si><t xml:space="preserve">This is not what I need at all (please specify)</t></si>
+<si><t xml:space="preserve">Synthetic metadata: the median house price divided by the median household equivalised disposable income.</t></si>
+<si><t xml:space="preserve">Where the symbol "[x]" appears in the tables, no data is available.</t></si>
+<si><t xml:space="preserve">About us</t></si>
+<si><t xml:space="preserve">Synthetic terms: this workbook is invented for fryer's tests.</t></si>
+<si><t xml:space="preserve">Copyright and reproduction </t></si>
+<si><t xml:space="preserve">These synthetic statistics are licensed under the Open Government Licence v.3.0.</t></si>
+<si><t xml:space="preserve">Region code</t></si>
+<si><t xml:space="preserve">Region name</t></si>
+<si><t xml:space="preserve">Local authority code</t></si>
+<si><t xml:space="preserve">Local authority name</t></si>
+<si><t xml:space="preserve">2001/02</t></si>
+<si><t xml:space="preserve">2002/03</t></si>
+<si><t xml:space="preserve">2003/04</t></si>
+<si><t xml:space="preserve">2004/05</t></si>
+<si><t xml:space="preserve">E12999001</t></si>
+<si><t xml:space="preserve">Fixture North</t></si>
+<si><t xml:space="preserve">E06999001</t></si>
+<si><t xml:space="preserve">Fixtureton</t></si>
+<si><t xml:space="preserve">E06999002</t></si>
+<si><t xml:space="preserve">Fixture-on-Sea</t></si>
+<si><t xml:space="preserve">[x]</t></si>
+<si><t xml:space="preserve">E12999007</t></si>
+<si><t xml:space="preserve">Fixture London</t></si>
+<si><t xml:space="preserve">E09999001</t></si>
+<si><t xml:space="preserve">Fixture Borough</t></si>
+<si><t xml:space="preserve">W92999004</t></si>
+<si><t xml:space="preserve">Fixture Wales</t></si>
+<si><t xml:space="preserve">W06999001</t></si>
+<si><t xml:space="preserve">Fixture Vale</t></si>
+</sst>

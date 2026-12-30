@@ -1,0 +1,96 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_sheet_renamed"
+key = "all"
+# Daily series, so no sheet is named as the source declares
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_question_reworded"
+key = "all"
+# (the criteria to reside), so its header names no column
+build_error = "The number of patients who did not meet the requirements to remain in an intermediate care service (criteria to reside) not in the table"
+
+[[variants]]
+name = "a_value_in_the_blank_column"
+key = "all"
+# A count in the blank column between the table and the one of those
+# discharged by pathway beside it, as when the two tables are joined
+build_error = "column P holds values in the table's rows, below P8, a blank cell of its header"
+
+[[variants]]
+name = "a_date_written_as_text"
+key = "all"
+# 31/07/2024, not a date
+build_error = "conversion from `str` to `date` failed in column 'date'"
+
+[[variants]]
+name = "a_pathway_not_given_written_as_na"
+key = "all"
+# N/A in place of a count, on 30 July 2024, after the pathways were asked
+build_error = "conversion from `str` to `i64` failed in column 'pathway_0_home'"
+
+# The table
+
+[[variants]]
+name = "a_day_listed_twice"
+key = "all"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_day_missing"
+key = "all"
+# 31 July 2024 left out
+caught_by = [{ validator = "no_date_gaps", column_name = "date" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "discharged" }]
+
+[[variants]]
+name = "a_pathway_count_below_nought"
+key = "all"
+# Those discharged home with a new care package, on 1 August 2024
+caught_by = [{ validator = "minimum", column_name = "pathway_1_home_with_care" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Those not meeting the criteria, those discharged and those still waiting,
+# written as whole thousands, which an i64 column reads
+caught_by = [
+    { validator = "maximum", column_name = "not_meeting_criteria_to_reside" },
+    { validator = "maximum", column_name = "discharged" },
+    { validator = "maximum", column_name = "remaining" },
+]

@@ -40,7 +40,7 @@ ETAG = 'W/"0a1b2c3d4e5f60718293a4b5c6d7e8f901234567--gzip"'
 ROBOTS = f"{SITE}/robots.txt"
 
 
-def _source(*, params: Mapping[str, str | int] = PARAMS) -> Source:
+def _source(*, params: Mapping[str, str | int | bool] = PARAMS) -> Source:
     return Source(
         fetch="ons_dataset",
         url=PAGE,
@@ -121,6 +121,21 @@ def test_a_probe_asks_the_page_for_the_file_then_the_file_for_its_etag() -> None
     ]
     assert probed.url == FILE
     assert probed.etag == ETAG
+
+
+def test_a_table_of_period_columns_is_found_and_asked_after_as_any_other(
+    tmp_path: Path,
+) -> None:
+    # The build reads it long; the fetch and the probe pass the flag over
+    source = _source(params={**PARAMS, "period_columns": True})
+    routes = _routes(editions=CURRENT)
+
+    download = _fetch(routes=routes, source=source, into=tmp_path)
+    probed = _probe(routes=routes, source=source)
+
+    assert download.path.read_bytes() == DATA
+    assert routes.downloads() == [PAGE, FILE, PAGE]
+    assert (download.etag, probed.etag) == (ETAG, ETAG)
 
 
 def test_an_edition_a_release_is_read_by_its_first_edition_alone(
@@ -366,10 +381,11 @@ def test_a_newest_edition_with_two_files_so_named_is_refused(tmp_path: Path) -> 
         pytest.param({**PARAMS, "edition": "current"}, id="one it does not read"),
         pytest.param({**PARAMS, "header": 5}, id="a header that is no text"),
         pytest.param({**PARAMS, "filename_suffix": ""}, id="an empty suffix"),
+        pytest.param({**PARAMS, "period_columns": 1}, id="no flag of periods"),
     ],
 )
 def test_a_source_without_its_params_asks_nothing(
-    tmp_path: Path, params: Mapping[str, str | int]
+    tmp_path: Path, params: Mapping[str, str | int | bool]
 ) -> None:
     routes = _routes(editions=CURRENT)
 

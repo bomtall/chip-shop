@@ -15,7 +15,7 @@ from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.unquoted_header import build_unquoted_header
 from fryer.clean.zipped import build_zipped
-from fryer.core.code_hash import reached_code
+from fryer.core.code_hash import ModuleRead, ReachedCode, reached_code
 from fryer.core.data_id import DataIdParts, data_id
 from fryer.core.declaration import Declaration
 from fryer.core.graph import Graph, load_graph
@@ -162,28 +162,35 @@ def test_the_parts_of_a_table_and_the_fetch_code_are_hashed() -> None:
     assert hashes.tables[SALES].environment_hash == ENVIRONMENT
 
 
-def test_a_module_that_assets_share_is_followed_once_a_call() -> None:
-    # A plan names every asset, and most share the module that fetches or
-    # builds them, so each module is read once a plan, not once an asset
+def test_a_module_that_assets_share_is_read_once_a_call() -> None:
+    # A plan names every asset, most share the module that fetches or builds
+    # them, and those modules share most of what they reach, so each module
+    # is read once a plan, not once an asset or once a module that reaches it,
+    # and each module an asset names is followed once, not once an asset.
+    # Counted by what each makes: a ModuleRead a read, a ReachedCode a follow
     graph = load_graph(directory=DATASETS)
     tables = [
         "nhs_england.ae_attendances_and_emergency_admissions",
         "nhs_england.cancelled_elective_operations",
     ]
     raws = [f"raw.{table}" for table in tables]
+    fetch = reached_code(root=SRC, entries=("fryer.fetch.http_file",))
+    build = reached_code(root=SRC, entries=(build_configured.__module__,))
 
-    with mock.patch("fryer.run.code.reached_code", wraps=reached_code) as followed:
+    with (
+        mock.patch("fryer.core.code_hash.ModuleRead", wraps=ModuleRead) as read,
+        mock.patch("fryer.core.code_hash.ReachedCode", wraps=ReachedCode) as followed,
+    ):
         hashes = code_hashes(graph=graph, code=_code(source=SRC), assets=raws + tables)
 
+    # Each reaches fryer's core, so reading each alone would read it twice
+    assert set(fetch.modules) & set(build.modules)
+    assert read.call_count == len({*fetch.modules, *build.modules})
     assert followed.call_count == len(
         {"fryer.fetch.http_file", build_configured.__module__}
     )
-    assert {hashes.fetches[raw] for raw in raws} == {
-        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
-    }
-    assert {hashes.tables[table].code_hash for table in tables} == {
-        reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
-    }
+    assert {hashes.fetches[raw] for raw in raws} == {fetch.code_hash}
+    assert {hashes.tables[table].code_hash for table in tables} == {build.code_hash}
 
 
 def test_a_later_call_reads_the_code_as_it_is_then(tmp_path: Path) -> None:
