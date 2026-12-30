@@ -83,7 +83,9 @@ source_name = "Region"
 
 # The age at the claim. Ages and sexes are not told apart before 2009, so each
 # is Total (pre-2009) then. An unknown age is spelt Unknown Age until 2019 and
-# Unknown age since 2020, and kept as one, as no quarter has both
+# Unknown age since 2020, and kept as one, as no quarter has both. With repeat
+# in the key nothing checks that, as the primary key does for the decisions: a
+# quarter that held both would have their rows numbered, not refused
 [table.columns.age]
 dtype = "str"
 source_name = "Age"

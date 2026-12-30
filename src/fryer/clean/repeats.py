@@ -11,8 +11,9 @@ if TYPE_CHECKING:
 def number_repeats(*, table: Table, rows: pl.LazyFrame) -> pl.LazyFrame:
     # Where the source repeats keys, each cleaned row is numbered among its
     # key's, from 1 in the order read, and flagged where every column of an
-    # earlier row of its key is alike, a null alike with a null. A window
-    # keeps the rows in the order read, so a row's number is its place
+    # earlier row of its key is alike, as polars compares them: a null alike
+    # with a null, a NaN with a NaN, and -0.0 with 0.0. A window keeps the
+    # rows in the order read, so a row's number is its place
     if not table.repeats_keys:
         return rows
     place = pl.int_range(1, pl.len() + 1, dtype=pl.Int64)

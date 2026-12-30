@@ -49,7 +49,10 @@ def build_zipped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
 def zipped_rows(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # Every member's rows cleaned a slice at a time, the members in name
     # order and each member's rows in its own, so a key's rows are numbered
-    # only once all of them are together
+    # only once all of them are together. Numbered, they are held in memory
+    # at once, as a window gives no row until it has read every row, which
+    # the slices otherwise avoid, so a large zip that repeats keys needs room
+    # for its whole table
     copies = _copied(
         members=members_of(source=raw.source, key=raw.key), raw=raw.path, into=raw.into
     )

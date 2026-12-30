@@ -117,6 +117,30 @@ def test_an_empty_value_is_alike_with_an_empty_value() -> None:
     ]
 
 
+def test_floats_are_alike_as_polars_compares_them() -> None:
+    # A share written two ways, two NaNs, and -0.0 and 0.0, each a pair alike
+    shares = Table.model_validate(
+        {
+            "primary_key": ["quarter"],
+            "repeats_keys": True,
+            "columns": {
+                "quarter": {"dtype": "str"},
+                "share": {"dtype": "f64", "digits": 6},
+            },
+        }
+    )
+    raw = pl.LazyFrame(
+        {
+            "quarter": ["2024 Q1"] * 6,
+            "share": ["1.5", "1.50", "NaN", "NaN", "-0.0", "0.0"],
+        }
+    )
+
+    built = clean_table(table=shares, raw=raw, key=KEY).collect()
+
+    assert built[DUPLICATE].to_list() == [False, True, False, True, False, True]
+
+
 def test_the_two_columns_follow_those_declared() -> None:
     built = clean_table(table=REPEATING, raw=_raw(rows=[NORTH]), key=KEY)
 
