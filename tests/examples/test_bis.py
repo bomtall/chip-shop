@@ -31,6 +31,12 @@ AREAS = {
     "bis.exchange_traded_derivatives": ("issue_cur", "xd_exchange"),
     "bis.global_liquidity_indicators": ("curr_denom", "borrowers_cty"),
     "bis.international_debt_securities": ("issuer_res", "issuer_nat", "issue_cur"),
+    "bis.locational_banking_statistics": (
+        "l_denom",
+        "l_parent_cty",
+        "l_rep_cty",
+        "l_cp_country",
+    ),
     "bis.long_consumer_prices": ("ref_area",),
     "bis.otc_derivatives_outstanding": OTC_AREAS,
     "bis.otc_derivatives_turnover": OTC_AREAS,
@@ -46,6 +52,7 @@ GROUPED = {
     "bis.detailed_residential_property_prices": "unit_measure",
     "bis.effective_exchange_rates": "unit_measure",
     "bis.exchange_traded_derivatives": "bis_unit",
+    "bis.locational_banking_statistics": "availability",
 }
 # No economy or currency has a code starting ZZ, so no fixture row is a real
 # series; each is named, and each note written, as no real one is
@@ -70,6 +77,10 @@ MISSING = frozenset(
         "missing_value_suppressed",
     }
 )
+# The data sets that also write NaN on some breaks in a series, most of them
+# giving the value before the break
+NO_VALUE_ON_SOME_BREAKS = frozenset({"bis.locational_banking_statistics"})
+BREAK = "break"
 
 
 def _shape(*, text: str) -> str:
@@ -154,6 +165,14 @@ def test_a_value_is_null_where_the_source_gives_none(asset: str) -> None:
     # The source writes NaN where no value can exist, on a holiday, or where
     # it withholds one, which is no value, not a broken one
     built = every_key(asset=asset)
+    status = built["obs_status"]
+    # Never null, so no status is taken for a reason a value is missing
+    missing = status.is_in(MISSING).fill_null(value=False)
+    nulls = built["obs_value"].is_null()
+    unexplained = nulls & ~missing
+    if asset in NO_VALUE_ON_SOME_BREAKS:
+        unexplained &= status.ne_missing(BREAK)
 
-    missing = built["obs_status"].is_in(MISSING).to_list()
-    assert built["obs_value"].is_null().to_list() == missing
+    assert status.null_count() == 0
+    assert not (missing & ~nulls).any()
+    assert not unexplained.any()

@@ -1,0 +1,209 @@
+name = "bis.locational_banking_statistics"
+description = "Banks' claims and liabilities across borders and at home, by the economy where the banks are, as amounts outstanding, breaks, changes and annual growth, by position, instrument, currency, parent economy, type of bank and counterparty sector and economy, quarterly, from the BIS's locational banking statistics, WS_LBS_D_PUB, one row per observation with its group's availability, in one key holding the whole series as last revised."
+licence = "BIS terms of permitted use of statistics: free to use, with the BIS cited as the source"
+attribution = "Source: Bank for International Settlements, locational banking statistics."
+
+[source]
+fetch = "sdmx_grouped_zip"
+# The whole data set as last revised, in place at one url, as one flat file of
+# SDMX-CSV: a row per observation, and a row per group of series, with no
+# frequency, period or value, holding the attributes, such as the
+# availability, that the group's observations leave empty. Each coded field
+# is written as its code and its label
+url = "https://data.bis.org/static/bulk/WS_LBS_D_PUB_csv_flat.zip"
+hosts = ["data.bis.org"]
+terms = "https://data.bis.org/help/legal#terms-of-permitted-use-of-bis-statistics"
+params = { member_prefix = "WS_LBS_D_PUB_csv_flat", member_suffix = ".csv" }
+
+# One key, all, as the file holds the whole series and a revision replaces it:
+# the probe finds the change and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row
+header_row = true
+# The dimensions, which SDMX-CSV writes before the period, and the period
+primary_key = ["freq", "l_measure", "l_position", "l_instr", "l_denom", "l_curr_type", "l_parent_cty", "l_rep_bank_type", "l_rep_cty", "l_cp_sector", "l_cp_country", "l_pos_type", "time_period"]
+
+# In the order of the source's columns, each named by its SDMX id. A coded
+# field that says what a value means is mapped, so a new frequency, unit or
+# status fails the build; an open list, such as the economies, and notes are
+# kept as written. The build carries each group row's attributes onto the
+# group's observations and drops the group rows, so a row is an observation
+
+[table.columns.structure]
+dtype = "str"
+source_name = "STRUCTURE"
+map = { dataflow = "dataflow" }
+
+# The data set and its version, so a new version, which may code its fields
+# another way, fails the build until it is read
+[table.columns.structure_id]
+dtype = "str"
+source_name = "STRUCTURE_ID"
+map = { "BIS:WS_LBS_D_PUB(1.0): Locational banking" = "bis_ws_lbs_d_pub_1_0" }
+
+# What a row does: I gives an observation, where an update could append,
+# replace or delete one
+[table.columns.action]
+dtype = "str"
+source_name = "ACTION"
+map = { I = "information" }
+
+[table.columns.freq]
+dtype = "str"
+source_name = "FREQ:Frequency"
+map = { "Q: Quarterly" = "quarterly" }
+
+# A dimension: an amount outstanding, a break in it, or a change or growth
+# the BIS works out from it
+[table.columns.l_measure]
+dtype = "str"
+source_name = "L_MEASURE:Measure"
+map = { "B: Break in stocks" = "break_in_stocks", "F: FX and break adjusted change (BIS calculated)" = "fx_and_break_adjusted_change_bis_calculated", "G: Annual growth (BIS calculated)" = "annual_growth_bis_calculated", "S: Amounts outstanding / Stocks" = "amounts_outstanding_stocks" }
+
+# A dimension: claims, or liabilities
+[table.columns.l_position]
+dtype = "str"
+source_name = "L_POSITION:Balance sheet position"
+map = { "C: Total claims" = "total_claims", "L: Total liabilities" = "total_liabilities" }
+
+# A dimension: the kind of instrument
+[table.columns.l_instr]
+dtype = "str"
+source_name = "L_INSTR:Type of instruments"
+map = { "A: All instruments" = "all_instruments", "B: Credit (loans & debt securities)" = "credit_loans_and_debt_securities", "D: Debt securities" = "debt_securities", "G: Loans and deposits" = "loans_and_deposits", "I: Derivatives and Other instruments" = "derivatives_and_other_instruments", "M: Debt securities, short-term" = "debt_securities_short_term", "U: Unallocated by instrument" = "unallocated_by_instrument" }
+
+# The currency the positions are in, or a group of them, an open list, kept
+# as written
+[table.columns.l_denom]
+dtype = "str"
+source_name = "L_DENOM:Currency denomination"
+
+# A dimension: the reporting economy's own currency, others, or every one. A
+# note after a label, as (ie currency of bank location country), or a sum,
+# as (=D+F+U), says the label again, so is left out
+[table.columns.l_curr_type]
+dtype = "str"
+source_name = "L_CURR_TYPE:Currency type of reporting country"
+map = { "A: All currencies (=D+F+U)" = "all_currencies", "D: Domestic currency (ie currency of bank location country)" = "domestic_currency", "F: Foreign currency (ie currencies foreign to bank location country)" = "foreign_currency", "U: Unclassified currency" = "unclassified_currency" }
+
+# The economy where the reporting banks are headquartered, or all of them, an
+# open list, kept as written
+[table.columns.l_parent_cty]
+dtype = "str"
+source_name = "L_PARENT_CTY:Parent country"
+
+# A dimension: which banks report. The list after all of them says the label
+# again, so is left out
+[table.columns.l_rep_bank_type]
+dtype = "str"
+source_name = "L_REP_BANK_TYPE:Type of reporting institutions"
+map = { "A: All reporting banks/institutions (domestic, foreign, consortium and unclassified)" = "all_reporting_banks_institutions", "B: Foreign branches" = "foreign_branches", "D: Domestic banks" = "domestic_banks", "S: Foreign subsidiaries" = "foreign_subsidiaries" }
+
+# The economy where the reporting banks are, or all of them, an open list,
+# kept as written
+[table.columns.l_rep_cty]
+dtype = "str"
+source_name = "L_REP_CTY:Reporting country"
+
+# A dimension: the counterparty's sector
+[table.columns.l_cp_sector]
+dtype = "str"
+source_name = "L_CP_SECTOR:Counterparty sector"
+map = { "A: All sectors" = "all_sectors", "B: Banks, total" = "banks_total", "C: Non-financial corporations" = "non_financial_corporations", "F: Non-bank financial institutions" = "non_bank_financial_institutions", "G: General government" = "general_government", "H: Households and NPISHs" = "households_and_npishs", "I: Banks, related offices" = "banks_related_offices", "K: Unallocated non-financial sectors" = "unallocated_non_financial_sectors", "M: Banks, central banks" = "banks_central_banks", "N: Non-banks, total" = "non_banks_total", "P: Non-financial sectors" = "non_financial_sectors", "U: Unallocated by sector" = "unallocated_by_sector", "X: Residual by sector" = "residual_by_sector" }
+
+# The counterparty's economy, or a group of them, an open list, kept as
+# written
+[table.columns.l_cp_country]
+dtype = "str"
+source_name = "L_CP_COUNTRY:Counterparty country"
+
+# A dimension: across borders, at home, or both
+[table.columns.l_pos_type]
+dtype = "str"
+source_name = "L_POS_TYPE:Position type"
+map = { "A: All" = "all", "N: Cross-border" = "cross_border", "R: Local" = "local", "U: Unallocated" = "unallocated" }
+
+# As the source writes it, as 2024-Q2, which no time format reads
+[table.columns.time_period]
+dtype = "str"
+source_name = "TIME_PERIOD:Time period or range"
+
+# Millions of US dollars, as unit_measure and unit_mult say, but for annual
+# growth, which is per cent though its unit says otherwise, and runs to a
+# hundred billion either way, a change on a near-empty position. So the unit
+# varies with the measure, and a bound is of the whole column, as a
+# declaration has no way to bound one measure's values alone. NaN where the
+# status says the value cannot exist or is suppressed, and on some breaks.
+# The source writes at most 13 significant digits, which 15 hold exactly. The
+# bounds hold every value since 1977; the floor and the ceiling are growth's,
+# and the median is of the measures together, and they catch the column
+# written a hundredfold either way, though not one measure's series alone
+[table.columns.obs_value]
+dtype = "f64"
+source_name = "OBS_VALUE:Observation Value"
+nulls = ["NaN"]
+digits = 15
+bounds = { minimum = [-1e12, 0], maximum = [1e8, 1e12], median = [0.4, 40] }
+
+# The decimals a value is shown to, which says nothing of what it means.
+# Written on the group row and on each observation alike, as the build
+# requires of a field both give
+[table.columns.decimals]
+dtype = "str"
+source_name = "DECIMALS:Decimals"
+
+[table.columns.unit_measure]
+dtype = "str"
+source_name = "UNIT_MEASURE:Unit of measure"
+map = { "USD: US dollar" = "us_dollar" }
+
+[table.columns.unit_mult]
+dtype = "str"
+source_name = "UNIT_MULT:Unit Multiplier"
+map = { "6: Millions" = "millions" }
+
+[table.columns.time_format]
+dtype = "str"
+source_name = "TIME_FORMAT:Time Format"
+
+[table.columns.collection]
+dtype = "str"
+source_name = "COLLECTION:Collection Indicator"
+map = { "E: End of period" = "end_of_period", "S: Summed through period" = "summed_through_period", "V: Other" = "other" }
+
+# Who may see the series
+[table.columns.org_visibility]
+dtype = "str"
+source_name = "ORG_VISIBILITY:Organisation visibility"
+map = { "E: Public" = "public" }
+
+# Given by the group row alone
+[table.columns.availability]
+dtype = "str"
+source_name = "AVAILABILITY:Availability"
+map = { "K: Free, last value not to be published prior to embargo date" = "free_last_value_not_to_be_published_prior_to_embargo_date" }
+
+[table.columns.title_grp]
+dtype = "str"
+source_name = "TITLE_GRP:Title"
+
+[table.columns.obs_status]
+dtype = "str"
+source_name = "OBS_STATUS:Observation Status"
+map = { "A: Normal value" = "normal_value", "B: Break" = "break", "M: Missing value; data cannot exist" = "missing_value_data_cannot_exist", "Q: Missing value; suppressed" = "missing_value_suppressed" }
+
+[table.columns.obs_conf]
+dtype = "str"
+source_name = "OBS_CONF:Observation confidentiality"
+map = { "F: Free" = "free" }
+
+# The value before a break in the series, where there is one
+[table.columns.obs_pre_break]
+dtype = "f64"
+source_name = "OBS_PRE_BREAK:Pre-Break Observation"
+nulls = ["NaN"]
+digits = 15

@@ -78,6 +78,16 @@ def test_a_group_gives_its_attributes_to_its_series_of_each_frequency(
     }
 
 
+def test_the_observations_are_kept_in_their_order(tmp_path: Path) -> None:
+    # Enough of them that polars would otherwise give them in another order
+    periods = [f"{1800 + month // 12}-{month % 12 + 1:02}" for month in range(3_000)]
+    rows = "".join(f"M,ZZA,{period},101.5,,A\n" for period in reversed(periods))
+
+    built = _built(rows=GROUP + rows, tmp_path=tmp_path)
+
+    assert built["time_period"].to_list() == periods[::-1]
+
+
 def test_a_group_row_written_again_alike_is_one_group(tmp_path: Path) -> None:
     # As a source that writes a group's row once for each series in it does
     built = _built(rows=GROUP + MONTHLY + GROUP + DAILY, tmp_path=tmp_path)
