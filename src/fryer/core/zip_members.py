@@ -28,10 +28,12 @@ ADDED = (MEMBER, ROW)
 # many small members, cannot fill the disk it is read onto. Far above most
 # sources' keys: a month of police crime is 44 members and about 120 MB. The
 # largest, BIS's locational banking statistics, is one member of 18.1 GB, so
-# the members may hold as much as one download may be, 32 GiB, which the disk
-# a run writes to must already have room for. Not read from the policy, which
-# limits the bytes fetched, not those a zip unpacks to, and which a build
-# would then reach, so its code hash would move with how fetches are paced
+# the members may hold as much as one download may be, 32 GiB. The 50 GB a
+# run checks is free as it starts, unless told otherwise, covers that key's
+# build, not one near both limits, whose download, members and table copied
+# out may need more. Not read from the policy, which limits the bytes
+# fetched, not those a zip unpacks to, and which a build would then reach, so
+# its code hash would move with how fetches are paced
 MOST_MEMBERS = 1_000
 MOST_BYTES = 32 * 2**30
 # What the standard library reads with nothing added
