@@ -1,0 +1,86 @@
+name = "nhs_england.mixed_sex_accommodation_time_series"
+description = "Breaches of the guidance on mixed-sex sleeping accommodation in England each month since December 2010, with the finished consultant episodes of the same month a year before and the breaches per 1,000 of them, from NHS England's mixed-sex accommodation time series; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Mixed-Sex Accommodation Breaches. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each upload of the series is under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of the series holds the table, its header in row 15
+# from column B, below the title, the period and the source's other notes;
+# the notes the header's superscripts point to are on a sheet of their own
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "MSA Time Series", header = "B15" }
+
+# One key, all, as the series is published whole, each month's upload a month
+# longer, under a new name whose link replaces the last. The new upload is
+# found at its new url, which the probe sees moved, so the key is fetched and
+# built again whole: an older upload is kept only as a version of the key, in
+# its history, not apart from it
+[keys]
+kind = "newest"
+# The work area's data page, from the statistics site's REST API, as the
+# monthly files by site are read: the series' file is its link of Mixed-Sex
+# Accommodation Timeseries, to a spreadsheet, so each month's workbook and
+# each year's CSV file beside it are passed over. The name says no period, so
+# a second file so named fails the listing. The series starts where the
+# newest file does, now with December 2010, when the breaches were first
+# collected
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39775&_fields=link,content", media_type = "application/json", names = ["Mixed-Sex Accommodation Timeseries"], suffix = ".xlsx" }
+
+[table]
+# The sheet names its columns in its header row, each with the notes that
+# define it as superscripts, so a release that numbers its notes otherwise
+# fails the build
+header_row = true
+# A row a month
+primary_key = ["year", "month"]
+
+# In the order of the source's columns
+
+# The financial year the month is in, as 2026/27, so January to March are in
+# the year that started the April before
+[table.columns.year]
+dtype = "str"
+source_name = "Year"
+
+# The month's name, as October
+[table.columns.month]
+dtype = "str"
+source_name = "Period"
+
+# The collection was suspended from March 2020 to September 2021, for
+# COVID-19, and the source writes N/A in each of those months, read as null,
+# as it does in the two columns after
+
+# Occurrences of unjustified mixing in sleeping accommodation in the month:
+# from 110, in June 2014, to 11,802, in December 2010, the month the
+# breaches were first collected, so the bounds catch a count below nought or
+# a series in thousands
+[table.columns.breaches]
+dtype = "i64"
+source_name = "MSA Breaches¹,²"
+nulls = ["N/A"]
+bounds = { minimum = [0, 1_000], maximum = [1_000, 100_000] }
+
+# The finished consultant episodes of the same month a year before, from
+# Hospital Episode Statistics, which the breach rate divides by: from
+# 1,340,187, in February 2011, to 1,984,081, in October 2025
+[table.columns.finished_consultant_episodes]
+dtype = "i64"
+source_name = "Finished Consultant Episodes³ (from previous year⁴,⁵)"
+nulls = ["N/A"]
+bounds = { minimum = [100_000, 1_500_000], maximum = [1_500_000, 10_000_000] }
+
+# The breaches per 1,000 finished consultant episodes, written to as many
+# decimals as a double holds, so hashed to 15 significant digits: from 0.078,
+# in June 2014, to 8.41, in December 2010, so the bounds catch a rate per 100
+# or per 100,000
+[table.columns.breach_rate]
+dtype = "f64"
+source_name = "Breach Rate⁴,⁵"
+digits = 15
+nulls = ["N/A"]
+bounds = { minimum = [0, 1], maximum = [1, 100] }

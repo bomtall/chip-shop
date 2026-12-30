@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="49" uniqueCount="49">
+<si><t>Title:</t></si>
+<si><t>Mixed-Sex Accommodation</t></si>
+<si><t>Summary:</t></si>
+<si><t>Breaches of mixed sex accommodation guidance</t></si>
+<si><t>Period:</t></si>
+<si><t>December 2010 to October 2026</t></si>
+<si><t>Sources:</t></si>
+<si><t>MSA, collected via SDCS, NHS England</t></si>
+<si><t>Hospital Episode Statistics (HES) (FCE data)</t></si>
+<si><t>Basis:</t></si>
+<si><t>Commissioner</t></si>
+<si><t>Published:</t></si>
+<si><t>10th December 2026</t></si>
+<si><t>Revised:</t></si>
+<si><t>-</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>England Level Data</t></si>
+<si><t>Year</t></si>
+<si><t>Period</t></si>
+<si><t>MSA Breaches¹,²</t></si>
+<si><t>Finished Consultant Episodes³&#10;(from previous year⁴,⁵)</t></si>
+<si><t>Breach Rate⁴,⁵</t></si>
+<si><t>2010/11</t></si>
+<si><t>December</t></si>
+<si><t>January</t></si>
+<si><t>February</t></si>
+<si><t>March</t></si>
+<si><t>2014/15</t></si>
+<si><t>June</t></si>
+<si><t>2019/20</t></si>
+<si><t>N/A</t></si>
+<si><t>2020/21</t></si>
+<si><t>April</t></si>
+<si><t>2021/22</t></si>
+<si><t>September</t></si>
+<si><t>October</t></si>
+<si><t>2026/27</t></si>
+<si><t>May</t></si>
+<si><t>July</t></si>
+<si><t>August</t></si>
+<si><t>Notes:</t></si>
+<si><t>See separate tab</t></si>
+<si><t>Time Series Notes</t></si>
+<si><t>1. Breaches were first collected in December 2010, and were mandatory for every NHS provider from April 2011.</t></si>
+<si><t>2. The collection was suspended from March 2020 to September 2021 inclusive, due to COVID-19.</t></si>
+<si><t>MSA Breaches¹,³</t></si>
+</sst>

@@ -1,0 +1,89 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's
+# fixture and zipped, as an XLSX file is; a file is the download as it is. It
+# is caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_sheet_renamed"
+key = "all"
+# COVID vaccination by region ICBs, so no sheet is named as the source declares
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "the_count_headed_otherwise"
+key = "all"
+# Number of vaccinations, so its header names no column
+build_error = "Number of COVID vaccinations not in the table"
+
+[[variants]]
+name = "an_error_in_a_count"
+key = "all"
+build_error = "1 cells of sheet COVID vaccination by region ICB, the first E14, hold an error"
+
+# The table
+
+[[variants]]
+name = "an_icb_listed_twice"
+key = "all"
+# A row more than the 44 of England, the regions and the ICBs
+caught_by = [
+    { validator = "primary_key_unique" },
+    { validator = "row_count_bounds" },
+]
+
+[[variants]]
+name = "a_blank_row_between_regions"
+key = "all"
+# The table ends at the blank row, so holds England and the first region
+# with its ICBs alone, its least and its most still within their bounds
+caught_by = [{ validator = "row_count_bounds" }]
+
+[[variants]]
+name = "englands_row_dropped"
+key = "all"
+caught_by = [
+    { validator = "row_count_bounds" },
+    { validator = "distinct_count", column_name = "organisation_type" },
+]
+
+[[variants]]
+name = "an_icb_without_its_code"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "vaccinations" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Written as whole thousands, which an i64 column reads
+caught_by = [{ validator = "maximum", column_name = "vaccinations" }]
