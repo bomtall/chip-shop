@@ -450,11 +450,23 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build() -> None:
     assert hashes.tables[ae].code_hash == (
         reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
     )
-    for entry in ("fryer.fetch.http_file", build_configured.__module__):
+    # Nor how the names of its files are read and checked, as of financial
+    # years, nor its workbooks' build
+    listing = {
+        "fryer.fetch.listing",
+        "fryer.fetch.wordpress_pages",
+        "fryer.fetch.html_links",
+        "fryer.fetch.released",
+        "fryer.core.release_names",
+        "fryer.core.load",
+    }
+    for entry in (
+        "fryer.fetch.http_file",
+        build_configured.__module__,
+        build_spreadsheet.__module__,
+    ):
         reached = reached_code(root=SRC, entries=(entry,)).modules
-        assert not {"fryer.fetch.wordpress_pages", "fryer.fetch.html_links"} & set(
-            reached
-        )
+        assert not listing & set(reached), entry
 
 
 def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:

@@ -1,0 +1,13 @@
+org_code,org_name,icb_name,region,operated_by,org_type,number_of_vte_assessed_admissions,total_admissions,percentage_of_admitted_patients_risk_assessed_for_vte,operational_standard_met,date
+0A1,FIXTURE North Hospitals NHS Foundation Trust,NHS FIXTURE North Integrated Care Board,FIXTURE North,NA,NHS acute care provider,32446,34896,0.9298,no,2026-07-01
+0A1,FIXTURE North Hospitals NHS Foundation Trust,NHS FIXTURE North Integrated Care Board,FIXTURE North,NA,NHS acute care provider,33237,35580,0.9341,no,01/08/2026
+0A1,FIXTURE North Hospitals NHS Foundation Trust,NHS FIXTURE North Integrated Care Board,FIXTURE North,NA,NHS acute care provider,34028,36264,0.9383,no,2026-09-01
+0C3,FIXTURE Valley NHS Trust,NHS FIXTURE North Integrated Care Board,FIXTURE North,NA,NHS acute care provider,8129,8266,0.9834,yes,2026-07-01
+0C3,FIXTURE Valley NHS Trust,NHS FIXTURE North Integrated Care Board,FIXTURE North,NA,NHS acute care provider,8327,8428,0.988,yes,2026-08-01
+0C3,FIXTURE Valley NHS Trust,NHS FIXTURE North Integrated Care Board,FIXTURE North,NA,NHS acute care provider,8525,8590,0.9924,yes,2026-09-01
+0D4E5,"FIXTURE Private Hospital, Northtown",NHS FIXTURE South Integrated Care Board,FIXTURE South,FIXTURE Healthcare Limited,Independent provider,560,624,0.8974,no,2026-07-01
+0D4E5,"FIXTURE Private Hospital, Northtown",NHS FIXTURE South Integrated Care Board,FIXTURE South,FIXTURE Healthcare Limited,Independent provider,573,636,0.9009,no,2026-08-01
+0D4E5,"FIXTURE Private Hospital, Northtown",NHS FIXTURE South Integrated Care Board,FIXTURE South,FIXTURE Healthcare Limited,Independent provider,586,648,0.9043,no,2026-09-01
+0E5F6,FIXTURE Treatment Centre,"NHS FIXTURE, Coast and Downs Integrated Care Board",FIXTURE South,NA,Independent provider,0,41,0,no,2026-07-01
+0E5F6,FIXTURE Treatment Centre,"NHS FIXTURE, Coast and Downs Integrated Care Board",FIXTURE South,NA,Independent provider,0,41,0,no,2026-08-01
+0E5F6,FIXTURE Treatment Centre,"NHS FIXTURE, Coast and Downs Integrated Care Board",FIXTURE South,NA,Independent provider,0,41,0,no,2026-09-01

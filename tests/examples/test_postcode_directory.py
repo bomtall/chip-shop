@@ -20,7 +20,6 @@ from fryer.core.declaration import (
 from fryer.core.frozen import FrozenModel
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
-from fryer.fetch.listing import offered as listing_offers
 from fryer.run.build import configured
 from tests.derive.regions import ENGLAND
 from tests.examples.golden import (
@@ -34,6 +33,7 @@ from tests.examples.golden import (
     declared_table,
     every_key,
     fixtures,
+    listing_offered,
     offered,
     read_golden,
 )
@@ -388,7 +388,7 @@ def test_a_change_to_one_field_of_the_fixture_changes_its_hash(
 def test_the_listing_offers_each_release_from_the_start_at_its_item() -> None:
     # Not the user guides, nor the releases before the start, whether named
     # with _UK.zip or otherwise
-    found = listing_offers(
+    found = listing_offered(
         text=(EXAMPLES / ASSET / LISTING).read_text(encoding="utf-8"),
         source=_source(),
         keys=_keys(),
@@ -423,7 +423,7 @@ def test_a_new_release_in_the_search_is_a_new_key_without_a_code_change() -> Non
     }
     graph = load_graph(directory=DATASETS)
 
-    found = listing_offers(text=json.dumps(later), source=_source(), keys=_keys())
+    found = listing_offered(text=json.dumps(later), source=_source(), keys=_keys())
     keys = expected_keys(
         graph=graph,
         clock=FrozenClock(at=AFTER_EVERY_KEY),
