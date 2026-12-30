@@ -32,7 +32,7 @@ def _members(*, data: bytes) -> Check:
 
 
 def _field_count(*, data: bytes, fields: int | None) -> Check:
-    return RawZipFieldCount(members=STREETS, fields=fields).check(
+    return RawZipFieldCount(members=STREETS, fields=fields, header=None).check(
         subject=raw_subject_of(data=data, previous_size=None)
     )
 
@@ -188,3 +188,62 @@ def test_members_that_are_not_csv_fail(data: bytes, found: str) -> None:
     assert check.measured is not None
     assert check.measured.startswith("not readable as CSV: ")
     assert found in check.measured
+
+
+# A member whose header leaves a label holding commas unquoted, as BIS's debt
+# securities statistics write theirs: read as CSV, it is four fields wide over
+# rows of three
+UNQUOTED = "ID,STO:Stocks, Transactions,PLACE"
+UNQUOTED_ROWS = b'1,"F: Flows, net",Example Street\n2,LE: Stocks,Sample Road\n'
+
+
+def _header_count(*, rows: bytes) -> Check:
+    return RawZipFieldCount(members=STREETS, fields=3, header=UNQUOTED).check(
+        subject=raw_subject_of(
+            data=deflated(members={STREET: rows, OTHER_STREET: rows}),
+            previous_size=None,
+        )
+    )
+
+
+def test_members_that_start_with_their_header_as_written_are_judged_after_it() -> None:
+    assert _header_count(rows=f"{UNQUOTED}\n".encode() + UNQUOTED_ROWS) == Check(
+        validator=ValidatorName.RAW_ZIP_FIELD_COUNT,
+        column_name=None,
+        passed=True,
+        measured="0",
+        expected=(
+            "every member starts with its declared header, as written, and every"
+            " row after it has 3 fields"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("rows", "other"),
+    [
+        pytest.param(
+            b'ID,"STO:Stocks, Transactions",PLACE\n' + UNQUOTED_ROWS,
+            2,
+            id="the header quoted",
+        ),
+        pytest.param(
+            b"PLACE,STO:Stocks, Transactions,ID\n" + UNQUOTED_ROWS,
+            2,
+            id="two columns in each other's place",
+        ),
+        pytest.param(
+            f"{UNQUOTED}\n".encode() + UNQUOTED_ROWS + b"3,LE: Stocks\n",
+            2,
+            id="a row cut short",
+        ),
+    ],
+)
+def test_a_header_written_otherwise_or_a_row_of_another_width_fails(
+    rows: bytes, other: int
+) -> None:
+    # Counted in each of the two members
+    check = _header_count(rows=rows)
+
+    assert not check.passed
+    assert check.measured == str(other)

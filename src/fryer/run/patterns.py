@@ -9,6 +9,7 @@ from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
+from fryer.clean.unquoted_header import build_unquoted_header
 from fryer.clean.zipped import build_zipped
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.fetch import (
@@ -131,5 +132,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
         fetch=govuk_spreadsheet.fetch,
         probe=govuk_spreadsheet.probe,
         build=build_spreadsheet,
+    ),
+    # One zip, fetched and asked after as for http_zip, whose members' header
+    # is checked as written and whose rows are read by position
+    FetchPattern.UNQUOTED_HEADER_ZIP: Pattern(
+        fetch=http_zip.fetch, probe=http_file.probe, build=build_unquoted_header
     ),
 }

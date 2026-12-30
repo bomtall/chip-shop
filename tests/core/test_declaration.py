@@ -1196,6 +1196,49 @@ def test_a_table_its_own_build_makes_may_hold_a_shape_of_any_pattern(
     assert declaration.table.shapes() == ["outline"]
 
 
+# A zip whose members' header row is read as written, not as CSV
+UNQUOTED = MINIMAL.replace(
+    'fetch = "http_file"\n',
+    'fetch = "unquoted_header_zip"\n'
+    'params = { member_prefix = "{key}/", member_suffix = ".csv" }\n',
+    1,
+).replace("[table]\n", "[table]\nheader_row = true\n", 1)
+
+
+def test_a_zip_whose_header_is_read_as_written_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=UNQUOTED)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.header_row
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param("header_row = true\n", "", id="no header row"),
+        pytest.param(
+            "header_row = true\n",
+            "header_row = true\nquotes_empty_fields = true\n",
+            id="quoted empty fields",
+        ),
+    ],
+)
+def test_a_zip_whose_header_is_read_as_written_needs_one_and_unquoted_empties(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    assert old in UNQUOTED
+    text = UNQUOTED.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert (
+        "table: unquoted_header_zip reads a header row as written, and fields that"
+        " leave an empty one unquoted, so header_row is true and"
+        " quotes_empty_fields false"
+    ) in _problems(path=path)
+
+
 def test_a_table_on_a_sheet_loads(tmp_path: Path) -> None:
     declaration = load_declaration(
         path=write_declaration(
