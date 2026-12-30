@@ -1,14 +1,14 @@
 from dataclasses import dataclass
-from itertools import pairwise
 from operator import attrgetter
 from typing import TYPE_CHECKING
 
 from fryer.core.period import key_of
 from fryer.core.publications import publication_key
+from fryer.core.wordpress_fields import PUBLISHED_FIELD
 from fryer.fetch.errors import FetchError
 from fryer.fetch.wordpress_pages import (
-    PUBLISHED_FIELD,
     linked,
+    refuse_doubles,
     refuse_gaps,
     refuse_one_file_for_many,
 )
@@ -20,10 +20,15 @@ if TYPE_CHECKING:
     from fryer.core.period import Step
     from fryer.fetch.wordpress_pages import LinkedFile
 
+# What a revision's link says after its name, as VTE risk assessment
+# 2025-26: Quarter 1 (revised 2026-02-12) (CSV, 165KB), read in any case
+REVISED = "revised"
+
 
 @dataclass(frozen=True, kw_only=True)
-class _Published:
-    # A file of a period, and when the first page linking to it was published
+class _Revision:
+    # A revision of a period, and when the first page linking to it was
+    # published
     period: int
     url: str
     published: datetime
@@ -36,76 +41,91 @@ def publications_offered(
 
     For a source that republishes a period's file on a page of its own,
     beside the page it supersedes, as NHS England revises each quarter of VTE
-    risk assessment: a link is a period's file as files_offered reads one, but
-    a period may have several. They are ordered by when the page first
-    linking to each was published, which the answer gives as each page's
-    date_gmt: the first is keyed by the period, as 2025-Q3, and each later
-    one, a revision, by the period and the day, as
-    2025-Q3-revised-2026-02-12, so a revision is a new key, and the keys of
-    the files held stay theirs. Which of two files is the later is not for a
-    run to guess, so two of one period published at one time, as two linked
-    on one page are, fail the listing, as do two revisions of a period
-    published on one day, whose keys would be one, a file linked for two
-    periods, and a page that does not say when it was published. Every period
-    from the start to the newest must have a file, as for files_offered.
+    risk assessment, and says so in the link: a link is a period's file as
+    files_offered reads one, and a revision where its text, after what its
+    name reads, says revised. A period's first file is keyed by the period,
+    as 2025-Q3, and each revision by the period and the day the page first
+    linking to it was published, its date_gmt, as
+    2025-Q3-revised-2026-02-12. So each key is held to a file by what its link
+    says, never by its place among the files listed, and a page taken down or
+    dated anew moves no key to another file. Which file is a key's is not for
+    a run to guess, so as for files_offered, a period with two first files,
+    as when a new period's page names its file as the last's, fails the
+    listing, and so does a period with a revision but no first file, as when
+    the first file's page is taken down; two revisions of a period on one
+    day, whose keys would be one, a file linked as two keys, and a revision's
+    page that does not say when it was published fail it too. Every period
+    from the start to the newest must have a first file.
     """
-    files: dict[str, _Published] = {}
+    firsts: dict[int, str] = {}
+    revisions: dict[str, _Revision] = {}
     for file in linked(text=text, listing=listing, step=step, asked=asked):
-        dated = _dated(file=file, asked=asked)
-        seen = files.get(file.url, dated)
+        if REVISED not in file.after.casefold():
+            refuse_doubles(found=firsts, file=file, listing=listing, step=step)
+            firsts[file.period] = file.url
+            continue
+        revision = _revision(file=file, asked=asked)
+        seen = revisions.get(file.url, revision)
         refuse_one_file_for_many(
-            periods=(seen.period, dated.period),
+            keys=[key_of(step=step, period=each.period) for each in (seen, revision)],
             url=file.url,
             listing=listing,
-            step=step,
         )
-        # A file linked again on a later page was published with the first
-        files[file.url] = min(seen, dated, key=attrgetter("published"))
-    periods = {each.period for each in files.values()}
-    refuse_gaps(periods=periods, listing=listing, step=step)
-    offered: dict[Key, str] = {}
-    for period in periods:
-        offered |= _keyed(
-            files=[each for each in files.values() if each.period == period],
+        # A revision linked again on a later page was published with the first
+        revisions[file.url] = min(seen, revision, key=attrgetter("published"))
+    _refuse_unrevisable(firsts=firsts, revisions=revisions, listing=listing, step=step)
+    refuse_gaps(periods=firsts.keys(), listing=listing, step=step)
+    offered = {key_of(step=step, period=period): url for period, url in firsts.items()}
+    for revision in sorted(revisions.values(), key=attrgetter("published")):
+        key = publication_key(
+            period=key_of(step=step, period=revision.period),
+            revised_on=revision.published.date(),
+        )
+        if key in offered:
+            msg = (
+                f"{listing.url} links to more than one revision for {key}:"
+                f" {offered[key]} and {revision.url}"
+            )
+            raise FetchError(msg)
+        refuse_one_file_for_many(
+            keys=[key, *(each for each, url in offered.items() if url == revision.url)],
+            url=revision.url,
             listing=listing,
-            step=step,
         )
+        offered[key] = revision.url
     return dict(sorted(offered.items()))
 
 
-def _dated(*, file: LinkedFile, asked: str) -> _Published:
+def _revision(*, file: LinkedFile, asked: str) -> _Revision:
     if file.published is None:
         msg = (
             f"{asked} answered with a page without its {PUBLISHED_FIELD}, which"
-            " tells a period's files apart"
+            " dates the revision it links to"
         )
         raise FetchError(msg)
-    return _Published(period=file.period, url=file.url, published=file.published)
+    return _Revision(period=file.period, url=file.url, published=file.published)
 
 
-def _keyed(
-    *, files: list[_Published], listing: PageListing, step: Step
-) -> dict[Key, str]:
-    # One period's files, the first keyed by the period and each revision by
-    # the day it was published
-    ordered = sorted(files, key=attrgetter("published"))
-    period = key_of(step=step, period=ordered[0].period)
-    keyed = {period: ordered[0].url}
-    for earlier, later in pairwise(ordered):
-        if later.published == earlier.published:
-            msg = (
-                f"{listing.url} links to more than one file for {period}, each"
-                f" published at {later.published.isoformat()}, so neither is the"
-                f" later: {earlier.url} and {later.url}"
-            )
-            raise FetchError(msg)
-        key = publication_key(period=period, revised_on=later.published.date())
-        if key in keyed:
-            msg = (
-                f"{listing.url} links to more than one revision of {period}"
-                f" published on {later.published.date()}, whose keys would be one:"
-                f" {keyed[key]} and {later.url}"
-            )
-            raise FetchError(msg)
-        keyed[key] = later.url
-    return keyed
+def _refuse_unrevisable(
+    *,
+    firsts: dict[int, str],
+    revisions: dict[str, _Revision],
+    listing: PageListing,
+    step: Step,
+) -> None:
+    # A revision is of a first file, so one alone is not taken for its
+    # period's, as when the first file's page is taken down: the key held of
+    # it would move to the revision
+    alone = sorted(
+        {
+            key_of(step=step, period=each.period)
+            for each in revisions.values()
+            if each.period not in firsts
+        }
+    )
+    if alone:
+        msg = (
+            f"{listing.url} links to a revision of {', '.join(alone)}, but to no"
+            " first file of it, which its key holds"
+        )
+        raise FetchError(msg)

@@ -7,9 +7,9 @@ from fryer.clean.headed import scan_headed_csv
 from fryer.clean.headerless import scan_headerless_csv
 from fryer.clean.table import clean_table
 from fryer.core.publications import (
-    ADDED,
-    PERIOD,
-    REVISED_ON,
+    FROM_KEY,
+    KEY_PERIOD,
+    KEY_REVISED_ON,
     PublicationError,
     file_fields,
     publication_of,
@@ -34,8 +34,8 @@ def build_publications(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     read = _scanned(table=table, raw=raw)
     revised_on = publication.revised_on
     said = {
-        PERIOD: publication.first_day.isoformat(),
-        REVISED_ON: None if revised_on is None else revised_on.isoformat(),
+        KEY_PERIOD: publication.first_day.isoformat(),
+        KEY_REVISED_ON: None if revised_on is None else revised_on.isoformat(),
     }
     declared = table.source_names_in(key=raw.key).values()
     added = read.with_columns(
@@ -54,7 +54,7 @@ def _scanned(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     headed = scan_headed_csv(
         path=raw.path, quotes_empty_fields=table.quotes_empty_fields
     )
-    clashing = [each for each in ADDED if each in headed.collect_schema().names()]
+    clashing = [each for each in FROM_KEY if each in headed.collect_schema().names()]
     if clashing:
         msg = f"the file has a column {', '.join(clashing)}, a name the reader adds"
         raise CleanError(msg)

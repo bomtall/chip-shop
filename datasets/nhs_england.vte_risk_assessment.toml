@@ -16,11 +16,12 @@ params = { media_type = "application/octet-stream" }
 
 # A key is a quarter's first file, keyed by the quarter, of the calendar, as
 # 2026-Q3 for July to September 2026, the second quarter of 2026-27, as no
-# key is written as a financial quarter; or a revision of it, keyed by the
-# quarter and the day its page was published, as 2025-Q3-revised-2026-02-12.
-# NHS England revises the two newest quarters every six months, each on a
-# page of its own, and keeps the page it supersedes, so every file is kept,
-# and derived.vte_risk_assessment_latest holds each quarter's published last
+# key is written as a financial quarter; or a revision of it, whose link says
+# revised, keyed by the quarter and the day its page was published, as
+# 2025-Q3-revised-2026-02-12. NHS England revises the two newest quarters
+# every six months, each on a page of its own, and keeps the page it
+# supersedes, so every file is kept, and derived.vte_risk_assessment_latest
+# holds each quarter's published last
 [keys]
 kind = "discovered"
 step = "quarter"
@@ -28,8 +29,9 @@ step = "quarter"
 # API, each asked for its id alone, as its own links are not read, then the
 # pages under all of them at once, a page a file, with their links, html and
 # when each was published. A quarter's file is its link of VTE risk
-# assessment, the financial year and the quarter, to a CSV, whether revised
-# or not; the figures are passed over. The start is the first quarter of
+# assessment, the financial year and the quarter, to a CSV, and a revision
+# where the link then says revised, as (revised 2026-02-12); the figures are
+# passed over. The start is the first quarter of
 # 2025-26, as each of 2024-25's eleven files is laid out otherwise: none
 # before August 2025 says whether the standard was met, and the first of its
 # first two quarters give neither the ICB nor the operator, in another

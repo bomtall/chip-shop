@@ -371,15 +371,17 @@ def test_files_on_the_pages_children_are_found_in_two_requests(
 def test_a_source_of_publications_finds_every_file_of_a_quarter(
     tmp_path: Path,
 ) -> None:
-    # Its pattern keys a revision apart from the quarter's first file, by the
-    # day its page was published, where any other source's listing refuses it
-    first, revised = (
-        {**_quarter(year="2026-27", quarter=1, name=name), "date_gmt": published}
-        for name, published in (
-            ("q1-y2.csv", "2026-09-10T08:30:52"),
-            ("q1-revised.csv", "2027-02-11T09:30:05"),
-        )
-    )
+    # Its pattern keys a revision, which its link says it is, apart from the
+    # quarter's first file, by the day its page was published, where any
+    # other source's listing refuses it
+    first = _quarter(year="2026-27", quarter=1, name="q1-y2.csv")
+    page = _quarter(year="2026-27", quarter=1, name="q1-revised.csv")
+    html = json.dumps(page["content"]).replace(" (CSV)", " (revised 2027-02-11) (CSV)")
+    revised = {
+        **page,
+        "date_gmt": "2027-02-11T09:30:05",
+        "content": json.loads(html),
+    }
     routes = _year_pages(years=[{"id": 32}, {"id": 31}], quarters=[revised, first])
     sleep = sleeper()
 

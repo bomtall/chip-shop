@@ -853,14 +853,27 @@ source_name = "key_revised_on"
 """
 
 
+# A listing of pages asked for some of their fields, with or without the day
+# each was published
+PARTLY = "pages?parent=7&_fields=link,content"
+DATED = f"{PARTLY},date_gmt"
+
+
 def _publications(*, text: str) -> str:
     return text.replace('fetch = "http_file"', 'fetch = "http_publications"', 1)
 
 
+@pytest.mark.parametrize(
+    "url",
+    ["pages?parent=7", DATED, "pages?parent=7&_fields=id"],
+    ids=["every field", "its fields with its date", "its parents"],
+)
 def test_a_source_of_publications_loads_with_a_listing_of_pages(
-    tmp_path: Path,
+    tmp_path: Path, url: str
 ) -> None:
-    text = _publications(text=_pages()) + REVISED_ON
+    # A listing of parents asks for their children's dates itself
+    pages = _pages(replace=("pages?parent=7", url))
+    text = _publications(text=pages) + REVISED_ON
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     declaration = load_declaration(path=path)
@@ -877,9 +890,17 @@ def test_a_source_of_publications_loads_with_a_listing_of_pages(
         (
             _publications(text=MINIMAL) + REVISED_ON,
             (
-                "keys: http_publications keys each file by when the page linking"
-                " to it was published, so its keys are discovered by a"
+                "keys: http_publications keys each revision by when the page"
+                " linking to it was published, so its keys are discovered by a"
                 " wordpress_pages listing"
+            ),
+        ),
+        (
+            _publications(text=_pages(replace=("pages?parent=7", PARTLY))) + REVISED_ON,
+            (
+                "keys.listing.url: http_publications keys each revision by when"
+                " the page linking to it was published, so the listing asks for"
+                " each page's date_gmt, which the url's _fields leaves out"
             ),
         ),
         (
@@ -890,7 +911,7 @@ def test_a_source_of_publications_loads_with_a_listing_of_pages(
             ),
         ),
     ],
-    ids=["keys of a range", "no column of the day revised"],
+    ids=["keys of a range", "pages not asked when published", "no column revised"],
 )
 def test_a_source_of_publications_it_cannot_tell_apart_is_refused(
     tmp_path: Path, text: str, expected: str

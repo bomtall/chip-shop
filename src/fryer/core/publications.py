@@ -17,9 +17,9 @@ REVISED = "-revised-"
 # The source names of the columns the reader adds from the key, for a table
 # that declares them: the first day of the key's period, and the day its
 # revision was published, null for a period's first file
-PERIOD = "key_period"
-REVISED_ON = "key_revised_on"
-ADDED = (PERIOD, REVISED_ON)
+KEY_PERIOD = "key_period"
+KEY_REVISED_ON = "key_revised_on"
+FROM_KEY = (KEY_PERIOD, KEY_REVISED_ON)
 
 
 class PublicationError(ValueError):
@@ -64,5 +64,5 @@ def file_fields(*, table: Table, key: Key) -> list[str]:
     # names, but for those the reader adds. Here, not with the reader, so the
     # raw checks count the same fields without the build
     return [
-        name for name in table.source_names_in(key=key).values() if name not in ADDED
+        name for name in table.source_names_in(key=key).values() if name not in FROM_KEY
     ]

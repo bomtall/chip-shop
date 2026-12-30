@@ -2,7 +2,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, PageListing
-from fryer.core.publications import REVISED_ON
+from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
     PERIOD,
@@ -11,6 +11,11 @@ from fryer.core.sheet_layout import (
     LayoutError,
     layout_of,
     period_columns_of,
+)
+from fryer.core.wordpress_fields import (
+    FIELDS_FIELD,
+    PUBLISHED_FIELD,
+    asks_when_published,
 )
 
 if TYPE_CHECKING:
@@ -120,28 +125,36 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
 
 
 def _publication_problems(*, declaration: Declaration) -> list[str]:
-    # A period's files are told apart by when the pages linking to them were
-    # published, which a listing of WordPress pages alone reads, and so are
-    # their rows, by the day a revision was published, without which the rows
-    # of a period's files would be given alike
+    # A revision is keyed by the day the page linking to it was published,
+    # which a listing of WordPress pages alone reads, where it asks for it,
+    # and its rows are told from the first file's by that day, without which
+    # the rows of a period's files would be given alike
     pattern = FetchPattern.HTTP_PUBLICATIONS
     source, keys, table = declaration.source, declaration.keys, declaration.table
     if source is None or source.fetch != pattern:
         return []
     if not (isinstance(keys, DiscoveredKeys) and isinstance(keys.listing, PageListing)):
         msg = (
-            f"keys: {pattern} keys each file by when the page linking to it was"
-            " published, so its keys are discovered by a wordpress_pages listing"
+            f"keys: {pattern} keys each revision by when the page linking to it"
+            " was published, so its keys are discovered by a wordpress_pages"
+            " listing"
+        )
+        return [msg]
+    if not asks_when_published(listing=keys.listing):
+        msg = (
+            f"keys.listing.url: {pattern} keys each revision by when the page"
+            " linking to it was published, so the listing asks for each page's"
+            f" {PUBLISHED_FIELD}, which the url's {FIELDS_FIELD} leaves out"
         )
         return [msg]
     if (
         table is not None
         and declaration.build is None
-        and REVISED_ON not in table.source_names().values()
+        and KEY_REVISED_ON not in table.source_names().values()
     ):
         msg = (
             f"table: {pattern} keys each of a period's files apart, so the table"
-            f" declares a column read from {REVISED_ON}, the day a revision was"
+            f" declares a column read from {KEY_REVISED_ON}, the day a revision was"
             " published, to tell their rows apart"
         )
         return [msg]

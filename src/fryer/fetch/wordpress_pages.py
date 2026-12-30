@@ -2,10 +2,18 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from fryer.core.declaration import PER_PAGE_FIELD
 from fryer.core.period import first_day, key_of, period_on
+from fryer.core.wordpress_fields import (
+    CONTENT_FIELD,
+    FIELDS_FIELD,
+    ID_FIELD,
+    LINK_FIELD,
+    PUBLISHED_FIELD,
+    READ_FIELDS,
+)
 from fryer.fetch.errors import FetchError
 from fryer.fetch.html_links import links_in
 from fryer.fetch.released import released_on
@@ -20,18 +28,10 @@ if TYPE_CHECKING:
 # The most pages the WordPress REST API answers with at once, which the listing
 # asks for, so an answer of as many may have left some out
 MOST_PAGES = 100
-# How the REST API is asked for the pages under others, by their ids, and for
-# only some fields of each page: a page's id, or what the listing reads of it,
-# its link, its content, whose html is rendered, and when it was published, in
-# UTC, which tells a period's files apart where a source republishes one
+# How the REST API is asked for the pages under others, by their ids, and
+# where in a page's content its html is
 PARENT_FIELD = "parent"
-FIELDS_FIELD = "_fields"
-ID_FIELD = "id"
-LINK_FIELD = "link"
-CONTENT_FIELD = "content"
 RENDERED_FIELD = "rendered"
-PUBLISHED_FIELD = "date_gmt"
-READ_FIELDS = f"{LINK_FIELD},{CONTENT_FIELD},{PUBLISHED_FIELD}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -45,9 +45,11 @@ class _Page:
 
 @dataclass(frozen=True, kw_only=True)
 class LinkedFile:
-    # A file a link goes to, the period its text names, and when the page
-    # linking to it was published, where the answer says
+    # A file a link goes to, the period its text names and what the text says
+    # after it, and when the page linking to it was published, where the
+    # answer says
     period: int
+    after: str
     url: str
     published: datetime | None
 
@@ -55,24 +57,27 @@ class LinkedFile:
 @dataclass(frozen=True, kw_only=True)
 class NamedFile:
     # A file a link goes to, the day its text names, the first of its period
-    # or one day alike for every link of a name of no period, and when the
-    # page linking to it was published, where the answer says
+    # or one day alike for every link of a name of no period, what the text
+    # says after what its name reads, such as the file's type and size or
+    # that it is revised, and when the page linking to it was published,
+    # where the answer says
     day: date
+    after: str
     url: str
     published: datetime | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Named:
+    # What a name reads of a link's text, and the rest of the text
+    day: date
+    after: str
 
 
 def pages_asked(*, listing: WordPressListing) -> str:
     # Every page at once, as many as WordPress gives, which the declared url
     # leaves out, so the most is said here alone
     return _asked(url=listing.url, fields={PER_PAGE_FIELD: MOST_PAGES})
-
-
-def lists_parents(*, listing: PageListing) -> bool:
-    # A url that asks for each page's id alone gives no html to read links
-    # in, so it names the pages under which are those that link to the files
-    query = parse_qs(urlsplit(listing.url).query, keep_blank_values=True)
-    return query.get(FIELDS_FIELD) == [ID_FIELD]
 
 
 def children_asked(*, text: str, listing: PageListing) -> str:
@@ -98,7 +103,7 @@ def children_asked(*, text: str, listing: PageListing) -> str:
     parents = ",".join(str(each) for each in ids)
     children = {
         PARENT_FIELD: parents,
-        FIELDS_FIELD: READ_FIELDS,
+        FIELDS_FIELD: ",".join(READ_FIELDS),
         PER_PAGE_FIELD: MOST_PAGES,
     }
     return _asked(url=listing.url, fields=children)
@@ -136,7 +141,7 @@ def files_offered(
     """
     found: dict[int, str] = {}
     for file in linked(text=text, listing=listing, step=step, asked=asked):
-        _refuse_doubles(found=found, file=file, listing=listing, step=step)
+        refuse_doubles(found=found, file=file, listing=listing, step=step)
         found[file.period] = file.url
     refuse_gaps(periods=found.keys(), listing=listing, step=step)
     return {key_of(step=step, period=period): found[period] for period in sorted(found)}
@@ -149,7 +154,12 @@ def linked(
     start = start_of(listing=listing, step=step)
     for file in named_files(text=text, listing=listing, asked=asked):
         if (period := period_on(step=step, day=file.day)) >= start:
-            yield LinkedFile(period=period, url=file.url, published=file.published)
+            yield LinkedFile(
+                period=period,
+                after=file.after,
+                url=file.url,
+                published=file.published,
+            )
 
 
 def start_of(*, listing: PageListing, step: Step) -> int:
@@ -167,17 +177,23 @@ def named_files(
             url = urljoin(page.link, link.href)
             if not urlsplit(url).path.endswith(listing.suffix):
                 continue
-            day = _named(text=link.text, names=listing.names)
-            if day is not None:
-                yield NamedFile(day=day, url=url, published=page.published)
+            named = _named(text=link.text, names=listing.names)
+            if named is not None:
+                yield NamedFile(
+                    day=named.day,
+                    after=named.after,
+                    url=url,
+                    published=page.published,
+                )
 
 
-def _refuse_doubles(
+def refuse_doubles(
     *, found: dict[int, str], file: LinkedFile, listing: PageListing, step: Step
 ) -> None:
     # Which file is a key's, or which key a file is, is not for a run to guess,
     # as when a page names one month's file as another's, or a link copied for
-    # a new month has its text changed and not where it goes
+    # a new month has its text changed and not where it goes; found holds the
+    # file of each period read so far
     if found.get(file.period, file.url) != file.url:
         msg = (
             f"{listing.url} links to more than one file for"
@@ -186,26 +202,25 @@ def _refuse_doubles(
         )
         raise FetchError(msg)
     refuse_one_file_for_many(
-        periods=[
-            period
+        keys=[
+            key_of(step=step, period=period)
             for period, url in {**found, file.period: file.url}.items()
             if url == file.url
         ],
         url=file.url,
         listing=listing,
-        step=step,
     )
 
 
 def refuse_one_file_for_many(
-    *, periods: Iterable[int], url: str, listing: PageListing, step: Step
+    *, keys: Iterable[Key], url: str, listing: PageListing
 ) -> None:
-    # The periods a file is linked for, of which there may be one
-    keys = sorted({key_of(step=step, period=period) for period in periods})
-    if len(keys) > 1:
+    # The keys a file is linked as, of which there may be one
+    named = sorted(set(keys))
+    if len(named) > 1:
         msg = (
             f"{listing.url} links to one file for more than one key,"
-            f" {' and '.join(keys)}: {url}"
+            f" {' and '.join(named)}: {url}"
         )
         raise FetchError(msg)
 
@@ -280,14 +295,14 @@ def _id(*, item: object, url: str) -> int:
     return page_id
 
 
-def _named(*, text: str, names: tuple[str, ...]) -> date | None:
+def _named(*, text: str, names: tuple[str, ...]) -> _Named | None:
     # strptime reads a text whole, and a link's text goes on past its period,
     # with the file's type and size, so the longest start of it that a name
     # reads is taken
     for end in range(len(text), 0, -1):
         day = released_on(name=text[:end], names=names)
         if day is not None:
-            return day
+            return _Named(day=day, after=text[end:])
     return None
 
 

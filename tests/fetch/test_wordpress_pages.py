@@ -5,12 +5,12 @@ import pytest
 
 from fryer.core.declaration import PageListing
 from fryer.core.period import Step
+from fryer.core.wordpress_fields import lists_parents
 from fryer.fetch.errors import FetchError
 from fryer.fetch.wordpress_pages import (
     MOST_PAGES,
     children_asked,
     files_offered,
-    lists_parents,
     named_files,
     pages_asked,
 )

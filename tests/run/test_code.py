@@ -511,6 +511,7 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
         "fryer.fetch.wordpress_pages",
         "fryer.fetch.wordpress_newest",
         "fryer.fetch.wordpress_publications",
+        "fryer.core.wordpress_fields",
         "fryer.fetch.html_links",
         "fryer.fetch.released",
         "fryer.core.release_names",

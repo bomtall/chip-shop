@@ -15,8 +15,9 @@ from fryer.core.keys import ALL_KEY, expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, key_of, period_on
 from fryer.core.publications import file_fields, publication_of
 from fryer.core.sheet_layout import layout_of
+from fryer.core.wordpress_fields import lists_parents
 from fryer.fetch.errors import FetchError
-from fryer.fetch.wordpress_pages import children_asked, lists_parents, pages_asked
+from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
 from tests.examples.derived_checks import derived_checks, derived_subject
 from tests.examples.golden import (
@@ -763,8 +764,8 @@ def test_a_revision_of_a_quarter_held_is_a_new_key_beside_it() -> None:
 
 
 def test_two_files_of_a_quarter_on_one_page_fail_the_listing() -> None:
-    # Neither was published after the other, so which is the later is not
-    # for a run to choose
+    # Neither says it is a revision, so which is the quarter's is not for a
+    # run to choose
     pages = json.loads(_listing(asset=VTE))
     page = pages[0]
     html = page["content"]["rendered"]
@@ -775,9 +776,7 @@ def test_two_files_of_a_quarter_on_one_page_fail_the_listing() -> None:
     with pytest.raises(FetchError) as raised:
         _offers(asset=VTE, text=json.dumps([twice, *pages[1:]]))
 
-    assert "links to more than one file for 2026-Q3, each published at" in str(
-        raised.value
-    )
+    assert "links to more than one file for 2026-Q3: " in str(raised.value)
 
 
 # Each quarter's file published last, of VTE's example: its revision, or, for

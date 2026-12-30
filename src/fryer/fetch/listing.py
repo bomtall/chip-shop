@@ -10,17 +10,13 @@ from fryer.core.declaration import (
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.keys import ALL_KEY
 from fryer.core.period import KeyFormatError, first_day
+from fryer.core.wordpress_fields import lists_parents
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
 from fryer.fetch.wordpress_newest import newest_file
-from fryer.fetch.wordpress_pages import (
-    children_asked,
-    files_offered,
-    lists_parents,
-    pages_asked,
-)
+from fryer.fetch.wordpress_pages import children_asked, files_offered, pages_asked
 from fryer.fetch.wordpress_publications import publications_offered
 
 if TYPE_CHECKING:
