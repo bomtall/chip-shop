@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import Field
 
-from fryer.core.code_hash import reached_code
+from fryer.core.code_hash import CodeReader
 from fryer.core.data_id import config_hash
 from fryer.core.declaration import (
     RAW_PREFIX,
@@ -56,20 +56,21 @@ class UnsupportedError(Exception):
 
 def code_hashes(*, graph: Graph, code: Code, assets: Iterable[AssetName]) -> CodeHashes:
     # Refuses, before anything is fetched, what the runner cannot run yet.
-    # Most assets share the module that fetches or builds them, so each
-    # module's code is followed once, not once for each asset that names it
+    # Most assets share the module that fetches or builds them, and those
+    # modules share most of the code they reach, so one reader follows each
+    # module once a call, not once for each asset or module that reaches it
     tables: dict[str, AssetHashes] = {}
     fetches: dict[str, str] = {}
-    hashed: dict[str, str] = {}
+    reader = CodeReader(root=code.source)
     for asset in assets:
         declaration = graph.declarations[asset.removeprefix(RAW_PREFIX)]
         if asset.startswith(RAW_PREFIX):
             fetches[asset] = _fetch_hash(
-                asset=asset, declaration=declaration, code=code, hashed=hashed
+                asset=asset, declaration=declaration, reader=reader
             )
         else:
             tables[asset] = _table_hashes(
-                asset=asset, declaration=declaration, code=code, hashed=hashed
+                asset=asset, declaration=declaration, code=code, reader=reader
             )
     return CodeHashes(tables=tables, fetches=fetches)
 
@@ -147,22 +148,18 @@ def pattern_of(*, asset: str, source: Source) -> Pattern:
     return PATTERNS[FetchPattern(source.fetch)]
 
 
-def _fetch_hash(
-    *, asset: str, declaration: Declaration, code: Code, hashed: dict[str, str]
-) -> str:
+def _fetch_hash(*, asset: str, declaration: Declaration, reader: CodeReader) -> str:
     pattern = pattern_of(asset=asset, source=source_of(declaration=declaration))
     # Named by the function the runner calls, so the hash follows that code
-    return _hash(code=code, module=pattern.fetch.__module__, hashed=hashed)
+    return _hash(reader=reader, module=pattern.fetch.__module__)
 
 
 def _table_hashes(
-    *, asset: str, declaration: Declaration, code: Code, hashed: dict[str, str]
+    *, asset: str, declaration: Declaration, code: Code, reader: CodeReader
 ) -> AssetHashes:
     return AssetHashes(
         code_hash=_hash(
-            code=code,
-            module=_built_by(asset=asset, declaration=declaration),
-            hashed=hashed,
+            reader=reader, module=_built_by(asset=asset, declaration=declaration)
         ),
         config_hash=config_hash(declaration=declaration),
         environment_hash=code.environment_hash,
@@ -191,9 +188,5 @@ def _built_by(*, asset: str, declaration: Declaration) -> str:
     ).build.__module__
 
 
-def _hash(*, code: Code, module: str, hashed: dict[str, str]) -> str:
-    # hashed holds what this call of code_hashes has already followed, by
-    # module; kept no longer, so a later call reads the files as they are then
-    if module not in hashed:
-        hashed[module] = reached_code(root=code.source, entries=(module,)).code_hash
-    return hashed[module]
+def _hash(*, reader: CodeReader, module: str) -> str:
+    return reader.reached(entries=(module,)).code_hash
