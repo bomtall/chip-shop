@@ -208,9 +208,10 @@ GOVUK_SPREADSHEET = SPREADSHEET.replace(
 
 # WIDE_SPREADSHEET's table on a sheet of a workbook a GOV.UK page attaches,
 # found by how its filename starts and ends, as GOVUK_SPREADSHEET's is
+HOMES_PAGE = "https://data.example.org/api/content/homes"
 GOVUK_WIDE_SPREADSHEET = WIDE_SPREADSHEET.replace(
     'fetch = "http_spreadsheet"\nurl = "https://data.example.org/homes-{key}.xlsx"\n',
-    'fetch = "govuk_spreadsheet"\nurl = "https://data.example.org/api/content/homes"\n',
+    f'fetch = "govuk_spreadsheet"\nurl = "{HOMES_PAGE}"\n',
     1,
 ).replace(
     "[source.params]\n",

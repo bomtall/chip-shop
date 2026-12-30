@@ -14,7 +14,7 @@ from fryer.store.disk import DiskStore
 from fryer.store.ledger_export import RunOutcome
 from tests.clean.homes import COLUMNS, homes
 from tests.clean.visits import MEDIA_TYPES
-from tests.core.declarations import GOVUK_WIDE_SPREADSHEET
+from tests.core.declarations import GOVUK_WIDE_SPREADSHEET, HOMES_PAGE
 from tests.examples.golden import DATASETS, fixtures, read_golden
 from tests.examples.test_govuk import TABLE_SHEET
 from tests.examples.zipped import zip_folder
@@ -193,7 +193,6 @@ def test_a_release_is_found_by_its_new_url_and_published(tmp_path: Path) -> None
 
 # A synthetic table of a column a year, its workbook attached by a page
 HOMES = "example.homes"
-HOMES_PAGE = "https://data.example.org/api/content/homes"
 HOMES_FILE = "https://data.example.org/media/0d4e5f60718293a4b5c6d7e8/homes_2026.xlsx"
 
 

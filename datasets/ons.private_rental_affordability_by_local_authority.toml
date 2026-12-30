@@ -40,6 +40,7 @@ primary_key = ["local_authority_code", "period"]
 # The authority's GSS code, as E06000001
 [table.columns.local_authority_code]
 dtype = "str"
+kind = "gss_code"
 source_name = "LA code"
 
 [table.columns.local_authority_name]
@@ -49,6 +50,7 @@ source_name = "LA name"
 # The region of England the authority is in, or Wales, as W92000004
 [table.columns.country_or_region_code]
 dtype = "str"
+kind = "gss_code"
 source_name = "Country or region code"
 
 [table.columns.country_or_region_name]

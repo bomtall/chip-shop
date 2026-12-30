@@ -28,6 +28,12 @@ key = "all"
 caught_by = [{ validator = "primary_key_unique" }]
 
 [[variants]]
+name = "a_region_s_name_in_the_place_of_its_code"
+key = "all"
+# Fixture North, where its code is
+caught_by = [{ validator = "text_format", column_name = "country_or_region_code" }]
+
+[[variants]]
 name = "every_price_against_a_monthly_income"
 key = "all"
 # Twelve times each ratio

@@ -42,6 +42,7 @@ primary_key = ["country_or_region_code", "period"]
 # The country's or region's GSS code, as E12000001
 [table.columns.country_or_region_code]
 dtype = "str"
+kind = "gss_code"
 source_name = "Country/Region code"
 
 [table.columns.country_or_region_name]

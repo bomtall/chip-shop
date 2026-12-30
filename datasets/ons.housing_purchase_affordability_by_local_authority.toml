@@ -36,18 +36,21 @@ values = ["all"]
 header_row = true
 primary_key = ["local_authority_code", "period"]
 
-# The region of England the authority is in, or Wales, as W92000004
-[table.columns.region_code]
+# The region of England the authority is in, or Wales, as W92000004, named as
+# private rental affordability's table of authorities names it
+[table.columns.country_or_region_code]
 dtype = "str"
+kind = "gss_code"
 source_name = "Region code"
 
-[table.columns.region_name]
+[table.columns.country_or_region_name]
 dtype = "str"
 source_name = "Region name"
 
 # The authority's GSS code, as E06000001
 [table.columns.local_authority_code]
 dtype = "str"
+kind = "gss_code"
 source_name = "Local authority code"
 
 [table.columns.local_authority_name]
