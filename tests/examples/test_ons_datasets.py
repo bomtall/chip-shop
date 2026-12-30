@@ -55,6 +55,9 @@ class Sheets:
 # and notes, then the table read and another beside it
 COVER = "Cover"
 REAL_TIME = Sheets(first=(COVER, "Contents", "Notes"), after=1)
+# The housing analysis team's affordability workbooks: contents, metadata and
+# terms, then a table a sheet, the last read
+AFFORDABILITY = ("Contents", "Metadata", "Terms and Conditions")
 # Each of the others by every sheet before the table read
 LAYOUTS = {
     "ons.automotive_fuel_spending": REAL_TIME,
@@ -65,7 +68,16 @@ LAYOUTS = {
     "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
     "ons.gas_system_average_price": REAL_TIME,
+    "ons.housing_purchase_affordability_by_local_authority": Sheets(
+        first=AFFORDABILITY, after=0
+    ),
+    "ons.housing_purchase_affordability_by_region": Sheets(
+        first=(*AFFORDABILITY, "3a"), after=0
+    ),
     "ons.potential_redundancies": REAL_TIME,
+    "ons.private_rental_affordability_by_local_authority": Sheets(
+        first=(*AFFORDABILITY, "Table 3"), after=0
+    ),
     "ons.private_rents": Sheets(first=("Cover sheet", "Contents", "Notes"), after=0),
     "ons.producer_price_indices": Sheets(
         first=("Cover sheet", "Contents", "Notes", "Description", "Weights"), after=0
@@ -115,7 +127,10 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.dwelling_stock_by_tenure",
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
+        "ons.housing_purchase_affordability_by_local_authority",
+        "ons.housing_purchase_affordability_by_region",
         "ons.potential_redundancies",
+        "ons.private_rental_affordability_by_local_authority",
         "ons.private_rents",
         "ons.producer_price_indices",
         "ons.region_to_region_payment_flows",

@@ -1,0 +1,80 @@
+name = "ons.housing_purchase_affordability_by_region"
+description = "How affordable buying a home is in each country of the UK and region of England each financial year since the one ending in 1996: the median house price as a multiple of the median equivalised disposable income of households, from the ONS's housing purchase affordability by UK country and English region, its Table 4, Scotland's from the year ending in 2004 and Northern Ireland's from the year ending in 2006; one key holding the whole series as last revised."
+licence = "OGL-3.0, but Scotland's house prices are Registers of Scotland's, reproduced with its permission: acknowledged as Crown copyright, accurately and not in a misleading context"
+attribution = "Source: Office for National Statistics, from HM Land Registry's Price Paid Data, Registers of Scotland's and Land and Property Services Northern Ireland's house prices and the Department for Work and Pensions' Households Below Average Income, licensed under the Open Government Licence v.3.0. © Crown copyright material reproduced with the permission of Registers of Scotland. © Crown copyright Land and Property Services Northern Ireland."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for its year, holding one
+# file named for its year too, though 2025's names it otherwise than 2024's
+# did, so the file is found by how its name starts and ends, in the newest
+# edition
+url = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/housingpurchaseaffordabilityingreatbritain"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/housingpurchaseaffordabilityingreatbritain"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "housingpurchaseaffordability"
+filename_suffix = ".xlsx"
+# Its table of the median ratio, on a sheet named 4, headed in row 3 below its
+# title and its source's line, a row a country or region and a column a
+# financial year, which each release adds one to. The workbook's tables of
+# house price and income deciles, 1 and 2, and of the ratio of each decile to
+# each, 3a to 3m, a sheet a country or region, are not read
+sheet = "4"
+header = "A3"
+period_columns = true
+
+# One key, all, as the file holds the whole series, from the financial year
+# ending in 1996, and each release replaces it with one a year longer, as a new
+# edition: the probe finds the new file by its url, and the key is fetched and
+# built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["country_or_region_code", "period"]
+
+# The country's or region's GSS code, as E12000001
+[table.columns.country_or_region_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Country/Region code"
+
+[table.columns.country_or_region_name]
+dtype = "str"
+source_name = "Country/Region name"
+
+# The deciles the ratio is of, the 50th percentile, the median, of both on
+# every row, read as median, so a table of other deciles, as 3a to 3m are,
+# fails the build rather than being read in its place
+[table.columns.income_decile]
+dtype = "str"
+source_name = "Income decile"
+map = { "50th percentile" = "median" }
+
+[table.columns.house_price_decile]
+dtype = "str"
+source_name = "House price decile"
+map = { "50th percentile" = "median" }
+
+# The financial year, April to March, as each column is headed: 1995/96 for the
+# year ending in March 1996
+[table.columns.period]
+dtype = "str"
+
+# The house price as a multiple of the income, rounded to two places, and [x]
+# where there is no figure, as for Scotland before the year ending in 2004 and
+# Northern Ireland before the one ending in 2006. Hashed to 15 significant
+# digits, every digit a double holds for certain, so each is kept as written.
+# It has run from 3.78 to 15.98, London's in the year ending in 2017, so a
+# file of prices against a month's income, or in per cent, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { minimum = [1, 10], maximum = [8, 50] }

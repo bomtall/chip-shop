@@ -54,7 +54,7 @@ OTHERS = [
 ]
 
 
-def _source(*, params: Mapping[str, str | int] = PARAMS) -> Source:
+def _source(*, params: Mapping[str, str | int | bool] = PARAMS) -> Source:
     return Source(
         fetch="govuk_spreadsheet",
         url=PAGE,
@@ -123,6 +123,21 @@ def test_a_probe_asks_the_page_alone_for_the_workbook_and_its_size() -> None:
     assert probed.last_modified is None
 
 
+def test_a_table_of_period_columns_is_found_and_asked_after_as_any_other(
+    tmp_path: Path,
+) -> None:
+    # The build reads it long; the fetch and the probe pass the flag over
+    source = _source(params={**PARAMS, "period_columns": True})
+    routes = _routes()
+
+    download = _fetch(routes=routes, source=source, into=tmp_path)
+    probed = _probe(routes=routes, source=source)
+
+    assert download.path.read_bytes() == DATA
+    assert routes.downloads() == [PAGE, FILE, PAGE]
+    assert download.url == probed.url == FILE
+
+
 def test_a_workbook_served_as_another_type_is_never_kept(tmp_path: Path) -> None:
     routes = _routes(served=CSV)
 
@@ -145,13 +160,14 @@ def test_a_workbook_served_as_another_type_is_never_kept(tmp_path: Path) -> None
         ),
         pytest.param({**PARAMS, "sheet": ""}, id="an empty sheet"),
         pytest.param({**PARAMS, "header": 5}, id="a header that is no text"),
+        pytest.param({**PARAMS, "period_columns": "true"}, id="no flag of periods"),
         # One more, as an encoding would be, which is not read, so a source is
         # never taken as read in it
         pytest.param({**PARAMS, "encoding": "windows-1252"}, id="another param"),
     ],
 )
 def test_a_source_without_what_govuk_spreadsheet_reads_alone_asks_nothing(
-    tmp_path: Path, params: Mapping[str, str | int]
+    tmp_path: Path, params: Mapping[str, str | int | bool]
 ) -> None:
     routes = _routes()
     source = _source(params=params)

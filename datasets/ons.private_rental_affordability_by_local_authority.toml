@@ -1,0 +1,74 @@
+name = "ons.private_rental_affordability_by_local_authority"
+description = "How affordable private renting is in each local authority of England and Wales each financial year since the one ending in 2016: the mean monthly rent as a share of the median monthly income of the households that rent privately, from the ONS's private rental affordability, its Table 4, modelled local estimates that are official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from its Price Index of Private Rents and Annual Survey of Hours and Earnings and the Department for Work and Pensions' Family Resources Survey, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for its year, holding one file
+# named for that year too, so the file is found by how its name starts and
+# ends, in the newest edition
+url = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/privaterentalaffordabilityengland"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/peoplepopulationandcommunity/housing/datasets/privaterentalaffordabilityengland"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "privaterentalaffordability"
+filename_suffix = ".xlsx"
+# Its table of local authorities, headed in row 3 below its title and its
+# source's line, a row an authority and a column a financial year, which each
+# release adds one to. The workbook's tables of rents, incomes and shares by
+# country and region, Tables 1 to 3, are not read
+sheet = "Table 4"
+header = "A3"
+period_columns = true
+
+# One key, all, as the file holds the whole series, from the financial year
+# ending in 2016, and each release replaces it with one a year longer, as a new
+# edition: the probe finds the new file by its url, and the key is fetched and
+# built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["local_authority_code", "period"]
+
+# The authority's GSS code, as E06000001
+[table.columns.local_authority_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "LA code"
+
+[table.columns.local_authority_name]
+dtype = "str"
+source_name = "LA name"
+
+# The region of England the authority is in, or Wales, as W92000004
+[table.columns.country_or_region_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Country or region code"
+
+[table.columns.country_or_region_name]
+dtype = "str"
+source_name = "Region name"
+
+# The financial year, April to March, as each column is headed: 2015/16 for the
+# year ending in March 2016
+[table.columns.period]
+dtype = "str"
+
+# The rent as a share of the income, 0.3 being 30%, rounded to three places, a
+# rent the ONS counts affordable being at most 0.3. Hashed to 15 significant
+# digits, every digit a double holds for certain, so each is kept as written.
+# Every authority's has run from 0.154 to 1.172, Kensington and Chelsea's rent
+# being more than its renters' income in the year ending in 2017, so a file in
+# per cent, or of a share of a year's income, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0.05, 0.5], maximum = [0.5, 5] }
