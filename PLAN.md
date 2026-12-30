@@ -4,7 +4,7 @@ Status: started. Design decisions are settled; the work is cut into steps in [ST
 
 This file is a working document. As each phase lands, its section is deleted here, because the code, the config and the generated docs replace it. When the last phase is done the file goes.
 
-Contents: [Goal](#goal) · [Start here](#start-here) · [Not in scope](#not-in-scope) · [Principles](#principles) · [The old code](#the-old-code) · [Terms](#terms) · [Design](#design) · [Operating it](#operating-it) · [Working on the repo](#working-on-the-repo) · [Tool landscape](#tool-landscape) · [Phases](#phases) · [Starting from scratch](#starting-from-scratch) · [Decisions](#decisions) · [Open questions](#open-questions) · [Needed from people](#needed-from-people) · [Risks](#risks) · [Sources](#sources)
+Contents: [Goal](#goal) · [Objective](#objective-what-the-data-is-for) · [Start here](#start-here) · [Not in scope](#not-in-scope) · [Principles](#principles) · [The old code](#the-old-code) · [Terms](#terms) · [Design](#design) · [Operating it](#operating-it) · [Working on the repo](#working-on-the-repo) · [Tool landscape](#tool-landscape) · [Phases](#phases) · [Starting from scratch](#starting-from-scratch) · [Decisions](#decisions) · [Open questions](#open-questions) · [Needed from people](#needed-from-people) · [Risks](#risks) · [Sources](#sources)
 
 ## Goal
 
@@ -18,6 +18,107 @@ Make `fryer` a reproducible data retrieval and analysis codebase that:
 - can set up a clean machine from scratch, after which everything works
 - runs entirely in code, with no agent or LLM in the run path
 - is easy for coding agents and people to work on safely
+
+## Objective: what the data is for
+
+Decided 2026-12-29. The pipeline the goal describes is the means. The end is insight into the world and life in it, good enough to help with real choices:
+
+- where to live, in the UK and in the world;
+- bringing up children, and the best schools;
+- the best hospitals, and how long their waits are;
+- money going in and out, for a household and for the country;
+- an ageing population;
+- the weather;
+- the economy, in the UK and the world;
+- the latest technology, and starting a business.
+
+Deriving data starts from a question. A derived asset is built because it answers one of the questions below, a dashboard shows the answers to a theme's questions, and a source is taken up because a question needs it. A source can still be collected before a question needs it, as the catalogue's are, but nothing is derived from it until one does.
+
+Phase 17 in [STEPS.md](STEPS.md) does the work. Step 17.1 moves the themes into config, where a test can check them, and they go from here then.
+
+### How a question is answered
+
+Phase 12 settled the way, and each theme follows it:
+
+- **From aggregates, not base tables.** A dashboard reads small aggregates built for it, as step 12.4 settled, each checked against the figures its publisher put out (decision 22).
+- **Like with like.** A count becomes a rate per head, a price becomes a price in real terms, and a result becomes a rank or percentile within its year, as the schools dashboard ranks schools. A year in which everything rose then does not read as every place getting better.
+- **By place.** Every UK figure is joined to the same areas through the postcode directory: the LSOA, the local authority and the region. Every figure from abroad is joined by country. One area, or one country, can then be read across every theme.
+- **Honest about what it cannot say.** Provisional and revised figures are marked, small counts are not ranked, and a page says what is missing rather than leaving it out.
+- **Figures, not advice.** A page shows what the figures say and how sure they are. The choice stays with the reader.
+
+### The themes
+
+Each theme has its questions; the data **held**, already declared in `datasets/`; the data **wanted**; and what is **to build**. The wanted sources are candidates only. Each is checked for its terms, its `robots.txt` and whether it can be reached, as phase 16's survey did, before a step takes it up. Those already found blocked say so.
+
+**Where to live in the UK**
+
+- *Questions.* What does a home cost here, to buy or to rent, and how fast is that changing? How safe is it, on the street and on the roads? How good are the schools? How long are the hospital waits? What does council tax cost? How well connected is it, by bus, broadband and charger? What is the weather like, and how happy are the people who live there?
+- *Held.* `land_registry.price_paid`, `police.street_crime` and `dft.road_collisions`, each with its aggregates and dashboard; `dfe.key_stage_4_school_performance` with `derived.key_stage_4_percentiles_by_area`; `ons.private_rents`, `ons.rightmove_new_listings`, `ons.dwelling_stock_by_tenure` and `ons.energy_performance_certificates_for_existing_homes`; `mhclg.council_tax_receipts_by_year`, `mhclg.fire_incidents_by_authority` and the planning decisions; `dft.bus_journeys_by_region`, `dft.local_bus_fares_index_quarterly` and `dft.public_ev_chargers_by_region`; and `ons.postcode_directory` and `ons.regions_december_2023` to join them.
+- *Wanted.* Population estimates by area, for rates per head (ONS); the UK House Price Index by local authority (16.1j); housing affordability (16.1g); council tax levels by band (MHCLG); the English indices of deprivation; broadband by area (Ofcom's Connected Nations); air quality (Defra's UK-AIR); the weather by area (the Met Office, as under The weather); personal well-being by local authority (ONS); life expectancy by local area (ONS, and the public health outcomes framework, 16.4a); and outlines of local authorities and LSOAs, and of Wales and Scotland.
+- *To build.* An area profile: each local authority, and each LSOA where the data has one, read across every theme as ranks within its year, and as rates per head once population is held, with two places side by side.
+
+**Bringing up children**
+
+- *Questions.* Which schools do well, year after year, from primary to sixth form, and how have their ranks changed? What does childcare cost, and where are the places? How healthy are children, and are they vaccinated? How many grow up in poverty here?
+- *Held.* `dfe.key_stage_4_school_performance` with `derived.key_stage_4_percentiles` and the schools dashboard; `derived.street_crime_by_lsoa` and the road collisions near home; and abroad, `who.under_five_mortality`, `who.dtp3_vaccination`, `who.measles_vaccination_first_dose`, `world_bank.fertility_rate`, `world_bank.primary_completion_rate` and `world_bank.education_spending`.
+- *Wanted.* Key stage 2 and 16 to 18 results, from the DfE statistics API (decision 12); key stage 4 before 2021/22, an open question below; Ofsted's inspection outcomes; the DfE's childcare and early years surveys; children in low income families (DWP); and child immunisation (16.3g), whose NHS Digital files are disallowed by its `robots.txt`.
+- *To build.* Each school's rank within its year over time, at each key stage, and an area's schools from primary to sixth form.
+
+**The best hospitals, and waiting times**
+
+- *Questions.* How long is the wait for treatment, for A&E, for cancer care and for a scan, and is it getting shorter? Which trusts do best against the NHS's own standards, month after month? How healthy are people, here and abroad?
+- *Held.* The four referral to treatment tables; `nhs_england.ae_attendances_and_emergency_admissions`, `nhs_england.cancelled_elective_operations`, `nhs_england.diagnostic_imaging_by_provider`, `nhs_england.community_diagnostic_centre_activity`, `nhs_england.mixed_sex_accommodation_breaches_by_site`, and the virtual wards by provider and by ICB; UKHSA's two flu series; and WHO's indicators, with `derived.world_health`.
+- *Wanted.* Cancer waiting times (16.3g); ambulance response times (16.3d); the rest of NHS England's statistics (16.3e to 16.3g); hospital ratings (the CQC); where each trust is, to place it in an area (NHS England's organisation data); and hospital mortality and GP access, which are NHS Digital's and wait on its `robots.txt`.
+- *To build.* Waits by trust over time against the standards, each trust's rank within the month, and the trusts serving an area, for the area profile.
+
+**Money going in and out**
+
+- *Questions.* For a household: how does pay, in real terms, compare with what goes out on housing, energy, fuel, food, transport and council tax? For the country: what comes in as tax against what goes out as spending, what comes in from exports against what goes out on imports, and what is owned against what is owed?
+- *Held.* `derived.economic_indicators_by_month`, with prices and real pay; `ons.consumer_price_inflation` and `ons.labour_market_statistics`; `ons.private_rents`; `desnz.household_energy_expenditure`, `desnz.consumer_fuel_price_indices_monthly` and `desnz.petroleum_product_prices_monthly`; `defra.wholesale_fruit_and_vegetable_prices`; `ons.retail_sales` and `ons.revolut_card_spending_by_sector`, for where spending goes; `mhclg.council_tax_receipts_by_year` and `dft.local_bus_fares_index_quarterly`; `bis.debt_service_ratios`, the share of income households spend on interest and repayments; and for the country, `ons.subnational_trade`, `ons.national_balance_sheet` with `derived.balance_sheet_by_year`, and `bis.credit_to_the_non_financial_sector`, what households, companies and government owe.
+- *Wanted.* The public sector finances (ONS); tax receipts (HMRC); government spending by function (HM Treasury's PESA tables); household income by area and family spending (ONS); benefit spending (DWP); Direct Debit failures (16.1c); and public opinions on household finances (16.1h).
+- *To build.* A household budget in real terms, what comes in beside what goes out, for the UK and by region where the data has one; and the country's accounts, in against out.
+
+**An ageing population**
+
+- *Questions.* How fast is the population ageing, here and abroad? How many people of working age are there for each older person, now and in twenty years? How many of the extra years are lived in good health? What does ageing cost in pensions, care and health?
+- *Held.* `world_bank.population_aged_65_and_over`, `world_bank.age_dependency_ratio`, `world_bank.fertility_rate`, `world_bank.life_expectancy` and `world_bank.net_migration`; `estat.population_change`; and `who.healthy_life_expectancy`, with `derived.world_health`.
+- *Wanted.* The ONS's population estimates by age and area, and its national population projections; deaths registered (16.1e); migration (16.2e); the state pension and pensioners' benefits (DWP); and adult social care, which is NHS Digital's.
+- *To build.* The UK's age structure beside its peers', now and projected; life expectancy beside healthy life expectancy; and the cost of ageing as a share of spending, once the public finances are held.
+
+**The weather**
+
+- *Questions.* Where in the UK, and in the world, is it sunniest, mildest or driest? How is that changing, decade by decade?
+- *Held.* Little yet: `owid.co2_and_greenhouse_gas_emissions` with `derived.world_emissions`, `who.fine_particulate_air_pollution`, and `estat.electricity_generation_monthly`.
+- *Wanted.* The Met Office's historic station data and its gridded observations, HadUK-Grid; and climate summaries by country, the World Bank's Climate Change Knowledge Portal being one candidate. NOAA's files are disallowed by its `robots.txt` (16.5d), and OWID's energy file waits on the Energy Institute's terms.
+- *To build.* Climate averages for each UK area and each country, and how each has moved, for the area profile and for countries compared.
+
+**Where to live in the world**
+
+- *Questions.* Which countries are healthy, safe, prosperous, fair and affordable, with a climate one would like, and how is each changing?
+- *Held.* The World Bank's indicators, among them `world_bank.gdp_per_capita_ppp`, `world_bank.intentional_homicides`, `world_bank.unemployment`, `world_bank.gini_index`, `world_bank.consumer_price_inflation` and `world_bank.fixed_broadband_subscriptions`; WHO's `who.healthy_life_expectancy`, `who.uhc_service_coverage_index` and `who.fine_particulate_air_pollution`; `derived.europe_prices_and_jobs`; BIS's house prices by country; and `derived.world_development`, `derived.world_health` and `derived.world_emissions`, with the world dashboard.
+- *Wanted.* Price levels, to compare what money buys (the World Bank's and Eurostat's); climate, as under The weather; well-being across countries; and a world map.
+- *To build.* Countries compared: each measure ranked within its year, so one country reads across health, wealth, safety, prices, air and climate, with two countries side by side.
+
+**The economy, in the UK and the world**
+
+- *Questions.* Is the economy growing? Are jobs and pay keeping up with prices? What does borrowing cost, and how heavy are households' and governments' debts? How does the UK compare with other countries?
+- *Held.* The UK economy, world, and money, prices and property dashboards, with their aggregates; the ONS's time series and real-time indicators; and the BIS and Eurostat data sets.
+- *Wanted.* The ONS's labour market tables (16.1h); the IMF's figures (16.5h); and the rest of the catalogue.
+- *To build.* The UK economy and world dashboards, grown as the data arrives.
+
+**The latest technology**
+
+- *Questions.* Where are research and invention happening, and how fast? How quickly are AI and other new technology being taken up, here and abroad?
+- *Held.* `world_bank.research_and_development_spending`, `world_bank.resident_patent_applications`, `world_bank.scientific_articles`, `world_bank.high_tech_exports`, `world_bank.medium_and_high_tech_manufacturing`, `world_bank.fixed_broadband_subscriptions`, `world_bank.mobile_subscriptions` and `world_bank.secure_internet_servers`; and `estat.ai_use_by_enterprises`.
+- *Wanted.* Business research and development in the UK (ONS); the text catalogue's algorithms and AI used by government, and clinical trials (16.6); and new research papers by field as a text feed (phase 15), arXiv being one candidate.
+- *To build.* Technology taken up by country over time, and research and invention per head.
+
+**Starting a business**
+
+- *Questions.* What does an area lack that the people living there would use? Which kinds of small business open there and last, and which close? What does it cost to start one, in premises, staff and energy?
+- *Held.* `desnz.non_domestic_fuel_prices_quarterly` for the cost of energy; `ons.labour_market_statistics` for pay; `ons.retail_sales` and `ons.revolut_card_spending_by_sector` for what people spend on; and `ons.postcode_directory` to place a business in its area.
+- *Wanted.* Businesses started and closed, by area and kind (Companies House, and the ONS's business demography); insolvencies (the Insolvency Service); business premises and their rateable values (the Valuation Office Agency); and population by area, as under Where to live in the UK.
+- *To build.* For an area, the kinds of small business that open and last, and those that close, beside who lives there and what it costs to start one.
 
 ## Start here
 
@@ -1235,6 +1336,7 @@ Each phase ends with something that runs. Sizes are relative, not estimates of t
 | 13 | Hardening | Retention, the capacity guard, resource limits, automated dependency batches, the Python 3.15 flip. | A dependency batch goes from merge to production with no manual step. | M |
 | 14 | Console actions | The request service, admin identity from Tailscale, and the buttons, lowest risk first. | An admin pauses deploys and starts a backfill from the console; a non-admin cannot; both attempts are in the ledger. | M |
 | 15 | Feeds, text and models | Dependent fetches, collected keys with their own intervals, the web archive format, models as assets, recorded service calls, text validators, search indexes, and the news pilot. | A day of news is collected through the day, built once it closes, embedded with a stored model, and searchable in the console. | L |
+| 17 | Questions | The objective's themes as config a test checks, naming what answers each question; the Questions page; the wanted sources surveyed; then a dashboard for each theme, from the data held first. | Every derived asset and dashboard answers a question, and the Questions page shows each theme's answers and what each still waits for. | L |
 
 From phase 4 on, each phase also ships the console page for what it builds: Validation in 5, Plan and Runs in 6, Promotion and Version in 7, Sources in 8, Machine in 10.
 
@@ -1251,7 +1353,7 @@ The phases are not a queue. After a short serial start they split into five trac
    ├─ Console     component spike ── a page as each feature lands ───────────┼─ 11b Go-live
    ├─ Machine     10 Setup and its tests ── 11a Image, backups, alerts ──────┘
    └─ Datasets                       (after 4)    8  one step per source ──────── continues after go-live
-afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 Console actions · 15 Feeds, text and models
+afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 Console actions · 15 Feeds, text and models · 17 Questions
 ```
 
 **Contracts come first, and are what make the rest parallel.** Phase 2 starts by fixing the interfaces every track codes against, as typed models and protocols with tests but no implementation. They are steps 2.2 to 2.7 in [STEPS.md](STEPS.md). The sketch below is the starting proposal, to be settled in those packages:
@@ -1407,7 +1509,7 @@ Decided 2026-10-14: the old code is removed, not migrated. Step 1.2 did it.
 
 ## Decisions
 
-Settled as of 2026-10-18; 20 to 22 on 2026-12-28.
+Settled as of 2026-10-18; 20 to 22 on 2026-12-28; 23 on 2026-12-29.
 
 | # | Decision | Choice | Notes |
 |---|---|---|---|
@@ -1433,6 +1535,7 @@ Settled as of 2026-10-18; 20 to 22 on 2026-12-28.
 | 20 | When the dashboards come | Now, ahead of phases 10 and 11 and of steps 12.1 to 12.3 | Decided 2026-12-28: step 12.4, house prices, then 12.5a to 12.5e, crime, road collisions, schools, the UK economy and the world, as one batch stacked on it. |
 | 21 | Charts | altair | Decided 2026-12-28, a runtime dependency approved then, in place of plotly; see Shared components. |
 | 22 | Checking the figures | Against what official sources published, both ways | Decided 2026-12-28: a validator holds a key whose figure, worked out from an aggregate, is outside a tolerance of one a source published, each check citing its value, tolerance, address and the source's own words; and the dashboard shows those same checks and what they measured. A handful of headline figures an asset, not tables of real data, as the repo is public. |
+| 23 | What the data is for | Insight into the world and life in it, as themes of questions | Decided 2026-12-29: deriving data starts from a question; see Objective. The questions move into config, checked by a test, in step 17.1. It is not a rule in `AGENTS.md`. |
 
 Smaller technical choices left to the phase that needs them:
 
