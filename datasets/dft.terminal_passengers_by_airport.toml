@@ -40,7 +40,10 @@ primary_key = ["airport", "period"]
 
 # As written, a former full reporting airport marked with note 3, which no
 # longer reports but has within ten years, as the notes say, and the total of
-# them all, Full Reporting Airports Total
+# them all, Full Reporting Airports Total. Its notes are part of the key, so an
+# airport that stops reporting, and gains note 3, is a new airport from that
+# release, its series split, and no check fails; mapping every name would make
+# such a change fail the build, at the cost of listing every airport
 [table.columns.airport]
 dtype = "str"
 source_name = "Full Reporting Airport"

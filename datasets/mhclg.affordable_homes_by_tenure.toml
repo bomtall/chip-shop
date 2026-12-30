@@ -50,14 +50,21 @@ map = { "Social Rent" = "social rent", "London Affordable Rent" = "london afford
 dtype = "str"
 source_name = "Notes"
 
-# April to March, as each column is headed: 1991-92
+# April to March, as each column is headed: 1991-92. Text, as no dtype reads a
+# financial year, so no cast checks a header: a column a release adds after the
+# years, as live table 120's Change 2024-25 to 2025-26 [r] [p], is read as a
+# period, so fails the build only where a cell is not a whole number, or is
+# caught by the value's minimum where a figure falls, as a variant shows. One
+# of rises alone is read unseen, which is left for the owners, as 16.1g left
+# its text periods
 [table.columns.period]
 dtype = "str"
 
 # Homes completed, [z] for a year before a tenure was, as London Affordable
-# Rent before 2017-18. England has had up to 74,530 a year, in 1995-96, so a
-# file in thousands is caught
+# Rent before 2017-18. None is below 0, Unknown Tenure's being 0 in 29 of the
+# 35 years, so a column of changes with a fall among them is caught; England
+# has had up to 74,530 a year, in 1995-96, so a file in thousands is caught
 [table.columns.value]
 dtype = "i64"
 nulls = ["[z]"]
-bounds = { maximum = [20_000, 1_000_000] }
+bounds = { minimum = [0, 1_000], maximum = [20_000, 1_000_000] }

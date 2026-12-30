@@ -27,6 +27,13 @@ build_error = "the table's header names more than one period once their notes ar
 # The built key
 
 [[variants]]
+name = "a_column_of_change_after_the_years"
+key = "all"
+# The change from the year before, after the latest year, read as a period,
+# as the years are text, so only its falls, below 0, are caught
+caught_by = [{ validator = "minimum", column_name = "value" }]
+
+[[variants]]
 name = "every_count_in_thousands"
 key = "all"
 # Each count in thousands of homes, rounded

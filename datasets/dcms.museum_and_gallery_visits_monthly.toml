@@ -45,7 +45,10 @@ primary_key = ["museum", "period"]
 
 # The site or group of sites as written, its notes among it, as Tate Liverpool
 # [Note 3] [Note 14], each group's total so named, as Tate Total, and the total
-# of them all, DCMS Total
+# of them all, DCMS Total. Its notes are part of the key, so a museum given a
+# note, or one taken away, is a new museum from that release, its series split,
+# and no check fails; mapping every name would make such a change fail the
+# build, at the cost of listing every museum
 [table.columns.museum]
 dtype = "str"
 source_name = "Museum Name"

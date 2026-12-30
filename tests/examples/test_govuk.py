@@ -11,10 +11,10 @@ from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
     HEADER,
     PERIOD,
-    PERIOD_COLUMNS,
     SHEET,
     VALUE,
     cell_at,
+    period_columns_of,
 )
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -299,18 +299,45 @@ TABLE_SHEET = "xl/worksheets/sheet2.xml"
 ODS_CONTENT = "content.xml"
 ODS_MIMETYPE = "mimetype"
 ODS_REPEATED = 'table:number-rows-repeated="'
-# What each DfT and Defra workbook's fixture names, every one invented
+# What each DfT, Defra, DCMS and MHCLG workbook's fixture names, by each column
+# that names a place, every one invented
 FAKE_NAMED = {
-    "dft.public_ev_chargers_by_region": "area_name",
-    "defra.wild_bird_populations": "group",
+    "dcms.museum_and_gallery_visits_monthly": ("museum", "museum_group"),
+    "defra.wild_bird_populations": ("group",),
+    "dft.bus_journeys_by_local_authority": ("area_name",),
+    "dft.concessionary_bus_journeys_by_local_authority": ("area_name",),
+    "dft.local_a_road_speeds_by_local_authority": ("area_name",),
+    "dft.public_ev_chargers_by_region": ("area_name",),
+    "dft.public_ev_charging_devices_by_local_authority": ("area_name",),
+    "dft.terminal_passengers_by_airport": ("airport",),
+    "mhclg.dwelling_stock_by_local_authority": ("area_name",),
+    "mhclg.households_on_housing_registers_by_local_authority": (
+        "local_authority",
+        "district_2025",
+        "region",
+        "country",
+    ),
+    "mhclg.long_term_vacant_dwellings_by_local_authority": ("area_name",),
+    "mhclg.vacant_dwellings_by_local_authority": ("area_name",),
 }
-EV_CHARGERS = "dft.public_ev_chargers_by_region"
+# The workbooks of places coded by the GSS, and their columns of the codes
+CODED = {
+    asset: codes
+    for asset in WORKBOOKS
+    if (
+        codes := [
+            name
+            for name, column in declared_table(asset=asset).columns.items()
+            if column.kind == ColumnKind.GSS_CODE
+        ]
+    )
+}
 # The tables of a column a period, each read as a row for each period, which
 # 16.2f takes up
 WIDE = [
     asset
     for asset in WORKBOOKS
-    if declared_source(asset=asset).params.get(PERIOD_COLUMNS) is True
+    if period_columns_of(source=declared_source(asset=asset))
 ]
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
@@ -370,17 +397,24 @@ def test_each_workbook_is_named_and_served_as_its_fixture_is_written(
         assert mimetype == f"{MEDIA_TYPES[form]}\n"
 
 
-@pytest.mark.parametrize(("asset", "column"), FAKE_NAMED.items())
-def test_nothing_a_workbook_fixture_names_is_real(asset: str, column: str) -> None:
+@pytest.mark.parametrize(("asset", "columns"), FAKE_NAMED.items())
+def test_nothing_a_workbook_fixture_names_is_real(
+    asset: str, columns: tuple[str, ...]
+) -> None:
     built = every_key(asset=asset)
 
-    assert all(each.startswith(FAKE_NAME) for each in built[column])
+    for column in columns:
+        assert all(each.startswith(FAKE_NAME) for each in built[column]), column
 
 
-def test_no_area_code_of_the_ev_chargers_fixture_is_real() -> None:
-    built = every_key(asset=EV_CHARGERS)
+@pytest.mark.parametrize(("asset", "codes"), CODED.items())
+def test_no_area_code_of_a_workbook_fixture_is_real(
+    asset: str, codes: list[str]
+) -> None:
+    built = every_key(asset=asset)
 
-    assert all(each[1:3] == FAKE_CODE for each in built["area_code"])
+    for name in codes:
+        assert all(each[1:3] == FAKE_CODE for each in built[name]), name
 
 
 def test_each_home_office_table_keys_by_its_quarter_first_declared_alike() -> None:
@@ -505,7 +539,6 @@ def test_no_authority_of_an_mhclg_fixture_is_real(asset: str) -> None:
     built = every_key(asset=asset)
 
     assert all(each.startswith(FAKE_NAME) for each in built["authority"])
-    assert all(each[1:3] == FAKE_CODE for each in built["authority_code"])
 
 
 def test_the_response_times_group_authorities_as_the_incidents_class_them() -> None:
@@ -569,33 +602,6 @@ WIDE_PAIRS = [
         "mhclg.long_term_vacant_dwellings_by_local_authority",
     ),
 ]
-# What each wide table's fixture names, every one invented but the total of
-# them all, which its sheet labels so
-WIDE_NAMED = {
-    "dcms.museum_and_gallery_visits_monthly": "museum",
-    "dft.bus_journeys_by_local_authority": "area_name",
-    "dft.concessionary_bus_journeys_by_local_authority": "area_name",
-    "dft.local_a_road_speeds_by_local_authority": "area_name",
-    "dft.public_ev_charging_devices_by_local_authority": "area_name",
-    "dft.terminal_passengers_by_airport": "airport",
-    "mhclg.dwelling_stock_by_local_authority": "area_name",
-    "mhclg.households_on_housing_registers_by_local_authority": "local_authority",
-    "mhclg.long_term_vacant_dwellings_by_local_authority": "area_name",
-    "mhclg.vacant_dwellings_by_local_authority": "area_name",
-}
-TOTALS = {"DCMS Total", "Full Reporting Airports Total"}
-# The wide tables of places coded by the GSS, and their columns of the codes
-WIDE_CODED = {
-    asset: codes
-    for asset in WIDE
-    if (
-        codes := [
-            name
-            for name, column in declared_table(asset=asset).columns.items()
-            if column.kind == ColumnKind.GSS_CODE
-        ]
-    )
-}
 
 
 def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
@@ -653,18 +659,3 @@ def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
     )
     assert sources[0].params[SHEET] != sources[1].params[SHEET]
     assert rest[0] == rest[1]
-
-
-@pytest.mark.parametrize(("asset", "column"), WIDE_NAMED.items())
-def test_no_place_a_wide_fixture_names_is_real(asset: str, column: str) -> None:
-    built = every_key(asset=asset)
-
-    assert all(each.startswith(FAKE_NAME) or each in TOTALS for each in built[column])
-
-
-@pytest.mark.parametrize(("asset", "codes"), WIDE_CODED.items())
-def test_no_area_code_of_a_wide_fixture_is_real(asset: str, codes: list[str]) -> None:
-    built = every_key(asset=asset)
-
-    for name in codes:
-        assert all(each[1:3] == FAKE_CODE for each in built[name]), name

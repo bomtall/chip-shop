@@ -26,3 +26,9 @@ name = "an_area_given_twice"
 key = "all"
 # The city's row pasted again below the table
 caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of dwellings
+caught_by = [{ validator = "maximum", column_name = "value" }]
