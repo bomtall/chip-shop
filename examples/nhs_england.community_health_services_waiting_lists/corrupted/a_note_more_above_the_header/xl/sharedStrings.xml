@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="95" uniqueCount="95">
+<si><t>Title:</t></si>
+<si><t>Community Health Services Waiting Times</t></si>
+<si><t>Summary:</t></si>
+<si><t>This publication uses Community Health Services (CHS) SitRep data to report on waiting lists and waiting times in community health services in England. Data are unvalidated management information.</t></si>
+<si><t>Period:</t></si>
+<si><t>01 April 2026 - 31 March 2027</t></si>
+<si><t>Source:</t></si>
+<si><t>Community Health Services (CHS) SitRep</t></si>
+<si><t>Basis:</t></si>
+<si><t>Provider</t></si>
+<si><t>Published:</t></si>
+<si><t>10/12/2026</t></si>
+<si><t>Revised:</t></si>
+<si><t>-</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Total waiting list by service, October 2026</t></si>
+<si><t>Blanks indicate no organisation submitted for the service line.</t></si>
+<si><t>Data is submitted at provider level and aggregated up to national, regional and ICB level. Therefore variation in the number of providers submitting each month could cause variation in the reported waiting list so this should be taken into account if comparing across months - see Table 1 for more detail.</t></si>
+<si><t>* Data for adult safeguarding, looked after children teams and children and young people's safeguarding is only published at national level and for total waiting list to prevent risk of disclosing sensitive information.</t></si>
+<si><t>Organisation Type</t></si>
+<si><t>Organisation Code</t></si>
+<si><t>Organisation Name</t></si>
+<si><t>(A) Adult safeguarding</t></si>
+<si><t>(A) Audiology</t></si>
+<si><t>(A) Clinical support to social care, care homes and domiciliary care</t></si>
+<si><t>(A) Community nursing services</t></si>
+<si><t>(A) Home oxygen assessment services</t></si>
+<si><t>(A) Intermediate care and reablement</t></si>
+<si><t>(A) Musculoskeletal service</t></si>
+<si><t>(A) Neurorehabilitation (multi-disciplinary)</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Continence/ colostomy</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Diabetes</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Falls</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Heart failure</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Lymphoedema</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: MND</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: MS</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Respiratory/COPD</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Stroke</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: TB</t></si>
+<si><t>(A) Nursing and Therapy support for LTCs: Tissue viability</t></si>
+<si><t>(A) Podiatry and podiatric surgery</t></si>
+<si><t>(A) Rehabilitation bed-based care</t></si>
+<si><t>(A) Rehabilitation services (integrated)</t></si>
+<si><t>(A) Therapy interventions: Dietetics</t></si>
+<si><t>(A) Therapy interventions: Occupational therapy</t></si>
+<si><t>(A) Therapy interventions: Orthotics</t></si>
+<si><t>(A) Therapy interventions: Physiotherapy</t></si>
+<si><t>(A) Therapy interventions: Speech and language</t></si>
+<si><t>(A) Urgent Community Response/Rapid Response team</t></si>
+<si><t>(A) Weight management and obesity services</t></si>
+<si><t>(A) Wheelchair, orthotics, prosthetics and equipment</t></si>
+<si><t>(CYP) Antenatal, new-born and children screening and immunisation services</t></si>
+<si><t>(CYP) Audiology</t></si>
+<si><t>(CYP) Child health information service</t></si>
+<si><t>(CYP) Community nursing services (planned care and rapid response teams)</t></si>
+<si><t>(CYP) Community paediatric service</t></si>
+<si><t>(CYP) Looked after children teams</t></si>
+<si><t>(CYP) New-born hearing screening</t></si>
+<si><t>(CYP) Nursing and Therapy teams support for long term conditions</t></si>
+<si><t>(CYP) Rapid Response Services</t></si>
+<si><t>(CYP) Safeguarding</t></si>
+<si><t>(CYP) Therapy interventions: Dietetics</t></si>
+<si><t>(CYP) Therapy interventions: Occupational therapy</t></si>
+<si><t>(CYP) Therapy interventions: Orthotics</t></si>
+<si><t>(CYP) Therapy interventions: Physiotherapy</t></si>
+<si><t>(CYP) Therapy interventions: Speech and language</t></si>
+<si><t>(CYP) Vision screening</t></si>
+<si><t>(CYP) Wheelchair, orthotics, prosthetics and equipment</t></si>
+<si><t>National</t></si>
+<si><t/></si>
+<si><t>England</t></si>
+<si><t>Region</t></si>
+<si><t>0Y1</t></si>
+<si><t>FIXTURE NORTH</t></si>
+<si><t>0Y2</t></si>
+<si><t>FIXTURE SOUTH</t></si>
+<si><t>ICB</t></si>
+<si><t>0Q1</t></si>
+<si><t>NHS FIXTURE NORTH INTEGRATED CARE BOARD</t></si>
+<si><t>0S1A2</t></si>
+<si><t>NHS FIXTURE CENTRAL INTEGRATED CARE BOARD</t></si>
+<si><t>0Q3</t></si>
+<si><t>NHS FIXTURE SOUTH INTEGRATED CARE BOARD</t></si>
+<si><t>0A1</t></si>
+<si><t>FIXTURE NORTH COMMUNITY HEALTH NHS TRUST</t></si>
+<si><t>0C3</t></si>
+<si><t>FIXTURE VALLEY NHS FOUNDATION TRUST</t></si>
+<si><t>0D4</t></si>
+<si><t>FIXTURE COAST COMMUNITY INTEREST COMPANY</t></si>
+<si><t>Number waiting 0-1 weeks (0-7 days) by service, October 2026</t></si>
+<si><t>** Increased Community paediatric service waiting lists reflect FIXTURE COMMUNITY HEALTH NHS TRUST's new pathway data reporting. See cover page for more detail.</t></si>
+</sst>

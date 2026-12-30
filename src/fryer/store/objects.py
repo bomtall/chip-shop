@@ -5,15 +5,22 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.core.ids import ContentHash
 from fryer.store.content_hash import ContentHashError, parquet_hash
-from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER, checked, linked, sync
+from fryer.store.files import (
+    READ_ONLY,
+    READ_ONLY_FOLDER,
+    WRITABLE_FOLDER,
+    checked,
+    is_digest,
+    linked,
+    sync,
+)
 from fryer.store.geoparquet import geo_metadata
 from fryer.store.interface import StoreError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-
-    from fryer.core.ids import ContentHash
 
 # One file for now; an object is a folder so a large one can later be several
 DATA = "data.parquet"
@@ -86,6 +93,29 @@ class ObjectStore:
 
     def holds(self, *, content: ContentHash) -> bool:
         return linked(path=self._objects / checked(content=content))
+
+    def contents(self) -> tuple[ContentHash, ...]:
+        # Every object kept; a name that is not a hash is no object, so is
+        # left alone
+        if not self._objects.is_dir():
+            return ()
+        named = (path.name for path in self._objects.iterdir())
+        return tuple(
+            sorted(ContentHash(name) for name in named if is_digest(name=name))
+        )
+
+    def remove(self, *, content: ContentHash) -> None:
+        # Only the run holding the single-writer lock may: a write may be
+        # taking up the same object meanwhile
+        folder = self._objects / checked(content=content)
+        self._tmp.mkdir(parents=True, exist_ok=True)
+        holder = Path(tempfile.mkdtemp(dir=self._tmp))
+        folder.chmod(WRITABLE_FOLDER)
+        # Moved out in one step, so under objects/ it is whole or not there;
+        # what a kill leaves in tmp/ the next writer sweeps
+        folder.rename(holder / content)
+        sync(directory=self._objects)
+        shutil.rmtree(holder)
 
     def size(self, *, content: ContentHash) -> int:
         return sum(path.stat().st_size for path in self._files(content=content))

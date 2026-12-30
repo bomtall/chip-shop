@@ -39,6 +39,7 @@ from tests.cli.fixture import (
 from tests.cli.golden import against_machine
 from tests.cli.repo import committed
 from tests.fetch.local import NOT_FOUND, Reply, Routes, sleeper
+from tests.run.headroom import HEADROOM, FreeBytes
 from tests.run.sample_output import THIRD, THIRD_RUN
 from tests.store.sample_export import SECOND, sample_rows, sample_time, written_before
 
@@ -593,6 +594,51 @@ def test_a_second_run_is_refused_while_one_holds_the_lock(tmp_path: Path) -> Non
     assert routes.seen == []
 
 
+@pytest.mark.parametrize("argv", [["run"], ["backfill", "--asset", RAW]])
+def test_a_run_without_headroom_is_refused_with_its_own_exit(
+    tmp_path: Path, argv: list[str]
+) -> None:
+    routes = served_fixture()
+    machine = replace(
+        _machine(tmp_path=tmp_path, routes=routes),
+        free_space=FreeBytes(free=HEADROOM - 1),
+    )
+
+    done = said(argv=[*argv, "--json"], machine=machine)
+
+    assert done.status == ExitStatus.NO_HEADROOM
+    assert done.err.startswith(f"fryer {argv[0]}: only 999,999 bytes are free at")
+    assert done.out == ""
+    assert routes.seen == []
+
+
+def test_plan_and_status_need_no_headroom(tmp_path: Path) -> None:
+    # They write nothing, so a full disk does not stop a person looking
+    machine = replace(
+        _machine(tmp_path=tmp_path, routes=Routes(replies={})),
+        free_space=FreeBytes(free=0),
+    )
+
+    assert said(argv=["plan"], machine=machine).status == ExitStatus.SUCCEEDED
+    assert said(argv=["status"], machine=machine).status == ExitStatus.SUCCEEDED
+
+
+def test_a_malformed_headroom_refuses_every_command(tmp_path: Path) -> None:
+    # As any malformed setting does, so a typo shows before the night's run
+    machine = fixture_machine(
+        folder=tmp_path,
+        environ={**in_space(folder=tmp_path), "FRYER_MIN_FREE_BYTES": "50GB"},
+        sleep=sleeper(),
+        routes=Routes(replies={}),
+    )
+
+    for command in ("plan", "status"):
+        done = said(argv=[command], machine=machine)
+        assert done.status == ExitStatus.REFUSED
+        assert f"fryer {command}: FRYER_MIN_FREE_BYTES must be" in done.err
+        assert "'50GB'" in done.err
+
+
 def test_a_checkout_uv_cannot_export_is_refused(tmp_path: Path) -> None:
     # Such as one whose lock is missing or out of date
     checkout = tmp_path / "checkout"
@@ -626,6 +672,8 @@ def test_a_hold_the_export_gives_no_reason_for_is_refused(tmp_path: Path) -> Non
         spend_gbp=0.0,
         outcome=StepOutcome.HELD,
         error=None,
+        proof_kind=None,
+        proof_keys=None,
     )
     ledger = Ledger(folder=tmp_path / "ledger")
     rows = [row for table in sample_rows().values() for row in table]
@@ -729,7 +777,7 @@ def test_an_export_written_before_a_list_grew_is_read_as_today(
 
 def test_each_exit_status_is_its_own() -> None:
     # A scheduler reads these; 1 is Python's for a fault, 2 argparse's
-    assert [int(each) for each in ExitStatus] == [0, 3, 4, 5, 6]
+    assert [int(each) for each in ExitStatus] == [0, 3, 4, 5, 6, 7]
 
 
 def test_status_in_a_space_never_run_in(tmp_path: Path) -> None:

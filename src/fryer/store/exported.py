@@ -6,6 +6,7 @@ from fryer.store.ledger_export import (
     FetchRow,
     InputRow,
     LedgerExportError,
+    ProbeRow,
     Row,
     RunRow,
     SnapshotEntryRow,
@@ -35,6 +36,8 @@ class Exported(FrozenModel):
     snapshot_entries: tuple[SnapshotEntryRow, ...]
     checks: tuple[CheckRow, ...]
     waivers: tuple[WaiverRow, ...]
+    # Empty in an export written before the ledger kept them (step 8.7b)
+    probes: tuple[ProbeRow, ...]
 
 
 NOTHING = Exported(
@@ -46,6 +49,7 @@ NOTHING = Exported(
     snapshot_entries=(),
     checks=(),
     waivers=(),
+    probes=(),
 )
 
 
@@ -69,6 +73,7 @@ def exported(*, root: Path) -> Exported:
         ),
         checks=_rows(frames=frames, table=Table.CHECKS, row_type=CheckRow),
         waivers=_rows(frames=frames, table=Table.WAIVERS, row_type=WaiverRow),
+        probes=_rows(frames=frames, table=Table.PROBES, row_type=ProbeRow),
     )
 
 

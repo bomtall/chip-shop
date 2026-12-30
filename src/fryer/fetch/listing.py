@@ -6,7 +6,12 @@ from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
 from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
-from fryer.fetch.wordpress_pages import files_offered, pages_asked
+from fryer.fetch.wordpress_pages import (
+    children_asked,
+    files_offered,
+    lists_parents,
+    pages_asked,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,14 +32,25 @@ def discover(
     nothing.
     """
     listing = keys.listing
-    text = page_text(
+    url = _asked(listing=listing)
+    text = _read(client=client, source=source, listing=listing, url=url, into=into)
+    if isinstance(listing, PageListing) and lists_parents(listing=listing):
+        # The pages answered say only which to ask for next, their children
+        url = children_asked(text=text, listing=listing)
+        text = _read(client=client, source=source, listing=listing, url=url, into=into)
+    return offered(text=text, source=source, keys=keys, asked=url)
+
+
+def _read(
+    *, client: HttpClient, source: Source, listing: Listing, url: str, into: Path
+) -> str:
+    return page_text(
         client=client,
         source=source,
-        url=_asked(listing=listing),
+        url=url,
         media_types=frozenset({listing.media_type}),
         into=into,
     )
-    return offered(text=text, source=source, keys=keys)
 
 
 def _asked(*, listing: Listing) -> str:
@@ -44,8 +60,11 @@ def _asked(*, listing: Listing) -> str:
     return listing.url
 
 
-def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str]:
-    # What a listing's text offers, each key with its file's url
+def offered(
+    *, text: str, source: Source, keys: DiscoveredKeys, asked: str
+) -> dict[Key, str]:
+    # What a listing's text offers, each key with its file's url; asked is the
+    # url the text answers, as a listing of pages asks at more than one
     listing = keys.listing
     if isinstance(listing, ItemListing):
         found = items_offered(text=text, listing=listing, step=keys.step)
@@ -54,7 +73,7 @@ def offered(*, text: str, source: Source, keys: DiscoveredKeys) -> dict[Key, str
             raise FetchError(msg)
         return found
     if isinstance(listing, PageListing):
-        found = files_offered(text=text, listing=listing, step=keys.step)
+        found = files_offered(text=text, listing=listing, step=keys.step, asked=asked)
         if not found:
             msg = f"{listing.url} links to no file named as a {keys.step} key"
             raise FetchError(msg)

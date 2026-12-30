@@ -288,3 +288,36 @@ def test_a_table_that_cannot_be_hashed_leaves_no_trace(tmp_path: Path) -> None:
     assert "cannot be hashed: n is Int32" in problem
     assert names(directory=tmp_path / "open" / "objects") == []
     assert names(directory=tmp_path / "open" / "tmp") == []
+
+
+def test_each_object_is_listed_and_nothing_else(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+    assert store.contents() == ()
+    content = _put(store=store, table=SALES)
+    # Not a hash, so nothing retention may take for an object
+    (tmp_path / "open" / "objects" / "notes").mkdir()
+
+    assert store.contents() == (content,)
+
+
+def test_a_removed_object_is_gone_whole_and_leaves_nothing_behind(
+    tmp_path: Path,
+) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+    content = _put(store=store, table=SALES)
+    other = _put(store=store, table=_table(("d", 4, 1.0)))
+
+    store.remove(content=content)
+
+    assert not store.holds(content=content)
+    assert store.contents() == (other,)
+    assert names(directory=tmp_path / "open" / "tmp") == []
+
+
+def test_removing_a_name_that_is_not_a_hash_is_refused(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    with pytest.raises(StoreError) as raised:
+        store.remove(content=ContentHash("../raw"))
+
+    assert "is not a SHA-256" in str(raised.value)

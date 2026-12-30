@@ -1,0 +1,78 @@
+name = "nhs_england.mixed_sex_accommodation_breaches_by_site"
+description = "Breaches of the guidance on mixed-sex sleeping accommodation in England, by provider and hospital site, for each site with one or more breaches in the month, from NHS England's monthly mixed-sex accommodation statistics, one key per month."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Mixed-Sex Accommodation Breaches. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each month's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of provider sites holds the table, its header in row
+# 15 from column B, below the title, the month and the source's other notes,
+# then England's row and a blank row, so the sites' rows start in row 18. The
+# sheet of every provider is not read: it heads its finished consultant
+# episodes with the month they are from, a year before, as (from Oct-25), so
+# its header changes each month
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Provider - Site", header = "B15", first_row = 18 }
+
+[keys]
+kind = "discovered"
+step = "month"
+# The work area's data page, from the statistics site's REST API: a month is
+# added each month, and a month's file is its link of Mixed-Sex-Accommodation
+# and the month, to a spreadsheet; the time series is passed over. A revised
+# month's file replaces its link, so the key moves to the new file. The start
+# is the first month after May 2025, whose file is linked as a macro-enabled
+# workbook, .xlsm, which the listing passes over, so a start before it would
+# leave a gap
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39775&_fields=link,content", media_type = "application/json", names = ["Mixed-Sex-Accommodation – %B %Y"], suffix = ".xlsx", start = "2025-06" }
+
+[table]
+# The sheet names its columns in its header row, the breaches with the notes
+# that define them, as superscripts or, in June and August 2025, as digits
+header_row = true
+# A row a hospital site of a provider
+primary_key = ["provider_code", "site_code"]
+
+# In the order of the source's columns
+
+# The NHS England region, by its code, as Y56, and its name
+[table.columns.region_code]
+dtype = "str"
+source_name = "Region Code"
+
+[table.columns.region]
+dtype = "str"
+source_name = "Region Name"
+
+# The provider's ODS code, three letters and digits, and its name
+[table.columns.provider_code]
+dtype = "str"
+source_name = "Organisation Code"
+
+[table.columns.provider_name]
+dtype = "str"
+source_name = "Organisation Name"
+
+# The site's ODS code, five letters and digits, and its name, which ends with
+# its code
+[table.columns.site_code]
+dtype = "str"
+source_name = "Hospital Code"
+
+[table.columns.site_name]
+dtype = "str"
+source_name = "Hospital Site Name"
+
+# Occurrences of unjustified mixing in sleeping accommodation in the month.
+# Only a site with one or more is listed, so the least is 1. The sites' add
+# up to England's row, 3,853 to 5,431 in each month from June 2025 to October
+# 2026, and the largest site's was 344 to 607, so the bounds catch a count
+# below one and a row of England's total
+[table.columns.breaches]
+dtype = "i64"
+source_name = "MSA Breaches¹,²"
+also_named = ["MSA Breaches1,2"]
+bounds = { minimum = [1, 10], maximum = [100, 2_000] }

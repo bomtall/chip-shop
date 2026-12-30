@@ -1,0 +1,54 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's content it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the
+# text given
+
+# The defects every workbook a GOV.UK page attaches could have are shown once,
+# on desnz.petroleum_product_prices_monthly, an XLSX file; these are this
+# table's own
+
+# The raw file
+
+[[variants]]
+name = "the_sheet_renamed"
+key = "all"
+# SP_4, as an ODS file names each sheet in its content, not in a list of them
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_route_added"
+key = "all"
+# A route the declaration does not map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_share_held_back_with_another_marker"
+key = "all"
+# _, which the workbook's notes say stands for no percentage, where the sheet
+# writes a dash
+build_error = "conversion from `str` to `f64` failed in column 'straightforward_completed_within_standard_share'"
+
+# The built key
+
+[[variants]]
+name = "a_share_written_as_a_percentage"
+key = "all"
+# 99.7 for 0.997, as the column's heading would have it
+caught_by = [
+    { validator = "value_range", column_name = "straightforward_completed_within_standard_share" },
+]
+
+[[variants]]
+name = "a_quarter_and_route_given_twice"
+key = "all"
+# The latest quarter's temporary workers' row pasted again below the table
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "applications_received" }]

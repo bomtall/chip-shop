@@ -33,6 +33,7 @@ from tests.run.test_runner import (
 from tests.run.test_runner_promotion import (
     DECLARED,
     UPGRADED,
+    _decided_under,
     _night,
     _promoting,
     _promotions,
@@ -99,6 +100,7 @@ def test_examples_alias_a_no_op_with_no_rebuild(tmp_path: Path) -> None:
     assert _promotions(tmp_path=tmp_path, run=aliased.run.run) == [
         (SALES, StepOutcome.SUCCEEDED)
     ]
+    assert _decided_under(tmp_path=tmp_path, run=aliased.run.run) == ["examples"]
     assert _statuses(tmp_path=tmp_path) == [
         *[VersionStatus.PUBLISHED] * len(FIXTURES),
         *[VersionStatus.ALIASED] * len(FIXTURES),
@@ -145,6 +147,8 @@ def test_examples_rebuild_a_declared_change_in_full(tmp_path: Path) -> None:
     assert _promotions(tmp_path=tmp_path, run=promoted.run.run) == [
         (SALES, StepOutcome.SUCCEEDED)
     ]
+    # Declared, so decided under full whatever the declaration says
+    assert _decided_under(tmp_path=tmp_path, run=promoted.run.run) == ["full"]
     assert _seen(tmp_path=tmp_path) == {
         key: content for (_, key), content in _built(output=rebuilt).items()
     }
@@ -172,6 +176,7 @@ def test_keys_rebuild_that_many_keys_and_alias_the_rest(tmp_path: Path) -> None:
     assert _promotions(tmp_path=tmp_path, run=aliased.run.run) == [
         (SALES, StepOutcome.SUCCEEDED)
     ]
+    assert _decided_under(tmp_path=tmp_path, run=aliased.run.run) == ["keys:1"]
     versions = _ledger(tmp_path=tmp_path).read(row_type=VersionRow)
     assert sorted(
         (each.key, each.run == sampled.run.run)
@@ -208,6 +213,7 @@ def test_keys_hold_a_change_found_until_declared_then_rebuild_the_rest(
     ((asset, reason),) = _status_holds(tmp_path=tmp_path, sleep=sleep)
     assert asset == SALES
     assert "1 of 1 keys rebuilt differ" in reason
+    assert _decided_under(tmp_path=tmp_path, run=held.run.run) == ["keys:1"]
     assert _seen(tmp_path=tmp_path) == GOLDEN
 
     declared = _night(graph=relabelled, code=CODE, goldens=DECLARED)

@@ -2,7 +2,7 @@ import hashlib
 from typing import TYPE_CHECKING
 
 from fryer.core.data_id import data_id
-from fryer.core.declaration import RAW_PREFIX, ProofKind
+from fryer.core.declaration import RAW_PREFIX, ProofKind, ProofLevel
 from fryer.run.declared import unchanged
 from fryer.run.logic import changed_keys
 from fryer.run.planner import data_id_parts
@@ -12,12 +12,15 @@ from fryer.store.ledger_export import InputRow, VersionRow, VersionStatus
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from fryer.core.declaration import AssetName, Declaration, ProofLevel
+    from fryer.core.declaration import AssetName, Declaration
     from fryer.core.ids import ContentHash, DataId, RunId
     from fryer.core.keys import ExpectedKey
     from fryer.run.declared import Goldens
     from fryer.run.planner import AssetHashes
     from fryer.store.ledger_export import Row, RunRow
+
+# What an asset proofs() gives no level for is rebuilt under, whatever its own
+IN_FULL = ProofLevel(kind=ProofKind.FULL, keys=None)
 
 
 def proofs(  # noqa: PLR0913 - what the ledger holds, and the goldens to read

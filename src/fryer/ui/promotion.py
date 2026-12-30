@@ -49,6 +49,9 @@ class AssetPromotion(FrozenModel):
     differ: int
     # On an alias, the keys its proof level left unrebuilt, aliased as they were
     trusted: int
+    # As the last decision's promote step recorded it; None for an asset never
+    # decided, the end of a hold, and a step recorded before the ledger kept it
+    decided_under: str | None
     # As the declaration says it now, which the export does not record; None
     # for an asset no longer declared
     proof: str | None
@@ -114,8 +117,13 @@ def _promotion(  # noqa: PLR0913 - an asset, and what the export says of it
             for each in rebuilt
         ),
         trusted=0 if step is None else _trusted(versions=exported.versions, step=step),
-        proof=None if level is None else level.named(),
+        decided_under=_named(level=None if step is None else step.proof()),
+        proof=_named(level=level),
     )
+
+
+def _named(*, level: ProofLevel | None) -> str | None:
+    return None if level is None else level.named()
 
 
 def _waiting(

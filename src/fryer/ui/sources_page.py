@@ -10,7 +10,7 @@ from fryer.ui.sources import sources
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fryer.store.ledger_export import FetchRow, StepRow
+    from fryer.store.ledger_export import FetchRow, ProbeRow, StepRow
     from fryer.ui.sources import Failing, Source, SourceKey
 
 # Shown where the source sent no such marker, or the ledger holds no such row
@@ -44,6 +44,22 @@ def probe_line(*, probe: StepRow | None) -> str:
     return line if probe.error is None else f"{line}: {probe.error}"
 
 
+def probe_saw(*, probe: ProbeRow | None) -> str:
+    # Beside the newest fetch's markers, so a key found changed shows which
+    # differ, and the reason says what the run did about it
+    if probe is None:
+        return NONE
+    line = f"{timestamp(at=probe.probed_at)}, run {probe.run}, {probe.outcome}"
+    if probe.url is not None:
+        etag = NONE if probe.etag is None else probe.etag
+        modified = (
+            NONE if probe.last_modified is None else timestamp(at=probe.last_modified)
+        )
+        size = NONE if probe.size is None else f"{probe.size:,}"
+        line = f"{line}: ETag {etag}, Last-Modified {modified}, bytes {size}"
+    return line if probe.reason is None else f"{line}; {probe.reason}"
+
+
 def failure(*, failing: Failing | None) -> str:
     if failing is None:
         return NONE
@@ -60,6 +76,7 @@ def row(*, key: SourceKey) -> tuple[str, ...]:
     return (
         key.key,
         *_fetched(fetch=key.newest),
+        probe_saw(probe=key.probed),
         NONE
         if key.changed is None
         else f"{timestamp(at=key.changed.fetched_at)}, run {key.changed.run}",
@@ -90,6 +107,7 @@ def _table(*, keys: tuple[SourceKey, ...]) -> str:
             "Last-Modified",
             "Bytes",
             "Content",
+            "Last probe saw",
             "Content last changed",
             "Readers see",
             "Failures",

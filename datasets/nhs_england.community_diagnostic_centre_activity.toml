@@ -1,0 +1,139 @@
+name = "nhs_england.community_diagnostic_centre_activity"
+description = "Diagnostic tests carried out in England's community diagnostic centres, by centre, in each month of a financial year and the year so far, from NHS England's monthly management information on community diagnostic centres, one key per financial year."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Community Diagnostic Centre Management Information. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each year's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of centres holds the table, its header in row 12 from
+# column B, below the title and the source's notes, then every centre's total
+# and a blank row, so the centres' rows start in row 15; the tests by type
+# and the guidance are on sheets of their own
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "By CDC", header = "B12", first_row = 15 }
+
+# A key is a financial year, by the year it starts in, as 2026 for 2026-27,
+# as no key is written as a financial year. Its file is replaced each month
+# by one with the months so far, under a new name, so the key moves to the
+# new file and is fetched again
+[keys]
+kind = "discovered"
+step = "year"
+# The pages under the diagnostics work area, from the statistics site's REST
+# API, every one in one answer, the files on its page of community
+# diagnostic centres: a year's file is its link of CDC Activity by Provider
+# and the year, to a spreadsheet; the CSV files of the same years, the time
+# series and the summaries of submissions are passed over. The start is
+# 2025-26, the first year in a file of its own: 2021-22 to 2024-25 are in one
+# file, CDC Activity - Provider - 2021 to 2025, which names no year a key
+# reads
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39712&_fields=link,content", media_type = "application/json", names = ["CDC Activity by Provider %Y-"], suffix = ".xlsx", start = "2025" }
+
+[table]
+# The sheet names its columns in its header row, a column a month
+header_row = true
+# A row a centre
+primary_key = ["cdc_code"]
+
+# In the order of the source's columns
+
+# The NHS England region, by its code, as Y56, and its name
+[table.columns.region_code]
+dtype = "str"
+source_name = "Region Code"
+
+[table.columns.region]
+dtype = "str"
+source_name = "Regional Name"
+
+# The integrated care board the centre is in, by its name alone
+[table.columns.icb_name]
+dtype = "str"
+source_name = "ICB Name"
+
+# The centre's code, five letters and digits, and its name
+[table.columns.cdc_code]
+dtype = "str"
+source_name = "CDC Code"
+
+[table.columns.cdc_name]
+dtype = "str"
+source_name = "CDC Name"
+
+# The tests in each month, April first, empty in a month still to come.
+# The largest of a month was 16,301 to 21,212 in 2025-26 and 2026-27 to
+# October, and every centre's total row 638,186 to 915,390, so the bounds
+# catch a count below nought, a month in thousands and a row of the total;
+# each month's are April's
+[table.columns.april]
+dtype = "i64"
+source_name = "April"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.may]
+dtype = "i64"
+source_name = "May"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.june]
+dtype = "i64"
+source_name = "June"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.july]
+dtype = "i64"
+source_name = "July"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.august]
+dtype = "i64"
+source_name = "August"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.september]
+dtype = "i64"
+source_name = "September"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.october]
+dtype = "i64"
+source_name = "October"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.november]
+dtype = "i64"
+source_name = "November"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.december]
+dtype = "i64"
+source_name = "December"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.january]
+dtype = "i64"
+source_name = "January"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.february]
+dtype = "i64"
+source_name = "February"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+[table.columns.march]
+dtype = "i64"
+source_name = "March"
+bounds = { minimum = [0, 1_000], maximum = [5_000, 100_000] }
+
+# The months so far together, headed Year once the year is over: the largest
+# was 131,101 to October 2026 and 216,041 in 2025-26, and every centre's
+# total is past the most with April alone, 638,186 and 809,314, so a row of
+# it is caught however far the year has gone
+[table.columns.year_to_date]
+dtype = "i64"
+source_name = "Year to date"
+also_named = ["Year"]
+bounds = { minimum = [0, 5_000], maximum = [5_000, 500_000] }
