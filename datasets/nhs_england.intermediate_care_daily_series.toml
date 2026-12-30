@@ -1,0 +1,142 @@
+name = "nhs_england.intermediate_care_daily_series"
+description = "Patients in intermediate care services in England each day since 17 October 2022 who no longer met the criteria to reside there, those discharged and those still waiting, and from 29 July 2024 those discharged by where they went, home, to a care home or to other care, by discharge pathway, from NHS England's intermediate care time series; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Intermediate Care Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each upload of the series is under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of the national daily series holds the table, its
+# header in row 8 from column A, below the title, the notes and two rows
+# naming groups of its columns. A blank column parts it from a second table
+# beside it, from column Q, of those discharged by pathway alone, which has
+# no date column of its own, so is not read. The sheets of the daily and
+# weekly series begun in July 2024 head their columns over two rows, so are
+# not read either
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Daily Series", header = "A8" }
+
+# One key, all, as the series is published whole, each month's upload a month
+# longer, under a new name whose link replaces the last. The new upload is
+# found at its new url, which the probe sees moved, so the key is fetched and
+# built again whole: an older upload is kept only as a version of the key, in
+# its history, not apart from it
+[keys]
+kind = "newest"
+# The work area's own page, from the statistics site's REST API: the series'
+# file is its link of Intermediate care timeseries data, to a spreadsheet, so
+# each month's workbook beside it, laid out by provider, is passed over. The
+# name says no period, so a second file so named fails the listing. The
+# series starts where the newest file does, now with 17 October 2022, after
+# changes to the collection broke it
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=106949&_fields=link,content", media_type = "application/json", names = ["Intermediate care timeseries data"], suffix = ".xlsx" }
+
+[table]
+# The sheet names its columns in its header row, each by the question the
+# collection asks
+header_row = true
+# A row a day for England
+primary_key = ["date"]
+# Every day from the first to the last has its row
+suites = ["daily_series"]
+
+# In the order of the source's columns
+
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+
+# Patients who no longer met the criteria to reside in an intermediate care
+# service, each day from 1,499 to 2,969 to November 2026, so the bounds catch
+# a count below nought or a series in thousands
+[table.columns.not_meeting_criteria_to_reside]
+dtype = "i64"
+source_name = "The number of patients who did not meet the requirements to remain in an intermediate care service (criteria to reside)"
+bounds = { minimum = [0, 2_000], maximum = [2_000, 30_000] }
+
+# Of those, the patients discharged that day, from 40 to 483, fewest on
+# Sundays and bank holidays
+[table.columns.discharged]
+dtype = "i64"
+source_name = "Number of patients discharged"
+bounds = { minimum = [0, 200], maximum = [200, 5_000] }
+
+# And those still waiting, in hospital as the source heads it
+[table.columns.remaining]
+dtype = "i64"
+source_name = "The number of patients remaining in hospital who did not meet the requirements to remain in an intermediate care service (criteria to reside)"
+
+# Those discharged by where they went, by pathway, asked from 29 July 2024,
+# when the collection became the Intermediate Care Data Collection: the
+# source writes - on each day before, read as null
+
+# Pathway 0: to their home, a hotel or other temporary accommodation without
+# new or more care or support from health and social care
+[table.columns.pathway_0_home]
+dtype = "i64"
+source_name = "Pathway 0 – Discharged to a domestic home, hotel, or other temporary accommodation without the need for new/increased care or support from health and social care"
+nulls = ["-"]
+
+# Pathway 0: back to the care home they lived in, which can still meet their
+# needs with the same support
+[table.columns.pathway_0_care_home]
+dtype = "i64"
+source_name = "Pathway 0 – Discharged back to an original care home placement when the care home has confirmed they can continue to meet the person’s needs with the same level of support"
+nulls = ["-"]
+
+# Pathway 1: home with a new or larger care package for long-term needs
+[table.columns.pathway_1_home_with_care]
+dtype = "i64"
+source_name = "Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home with a new/increased care package to manage long term care needs"
+nulls = ["-"]
+
+# Pathway 1: home to go on with rehabilitation, reablement and recovery
+[table.columns.pathway_1_home_rehabilitation]
+dtype = "i64"
+source_name = "Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home to continue with rehabilitation, reablement and recovery"
+nulls = ["-"]
+
+# Pathway 1: home to go on with them with a care package too
+[table.columns.pathway_1_home_rehabilitation_with_care]
+dtype = "i64"
+source_name = "Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home to continue with rehabilitation, reablement and recovery and with the support of a care package"
+nulls = ["-"]
+
+# Pathway 1: back to the care home they lived in, to go on with them or with
+# more support
+[table.columns.pathway_1_care_home]
+dtype = "i64"
+source_name = "Pathway 1 – Discharged back to original care home placement to continue with rehabilitation, reablement and recovery or with an increased level of support"
+nulls = ["-"]
+
+# Pathway 2: to other bedded care, not acute, for ongoing treatment
+[table.columns.pathway_2_bedded_care]
+dtype = "i64"
+source_name = "Pathway 2 – Transferred to other non-acute bedded care for ongoing treatment"
+nulls = ["-"]
+
+# Pathway 3: to a care home, newly admitted
+[table.columns.pathway_3_care_home]
+dtype = "i64"
+source_name = "Pathway 3 – Discharged to a care home as a new admission"
+nulls = ["-"]
+
+# Pathway 3: to a care home or hospice, newly admitted for end-of-life care
+[table.columns.pathway_3_end_of_life_care]
+dtype = "i64"
+source_name = "Pathway 3 – Discharged to a care home/hospice as a new admission for end-of-life care"
+nulls = ["-"]
+
+# Admitted to an acute hospital bed, a virtual ward among them
+[table.columns.admitted_to_acute_hospital]
+dtype = "i64"
+source_name = "Person has been admitted into an acute hospital bed including a virtual ward"
+nulls = ["-"]
+
+[table.columns.died]
+dtype = "i64"
+source_name = "Person has died"
+nulls = ["-"]

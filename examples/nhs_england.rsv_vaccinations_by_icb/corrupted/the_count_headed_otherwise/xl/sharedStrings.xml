@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="48" uniqueCount="48">
+<si><t>Title:</t></si>
+<si><t>RSV Vaccinations in England by NHS Region and ICB of GP Practice</t></si>
+<si><t>Period:</t></si>
+<si><t>1 September 2024 to 20 December 2026</t></si>
+<si><t>Source:</t></si>
+<si><t>DPS (Data Processing Service) Direct Flow, NHS England</t></si>
+<si><t>Basis:</t></si>
+<si><t>England</t></si>
+<si><t>Published:</t></si>
+<si><t>24 December 2026</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t xml:space="preserve">RSV Vaccinations in England by NHS Region and ICB of GP Practice </t></si>
+<si><t>Summary:</t></si>
+<si><t>The number of vaccinations administered in England by NHS region and Integrated Care Board (ICB) of GP practice.</t></si>
+<si><t>Period1:</t></si>
+<si><t>Definitions:</t></si>
+<si><t>The data in this release includes all RSV vaccinations administered in England, even if individuals are resident outside of England or are no longer alive.</t></si>
+<si><t>Organisation code</t></si>
+<si><t>Organisation name</t></si>
+<si><t>Organisation type</t></si>
+<si><t>Number of RSV vaccinations to date1,2</t></si>
+<si><t>X24</t></si>
+<si><t>England3</t></si>
+<si><t>National</t></si>
+<si><t>0Y1</t></si>
+<si><t>FIXTURE North</t></si>
+<si><t>Region</t></si>
+<si><t>0A1</t></si>
+<si><t>NHS FIXTURE Moor Integrated Care Board</t></si>
+<si><t>ICB</t></si>
+<si><t>0B2C3</t></si>
+<si><t>NHS FIXTURE Fen and Marsh Integrated Care Board</t></si>
+<si><t>0Y2</t></si>
+<si><t>FIXTURE South</t></si>
+<si><t>0D4</t></si>
+<si><t>NHS FIXTURE Downs Integrated Care Board</t></si>
+<si><t>0E5</t></si>
+<si><t>NHS FIXTURE Coast Integrated Care Board</t></si>
+<si><t>0F6G7</t></si>
+<si><t>NHS FIXTURE Weald and Vale Integrated Care Board</t></si>
+<si><t>Data quality notes:</t></si>
+<si><t>1. Data was extracted on 21 December 2026.</t></si>
+<si><t>2. Regions and ICB are derived based on the region of an individuals GP practice.</t></si>
+<si><t>3. The sum of the regions will not equal the England total.</t></si>
+<si><t>Contact details:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Number of vaccinations</t></si>
+</sst>

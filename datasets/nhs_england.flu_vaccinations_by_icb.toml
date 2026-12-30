@@ -1,0 +1,71 @@
+name = "nhs_england.flu_vaccinations_by_icb"
+description = "Flu vaccinations given in England in the autumn and winter campaign to date, for England, each NHS region and each integrated care board (ICB), by the GP practice of the person vaccinated, from NHS England's weekly flu vaccination statistics; one key holding the season to date as last published."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Flu Vaccinations. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each week's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of regions and ICBs holds the table, its header in
+# row 10 from column B, below the title, the period and the source's other
+# notes. The cohorts and the weeks are on sheets of their own, each header
+# with a blank cell, as one merged across two columns has, so not read
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Flu vaccinations by region ICB", header = "B10" }
+
+# One key, all, as each week's file holds the season to date, a week longer,
+# under a new name linked above the last. The new file is found at its new
+# url, which the probe sees moved, so the key is fetched and built again
+# whole: an older week's is kept only as a version of the key, in its
+# history, not apart from it. The period a file runs to is in its title
+# rows, not its table, so a version is known by when it was fetched
+[keys]
+kind = "newest"
+# The work area's page and its archive of earlier seasons, from the
+# statistics site's REST API: the season's file is the latest of the links
+# of Flu vaccinations and the day it was published, to a spreadsheet, so the
+# files for frontline healthcare workers and the monthly files beside them
+# are passed over. The archive is read too, as the work area's page links to
+# a file of November 2022 besides this season's, which would be the newest
+# if this season's files were moved to the archive at its end. The season
+# starts where the newest file does, now with 1 September 2026; the files of
+# the seasons before give the regions alone, on a sheet named otherwise
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=96401,107237&_fields=link,content", media_type = "application/json", names = ["Flu vaccinations %d %B %Y"], suffix = ".xlsx" }
+
+[table]
+# The sheet names its columns in its header row
+header_row = true
+# A row for England, then each region and the ICBs in it
+primary_key = ["organisation_code"]
+
+# In the order of the source's columns
+
+# England's code X24, a region's, as Y56, or an ICB's, three letters and
+# digits, or five for an ICB formed by a merger in April 2026
+[table.columns.organisation_code]
+dtype = "str"
+source_name = "Organisation code"
+
+# England's is England3, after the note that the regions do not add up to
+# it, as some of those vaccinated are registered with a GP outside England,
+# or with none known
+[table.columns.organisation_name]
+dtype = "str"
+source_name = "Organisation name"
+
+# National, Region or ICB
+[table.columns.organisation_type]
+dtype = "str"
+source_name = "Organisation type"
+
+# The vaccinations given from the campaign's start. England's were 3,924,747
+# in the season's first file, of 8 October 2026, and 18,859,489 in the file
+# of 24 December, after 18,994,638 in the whole of the season before; an
+# ICB's were 42,458 to 1,089,222 in those two files, so the bounds catch a
+# count below nought or a season in thousands
+[table.columns.vaccinations]
+dtype = "i64"
+source_name = "Number of flu vaccinations"
+bounds = { minimum = [0, 500_000], maximum = [50_000, 50_000_000] }

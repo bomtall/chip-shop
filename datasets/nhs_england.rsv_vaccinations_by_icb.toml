@@ -1,0 +1,69 @@
+name = "nhs_england.rsv_vaccinations_by_icb"
+description = "Respiratory syncytial virus (RSV) vaccinations given in England since the programme began on 1 September 2024, for England, each NHS region and each integrated care board (ICB), by the GP practice of the person vaccinated, from NHS England's weekly RSV vaccination statistics; one key holding the programme to date as last published."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, RSV Vaccinations. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each week's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of regions and ICBs holds the table, its header in
+# row 11 from column B, below the title, the period, a definition and the
+# source's other notes. The cohorts by week are on sheets of their own,
+# each header with a blank cell, as one merged across two columns has, so
+# not read
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "RSV vaccs by region and ICB", header = "B11" }
+
+# One key, all, as each week's file holds the programme to date, a week
+# longer, under a new name linked above the last. The new file is found at
+# its new url, which the probe sees moved, so the key is fetched and built
+# again whole: an older week's is kept only as a version of the key, in its
+# history, not apart from it. The period a file runs to is in its title
+# rows, not its table, so a version is known by when it was fetched
+[keys]
+kind = "newest"
+# The work area's page, from the statistics site's REST API: the file is the
+# latest of the links of RSV vaccinations and the day it was published, to a
+# spreadsheet, as the page links to each week's since April 2026, the weeks
+# before archived below it. The programme starts where the newest file
+# does, now with 1 September 2024, when it began
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=107195&_fields=link,content", media_type = "application/json", names = ["RSV vaccinations %d %B %Y"], suffix = ".xlsx" }
+
+[table]
+# The sheet names its columns in its header row, the count with the notes
+# that define it as digits, so a release that numbers its notes otherwise
+# fails the build
+header_row = true
+# A row for England, then each region and the ICBs in it
+primary_key = ["organisation_code"]
+
+# In the order of the source's columns
+
+# England's code X24, a region's, as Y56, or an ICB's, three letters and
+# digits, or five for an ICB formed by a merger in April 2026
+[table.columns.organisation_code]
+dtype = "str"
+source_name = "Organisation code"
+
+# England's is England3, after the note that the regions do not add up to
+# it, as some of those vaccinated are registered with a GP outside England,
+# or with none
+[table.columns.organisation_name]
+dtype = "str"
+source_name = "Organisation name"
+
+# National, Region or ICB
+[table.columns.organisation_type]
+dtype = "str"
+source_name = "Organisation type"
+
+# The vaccinations given from the programme's start, which only grow: by the
+# file of 24 December 2026, England's were 4,634,178 and an ICB's 46,530 to
+# 276,088, so the bounds catch a count below nought or a programme in
+# thousands
+[table.columns.vaccinations]
+dtype = "i64"
+source_name = "Number of RSV vaccinations to date1,2"
+bounds = { minimum = [0, 1_000_000], maximum = [1_000_000, 100_000_000] }
