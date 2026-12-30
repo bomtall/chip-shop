@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from fryer.core.zip_members import Members
 from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
@@ -247,3 +248,12 @@ def test_a_header_written_otherwise_or_a_row_of_another_width_fails(
 
     assert not check.passed
     assert check.measured == str(other)
+
+
+def test_a_header_read_as_written_needs_the_fields_after_it() -> None:
+    with pytest.raises(ValidationError) as raised:
+        RawZipFieldCount(members=STREETS, fields=None, header=UNQUOTED)
+
+    assert "a header read as written needs the fields every row after it has" in (
+        str(raised.value)
+    )

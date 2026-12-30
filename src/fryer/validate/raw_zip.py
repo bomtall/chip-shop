@@ -1,7 +1,7 @@
 import zipfile
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Self, override
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from fryer.core.written_header import starts_with_header
 from fryer.core.zip_members import (
@@ -80,6 +80,15 @@ class RawZipFieldCount(RawValidator):
     # text, not CSV, and the rows after it by position; None where a header
     # row, if any, is read as CSV
     header: str | None
+
+    @model_validator(mode="after")
+    def _header_with_its_fields(self) -> Self:
+        # A header read as text says nothing of how wide the rows after it
+        # are, so they are judged by the fields declared
+        if self.header is not None and self.fields is None:
+            msg = "a header read as written needs the fields every row after it has"
+            raise ValueError(msg)
+        return self
 
     @override
     def check(self, *, subject: RawSubject) -> Check:

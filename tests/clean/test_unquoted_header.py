@@ -65,10 +65,13 @@ def _built(*, text: str, tmp_path: Path) -> pl.DataFrame:
     ).collect()
 
 
+@pytest.mark.parametrize("end", ["\n", "\r\n"], ids=["LF", "CRLF"])
 def test_a_header_leaving_commas_unquoted_is_read_by_its_declared_names(
-    tmp_path: Path,
+    tmp_path: Path, end: str
 ) -> None:
-    built = _built(text=HEADER + ROWS, tmp_path=tmp_path)
+    # Each line ended alike, so a row whose last field is empty reads it as a
+    # null, not as the return before its line feed
+    built = _built(text=(HEADER + ROWS).replace("\n", end), tmp_path=tmp_path)
 
     # Each field under its own column, though the header reads as CSV as seven
     assert built.to_dict(as_series=False) == {

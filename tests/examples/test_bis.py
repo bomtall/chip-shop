@@ -145,11 +145,17 @@ def test_the_fixture_is_the_one_member_its_source_names(asset: str) -> None:
     members = members_of(source=declared_source(asset=asset), key=KEY)
     header = member.read_text(encoding="utf-8").partition("\n")[0]
 
+    names = list(declared_table(asset=asset).source_names().values())
+
     assert member.name.startswith(members.prefix)
     assert member.name.endswith(members.suffix)
     # In the source's order, as each declaration lists its columns, and
-    # unquoted, as BIS writes it, though some labels hold commas
-    assert header == ",".join(declared_table(asset=asset).source_names().values())
+    # unquoted, as BIS writes it. A header read as CSV holds no label with a
+    # comma; one read as written may, as it is the names joined by commas
+    if declared_source(asset=asset).fetch == FetchPattern.UNQUOTED_HEADER_ZIP:
+        assert header == ",".join(names)
+    else:
+        assert header.split(",") == names
 
 
 @pytest.mark.parametrize("asset", sorted(AREAS))
