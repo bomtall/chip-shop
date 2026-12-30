@@ -340,10 +340,11 @@ def _dump(*, tree: ast.Module) -> str:
             if body and _is_docstring(node=body[0]):
                 node.body = body[1:] or [ast.Pass()]
         _drop_left_out(node=node)
-    # Each Python dumps 3.14's text, so moving to another moves no code hash:
-    # 3.15 leaves out each ctx=Load() 3.14 prints unless show_empty is set,
-    # and with it 3.14 prints each empty list it would leave out, so those
-    # are dropped first
+    # 3.15 dumps the text 3.14 does, so moving to it moves no code hash,
+    # unless a string holds a character only 3.15's newer Unicode counts as
+    # printable, which repr escapes on 3.14. 3.15 leaves out each ctx=Load()
+    # 3.14 prints unless show_empty is set, and with it 3.14 prints each
+    # empty list it would leave out, so those are dropped first
     return ast.dump(
         tree, annotate_fields=True, include_attributes=False, show_empty=True
     )
