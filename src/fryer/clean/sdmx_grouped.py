@@ -45,8 +45,14 @@ def carried(*, frame: pl.LazyFrame, table: Table) -> pl.LazyFrame:
     # A row that gives a frequency or a period is an observation, so one
     # missing its period is not taken for a group, and fails the primary key
     grouped = pl.all_horizontal(pl.col(name).is_null() for name in SPANNED)
+    # In the observations' order, which polars otherwise leaves to its threads
+    # once the frame is read back from Parquet, as the zip's build gives it
     joined = frame.filter(grouped.not_()).join(
-        _groups(rows=frame.filter(grouped), by=by), on=by, how="left", suffix=GIVEN
+        _groups(rows=frame.filter(grouped), by=by),
+        on=by,
+        how="left",
+        suffix=GIVEN,
+        maintain_order="left",
     )
     return joined.select(
         _keyed(name=name) if name in by else _given(name=name) for name in table.columns

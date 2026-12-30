@@ -5,6 +5,7 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from fryer.core.ids import ContentHash
+from fryer.store import objects
 from fryer.store.content_hash import parquet_hash
 from fryer.store.files import READ_ONLY, READ_ONLY_FOLDER
 from fryer.store.interface import StoreError
@@ -100,6 +101,77 @@ def test_a_large_table_in_any_order_is_written_as_the_same_bytes(
         written.add((root / "objects" / content / DATA).read_bytes())
 
     assert len(written) == 1
+
+
+# Keyed by area, then day, with nulls and repeats in both, a float among the
+# other columns, and two rows alike in every column
+RANGED = pl.LazyFrame(
+    {
+        "area": ["b", None, "a", "b", "a", None, "c", "a", "b", "a"],
+        "day": [2, 1, None, 1, 2, 2, 1, 1, None, 1],
+        "rate": [0.5, 0.25, float("nan"), 0.125, -0.0, 0.0, 1.5, 2.5, 0.75, 2.5],
+    }
+)
+
+
+# Row groups of four rows, so that for each size of range below a row group
+# spans two ranges
+SMALL_ROW_GROUPS = 4
+
+
+def _written(*, root: Path, table: pl.LazyFrame, primary_key: list[str]) -> bytes:
+    content = ObjectStore(root=root).put(
+        table=table, primary_key=primary_key, digits=DIGITS
+    )
+    return (root / "objects" / content / DATA).read_bytes()
+
+
+def _sorted_once(*, path: Path, table: pl.LazyFrame, primary_key: list[str]) -> bytes:
+    # As the store wrote every table before it sorted a large one in ranges:
+    # one sort, by the key then the other columns, in its row groups
+    names = table.collect_schema().names()
+    order = [*primary_key, *(name for name in names if name not in primary_key)]
+    table.sort(order).sink_parquet(
+        path, compression="zstd", row_group_size=objects.ROW_GROUP_SIZE
+    )
+    return path.read_bytes()
+
+
+@pytest.mark.parametrize("most", [1, 2, 3, 4])
+def test_a_table_sorted_a_range_at_a_time_is_written_as_one_sort_writes_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, most: int
+) -> None:
+    monkeypatch.setattr(objects, "ROW_GROUP_SIZE", SMALL_ROW_GROUPS)
+    monkeypatch.setattr(objects, "SORTED_AT_ONCE", most)
+
+    ranged = _written(root=tmp_path / "ranged", table=RANGED, primary_key=["area"])
+
+    assert ranged == _sorted_once(
+        path=tmp_path / "once.parquet", table=RANGED, primary_key=["area"]
+    )
+
+
+def test_rows_alike_in_every_column_are_sorted_as_one_range(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    alike = pl.LazyFrame({"id": ["a", "a", "a", "b"], "rate": [0.5, 0.5, 0.5, 0.25]})
+    monkeypatch.setattr(objects, "ROW_GROUP_SIZE", 2)
+    monkeypatch.setattr(objects, "SORTED_AT_ONCE", 1)
+
+    ranged = _written(root=tmp_path / "ranged", table=alike, primary_key=["id"])
+
+    assert ranged == _sorted_once(
+        path=tmp_path / "once.parquet", table=alike, primary_key=["id"]
+    )
+
+
+def test_a_table_with_no_rows_is_written(tmp_path: Path) -> None:
+    store = ObjectStore(root=tmp_path / "open")
+
+    content = _put(store=store, table=_table())
+
+    assert store.scan(content=content).collect().schema == pl.Schema(SCHEMA)
+    assert store.scan(content=content).collect().height == 0
 
 
 def test_rows_tied_on_the_key_are_sorted_by_the_other_columns(

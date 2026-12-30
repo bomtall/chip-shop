@@ -25,27 +25,34 @@ if TYPE_CHECKING:
     from fryer.core.declaration import Key, Table
     from fryer.core.zip_members import Members
 
+# The most rows of a member cleaned at once. Polars maps codes by a function of
+# a whole column, which its streaming engine cannot run a batch at a time, so
+# it holds every column of a frame until it has all of the one mapped: 24.6 GB
+# for the 18.8 million rows of BIS's international debt securities. So a
+# member is read as text into a file of its own, and cleaned from it a slice at
+# a time, each slice written apart
+CLEANED_AT_ONCE = 1_000_000
+
 
 def build_zipped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a zip that names none: each member the source names for the
     # key is copied out into raw's folder, read by its header row, or by
-    # position where it has none, and cleaned as the columns declare. The
-    # copies are read when the frame is collected, so the folder is kept until
-    # then. One module, so the code hash of such a dataset follows the readers
-    # as well as the cleaning
+    # position where it has none, and cleaned as the columns declare. What is
+    # cleaned is written there too, and read when the frame is collected, so
+    # the folder is kept until then. One module, so the code hash of such a
+    # dataset follows the readers as well as the cleaning
     copies = _copied(
         members=members_of(source=raw.source, key=raw.key), raw=raw.path, into=raw.into
     )
     added = [
         name for name in ADDED if name in table.source_names_in(key=raw.key).values()
     ]
-    return pl.concat(
-        [
-            _member(table=table, key=raw.key, name=name, path=path, added=added)
-            for name, path in copies.items()
-        ],
-        how="vertical",
-    )
+    cleaned = [
+        part
+        for name, path in copies.items()
+        for part in _member(table=table, key=raw.key, name=name, path=path, added=added)
+    ]
+    return pl.scan_parquet(cleaned, glob=False)
 
 
 def _copied(*, members: Members, raw: Path, into: Path) -> dict[str, Path]:
@@ -69,15 +76,38 @@ def _copied(*, members: Members, raw: Path, into: Path) -> dict[str, Path]:
 
 def _member(
     *, table: Table, key: Key, name: str, path: Path, added: list[str]
-) -> pl.LazyFrame:
+) -> list[Path]:
     read = _scanned(table=table, key=key, name=name, path=path)
     fields = read.collect_schema().names()
     read = read.with_row_index(name=ROW, offset=1)
     read = read.with_columns(
         pl.lit(name).alias(MEMBER), pl.col(ROW).cast(pl.String)
     ).select(*fields, *added)
+    # Planned on the member itself first, so a column missing or not declared
+    # is refused before a row is read
+    _cleaned(table=table, key=key, name=name, raw=read)
+    text = path.with_suffix(".parquet")
+    read.sink_parquet(text)
+    return _sliced(table=table, key=key, name=name, text=text)
+
+
+def _sliced(*, table: Table, key: Key, name: str, text: Path) -> list[Path]:
+    # Each slice cleaned is written beside the text, named by where it starts,
+    # and there is one at least, so a member with no rows still gives its columns
+    rows = pl.scan_parquet(text, glob=False)
+    count = rows.select(pl.len()).collect().item()
+    parts: list[Path] = []
+    for offset in range(0, max(count, 1), CLEANED_AT_ONCE):
+        part = text.with_name(f"{text.stem}-{offset}.parquet")
+        sliced = rows.slice(offset, CLEANED_AT_ONCE)
+        _cleaned(table=table, key=key, name=name, raw=sliced).sink_parquet(part)
+        parts.append(part)
+    return parts
+
+
+def _cleaned(*, table: Table, key: Key, name: str, raw: pl.LazyFrame) -> pl.LazyFrame:
     try:
-        return clean_table(table=table, raw=read, key=key)
+        return clean_table(table=table, raw=raw, key=key)
     except CleanError as error:
         msg = f"{name}: {error}"
         raise CleanError(msg) from error
