@@ -15,6 +15,7 @@ from tests.examples.golden import (
     collected,
     declaration,
     declared_source,
+    declared_table,
     fixtures,
     read_golden,
 )
@@ -98,8 +99,9 @@ LAYOUTS = {
 GAS = "ons.gas_system_average_price"
 BICS = "ons.business_insights_trading_status"
 # The survey's smallest band of size, which it writes with a space after it in
-# the waves from 139, and the one name it is read to
-SMALLEST, SPACED, BAND = ">0 - 9<", ">0 - 9 <", "0_to_9"
+# the waves from 139, as its fixture's shared strings hold each, and the one
+# name it is read to
+SMALLEST, SPACED, BAND = "0 - 9", "0 - 9 ", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
 
@@ -199,12 +201,17 @@ def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
 
 
 def test_a_band_the_survey_writes_with_a_space_after_it_is_one_band() -> None:
+    # As the reader trims the space, which the map need not list
     raw = fixtures(asset=BICS)[KEY]
     strings = (raw / "xl/sharedStrings.xml").read_text(encoding="utf-8")
+    bands = declared_table(asset=BICS).columns["industry_or_size_band"].map
     built = collected(asset=BICS, key=KEY, raw=raw)
 
-    assert SMALLEST in strings
-    assert SPACED in strings
+    assert f">{SMALLEST}<" in strings
+    assert f">{SPACED}<" in strings
+    assert bands is not None
+    assert SMALLEST in bands
+    assert SPACED not in bands
     # One row of it a wave, under one name
     assert built.filter(pl.col("industry_or_size_band") == BAND).height == (
         built["wave"].n_unique()

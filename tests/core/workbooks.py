@@ -39,7 +39,16 @@ class Duration:
     text: str
 
 
-Value = str | bool | int | float | date | Error | Formula | Duration
+@dataclass(frozen=True, kw_only=True)
+class Markup:
+    # An ODS cell's text as LibreOffice writes it, where a str is written as
+    # its characters: the XML of its paragraphs, each a <text:p>, a run of
+    # spaces in one as <text:s/>, a tab as <text:tab/> and a line break as
+    # <text:line-break/>
+    xml: str
+
+
+Value = str | bool | int | float | date | Error | Formula | Duration | Markup
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -186,8 +195,10 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
         case Formula():
             kept = "" if value.value is None else f"<v>{_number(value=value.value)}</v>"
             kind, inner = "", f"<f>{escape(value.formula)}</f>{kept}"
-        case Duration():
-            msg = "an XLSX file writes a time as a number styled as one"
+        case Duration() | Markup():
+            # An ODS file's own forms: an XLSX file writes a time as a number
+            # styled as one, and its text as characters
+            msg = f"an XLSX file writes no {type(value).__name__}"
             raise ValueError(msg)
     return f'<c r="{reference}"{kind}>{inner}</c>'
 
@@ -316,6 +327,11 @@ def _ods_cell(*, value: Value, extra: str) -> str:
         case Duration():
             kind, shown = "time", value.text
             held = f' office:time-value="{value.text}"'
+        case Markup():
+            return (
+                f'<table:table-cell office:value-type="string"{extra}>{value.xml}'
+                "</table:table-cell>"
+            )
     return (
         f'<table:table-cell office:value-type="{kind}"{held}{extra}>'
         f"<text:p>{escape(shown)}</text:p></table:table-cell>"

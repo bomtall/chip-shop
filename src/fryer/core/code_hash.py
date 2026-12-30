@@ -1,6 +1,7 @@
 import ast
 import hashlib
 from collections import defaultdict
+from dataclasses import dataclass, field
 from enum import StrEnum, auto
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
@@ -56,6 +57,10 @@ class RefusedName(StrEnum):
 # reaches it, it is not seen, as no reading of the source follows values
 SYS_MODULES = "sys.modules"
 
+# The field 3.15 adds to each import, true only for a lazy import, which 3.14
+# cannot parse
+IS_LAZY = "is_lazy"
+
 
 class CodeHashError(Exception):
     pass
@@ -74,34 +79,73 @@ class ReachedCode(FrozenModel):
 
 def reached_code(*, root: Path, entries: tuple[str, ...]) -> ReachedCode:
     # root holds the fryer package, read as source and never imported
-    trees: dict[str, ast.Module] = {}
-    waiting = [each for entry in entries for each in _with_parents(module=entry)]
-    while waiting:
-        module = waiting.pop()
-        if module in trees:
-            continue
-        tree = _parse(root=root, module=module)
-        trees[module] = tree
-        waiting += _imports(root=root, module=module, tree=tree)
-    files = sorted(
-        {
-            path
-            for module in trees
-            if _is_package(root=root, module=module)
-            for path in _data_files(directory=root.joinpath(*module.split(".")))
-        }
+    return CodeReader(root=root).reached(entries=entries)
+
+
+class ModuleRead(FrozenModel):
+    # What one module's source says, as each entry that reaches it hashes it
+    dump: str
+    # Its fryer imports, and their packages, in the order they are followed
+    imports: tuple[str, ...]
+    # A package's other files, such as a mapping kept beside a build
+    files: tuple[Path, ...]
+
+
+@dataclass(kw_only=True)
+class CodeReader:
+    # Entries followed together, as a plan follows each asset's, reach mostly
+    # the same modules, so each module of root is read once and each entry
+    # followed once, however many ask. Kept no longer than its maker keeps
+    # it, so a later plan reads the files as they are then
+    root: Path
+    _read: dict[str, ModuleRead] = field(default_factory=dict, init=False)
+    _reached: dict[tuple[str, ...], ReachedCode] = field(
+        default_factory=dict, init=False
     )
-    digest = hashlib.sha256()
-    for module in sorted(trees):
-        digest.update(f"{module}\n{_dump(tree=trees[module])}\n".encode())
-    for path in files:
-        content = hashlib.sha256(path.read_bytes()).hexdigest()
-        digest.update(f"{path.relative_to(root)}\n{content}\n".encode())
-    return ReachedCode(
-        code_hash=digest.hexdigest(),
-        modules=tuple(sorted(trees)),
-        files=tuple(str(path.relative_to(root)) for path in files),
-    )
+
+    def reached(self, *, entries: tuple[str, ...]) -> ReachedCode:
+        if entries not in self._reached:
+            self._reached[entries] = self._follow(entries=entries)
+        return self._reached[entries]
+
+    def _follow(self, *, entries: tuple[str, ...]) -> ReachedCode:
+        followed: dict[str, ModuleRead] = {}
+        waiting = [each for entry in entries for each in _with_parents(module=entry)]
+        while waiting:
+            module = waiting.pop()
+            if module in followed:
+                continue
+            read = self._module(module=module)
+            followed[module] = read
+            waiting += read.imports
+        files = sorted({path for read in followed.values() for path in read.files})
+        digest = hashlib.sha256()
+        for module in sorted(followed):
+            digest.update(f"{module}\n{followed[module].dump}\n".encode())
+        for path in files:
+            content = hashlib.sha256(path.read_bytes()).hexdigest()
+            digest.update(f"{path.relative_to(self.root)}\n{content}\n".encode())
+        return ReachedCode(
+            code_hash=digest.hexdigest(),
+            modules=tuple(sorted(followed)),
+            files=tuple(str(path.relative_to(self.root)) for path in files),
+        )
+
+    def _module(self, *, module: str) -> ModuleRead:
+        if module not in self._read:
+            tree = _parse(root=self.root, module=module)
+            imports = _imports(root=self.root, module=module, tree=tree)
+            self._read[module] = ModuleRead(
+                # Once its imports are read, as it drops the docstrings
+                dump=_dump(tree=tree),
+                imports=tuple(imports),
+                files=tuple(
+                    _data_files(directory=self.root.joinpath(*module.split(".")))
+                    if _is_package(root=self.root, module=module)
+                    else ()
+                ),
+            )
+        return self._read[module]
 
 
 def _data_files(*, directory: Path) -> list[Path]:
@@ -335,7 +379,24 @@ def _dump(*, tree: ast.Module) -> str:
             body = node.body
             if body and _is_docstring(node=body[0]):
                 node.body = body[1:] or [ast.Pass()]
-    return ast.dump(tree, annotate_fields=True, include_attributes=False)
+        _drop_left_out(node=node)
+    # 3.15 dumps the text 3.14 does, so moving to it moves no code hash,
+    # unless a string holds a character only 3.15's newer Unicode counts as
+    # printable, which repr escapes on 3.14. 3.15 leaves out each ctx=Load()
+    # 3.14 prints unless show_empty is set, and with it 3.14 prints each
+    # empty list it would leave out, so those are dropped first
+    return ast.dump(
+        tree, annotate_fields=True, include_attributes=False, show_empty=True
+    )
+
+
+def _drop_left_out(*, node: ast.AST) -> None:
+    # An empty list, which 3.14 leaves out of the dump, and a false is_lazy,
+    # which 3.15 adds to each import that is not lazy. A field dropped reads
+    # as missing, or as its class's None, and the dump leaves out both
+    for name, value in list(ast.iter_fields(node)):
+        if value == [] or (name == IS_LAZY and value == 0):
+            delattr(node, name)
 
 
 def _is_docstring(*, node: ast.stmt) -> bool:
