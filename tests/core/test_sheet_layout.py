@@ -13,6 +13,7 @@ from fryer.core.sheet_layout import (
     cell_at,
     column_letters,
     layout_of,
+    period_cells_of,
     period_columns_of,
 )
 
@@ -29,6 +30,10 @@ NEEDS = "http_spreadsheet needs params.sheet and params.header"
 # The first row of a table headed in row 6, below a row of totals and a blank
 # row
 BELOW_TOTALS = 9
+# How a sheet named by its number is titled, and the source line right below
+# its rows
+TITLE = "Table 11: Synthetic visits by site"
+FOOTER = "Source: synthetic data"
 
 
 def _source(*, params: Mapping[str, str | float | bool]) -> Source:
@@ -86,7 +91,11 @@ def test_a_layout_is_the_sheet_and_the_header_its_source_names() -> None:
 
     # Its rows start right below the header, as the source names no first row
     assert layout_of(source=source) == SheetLayout(
-        sheet="Table 1", header=Cell(row=6, column=2), first_row=7
+        sheet="Table 1",
+        title=None,
+        header=Cell(row=6, column=2),
+        first_row=7,
+        footer=None,
     )
 
 
@@ -98,7 +107,13 @@ def test_a_layout_whose_rows_are_not_below_its_header_is_refused(first: int) -> 
     # As a record, not only as a source's params, so none built directly reads
     # its header or the notes above it as rows
     with pytest.raises(ValidationError) as raised:
-        SheetLayout(sheet="Table 1", header=Cell(row=6, column=2), first_row=first)
+        SheetLayout(
+            sheet="Table 1",
+            title=None,
+            header=Cell(row=6, column=2),
+            first_row=first,
+            footer=None,
+        )
 
     assert f"the first row, {first}, is not below the header in row 6" in str(
         raised.value
@@ -189,3 +204,50 @@ def test_whether_periods_are_columns_is_a_flag(periods: str | int) -> None:
         period_columns_of(source=source)
 
     assert "params.period_columns is true or false" in str(raised.value)
+
+
+def test_a_layout_gives_the_title_and_the_footer_its_source_names() -> None:
+    source = _source(
+        params={"sheet": "11", "header": "A4", "title": TITLE, "footer": FOOTER}
+    )
+
+    layout = layout_of(source=source)
+
+    assert (layout.title, layout.footer) == (TITLE, FOOTER)
+
+
+@pytest.mark.parametrize("param", ["title", "footer"])
+@pytest.mark.parametrize("start", ["", 11, True])
+def test_a_title_or_footer_that_is_no_text_is_refused(
+    param: str, *, start: str | int | bool
+) -> None:
+    source = _source(params={"sheet": "11", "header": "A4", param: start})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert f"params.{param} is text: how the " in str(raised.value)
+
+
+def test_a_source_names_the_column_whose_cells_are_periods() -> None:
+    named = _source(params={"sheet": "1", "header": "A3", "period_cells": "month"})
+    unnamed = _source(params={"sheet": "1", "header": "A3"})
+
+    assert period_cells_of(source=named) == "month"
+    # Every cell read as it is written, as before, when the source names none
+    assert period_cells_of(source=unnamed) is None
+
+
+@pytest.mark.parametrize("column", ["", 1, False])
+def test_a_column_of_periods_named_by_no_text_is_refused(
+    *, column: str | int | bool
+) -> None:
+    source = _source(params={"sheet": "1", "header": "A3", "period_cells": column})
+
+    with pytest.raises(LayoutError) as raised:
+        period_cells_of(source=source)
+
+    assert (
+        "params.period_cells is text: the name of the column the table declares"
+        in str(raised.value)
+    )

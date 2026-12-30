@@ -1,0 +1,65 @@
+name = "ons.student_migration_eu_by_nationality"
+description = "How many long-term migrants who are EU+ nationals, of the EU, Norway, Iceland, Liechtenstein or Switzerland, arrived in the UK on any study-related visa in the latest year to June, and their share of it, for the five nationalities most of them held, from the ONS's provisional estimates of long-term international student migration, official statistics in development, its table 12; one key holding every cohort the latest release estimates."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# release is an edition of its own, named for the years its cohorts arrived in,
+# as july2020tojune2026, holding one file named for its month, as
+# internationalstudentsupdatedec2026.xlsx, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/peoplepopulationandcommunity/populationandmigration/internationalmigration/datasets/longterminternationalstudentmigrationprovisionalestimates"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/peoplepopulationandcommunity/populationandmigration/internationalmigration/datasets/longterminternationalstudentmigrationprovisionalestimates"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "internationalstudentsupdate"
+filename_suffix = ".xlsx"
+# Its sheet 12, of the top five nationalities of EU+ nationals on any
+# study-related visa, of the latest cohort alone, a row a nationality a cohort,
+# headed in row 4 below its title and two lines. The workbook's sheets are
+# named by number, which February 2026's release gave otherwise, its tables of
+# nationality 10 to 12 and of age and sex 15 to 17, under the same headers, so
+# the sheet is read only while its title reads as this says, ... standing for
+# the years of its cohorts, which move on
+sheet = "12"
+title = "Table 12: Top five nationalities of long-term EU+ nationals who arrived in the UK on any study-related visa"
+header = "A4"
+
+# One key, all, as the file holds every cohort the release estimates, and each
+# release replaces it, its cohorts revised, and moved on a year once a year,
+# as a new edition: the probe finds the new file by its url, and the key is
+# fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["cohort", "nationality"]
+
+# The year the cohort arrived in, as YE June 2025, the year ending 30 June 2025
+[table.columns.cohort]
+dtype = "str"
+source_name = "Cohort"
+
+# Each of the five nationalities most of the cohort held, as Indian
+[table.columns.nationality]
+dtype = "str"
+source_name = "Nationality"
+
+# How many arrived, each rounded to the nearest 100
+[table.columns.counts]
+dtype = "i64"
+source_name = "Counts"
+
+# Their share of the cohort, a proportion of one rounded to two decimal places.
+# Every share has been at most 0.46, so a file in per cent is caught
+[table.columns.proportions]
+dtype = "f64"
+source_name = "Proportions"
+digits = 15
+bounds = { minimum = [0, 0.1], maximum = [0.1, 1] }

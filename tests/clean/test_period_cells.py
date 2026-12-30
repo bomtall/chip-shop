@@ -1,0 +1,156 @@
+import tomllib
+from typing import TYPE_CHECKING
+
+import polars as pl
+import pytest
+
+from fryer.clean.error import CleanError
+from fryer.clean.period_cells import period_cells
+from fryer.core.declaration import Declaration
+from tests.core.declarations import (
+    CAPITALS_SPREADSHEET,
+    PERIOD_SPREADSHEET,
+    YEARLY_SPREADSHEET,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from fryer.core.declaration import Table
+
+PRICES = "Fixtureland"
+
+
+def _table(*, text: str) -> Table:
+    table = Declaration.model_validate(tomllib.loads(text)).table
+    assert table is not None
+    return table
+
+
+def _read(
+    *, text: str, column: str, header: str, cells: Sequence[str | None]
+) -> list[str | None]:
+    # A table as the reader gives it, its prices beside its periods
+    raw = pl.LazyFrame(
+        {header: list(cells), PRICES: ["1"] * len(cells)},
+        schema={header: pl.String, PRICES: pl.String},
+    )
+    read = period_cells(table=_table(text=text), raw=raw, column=column).collect()
+    assert read[PRICES].to_list() == ["1"] * len(cells)
+    return read[header].to_list()
+
+
+def test_a_month_is_read_less_the_notes_after_it() -> None:
+    # A month revised, provisional or given a note is the month a release
+    # gave before it was marked; an empty cell stays empty
+    read = _read(
+        text=PERIOD_SPREADSHEET,
+        column="month",
+        header="Time period",
+        cells=["Jul 2026", "Aug 2026 [r]", "Sep 2026 [note 5]", "Oct 2026 [p]", None],
+    )
+
+    assert read == ["Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", None]
+
+
+def test_a_month_named_in_full_or_in_capitals_is_named_as_b_writes_it() -> None:
+    # So one time_format reads a table that writes June and July in full
+    read = _read(
+        text=PERIOD_SPREADSHEET,
+        column="month",
+        header="Time period",
+        cells=["May 2023", "June 2023", "July 2023 [r]", "SEPTEMBER 2023", "dec 2023"],
+    )
+
+    assert read == ["May 2023", "Jun 2023", "Jul 2023", "Sep 2023", "Dec 2023"]
+
+
+def test_a_month_written_as_the_ons_time_series_write_one_is_named_so_too() -> None:
+    read = _read(
+        text=CAPITALS_SPREADSHEET,
+        column="month",
+        header="Date",
+        cells=["2006 JAN", "2006 MAY", "2006 DEC"],
+    )
+
+    assert read == ["2006 Jan", "2006 May", "2006 Dec"]
+
+
+def test_a_year_is_read_less_the_notes_after_it() -> None:
+    # As air traffic's years are written, a revision mark beside a note
+    read = _read(
+        text=YEARLY_SPREADSHEET,
+        column="year",
+        header="Year",
+        cells=["1990 [Note 3]", "1994 [r] [Note 4]", "1995"],
+    )
+
+    assert read == ["1990", "1994", "1995"]
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        pytest.param("Q1 2020", id="a quarter"),
+        pytest.param("2024-25", id="a financial year"),
+        pytest.param("Sept 2023", id="no month's name"),
+        pytest.param("Mar-2020", id="a month joined to its year"),
+        pytest.param("2023  June", id="two spaces"),
+    ],
+)
+def test_any_other_text_is_left_for_the_cast_to_read_or_refuse(cell: str) -> None:
+    read = _read(
+        text=PERIOD_SPREADSHEET, column="month", header="Time period", cells=[cell]
+    )
+
+    assert read == [cell.replace("June", "Jun")]
+
+
+def test_a_column_of_periods_is_read_by_whichever_name_its_header_has() -> None:
+    old = 'source_name = "Time period"\n'
+    assert old in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(old, f'{old}also_named = ["Month"]\n', 1)
+
+    read = _read(text=text, column="month", header="Month", cells=["June 2026 [r]"])
+
+    assert read == ["Jun 2026"]
+
+
+def test_a_column_of_periods_the_header_lacks_is_left_for_the_cleaning() -> None:
+    # Which refuses it, as it does any declared column missing
+    read = _read(
+        text=PERIOD_SPREADSHEET, column="month", header="Period", cells=["June 2026"]
+    )
+
+    assert read == ["June 2026"]
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        pytest.param(
+            "Aug 2026 [r",
+            "column Time period has a period Aug 2026 [r whose square brackets are"
+            " not notes after it",
+            id="a note left open",
+        ),
+        pytest.param(
+            "[r] [note 5]",
+            "column Time period has a period [r] [note 5] of notes alone",
+            id="notes alone",
+        ),
+    ],
+)
+def test_a_cell_whose_brackets_are_not_notes_after_its_period_fails_the_build(
+    cell: str, expected: str
+) -> None:
+    # Refused as a period's header cell is, so no part of a month is lost
+    with pytest.raises(CleanError) as raised:
+        _read(
+            text=PERIOD_SPREADSHEET,
+            column="month",
+            header="Time period",
+            cells=["Jul 2026", cell],
+        )
+
+    assert expected in str(raised.value)

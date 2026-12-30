@@ -88,6 +88,26 @@ def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
     assert (wanted.prefix, wanted.sheet, wanted.header) == (PREFIX, "Table_1", "A5")
 
 
+def test_a_source_may_say_how_its_files_table_is_read() -> None:
+    # Its sheet's title, the line below its rows and its column of periods,
+    # which the build reads and the fetch does not
+    params = {
+        **PARAMS,
+        "sheet": "1",
+        "header": "A3",
+        "title": "Synthetic prices",
+        "footer": "Source: ",
+        "period_cells": "month",
+    }
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.title, wanted.footer) == ("Synthetic prices", "Source: ")
+    assert wanted.period_cells == "month"
+
+
 def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
     # The build would read it, but a page's file of a table so laid out is not
     # yet taken up, so it is refused as any param the model does not know is
@@ -107,13 +127,15 @@ def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> 
     [
         pytest.param(
             Wanted,
-            "params.media_type, params.filename_prefix and params.filename_suffix,",
+            "params.media_type, params.filename_prefix and params.filename_suffix,"
+            " each text, and no others: ",
             id="a file",
         ),
         pytest.param(
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
-            " params.sheet and params.header,",
+            " params.sheet and params.header, each text, and no others but"
+            " params.title, params.footer and params.period_cells, text too: ",
             id="a file's table",
         ),
     ],
@@ -126,7 +148,5 @@ def test_a_source_without_its_params_is_refused_naming_its_pattern_and_them(
     with pytest.raises(FetchError) as raised:
         wanted_of(source=source, model=model)
 
-    assert f"synthetic_pattern needs {named} each text, and no others: " in str(
-        raised.value
-    )
+    assert f"synthetic_pattern needs {named}" in str(raised.value)
     assert model.SAYS in str(raised.value)

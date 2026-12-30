@@ -194,6 +194,73 @@ dtype = "i64"
 dtype = "i64"
 nulls = ["[x]", "[c]", "[z]", ".."]
 """
+# A table of a row a month on a sheet named by its number, known by how its
+# title reads, as the ONS publishes many: each recent month's cell gives a
+# note after it, as Aug 2026 [r], and June and July are written in full
+PERIOD_SPREADSHEET = """\
+name = "example.prices"
+description = "Synthetic prices, a month a row, from a workbook."
+licence = "OGL-3.0"
+attribution = "Synthetic"
+
+[source]
+fetch = "http_spreadsheet"
+url = "https://data.example.org/prices-{key}.xlsx"
+hosts = ["data.example.org"]
+terms = "https://data.example.org/terms"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+sheet = "1"
+title = "Synthetic prices, by area"
+header = "A3"
+period_cells = "month"
+
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+primary_key = ["month"]
+header_row = true
+
+[table.columns.month]
+dtype = "date"
+source_name = "Time period"
+time_format = "%b %Y"
+
+[table.columns.price]
+dtype = "i64"
+source_name = "Fixtureland"
+nulls = ["[x]"]
+"""
+PERIOD_MONTH = """\
+[table.columns.month]
+dtype = "date"
+source_name = "Time period"
+time_format = "%b %Y"
+"""
+# The same of a row a year, each year's cell giving notes after it too, as
+# 1994 [r] [Note 4]
+YEARLY_SPREADSHEET = (
+    PERIOD_SPREADSHEET.replace('period_cells = "month"', 'period_cells = "year"', 1)
+    .replace(
+        PERIOD_MONTH,
+        '[table.columns.year]\ndtype = "i64"\nsource_name = "Year"\n',
+        1,
+    )
+    .replace('primary_key = ["month"]', 'primary_key = ["year"]', 1)
+)
+# And of its months in capitals, as the ONS's time series write them, 2006 JAN,
+# above a source line with no blank row between
+CAPITALS_SPREADSHEET = PERIOD_SPREADSHEET.replace(
+    'period_cells = "month"', 'period_cells = "month"\nfooter = "Source: "', 1
+).replace(
+    PERIOD_MONTH,
+    '[table.columns.month]\ndtype = "date"\nsource_name = "Date"\n'
+    'time_format = "%Y %b"\n',
+    1,
+)
 # The same table on a sheet of a workbook a GOV.UK page attaches, found by how
 # its filename starts and ends
 GOVUK_SPREADSHEET = SPREADSHEET.replace(

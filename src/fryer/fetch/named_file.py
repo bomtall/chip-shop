@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, ClassVar, Protocol
 from pydantic import Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
-from fryer.core.sheet_layout import HEADER, SHEET
+from fryer.core.sheet_layout import FOOTER, HEADER, PERIOD_CELLS, SHEET, TITLE
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import MEDIA_TYPE
 
@@ -43,13 +43,22 @@ class Wanted(FrozenModel):
 
 class WantedTable(Wanted):
     # As Wanted, and where the file's table is, which the build reads and the
-    # fetch does not, but which a source of a workbook's table may not leave out
+    # fetch does not, but which a source of a workbook's table may not leave
+    # out; and how the build reads the table where the source says, of the
+    # layout's params a page's file of a table so laid out has taken up
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, and"
-        " the sheet and first header cell of its table"
+        " the sheet and first header cell of its table, and how its sheet's title"
+        " reads, how the line below its rows starts and its column of periods"
+        " written as people write them, if it says"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
+    title: str | None = Field(default=None, alias=TITLE, min_length=1, strict=True)
+    footer: str | None = Field(default=None, alias=FOOTER, min_length=1, strict=True)
+    period_cells: str | None = Field(
+        default=None, alias=PERIOD_CELLS, min_length=1, strict=True
+    )
 
 
 def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
@@ -58,12 +67,19 @@ def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
     try:
         return model.model_validate(source.params)
     except ValidationError as error:
-        names = [f"params.{field.alias}" for field in model.model_fields.values()]
+        fields = model.model_fields.values()
+        needed = [f"params.{field.alias}" for field in fields if field.is_required()]
+        may = [f"params.{field.alias}" for field in fields if not field.is_required()]
+        but = f" but {_listed(names=may)}, text too" if may else ""
         msg = (
-            f"{source.fetch} needs {', '.join(names[:-1])} and {names[-1]}, each"
-            f" text, and no others: {model.SAYS}: {error}"
+            f"{source.fetch} needs {_listed(names=needed)}, each text, and no"
+            f" others{but}: {model.SAYS}: {error}"
         )
         raise FetchError(msg) from error
+
+
+def _listed(*, names: Sequence[str]) -> str:
+    return f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 class Named(Protocol):

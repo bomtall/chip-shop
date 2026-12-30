@@ -1,0 +1,24 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The built key
+
+[[variants]]
+name = "a_month_missing"
+key = "all"
+# July 2023 left out
+caught_by = [{ validator = "no_date_gaps", column_name = "time_period" }]
+
+[[variants]]
+name = "every_price_in_thousands"
+key = "all"
+# First-time buyers' prices in thousands of pounds, each rounded to a whole
+# thousand
+caught_by = [
+    { validator = "minimum", column_name = "first_time_buyer" },
+    { validator = "maximum", column_name = "first_time_buyer" },
+]
