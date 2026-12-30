@@ -1,0 +1,32 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "the_tables_numbered_as_in_february"
+key = "all"
+# Sheet 11 given the table of study visas alone, under its title of February
+# 2026, which numbered that table 11 under the same header
+build_error = "sheet 11 is titled Table 11: Nationality of cohorts of long-term non-EU+ migrants who arrived in the UK on a study visa"
+
+# The built key
+
+[[variants]]
+name = "a_nationality_given_twice"
+key = "all"
+# The second nationality of the first cohort given twice
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_proportion_in_per_cent"
+key = "all"
+# Every share written in per cent, as 22 for 0.22
+caught_by = [
+    { validator = "minimum", column_name = "proportions" },
+    { validator = "maximum", column_name = "proportions" },
+]

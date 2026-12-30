@@ -12,9 +12,12 @@ if TYPE_CHECKING:
 
 # A period's header cell may give notes after the period, each in square
 # brackets, as 2015 [r] [note 5], which come and go between releases as a
-# figure is revised or a note renumbered, so the period is read without them
+# figure is revised or a note renumbered, so the period is read without them;
+# as is a cell of a column of periods that gives them, as Aug 2026 [r]
 NOTE_OPENS = "["
 NOTE_CLOSES = "]"
+# What holds a period's header cell, for a refusal to name
+HEADER_HOLDER = "the table's header"
 
 
 def period_rows(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
@@ -64,7 +67,9 @@ def _periods(*, heading: Sequence[str], ids: frozenset[str]) -> dict[str, str]:
             " id column the table declares"
         )
         raise CleanError(msg)
-    periods = {header: _period(header=header) for header in headers}
+    periods = {
+        header: period_of(text=header, holder=HEADER_HOLDER) for header in headers
+    }
     # A table already long, with a column of each, is no table of periods
     clashing = [
         f"{period}, headed {header}"
@@ -81,24 +86,25 @@ def _periods(*, heading: Sequence[str], ids: frozenset[str]) -> dict[str, str]:
     return periods
 
 
-def _period(*, header: str) -> str:
-    # The text before the first bracket, each bracket after it opening a note
-    # that closes with nothing but a space after it before the next, so a
-    # bracket left open, or one before the period or within it, is refused
-    # rather than read into the period
-    before, *notes = header.split(NOTE_OPENS)
+def period_of(*, text: str, holder: str) -> str:
+    """Read a period less the notes in square brackets after it, if any.
+
+    The period is the text before the first bracket, each bracket after it
+    opening a note that closes with nothing but a space after it before the
+    next, so a bracket left open, or one before the period or within it, is
+    refused rather than read into the period, as is text of notes alone.
+    holder names what holds the text, for a refusal to name.
+    """
+    before, *notes = text.split(NOTE_OPENS)
     if NOTE_CLOSES in before or not all(_is_note(rest=note) for note in notes):
         msg = (
-            f"the table's header has a period {header} whose square brackets are"
-            " not notes after it, each closed, as 2015 [r] [note 5] has"
+            f"{holder} has a period {text} whose square brackets are not notes"
+            " after it, each closed, as 2015 [r] [note 5] has"
         )
         raise CleanError(msg)
     period = before.rstrip()
     if not period:
-        msg = (
-            f"the table's header has a period {header} of notes alone, with no"
-            " period before them"
-        )
+        msg = f"{holder} has a period {text} of notes alone, with no period before them"
         raise CleanError(msg)
     return period
 

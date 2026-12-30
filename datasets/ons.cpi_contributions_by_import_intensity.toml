@@ -1,0 +1,91 @@
+name = "ons.cpi_contributions_by_import_intensity"
+description = "The contribution of goods and services to the 12-month rate of the Consumer Prices Index (CPI) each month since January 2006, in percentage points, by how much of their final household consumption is due to imports, 0 to 10, 10 to 25, 25 to 40 and over 40 per cent, and of energy apart, with the rate itself in per cent, from the ONS's contributions to the 12-month rate of CPI(H) by import intensity; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is an edition of its own, named for its month, as
+# december2026, holding one file named for the month its figures run to, as
+# cpihcpiimportintensitynovember2026.xlsx, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/contributionstothe12monthrateofcpibyimportintensity"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/contributionstothe12monthrateofcpibyimportintensity"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "cpihcpiimportintensity"
+filename_suffix = ".xlsx"
+# Its sheet CPI Contributions, a row a month, headed in row 5 below its title,
+# the months it runs over, a blank row and its units; its sheet CPIH
+# Contributions, ons.cpih_contributions_by_import_intensity, and the import
+# intensity of each class of goods and services are read by neither
+sheet = "CPI Contributions"
+header = "A5"
+# Each month written in capitals, 2006 JAN, as the ONS's time series write one,
+# and named as %b names it, 2006 Jan
+period_cells = "date"
+# And the source line right below the last month, with no blank row between,
+# which ends the rows; the notes below it are not read
+footer = "Source: Office for National Statistics"
+
+# One key, all, as the file holds the whole series, from January 2006, and each
+# release replaces it with one a month longer, as a new edition: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["date"]
+# Every month from the first to the last
+suites = ["monthly_series"]
+
+# The month, kept as its first day
+[table.columns.date]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+time_format = "%Y %b"
+
+# Each group's contribution to the 12-month rate of CPI, in percentage points,
+# to two decimal places. Goods and services 0 to 10 per cent of whose final
+# household consumption is due to imports, directly or not
+[table.columns.up_to_10_per_cent]
+dtype = "f64"
+source_name = "0-10%"
+digits = 15
+
+[table.columns.from_10_to_25_per_cent]
+dtype = "f64"
+source_name = "10-25%"
+digits = 15
+
+[table.columns.from_25_to_40_per_cent]
+dtype = "f64"
+source_name = "25-40%"
+digits = 15
+
+[table.columns.over_40_per_cent]
+dtype = "f64"
+source_name = "40% plus"
+digits = 15
+
+# Fuels and lubricants, electricity, gas, and liquid and solid fuels, apart
+# from the groups by import intensity
+[table.columns.energy]
+dtype = "f64"
+source_name = "Energy"
+digits = 15
+
+# The 12-month rate of CPI, in per cent, to one decimal place, which the
+# contributions may not sum to as each is rounded. It has run from -0.1 to
+# 11.1, so a file of shares of one is caught
+[table.columns.cpi]
+dtype = "f64"
+source_name = "CPI"
+digits = 15
+bounds = { minimum = [-5, 2], maximum = [2, 30] }

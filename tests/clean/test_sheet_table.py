@@ -41,7 +41,9 @@ FIRST_ROW = 7
 def _below(*, header: str) -> SheetLayout:
     # The table's rows right below its header, as a source names no first row
     cell = cell_at(reference=header)
-    return SheetLayout(sheet=SHEET, header=cell, first_row=cell.row + 1)
+    return SheetLayout(
+        sheet=SHEET, title=None, header=cell, first_row=cell.row + 1, footer=None
+    )
 
 
 def _down(*, cells: dict[str, Value], rows: int) -> dict[str, Value]:
@@ -74,7 +76,11 @@ def _parted(
     path = tmp_path / f"book.{form}"
     path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
     layout = SheetLayout(
-        sheet=SHEET, header=cell_at(reference=HEADER), first_row=FIRST_ROW
+        sheet=SHEET,
+        title=None,
+        header=cell_at(reference=HEADER),
+        first_row=FIRST_ROW,
+        footer=None,
     )
     return read_sheet_table(path=path, layout=layout)
 
@@ -208,6 +214,173 @@ def test_a_header_with_no_rows_below_fails_the_build(
     )
 
     assert "the table headed at A4 has no rows" in message
+
+
+# How the sheet's title reads, as a source of a sheet named by its number
+# says, and the source line a release writes right below the rows
+TITLE = "Table 1: Synthetic visits by site"
+FOOTER = "Source: synthetic"
+SOURCE_LINE: dict[str, Value] = {"A8": "Source: synthetic notes"}
+
+
+def _laid_out(
+    *,
+    tmp_path: Path,
+    form: WorkbookFormat,
+    cells: dict[str, Value],
+    title: str | None,
+    footer: str | None,
+) -> pl.LazyFrame:
+    path = tmp_path / f"book.{form}"
+    path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
+    cell = cell_at(reference=HEADER)
+    layout = SheetLayout(
+        sheet=SHEET, title=title, header=cell, first_row=cell.row + 1, footer=footer
+    )
+    return read_sheet_table(path=path, layout=layout)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "title",
+    [
+        pytest.param(TITLE, id="its start"),
+        pytest.param(f"{ABOVE['A1']}", id="the whole of it"),
+        pytest.param("Table 1: Synthetic visits by ... and month", id="a gap"),
+        pytest.param("Table 1: ... visits ... month", id="two gaps"),
+    ],
+)
+def test_a_sheet_whose_title_reads_as_its_layout_says_is_read(
+    tmp_path: Path, form: WorkbookFormat, title: str
+) -> None:
+    # Its start first, then each part after a gap, which stands for text a
+    # release writes anew, as the years its figures cover
+    read = _laid_out(
+        tmp_path=tmp_path, form=form, cells=CELLS, title=title, footer=None
+    )
+
+    assert read.collect().to_dict(as_series=False) == TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "title",
+    [
+        pytest.param("Synthetic visits", id="not its start"),
+        pytest.param("Table 1: ... by region", id="a part it does not hold"),
+        pytest.param("Table 1: ... month ... by site", id="parts out of order"),
+    ],
+)
+def test_a_title_that_does_not_read_as_its_layout_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, title: str
+) -> None:
+    with pytest.raises(CleanError) as raised:
+        _laid_out(tmp_path=tmp_path, form=form, cells=CELLS, title=title, footer=None)
+
+    assert f"where its title reads {title}: another table" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    ("title", "shown"),
+    [
+        pytest.param(
+            "Table 1: Synthetic visits by region and month",
+            "Table 1: Synthetic visits by region and month",
+            id="another table",
+        ),
+        pytest.param(None, "nothing", id="no title"),
+    ],
+)
+def test_a_sheet_titled_otherwise_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, title: str | None, shown: str
+) -> None:
+    # As a release that numbers its sheets otherwise puts another table of
+    # the same header on the sheet, which would be read as this one
+    cells = {
+        reference: value for reference, value in CELLS.items() if reference != "A1"
+    }
+    if title is not None:
+        cells["A1"] = title
+
+    with pytest.raises(CleanError) as raised:
+        _laid_out(tmp_path=tmp_path, form=form, cells=cells, title=TITLE, footer=None)
+
+    assert (
+        f"sheet Table_1 is titled {shown}, in A1, where its title reads {TITLE}:"
+        " another table"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_rows_end_at_a_footer_right_below_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The source line, with no blank row between, is not read as a row
+    read = _laid_out(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**CELLS, **SOURCE_LINE},
+        title=None,
+        footer=FOOTER,
+    )
+
+    assert read.collect().to_dict(as_series=False) == TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_footer_below_a_blank_row_ends_the_rows_as_the_blank_row_does(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # So a release that parts the line from the rows reads as before
+    read = _laid_out(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**CELLS, **_down(cells=SOURCE_LINE, rows=1)},
+        title=None,
+        footer=FOOTER,
+    )
+
+    assert read.collect().to_dict(as_series=False) == TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_line_right_below_the_rows_is_a_row_where_no_footer_is_given(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every table was read before a footer could be given
+    read = _laid_out(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**CELLS, **SOURCE_LINE},
+        title=None,
+        footer=None,
+    )
+
+    assert read.collect().row(-1) == ("Source: synthetic notes", None, None, None)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_row_of_values_whose_first_cell_starts_as_the_footer_is_a_row(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # A footer is a line alone, blank in the table's other columns, so one that
+    # a row's first cell starts with does not end the table there
+    cells = {**CELLS, "A6": "Source: synthetic gallery", "C6": 950}
+
+    read = _laid_out(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**cells, **SOURCE_LINE},
+        title=None,
+        footer=FOOTER,
+    )
+
+    assert read.collect()["Site"].to_list() == [
+        "Fixtureland Museum",
+        "Source: synthetic gallery",
+        "Fixtureland Museum",
+    ]
 
 
 @pytest.mark.parametrize("form", FORMATS)

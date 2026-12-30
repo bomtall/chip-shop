@@ -13,7 +13,13 @@ from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
 from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
-from tests.core.declarations import SPREADSHEET, WIDE_SPREADSHEET
+from tests.core.declarations import (
+    CAPITALS_SPREADSHEET,
+    PERIOD_SPREADSHEET,
+    SPREADSHEET,
+    WIDE_SPREADSHEET,
+    YEARLY_SPREADSHEET,
+)
 from tests.core.workbooks import FORMATS, Sheet, Value, workbook
 
 if TYPE_CHECKING:
@@ -63,6 +69,29 @@ HOMES = pl.DataFrame(
 ADDED_YEAR = 2018
 # Each site read to a code of its own, as a column a map reads is
 SITES = {"Fixtureland Museum": "museum", "Fixture-on-Sea Gallery": "gallery"}
+
+# A sheet named by its number, titled with notes after its title, of a row a
+# period, each period's cell as a test says
+NUMBERED = "1"
+TITLED: dict[str, Value] = {
+    "A1": "Synthetic prices, by area [note 1] [note 2]",
+    "A2": "This worksheet contains one table.",
+}
+PRICES = (1200, 1250, "[x]", 1300)
+
+
+def _periods(*, header: str, cells: tuple[str, ...]) -> dict[str, Value]:
+    rows: dict[str, Value] = {"A3": header, "B3": "Fixtureland"}
+    for row, (period, price) in enumerate(zip(cells, PRICES, strict=True), start=4):
+        rows[f"A{row}"] = period
+        rows[f"B{row}"] = price
+    return {**TITLED, **rows}
+
+
+def _prices(*, period: pl.Series) -> pl.DataFrame:
+    return pl.DataFrame(
+        [period, pl.Series("price", [1200, 1250, None, 1300], dtype=pl.Int64)]
+    )
 
 
 def _built(*, tmp_path: Path, data: bytes, declared: Declaration) -> pl.DataFrame:
@@ -314,3 +343,95 @@ def test_an_id_column_missing_fails_the_build(
         _built(tmp_path=tmp_path, data=homes(form=form, columns=columns), declared=WIDE)
 
     assert "Area name not in the table, so cannot be renamed" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_month_whose_cell_gives_notes_is_built_without_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # So a release that marks a month revised or provisional, or gives it a
+    # note, builds as the one before it, from a sheet known by its title; and
+    # the month written in full reads by the same time_format
+    cells = _periods(
+        header="Time period",
+        cells=("July 2026", "Aug 2026 [r]", "Sep 2026 [note 5]", "Oct 2026 [p]"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
+    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_year_whose_cell_gives_notes_is_built_without_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As DfT writes air traffic's years, cast as declared once they are left out
+    cells = _periods(
+        header="Year", cells=("1990 [Note 3]", "1994 [r] [Note 4]", "1995", "1996 [p]")
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(YEARLY_SPREADSHEET)),
+    )
+
+    years = pl.Series("year", [1990, 1994, 1995, 1996], dtype=pl.Int64)
+    assert_frame_equal(built, _prices(period=years))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_months_in_capitals_are_built_above_their_source_line(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the ONS's time series write them, 2006 JAN, read by %Y %b, the line
+    # right below the rows not read as a row
+    cells = {
+        **_periods(
+            header="Date", cells=("2025 DEC", "2026 JAN", "2026 FEB", "2026 MAR")
+        ),
+        "A8": "Source: synthetic data",
+    }
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(CAPITALS_SPREADSHEET)),
+    )
+
+    months = [date(2025, 12, 1), *(date(2026, month, 1) for month in (1, 2, 3))]
+    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_sheet_of_its_number_holding_another_table_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a release that numbers its sheets otherwise gives it, though its
+    # header is the same
+    cells = {
+        **_periods(header="Time period", cells=("Jul 2026",) * 4),
+        "A1": "Synthetic annual change in prices, by area",
+    }
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+        )
+
+    assert (
+        "sheet 1 is titled Synthetic annual change in prices, by area, in A1, where"
+        " its title reads Synthetic prices, by area"
+    ) in str(raised.value)

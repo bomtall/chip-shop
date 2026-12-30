@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 from fryer.core.sheet_layout import (
     ADDED,
     PERIOD,
+    PERIOD_CELLS,
     PERIOD_COLUMNS,
     VALUE,
     LayoutError,
     layout_of,
+    period_cells_of,
     period_columns_of,
 )
 
@@ -138,6 +140,31 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " own name alone"
         )
         return [msg]
+    return _period_cell_problems(source=source, table=table)
+
+
+def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
+    # A column of periods whose cells are read as people write them is one the
+    # table declares and the sheet holds: a table of period columns gains its
+    # period and value once the sheet's own columns are read, so neither is
+    # read so, though an id column of periods in such a table is
+    column = period_cells_of(source=source)
+    if column is None:
+        return []
+    if column not in table.columns:
+        msg = (
+            f"source.params: params.{PERIOD_CELLS} names {column}, which the table"
+            " does not declare"
+        )
+        return [msg]
+    if period_columns_of(source=source) and column in ADDED:
+        msg = (
+            f"source.params: params.{PERIOD_CELLS} names {column}, which"
+            f" params.{PERIOD_COLUMNS} adds once the sheet's own columns are read,"
+            " so none of its cells would be read as a period; a period's header"
+            " cell is read less its notes already"
+        )
+        return [msg]
     return []
 
 
@@ -158,6 +185,7 @@ def _layout_problems(*, source: Source) -> list[str]:
     try:
         layout_of(source=source)
         period_columns_of(source=source)
+        period_cells_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

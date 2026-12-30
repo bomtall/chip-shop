@@ -21,6 +21,7 @@ from fryer.core.load import DeclarationError, load_declaration
 from fryer.core.period import Step
 from tests.core.declarations import (
     ARTICLE_PAGES,
+    CAPITALS_SPREADSHEET,
     DATASETS,
     DERIVED,
     DISCOVERED,
@@ -28,6 +29,7 @@ from tests.core.declarations import (
     GOVUK_SPREADSHEET,
     MINIMAL,
     NEWEST,
+    PERIOD_SPREADSHEET,
     SPREADSHEET,
     WIDE_SPREADSHEET,
     derived,
@@ -1377,6 +1379,103 @@ def test_a_table_of_period_columns_declares_its_period_and_value(
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(PERIOD_SPREADSHEET, id="noted"),
+        pytest.param(CAPITALS_SPREADSHEET, id="in capitals"),
+    ],
+)
+def test_a_table_whose_cells_of_a_column_are_periods_loads(
+    tmp_path: Path, text: str
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.prices", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_cells"] == "month"
+
+
+PERIODS = 'period_cells = "month"\n'
+
+
+@pytest.mark.parametrize(
+    ("new", "expected"),
+    [
+        pytest.param(
+            'period_cells = "months"\n',
+            "source.params: params.period_cells names months, which the table does"
+            " not declare",
+            id="undeclared",
+        ),
+        pytest.param(
+            "period_cells = 1\n",
+            "source.params: params.period_cells is text: the name of the column",
+            id="no text",
+        ),
+        pytest.param(
+            f'{PERIODS}title = ""\n',
+            "source.params: params.title is text: how the sheet's title reads",
+            id="an empty title",
+        ),
+        pytest.param(
+            f'{PERIODS}title = "... by area"\n',
+            "source.params: params.title starts with how the sheet's title starts",
+            id="a title of a gap first",
+        ),
+        pytest.param(
+            f"{PERIODS}footer = false\n",
+            "source.params: params.footer is text: how the line right below the"
+            " table's rows starts",
+            id="a footer of no text",
+        ),
+    ],
+)
+def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
+    tmp_path: Path, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a column misnamed is not read as it is written
+    assert PERIODS in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace('title = "Synthetic prices, by area"\n', "", 1)
+    text = text.replace(PERIODS, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize("column", ["period", "value"])
+def test_a_column_of_periods_that_period_columns_adds_is_refused(
+    tmp_path: Path, column: str
+) -> None:
+    # It is added once the sheet's own columns are read, so none of its cells
+    # would be read as a period
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "{column}"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        f"source.params: params.period_cells names {column}, which"
+        " params.period_columns adds once the sheet's own columns are read"
+    ) in _problems(path=path)
+
+
+def test_an_id_column_of_periods_of_a_table_of_period_columns_loads(
+    tmp_path: Path,
+) -> None:
+    # The sheet holds it, so its cells are read as periods
+    old = "period_columns = true\n"
+    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "notes"\n', 1)
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.homes", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_cells"] == "notes"
 
 
 NO_SHEET = 'sheet = "Table_1"\n'

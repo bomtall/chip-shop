@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="32" uniqueCount="32">
+<si><t xml:space="preserve">Synthetic Consumer Prices Index (CPI) and CPIH reference data tables</t></si>
+<si><t xml:space="preserve">This workbook contains synthetic data, invented for fryer's tests.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Table Name</t></si>
+<si><t xml:space="preserve">Table Description</t></si>
+<si><t xml:space="preserve">CPIH Contributions</t></si>
+<si><t xml:space="preserve">Synthetic contributions to the 12-month rate of CPIH by import intensity</t></si>
+<si><t xml:space="preserve">CPI Contributions</t></si>
+<si><t xml:space="preserve">Synthetic contributions to the 12-month rate of CPI by import intensity</t></si>
+<si><t xml:space="preserve">Synthetic contributions to the 12-month growth rate of the Consumer Prices Index including owner occupiers' housing costs (CPIH) by import intensity</t></si>
+<si><t xml:space="preserve">UK, October 2025 to March 2026</t></si>
+<si><t xml:space="preserve">Percentage points and per cent</t></si>
+<si><t xml:space="preserve">Date</t></si>
+<si><t xml:space="preserve">0-10%</t></si>
+<si><t xml:space="preserve">10-25%</t></si>
+<si><t xml:space="preserve">25-40%</t></si>
+<si><t xml:space="preserve">40% plus</t></si>
+<si><t xml:space="preserve">Energy</t></si>
+<si><t xml:space="preserve">OOH</t></si>
+<si><t xml:space="preserve">CPIH</t></si>
+<si><t xml:space="preserve">2025 OCT</t></si>
+<si><t xml:space="preserve">2025 NOV</t></si>
+<si><t xml:space="preserve">2025 DEC</t></si>
+<si><t xml:space="preserve">2026 JAN</t></si>
+<si><t xml:space="preserve">2026 FEB</t></si>
+<si><t xml:space="preserve">2026 MAR</t></si>
+<si><t xml:space="preserve">Source: Office for National Statistics </t></si>
+<si><t xml:space="preserve">[note 1]. Contributions to CPIH may not sum due to rounding.</t></si>
+<si><t xml:space="preserve">[note 2]. Energy consists of fuels and lubricants; electricity; gas; liquid fuels and solid fuels.</t></si>
+<si><t xml:space="preserve">Synthetic contributions to the 12-month growth rate of the Consumer Prices Index (CPI) by import intensity</t></si>
+<si><t xml:space="preserve">CPI</t></si>
+<si><t xml:space="preserve">[note 1]. Contributions to CPI may not sum due to rounding.</t></si>
+</sst>

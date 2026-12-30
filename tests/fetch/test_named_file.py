@@ -1,7 +1,8 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
+from pydantic import Field
 
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
@@ -108,8 +109,31 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
         wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
 
     message = str(raised.value)
-    assert "and no others but params.period_columns, which may be left out" in message
+    assert (
+        "and no others but params.period_columns, params.title, params.footer and"
+        " params.period_cells, which may be left out"
+    ) in message
     assert "whether its periods are columns, true or false" in message
+
+
+def test_a_source_may_say_how_its_files_table_is_read() -> None:
+    # Its sheet's title, the line below its rows and its column of periods,
+    # which the build reads and the fetch does not
+    params = {
+        **PARAMS,
+        "sheet": "1",
+        "header": "A3",
+        "title": "Synthetic prices",
+        "footer": "Source: ",
+        "period_cells": "month",
+    }
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.title, wanted.footer) == ("Synthetic prices", "Source: ")
+    assert wanted.period_cells == "month"
 
 
 def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
@@ -126,6 +150,24 @@ def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> 
     assert "first_row" in str(raised.value)
 
 
+class WantedSheet(Wanted):
+    # A file and one param more it may give, as no pattern's model has yet
+    SAYS: ClassVar[str] = "the type its file is served as, and its sheet"
+    sheet: str | None = Field(default=None, alias="sheet", min_length=1, strict=True)
+
+
+def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
+    source = _source(fetch="synthetic_pattern", params={"media_type": "text/csv"})
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=source, model=WantedSheet)
+
+    assert (
+        "params.filename_suffix, each text, and no others but params.sheet, which may"
+        " be left out: "
+    ) in str(raised.value)
+
+
 @pytest.mark.parametrize(
     ("model", "named"),
     [
@@ -139,7 +181,8 @@ def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> 
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.period_columns, which may be left out: ",
+            " params.period_columns, params.title, params.footer and"
+            " params.period_cells, which may be left out: ",
             id="a file's table",
         ),
     ],
