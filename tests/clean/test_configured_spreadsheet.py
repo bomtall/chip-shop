@@ -105,6 +105,27 @@ def test_a_table_is_built_from_its_sheet_as_its_columns_declare(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_whitespace_at_the_ends_of_a_text_cell_is_left_out(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Of every kind, in a key's cells and in a value's, so a site written with
+    # a space after it is the one site, a marker is null and a number written
+    # as text is cast, and a cell of whitespace alone is null, as an empty one
+    spaced: dict[str, Value] = {
+        "A5": " Fixtureland Museum\t",
+        "A6": "\xa0Fixture-on-Sea Gallery\n",
+        "A7": "Fixtureland Museum\r\n",
+        "C6": "\t[x]\xa0",
+        "C7": " 1300\n",
+        "D6": "\n.. ",
+        "D7": " \t\r\n\xa0 ",
+    }
+    data = visits(form=form, cells={**CELLS, **spaced}, merged=())
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=DECLARED), BUILT)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_columns_moved_are_read_by_their_names(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -214,6 +235,27 @@ def test_a_period_whose_header_gives_notes_is_built_without_them(
         for header, year in zip(noted, YEARS, strict=True)
     )
     data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_whitespace_at_the_ends_of_a_text_cell_is_left_out_of_a_table_of_periods(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # In an id column's cells and a period's alike, so a period cell of
+    # whitespace alone has no row, as an empty one has none
+    names = Column(
+        header=NAMES.header, cells=("Fixtureland\xa0", "Fixture-on-Sea", "Fixture Vale")
+    )
+    codes = Column(
+        header=CODES.header, cells=(" E99000001", "E99000002\t", "\xa0E99000003\n")
+    )
+    years = (
+        Column(header=2015, cells=(" 1200 ", "\t[x]", " \t\r\n\xa0 ")),
+        *YEARS[1:],
+    )
+    data = homes(form=form, columns=(codes, names, *years, NOTES))
 
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
 

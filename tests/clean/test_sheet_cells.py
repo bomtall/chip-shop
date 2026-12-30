@@ -59,6 +59,18 @@ READ_AS: dict[str, tuple[Value, str | None]] = {
     # What shows nothing is nothing
     "D3": ("   ", None),
     "D4": ("\n", None),
+    "D5": ("\t", None),
+    "D6": ("\xa0", None),
+    "D7": (" \t\r\n\xa0 ", None),
+    # The whitespace at either end of a text is left out, of each kind and of
+    # several together, and what is between kept as written
+    "E1": (" Fixtureland ", "Fixtureland"),
+    "E2": ("\tFixture Vale\t", "Fixture Vale"),
+    "E3": ("\nWave 84\n", "Wave 84"),
+    "E4": ("\r\n[x]\r\n", "[x]"),
+    "E5": ("\xa00 - 9\xa0", "0 - 9"),
+    "E6": ("\xa0\t 1200 \n", "1200"),
+    "E7": (" Wave  84\tthen\n85 ", "Wave  84\tthen\n85"),
 }
 
 
@@ -133,6 +145,17 @@ def test_the_text_of_an_error_fails_the_build(form: WorkbookFormat, text: str) -
         _cells(form=form, cells={"A1": "Rate", "B2": text})
 
     assert f"B2 holds the error {text}" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_text_of_an_error_with_whitespace_about_it_fails_the_build(
+    form: WorkbookFormat,
+) -> None:
+    # As it reads as the error once its ends are left out
+    with pytest.raises(CleanError) as raised:
+        _cells(form=form, cells={"A1": "Rate", "B2": " #N/A\t"})
+
+    assert "B2 holds the error #N/A" in str(raised.value)
 
 
 def test_an_ods_error_fails_the_build() -> None:

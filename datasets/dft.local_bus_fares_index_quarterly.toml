@@ -41,13 +41,13 @@ dtype = "i64"
 source_name = "Year"
 
 # The fares are surveyed in each quarter's last month, written as its name,
-# Mar, Jun, Sep or Dec, once Dec with a space after it, and kept as Q1 to Q4,
-# as the other quarterly tables keep theirs, so a month spelt anew fails the
-# build
+# Mar, Jun, Sep or Dec, once Dec with a space after it, which the reader
+# trims, and kept as Q1 to Q4, as the other quarterly tables keep theirs, so a
+# month spelt anew fails the build
 [table.columns.quarter]
 dtype = "str"
 source_name = "Month"
-map = { "Mar" = "Q1", "Jun" = "Q2", "Sep" = "Q3", "Dec" = "Q4", "Dec " = "Q4" }
+map = { "Mar" = "Q1", "Jun" = "Q2", "Sep" = "Q3", "Dec" = "Q4" }
 
 # Each index as the table gives it, March 2005 being 100, written to one
 # decimal place but for a few quarters written in full. A rebase is said only
