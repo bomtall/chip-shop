@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.clean import zipped
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.clean.zipped import build_zipped
@@ -44,6 +45,12 @@ KEYED = Table(
         "member": Column(dtype=DType.STR, source_name="zip_member"),
         "row": Column(dtype=DType.I64, source_name="zip_row"),
     },
+)
+
+COUNTED = Table(
+    primary_key=("id",),
+    header_row=True,
+    columns={"id": TEXT, "count": Column(dtype=DType.I64)},
 )
 
 
@@ -108,7 +115,58 @@ def test_members_are_copied_out_by_their_place_never_their_name(
         table=PLACES, raw=RawKey(path=raw, source=STREETS, key=KEY, into=into)
     ).collect()
 
-    assert sorted(path.name for path in into.iterdir()) == ["0.csv", "1.csv"]
+    # Each copy, read as text, and cleaned
+    assert sorted(path.name for path in into.iterdir()) == [
+        "0-0.parquet",
+        "0.csv",
+        "0.parquet",
+        "1-0.parquet",
+        "1.csv",
+        "1.parquet",
+    ]
+
+
+def test_a_member_is_cleaned_a_slice_at_a_time_as_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(zipped, "CLEANED_AT_ONCE", 1)
+    data = deflated(members={STREET: ROWS, OTHER_STREET: ROWS})
+
+    built = _built(table=KEYED, data=data, tmp_path=tmp_path)
+
+    assert built.select("member", "row", "place").rows() == [
+        (STREET, 1, "Example Street"),
+        (STREET, 2, "Sample Road"),
+        (OTHER_STREET, 1, "Example Street"),
+        (OTHER_STREET, 2, "Sample Road"),
+    ]
+    assert sorted(path.name for path in (tmp_path / "members").glob("*-*.parquet")) == [
+        "0-0.parquet",
+        "0-1.parquet",
+        "1-0.parquet",
+        "1-1.parquet",
+    ]
+
+
+def test_a_value_that_does_not_clean_in_a_later_slice_fails_the_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(zipped, "CLEANED_AT_ONCE", 1)
+    data = deflated(members={STREET: b"id,count\r\n1,2\r\n2,many\r\n"})
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(table=COUNTED, data=data, tmp_path=tmp_path)
+
+    assert "many" in str(raised.value)
+
+
+def test_a_member_with_no_rows_gives_its_columns(tmp_path: Path) -> None:
+    data = deflated(members={STREET: b"id,place\r\n"})
+
+    built = _built(table=PLACES, data=data, tmp_path=tmp_path)
+
+    assert built.height == 0
+    assert built.schema == pl.Schema({"id": pl.String, "place": pl.String})
 
 
 def test_an_empty_field_is_null_whether_quoted_or_not(tmp_path: Path) -> None:

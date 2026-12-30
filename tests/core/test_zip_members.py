@@ -183,6 +183,37 @@ def test_members_too_big_to_read_are_refused(monkeypatch: pytest.MonkeyPatch) ->
     assert f"the members to read are {2 * len(ROWS)} bytes" in refusal
 
 
+def _declaring(*, size: int) -> zipfile.ZipFile:
+    # Judged by the size the zip declares, so declaring it is enough
+    archive = opened(data=deflated(members={STREET: ROWS}))
+    (info,) = archive.infolist()
+    info.file_size = size
+    return archive
+
+
+@pytest.mark.parametrize(
+    "size",
+    [
+        # As BIS's locational banking statistics declare their one member
+        pytest.param(18_092_298_665, id="18 GB"),
+        pytest.param(32 * 2**30, id="32 GiB"),
+    ],
+)
+def test_members_of_up_to_32_gib_are_read(size: int) -> None:
+    archive = _declaring(size=size)
+
+    assert named_members(archive=archive, members=STREETS) == tuple(archive.infolist())
+
+
+def test_members_of_more_than_32_gib_are_refused() -> None:
+    archive = _declaring(size=32 * 2**30 + 1)
+
+    with pytest.raises(ZipError) as raised:
+        named_members(archive=archive, members=STREETS)
+
+    assert f"the members to read are {32 * 2**30 + 1} bytes" in str(raised.value)
+
+
 def test_a_member_is_read_whole_in_pieces(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(zip_members, "CHUNK", 4)
     archive = opened(data=deflated(members={STREET: ROWS}))

@@ -55,18 +55,21 @@ class UnsupportedError(Exception):
 
 
 def code_hashes(*, graph: Graph, code: Code, assets: Iterable[AssetName]) -> CodeHashes:
-    # Refuses, before anything is fetched, what the runner cannot run yet
+    # Refuses, before anything is fetched, what the runner cannot run yet.
+    # Most assets share the module that fetches or builds them, so each
+    # module's code is followed once, not once for each asset that names it
     tables: dict[str, AssetHashes] = {}
     fetches: dict[str, str] = {}
+    hashed: dict[str, str] = {}
     for asset in assets:
         declaration = graph.declarations[asset.removeprefix(RAW_PREFIX)]
         if asset.startswith(RAW_PREFIX):
             fetches[asset] = _fetch_hash(
-                asset=asset, declaration=declaration, code=code
+                asset=asset, declaration=declaration, code=code, hashed=hashed
             )
         else:
             tables[asset] = _table_hashes(
-                asset=asset, declaration=declaration, code=code
+                asset=asset, declaration=declaration, code=code, hashed=hashed
             )
     return CodeHashes(tables=tables, fetches=fetches)
 
@@ -144,16 +147,22 @@ def pattern_of(*, asset: str, source: Source) -> Pattern:
     return PATTERNS[FetchPattern(source.fetch)]
 
 
-def _fetch_hash(*, asset: str, declaration: Declaration, code: Code) -> str:
+def _fetch_hash(
+    *, asset: str, declaration: Declaration, code: Code, hashed: dict[str, str]
+) -> str:
     pattern = pattern_of(asset=asset, source=source_of(declaration=declaration))
     # Named by the function the runner calls, so the hash follows that code
-    return _hash(code=code, module=pattern.fetch.__module__)
+    return _hash(code=code, module=pattern.fetch.__module__, hashed=hashed)
 
 
-def _table_hashes(*, asset: str, declaration: Declaration, code: Code) -> AssetHashes:
+def _table_hashes(
+    *, asset: str, declaration: Declaration, code: Code, hashed: dict[str, str]
+) -> AssetHashes:
     return AssetHashes(
         code_hash=_hash(
-            code=code, module=_built_by(asset=asset, declaration=declaration)
+            code=code,
+            module=_built_by(asset=asset, declaration=declaration),
+            hashed=hashed,
         ),
         config_hash=config_hash(declaration=declaration),
         environment_hash=code.environment_hash,
@@ -182,5 +191,9 @@ def _built_by(*, asset: str, declaration: Declaration) -> str:
     ).build.__module__
 
 
-def _hash(*, code: Code, module: str) -> str:
-    return reached_code(root=code.source, entries=(module,)).code_hash
+def _hash(*, code: Code, module: str, hashed: dict[str, str]) -> str:
+    # hashed holds what this call of code_hashes has already followed, by
+    # module; kept no longer, so a later call reads the files as they are then
+    if module not in hashed:
+        hashed[module] = reached_code(root=code.source, entries=(module,)).code_hash
+    return hashed[module]
