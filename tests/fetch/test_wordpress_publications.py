@@ -134,17 +134,41 @@ def test_a_revision_is_read_by_its_link_in_any_case() -> None:
     assert found["2025-Q2-revised-2026-02-12"] == f"{FILES}/q1-r.csv"
 
 
-def test_a_revision_linked_again_on_a_later_page_was_published_with_the_first() -> None:
+def test_a_revision_linked_again_on_a_page_of_its_day_is_one_revision() -> None:
     found = _offered(
         _first(quarter=1, file="q1.csv", published=FIRST_OF_Q1),
-        _revised(quarter=1, file="q1-revised.csv", published=AUGUST),
         _revised(quarter=1, file="q1-revised.csv", published=FEBRUARY),
+        _revised(quarter=1, file="q1-revised.csv", published="2026-02-12T12:00:00"),
     )
 
     assert found == {
         "2025-Q2": f"{FILES}/q1.csv",
         "2025-Q2-revised-2026-02-12": f"{FILES}/q1-revised.csv",
     }
+
+
+def test_a_revision_linked_from_pages_of_two_days_is_refused() -> None:
+    # As when a quarter's first page links its later revision too: dated by
+    # the older page, a newer revision would be taken for an older one
+    first = _first(quarter=1, file="q1.csv", published=FIRST_OF_Q1)
+    html = first["content"]
+    assert isinstance(html, dict)
+    linked = (
+        f'{html["rendered"]}<a href="{FILES}/q1-august.csv">Assessments 2025-26:'
+        " Quarter 1 (revised 2026-08-13)</a>"
+    )
+
+    problem = _refusal(
+        {**first, "content": {"rendered": linked}},
+        _revised(quarter=1, file="q1-february.csv", published=FEBRUARY),
+        _revised(quarter=1, file="q1-august.csv", published=AUGUST),
+    )
+
+    assert (
+        f"{PAGES} links to one revision, {FILES}/q1-august.csv, from pages"
+        " published on 2025-09-11 and 2026-08-13, so which day it is of is not"
+        " for a run to guess"
+    ) in problem
 
 
 def test_a_quarter_before_the_start_is_passed_over() -> None:

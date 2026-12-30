@@ -53,9 +53,10 @@ def publications_offered(
     as when a new period's page names its file as the last's, fails the
     listing, and so does a period with a revision but no first file, as when
     the first file's page is taken down; two revisions of a period on one
-    day, whose keys would be one, a file linked as two keys, and a revision's
-    page that does not say when it was published fail it too. Every period
-    from the start to the newest must have a first file.
+    day, whose keys would be one, a revision linked from pages published on
+    different days, which would date it by either, a file linked as two keys,
+    and a revision's page that does not say when it was published fail it
+    too. Every period from the start to the newest must have a first file.
     """
     firsts: dict[int, str] = {}
     revisions: dict[str, _Revision] = {}
@@ -71,8 +72,8 @@ def publications_offered(
             url=file.url,
             listing=listing,
         )
-        # A revision linked again on a later page was published with the first
-        revisions[file.url] = min(seen, revision, key=attrgetter("published"))
+        _refuse_two_days(seen=seen, revision=revision, listing=listing)
+        revisions[file.url] = seen
     _refuse_unrevisable(firsts=firsts, revisions=revisions, listing=listing, step=step)
     refuse_gaps(periods=firsts.keys(), listing=listing, step=step)
     offered = {key_of(step=step, period=period): url for period, url in firsts.items()}
@@ -104,6 +105,23 @@ def _revision(*, file: LinkedFile, asked: str) -> _Revision:
         )
         raise FetchError(msg)
     return _Revision(period=file.period, url=file.url, published=file.published)
+
+
+def _refuse_two_days(
+    *, seen: _Revision, revision: _Revision, listing: PageListing
+) -> None:
+    # A revision linked from pages published on different days, as when a
+    # quarter's first page links a later revision too, is dated by either, and
+    # which published it is not for a run to guess: by the older, a newer
+    # revision would be taken for an older, and by the newer, the other way
+    days = sorted({each.published.date() for each in (seen, revision)})
+    if len(days) > 1:
+        msg = (
+            f"{listing.url} links to one revision, {revision.url}, from pages"
+            f" published on {' and '.join(str(day) for day in days)}, so which"
+            " day it is of is not for a run to guess"
+        )
+        raise FetchError(msg)
 
 
 def _refuse_unrevisable(
