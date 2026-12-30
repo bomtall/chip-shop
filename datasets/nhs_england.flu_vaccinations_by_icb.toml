@@ -14,6 +14,11 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # notes. The cohorts and the weeks are on sheets of their own, each header
 # with a blank cell, as one merged across two columns has, so not read
 params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Flu vaccinations by region ICB", header = "B10" }
+# A season's first file replaces the last of the season before. Across the
+# last three seasons it was 4% and 1% larger, then 12% smaller, 107,997
+# bytes after 122,175 in 2026, so a download may be smaller by half, the
+# default, which still catches a stub or a cut-off download
+max_shrink = 0.5
 
 # One key, all, as each week's file holds the season to date, a week longer,
 # under a new name linked above the last. The new file is found at its new
@@ -29,9 +34,11 @@ kind = "newest"
 # files for frontline healthcare workers and the monthly files beside them
 # are passed over. The archive is read too, as the work area's page links to
 # a file of November 2022 besides this season's, which would be the newest
-# if this season's files were moved to the archive at its end. The season
-# starts where the newest file does, now with 1 September 2026; the files of
-# the seasons before give the regions alone, on a sheet named otherwise
+# if this season's files were moved to the archive at its end. That file,
+# 68,366 bytes, holds one sheet, Flu vaccinations, by region of residence,
+# so it fails raw_workbook if it is ever offered. The season starts where
+# the newest file does, now with 1 September 2026; the files of the seasons
+# before give the regions alone, on a sheet named otherwise
 listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=96401,107237&_fields=link,content", media_type = "application/json", names = ["Flu vaccinations %d %B %Y"], suffix = ".xlsx" }
 
 [table]
@@ -69,3 +76,18 @@ source_name = "Organisation type"
 dtype = "i64"
 source_name = "Number of flu vaccinations"
 bounds = { minimum = [0, 500_000], maximum = [50_000, 50_000_000] }
+
+# England, the seven regions and the 36 ICBs, as the season's first file
+# and the newest have them, so a table cut short, as by a blank row
+# between two regions, or one without England's row fails. When ICBs next
+# merge, it fails until declared again
+[[table.validators]]
+name = "row_count_bounds"
+params = { low = 44, high = 44 }
+
+# National, Region and ICB, so a table without England's row fails however
+# many ICBs there are. A declared validator of drift is given its drift
+# settings: no change from the version before, which the bounds hold anyway
+[[table.validators]]
+name = "distinct_count"
+params = { column = "organisation_type", low = 3, high = 3, max_change = 0, change = "amount", minimum_baseline = 1 }

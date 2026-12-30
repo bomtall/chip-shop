@@ -79,6 +79,12 @@ key = "all"
 caught_by = [{ validator = "minimum", column_name = "discharged" }]
 
 [[variants]]
+name = "a_pathway_count_below_nought"
+key = "all"
+# Those discharged home with a new care package, on 1 August 2024
+caught_by = [{ validator = "minimum", column_name = "pathway_1_home_with_care" }]
+
+[[variants]]
 name = "every_count_in_thousands"
 key = "all"
 # Those not meeting the criteria, those discharged and those still waiting,
@@ -86,4 +92,5 @@ key = "all"
 caught_by = [
     { validator = "maximum", column_name = "not_meeting_criteria_to_reside" },
     { validator = "maximum", column_name = "discharged" },
+    { validator = "maximum", column_name = "remaining" },
 ]

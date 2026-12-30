@@ -51,7 +51,26 @@ build_error = "1 cells of sheet RSV vaccs by region and ICB, the first E15, hold
 [[variants]]
 name = "an_icb_listed_twice"
 key = "all"
-caught_by = [{ validator = "primary_key_unique" }]
+# A row more than the 44 of England, the regions and the ICBs
+caught_by = [
+    { validator = "primary_key_unique" },
+    { validator = "row_count_bounds" },
+]
+
+[[variants]]
+name = "a_blank_row_between_regions"
+key = "all"
+# The table ends at the blank row, so holds England and the first region
+# with its ICBs alone, its least and its most still within their bounds
+caught_by = [{ validator = "row_count_bounds" }]
+
+[[variants]]
+name = "englands_row_dropped"
+key = "all"
+caught_by = [
+    { validator = "row_count_bounds" },
+    { validator = "distinct_count", column_name = "organisation_type" },
+]
 
 [[variants]]
 name = "an_icb_without_its_code"

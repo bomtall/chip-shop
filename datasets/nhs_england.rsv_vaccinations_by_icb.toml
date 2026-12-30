@@ -67,3 +67,18 @@ source_name = "Organisation type"
 dtype = "i64"
 source_name = "Number of RSV vaccinations to date1,2"
 bounds = { minimum = [0, 1_000_000], maximum = [1_000_000, 100_000_000] }
+
+# England, the seven regions and the 36 ICBs, as the newest file has
+# them, so a table cut short, as by a blank row between two regions, or
+# one without England's row fails. When ICBs next merge, it fails until
+# declared again
+[[table.validators]]
+name = "row_count_bounds"
+params = { low = 44, high = 44 }
+
+# National, Region and ICB, so a table without England's row fails however
+# many ICBs there are. A declared validator of drift is given its drift
+# settings: no change from the version before, which the bounds hold anyway
+[[table.validators]]
+name = "distinct_count"
+params = { column = "organisation_type", low = 3, high = 3, max_change = 0, change = "amount", minimum_baseline = 1 }

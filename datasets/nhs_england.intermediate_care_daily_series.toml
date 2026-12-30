@@ -64,14 +64,18 @@ dtype = "i64"
 source_name = "Number of patients discharged"
 bounds = { minimum = [0, 200], maximum = [200, 5_000] }
 
-# And those still waiting, in hospital as the source heads it
+# And those still waiting, in hospital as the source heads it, from 1,402
+# to 2,661
 [table.columns.remaining]
 dtype = "i64"
 source_name = "The number of patients remaining in hospital who did not meet the requirements to remain in an intermediate care service (criteria to reside)"
+bounds = { minimum = [0, 2_000], maximum = [1_000, 30_000] }
 
 # Those discharged by where they went, by pathway, asked from 29 July 2024,
 # when the collection became the Intermediate Care Data Collection: the
-# source writes - on each day before, read as null
+# source writes - on each day before, read as null. Each from none to 151 a
+# day, so each column's bounds catch a count below nought, or a series in
+# thousands, which writes every day's as nought
 
 # Pathway 0: to their home, a hotel or other temporary accommodation without
 # new or more care or support from health and social care
@@ -79,6 +83,7 @@ source_name = "The number of patients remaining in hospital who did not meet the
 dtype = "i64"
 source_name = "Pathway 0 – Discharged to a domestic home, hotel, or other temporary accommodation without the need for new/increased care or support from health and social care"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 0: back to the care home they lived in, which can still meet their
 # needs with the same support
@@ -86,24 +91,28 @@ nulls = ["-"]
 dtype = "i64"
 source_name = "Pathway 0 – Discharged back to an original care home placement when the care home has confirmed they can continue to meet the person’s needs with the same level of support"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 1: home with a new or larger care package for long-term needs
 [table.columns.pathway_1_home_with_care]
 dtype = "i64"
 source_name = "Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home with a new/increased care package to manage long term care needs"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 1: home to go on with rehabilitation, reablement and recovery
 [table.columns.pathway_1_home_rehabilitation]
 dtype = "i64"
 source_name = "Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home to continue with rehabilitation, reablement and recovery"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 1: home to go on with them with a care package too
 [table.columns.pathway_1_home_rehabilitation_with_care]
 dtype = "i64"
 source_name = "Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home to continue with rehabilitation, reablement and recovery and with the support of a care package"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 1: back to the care home they lived in, to go on with them or with
 # more support
@@ -111,32 +120,38 @@ nulls = ["-"]
 dtype = "i64"
 source_name = "Pathway 1 – Discharged back to original care home placement to continue with rehabilitation, reablement and recovery or with an increased level of support"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 2: to other bedded care, not acute, for ongoing treatment
 [table.columns.pathway_2_bedded_care]
 dtype = "i64"
 source_name = "Pathway 2 – Transferred to other non-acute bedded care for ongoing treatment"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 3: to a care home, newly admitted
 [table.columns.pathway_3_care_home]
 dtype = "i64"
 source_name = "Pathway 3 – Discharged to a care home as a new admission"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Pathway 3: to a care home or hospice, newly admitted for end-of-life care
 [table.columns.pathway_3_end_of_life_care]
 dtype = "i64"
 source_name = "Pathway 3 – Discharged to a care home/hospice as a new admission for end-of-life care"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 # Admitted to an acute hospital bed, a virtual ward among them
 [table.columns.admitted_to_acute_hospital]
 dtype = "i64"
 source_name = "Person has been admitted into an acute hospital bed including a virtual ward"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }
 
 [table.columns.died]
 dtype = "i64"
 source_name = "Person has died"
 nulls = ["-"]
+bounds = { minimum = [0, 200], maximum = [1, 1_000] }

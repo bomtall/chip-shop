@@ -14,6 +14,12 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # notes. The cohorts and the weeks are on sheets of their own, each header
 # with a blank cell, as one merged across two columns has, so not read
 params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "COVID vaccination by region ICB", header = "B10" }
+# A campaign's first file replaces the last of the campaign before, in
+# spring and in autumn. Across the last four it was 4% to 22% smaller, at
+# most 198,837 bytes after 256,048, in April 2026, its sheet of every week
+# since December 2020 keeping it large, so a download may be smaller by
+# half, the default, which still catches a stub or a cut-off download
+max_shrink = 0.5
 
 # One key, all, as each week's file holds the campaign to date, a week
 # longer, under a new name linked above the last. The new file is found at
@@ -67,3 +73,18 @@ source_name = "Organisation type"
 dtype = "i64"
 source_name = "Number of COVID vaccinations"
 bounds = { minimum = [0, 200_000], maximum = [50_000, 20_000_000] }
+
+# England, the seven regions and the 36 ICBs, as the campaign's first file
+# and the newest have them, so a table cut short, as by a blank row
+# between two regions, or one without England's row fails. When ICBs next
+# merge, it fails until declared again
+[[table.validators]]
+name = "row_count_bounds"
+params = { low = 44, high = 44 }
+
+# National, Region and ICB, so a table without England's row fails however
+# many ICBs there are. A declared validator of drift is given its drift
+# settings: no change from the version before, which the bounds hold anyway
+[[table.validators]]
+name = "distinct_count"
+params = { column = "organisation_type", low = 3, high = 3, max_change = 0, change = "amount", minimum_baseline = 1 }
