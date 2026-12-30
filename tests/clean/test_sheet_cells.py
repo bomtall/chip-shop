@@ -14,6 +14,7 @@ from tests.core.workbooks import (
     Duration,
     Error,
     Formula,
+    Markup,
     Sheet,
     Value,
     workbook,
@@ -72,6 +73,21 @@ READ_AS: dict[str, tuple[Value, str | None]] = {
     "E6": ("\xa0\t 1200 \n", "1200"),
     "E7": (" Wave  84\tthen\n85 ", "Wave  84\tthen\n85"),
 }
+# The same whitespace as LibreOffice writes it in an ODS cell, as elements of
+# its paragraphs, or a paragraph after the text, which calamine reads as the
+# characters they stand for
+MARKED: dict[str, tuple[Markup, str | None]] = {
+    "A1": (Markup(xml="<text:p><text:s/>Fixtureland<text:s/></text:p>"), "Fixtureland"),
+    "A2": (
+        Markup(xml='<text:p><text:s text:c="3"/>Fixture Vale<text:tab/></text:p>'),
+        "Fixture Vale",
+    ),
+    "A3": (Markup(xml="<text:p><text:tab/>[x]<text:line-break/></text:p>"), "[x]"),
+    "A4": (Markup(xml="<text:p>0 - 9<text:s/></text:p><text:p/>"), "0 - 9"),
+    "A5": (Markup(xml="<text:p>Wave<text:s/> 84<text:s/></text:p>"), "Wave  84"),
+    "A6": (Markup(xml="<text:p><text:tab/><text:s/></text:p>"), None),
+    "A7": (Markup(xml="<text:p><text:line-break/></text:p><text:p/>"), None),
+}
 
 
 def _cells(*, form: WorkbookFormat, cells: dict[str, Value]) -> SheetCells:
@@ -96,6 +112,17 @@ def test_each_kind_of_cell_reads_as_its_text(form: WorkbookFormat) -> None:
     assert {
         reference: _text(cells=cells, reference=reference) for reference in READ_AS
     } == {reference: text for reference, (_, text) in READ_AS.items()}
+
+
+def test_whitespace_libreoffice_writes_as_markup_is_left_out_of_an_ods_cell() -> None:
+    cells = _cells(
+        form=WorkbookFormat.ODS,
+        cells={reference: value for reference, (value, _) in MARKED.items()},
+    )
+
+    assert {
+        reference: _text(cells=cells, reference=reference) for reference in MARKED
+    } == {reference: text for reference, (_, text) in MARKED.items()}
 
 
 @pytest.mark.parametrize(
