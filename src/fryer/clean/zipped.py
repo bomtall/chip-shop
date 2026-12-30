@@ -6,7 +6,8 @@ import polars as pl
 from fryer.clean.error import CleanError
 from fryer.clean.headed import scan_headed_csv
 from fryer.clean.headerless import scan_headerless_csv
-from fryer.clean.table import clean_table
+from fryer.clean.repeats import number_repeats
+from fryer.clean.table import clean_rows
 from fryer.core.zip_members import (
     ADDED,
     MEMBER,
@@ -37,10 +38,18 @@ CLEANED_AT_ONCE = 1_000_000
 def build_zipped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a zip that names none: each member the source names for the
     # key is copied out into raw's folder, read by its header row, or by
-    # position where it has none, and cleaned as the columns declare. What is
-    # cleaned is written there too, and read when the frame is collected, so
-    # the folder is kept until then. One module, so the code hash of such a
-    # dataset follows the readers as well as the cleaning
+    # position where it has none, and cleaned as the columns declare, then its
+    # rows numbered where its source repeats keys. What is cleaned is written
+    # there too, and read when the frame is collected, so the folder is kept
+    # until then. One module, so the code hash of such a dataset follows the
+    # readers as well as the cleaning
+    return number_repeats(table=table, rows=zipped_rows(table=table, raw=raw))
+
+
+def zipped_rows(*, table: Table, raw: RawKey) -> pl.LazyFrame:
+    # Every member's rows cleaned a slice at a time, the members in name
+    # order and each member's rows in its own, so a key's rows are numbered
+    # only once all of them are together
     copies = _copied(
         members=members_of(source=raw.source, key=raw.key), raw=raw.path, into=raw.into
     )
@@ -107,7 +116,7 @@ def _sliced(*, table: Table, key: Key, name: str, text: Path) -> list[Path]:
 
 def _cleaned(*, table: Table, key: Key, name: str, raw: pl.LazyFrame) -> pl.LazyFrame:
     try:
-        return clean_table(table=table, raw=raw, key=key)
+        return clean_rows(table=table, raw=raw, key=key)
     except CleanError as error:
         msg = f"{name}: {error}"
         raise CleanError(msg) from error

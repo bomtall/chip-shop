@@ -7,7 +7,7 @@ from fryer.clean import zipped
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.clean.zipped import build_zipped
-from fryer.core.declaration import Column, DType, Source, Table
+from fryer.core.declaration import DUPLICATE, REPEAT, Column, DType, Source, Table
 from tests.core.zips import (
     OTHER_STREET,
     OUTCOMES,
@@ -47,6 +47,13 @@ KEYED = Table(
     },
 )
 
+# Whose members may give a key more than once
+REPEATING = Table(
+    primary_key=("id",),
+    header_row=True,
+    repeats_keys=True,
+    columns={"id": TEXT, "place": TEXT},
+)
 COUNTED = Table(
     primary_key=("id",),
     header_row=True,
@@ -145,6 +152,24 @@ def test_a_member_is_cleaned_a_slice_at_a_time_as_one(
         "0-1.parquet",
         "1-0.parquet",
         "1-1.parquet",
+    ]
+
+
+def test_a_key_is_numbered_across_members_and_slices_in_the_order_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Each key's rows are numbered once every slice of every member is read
+    monkeypatch.setattr(zipped, "CLEANED_AT_ONCE", 1)
+    again = b"id,place\r\n1,Example Street\r\n1,Fixture Lane\r\n"
+    data = deflated(members={STREET: ROWS, OTHER_STREET: again})
+
+    built = _built(table=REPEATING, data=data, tmp_path=tmp_path)
+
+    assert built.select("id", REPEAT, DUPLICATE).rows() == [
+        ("1", 1, False),
+        ("2", 1, False),
+        ("1", 2, True),
+        ("1", 3, False),
     ]
 
 

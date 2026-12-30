@@ -3,7 +3,8 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.refuse import refuse_rows
-from fryer.clean.zipped import build_zipped
+from fryer.clean.repeats import number_repeats
+from fryer.clean.zipped import zipped_rows
 
 if TYPE_CHECKING:
     from fryer.clean.raw_key import RawKey
@@ -35,9 +36,12 @@ def build_sdmx_grouped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # attributes, such as the unit, that its observations leave empty. The
     # members are read and cleaned as any zip's are, then each group's
     # attributes are carried onto its observations and the group rows
-    # dropped, so the table has a row per observation. One module, so the
+    # dropped, so the table has a row per observation, numbered where its
+    # source repeats keys once no group row is among them. One module, so the
     # code hash follows the carrying as well as the reader and the cleaning
-    return carried(frame=build_zipped(table=table, raw=raw), table=table)
+    return number_repeats(
+        table=table, rows=carried(frame=zipped_rows(table=table, raw=raw), table=table)
+    )
 
 
 def carried(*, frame: pl.LazyFrame, table: Table) -> pl.LazyFrame:

@@ -12,6 +12,7 @@ from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
+from fryer.clean.repeats import number_repeats
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.zipped import build_zipped
 from fryer.core.code_hash import reached_code
@@ -47,6 +48,7 @@ LOGIC = {
     "fryer/clean/written.py": ('EMPTY = ""', 'EMPTY = "-"'),
     "fryer/clean/table.py": ("if source != name", "if source"),
     "fryer/clean/cast.py": ("strict=True", "strict=False"),
+    "fryer/clean/repeats.py": ("> 1", ">= 1"),
 }
 
 
@@ -414,6 +416,14 @@ def test_a_govuk_attachment_is_hashed_by_its_own_fetch_and_the_file_reader() -> 
     assert hashes.tables[gas].code_hash == (
         reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
     )
+
+
+def test_every_config_driven_build_reaches_the_numbering_of_repeated_keys() -> None:
+    # So a change to how rows that repeat a key are numbered gives each such
+    # table a new data id, whatever its pattern
+    for pattern in PATTERNS.values():
+        reached = reached_code(root=SRC, entries=(pattern.build.__module__,))
+        assert number_repeats.__module__ in reached.modules, pattern
 
 
 def test_a_new_pattern_is_reached_by_no_build() -> None:

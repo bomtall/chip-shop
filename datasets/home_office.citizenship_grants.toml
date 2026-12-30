@@ -27,7 +27,8 @@ header = "A2"
 # One key, all, as the sheet holds the whole series and each quarter's release
 # replaces it with one a quarter longer: the probe finds the new workbook by
 # its url, and the key is fetched and built again whole. The applications for
-# citizenship on the sheet Data_Cit_D01 and the pivot tables are not read
+# citizenship on the sheet Data_Cit_D01 are
+# home_office.citizenship_applications, and the pivot tables are not read
 [keys]
 kind = "static"
 values = ["all"]

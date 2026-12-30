@@ -84,6 +84,10 @@ def _sales(*, root: Path, text: str) -> str:
             'terms = "https://data.example.org/terms"\nobey_robots = true\n',
         ),
         (
+            'primary_key = ["id"]\n',
+            'primary_key = ["id"]\nrepeats_keys = false\n',
+        ),
+        (
             'terms = "https://data.example.org/terms"\n',
             'terms = "https://data.example.org/terms"\nmax_shrink = 0.2\n',
         ),
@@ -120,6 +124,7 @@ def _sales(*, root: Path, text: str) -> str:
         "another name a column may have",
         "how far its raw file may shrink",
         "a default written out",
+        "that its source repeats no key, written out",
         "the order of fields",
         "how often it is fetched",
         "where its terms are",
@@ -171,6 +176,10 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
             '[table.columns.price]\ndtype = "i64"\n',
             '[table.columns.price]\ndtype = "i64"\nlast_key = "2023"\n',
         ),
+        (
+            'primary_key = ["id"]\n',
+            'primary_key = ["id"]\nrepeats_keys = true\n',
+        ),
     ],
     ids=[
         "the url",
@@ -184,6 +193,7 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
         "how a date is written",
         "the first key whose file has a column",
         "the last key whose file has a column",
+        "that its source repeats keys",
     ],
 )
 def test_what_can_change_a_key_changes_the_config_hash(

@@ -1,0 +1,130 @@
+name = "home_office.asylum_claims"
+description = "Claims for asylum in the United Kingdom each quarter since the start of 2001, main applicants and their dependants, by the claimant's nationality, with its world region, age, sex, whether a main applicant or a dependant, whether an unaccompanied child, and whether the claim was made at a port or in the country, from the Home Office's immigration system statistics, its asylum detailed dataset Asy_D01; one key holding the whole series as last revised, each row the sheet gives for a key kept and numbered."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# asylum-claims-datasets-sep-2026.xlsx, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Data_Asy_D01 holds the table a pivot table reads, under
+# its title, so a release that adds a line above it moves the header and fails
+# the build, to be declared again
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "asylum-claims-datasets-"
+filename_suffix = ".xlsx"
+sheet = "Data_Asy_D01"
+header = "A2"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The workbook's claims
+# by prior route are home_office.asylum_claims_by_prior_route, and its initial
+# decisions home_office.asylum_initial_decisions
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. A row a quarter, nationality, age, sex,
+# applicant type, child status and location, the nationality's region and the
+# quarter's year being labels of the columns beside them, as the real sheet
+# holds to. Its key is every column but the count, and of its 87,449 rows six
+# keys are each on two rows, all of one nationality, in 2007 Q1 and Q2, 2008
+# Q1 and Q2 and 2014 Q2, three of the pairs whole copies, count and all, so no
+# column tells them apart. Every row is kept, numbered by its repeat in the
+# sheet's order, and a whole copy of an earlier row is flagged duplicate. The
+# Home Office's own total of 2014, in its summary table Asy_01b, is the sum of
+# every row, both of 2014 Q2's pair, which differ, among them; its summary
+# tables start in 2010, so say nothing of the copies
+header_row = true
+repeats_keys = true
+primary_key = [
+    "quarter",
+    "nationality",
+    "age",
+    "sex",
+    "applicant_type",
+    "uasc",
+    "location_of_claim",
+]
+
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# The year and its quarter of the claim, as 2026 Q3, kept as written, so the
+# quarters sort
+[table.columns.quarter]
+dtype = "str"
+source_name = "Quarter"
+
+# Kept as written, as a country renamed is renamed for every quarter
+[table.columns.nationality]
+dtype = "str"
+source_name = "Nationality"
+
+# The Home Office's world region of the nationality, as EU 14 or Asia South,
+# kept as written, as the nationality is
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+# Each classification kept in lower case, so an age band or the like added
+# fails the build
+
+# The age at the claim. Ages and sexes are not told apart before 2009, so each
+# is Total (pre-2009) then. An unknown age is spelt Unknown Age until 2019 and
+# Unknown age since 2020, and kept as one, as no quarter has both
+[table.columns.age]
+dtype = "str"
+source_name = "Age"
+
+[table.columns.age.map]
+"17 and under" = "17_and_under"
+"18 to 29" = "18_to_29"
+"30 to 49" = "30_to_49"
+"50 to 69" = "50_to_69"
+"70 and over" = "70_and_over"
+"Total (pre-2009)" = "total_pre_2009"
+"Unknown Age" = "unknown_age"
+"Unknown age" = "unknown_age"
+
+[table.columns.sex]
+dtype = "str"
+source_name = "Sex"
+map = { "Female" = "female", "Male" = "male", "Total (pre-2009)" = "total_pre_2009", "Unknown Sex" = "unknown_sex" }
+
+# Main applicants alone in 2001, their dependants too since 2002
+[table.columns.applicant_type]
+dtype = "str"
+source_name = "Applicant type"
+map = { "Dependant" = "dependant", "Main Applicant" = "main_applicant" }
+
+# Whether the claimant was an unaccompanied asylum seeking child, not told
+# apart before 2006
+[table.columns.uasc]
+dtype = "str"
+source_name = "UASC"
+map = { "Non-UASC" = "non_uasc", "Total (pre-2006)" = "total_pre_2006", "UASC" = "uasc" }
+
+# Whether the claim was made at a port of entry or anywhere else in the country
+[table.columns.location_of_claim]
+dtype = "str"
+source_name = "Location of claim"
+map = { "At Port" = "at_port", "In Country" = "in_country" }
+
+# People claiming, main applicants and dependants. Up to about 4,200 a row, so
+# a file in thousands is caught
+[table.columns.claims]
+dtype = "i64"
+source_name = "Claims"
+bounds = { maximum = [1_000, 100_000] }

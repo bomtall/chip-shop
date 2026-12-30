@@ -189,7 +189,7 @@ def build(*, asset: str, key: Key, raw: Path, location: Path) -> ContentHash:
     with cleaned(asset=asset, key=key, raw=raw) as frame:
         return DiskStore(location=location).put_table(
             table=frame,
-            primary_key=table.primary_key,
+            primary_key=table.built_key(),
             digits=digits_of(table=table),
         )
 
