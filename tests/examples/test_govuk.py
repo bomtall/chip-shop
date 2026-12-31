@@ -640,30 +640,21 @@ def test_no_other_code_of_a_net_additions_fixture_is_real(
 
 
 def test_the_net_additions_by_combined_authority_are_declared_as_by_district() -> None:
-    # The same columns of the same workbook, a copy in each declaration, as a
-    # declaration cannot leave its columns to another; so a change to one is
-    # made to the other. But the kinds of area, kept as written, as the owners
-    # settled on 2026-12-31 that labels are, where 16.2l keeps them in lower
-    # case, and no row a subtotal with no code
-    tables = [
-        declared_table(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
-    ]
+    # Two sheets of one workbook, found alike, whose columns are declared alike
+    # but for their bounds and the kinds of area, kept as written, as the
+    # owners settled on 2026-12-31 that labels are, where 16.2l keeps them in
+    # lower case; and no row a subtotal with no code
     sources = [
         declared_source(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
     ]
-    unlike = {"map", "bounds"}
-    kinds = tables[1].columns["geography_type"].map
+    kinds = declared_table(asset=BY_COMBINED_AUTHORITY).columns["geography_type"].map
     assert kinds is not None
 
-    assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
-        exclude={"columns"}
-    )
-    assert list(tables[0].columns) == list(tables[1].columns)
-    for name, column in tables[0].columns.items():
-        assert column.model_dump(exclude=unlike) == tables[1].columns[name].model_dump(
-            exclude=unlike
-        ), name
+    _alike_but(first=NET_ADDITIONS, second=BY_COMBINED_AUTHORITY, unlike=BOUNDS_AND_MAP)
     assert all(label == kept for label, kept in kinds.items())
+    assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
+        exclude={"params"}
+    )
     assert KEYLESS_SUBTOTALS not in sources[1].params
     assert {
         name: value
@@ -1110,36 +1101,37 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
     assert list(table.columns)[-len(added) :] == added
 
 
-def _alike_but_for_bounds(*, first: str, second: str) -> None:
+# What two tables' columns may differ by: their bounds, each from its own
+# figures, and their markers of no figure, or their labels' map, where a
+# test says how
+BOUNDS = frozenset({"bounds"})
+BOUNDS_AND_NULLS = frozenset({"bounds", "nulls"})
+BOUNDS_AND_MAP = frozenset({"bounds", "map"})
+
+
+def _alike_but(*, first: str, second: str, unlike: frozenset[str]) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
-    # another; so a change to one is made to the other
+    # another; so a change to one is made to the other, but for the fields of
+    # each column named
     tables = [declared_table(asset=asset) for asset in (first, second)]
-
-    assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
-        exclude={"columns"}
-    )
-    assert list(tables[0].columns) == list(tables[1].columns)
-    for name, column in tables[0].columns.items():
-        assert column.model_dump(exclude={"bounds"}) == tables[1].columns[
-            name
-        ].model_dump(exclude={"bounds"}), name
-
-
-def _alike_but_for_bounds_and_a_null(*, first: str, second: str, null: str) -> None:
-    # As _alike_but_for_bounds, but that the first's values read one marker of
-    # no figure more, which its sheet writes and the second's does not
-    tables = [declared_table(asset=asset) for asset in (first, second)]
-    unlike = {"bounds", "nulls"}
     firsts, seconds = (table.columns for table in tables)
+    excluded = set(unlike)
 
     assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
         exclude={"columns"}
     )
     assert list(firsts) == list(seconds)
     for name, column in firsts.items():
-        assert column.model_dump(exclude=unlike) == seconds[name].model_dump(
-            exclude=unlike
+        assert column.model_dump(exclude=excluded) == seconds[name].model_dump(
+            exclude=excluded
         ), name
+
+
+def _one_null_more(*, first: str, second: str, null: str) -> None:
+    # The first's values read one marker of no figure more, which its sheet
+    # writes and the second's does not
+    firsts, seconds = (declared_table(asset=asset).columns for asset in (first, second))
+
     assert null not in seconds[VALUE].nulls
     assert set(firsts[VALUE].nulls) == {*seconds[VALUE].nulls, null}
 
@@ -1166,7 +1158,7 @@ def _sheets_of_one_workbook(*, first: str, second: str) -> None:
 def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
     first: str, second: str
 ) -> None:
-    _alike_but_for_bounds(first=first, second=second)
+    _alike_but(first=first, second=second, unlike=BOUNDS)
     _sheets_of_one_workbook(first=first, second=second)
 
 
@@ -1184,7 +1176,8 @@ def test_the_pensioners_are_declared_as_those_of_working_age_but_for_a_null() ->
         f'table:name="{declared_source(asset=PENSIONERS).params[SHEET]}"'
     )[2]
 
-    _alike_but_for_bounds_and_a_null(first=PENSIONERS, second=WORKING_AGE, null=STRAY)
+    _alike_but(first=PENSIONERS, second=WORKING_AGE, unlike=BOUNDS_AND_NULLS)
+    _one_null_more(first=PENSIONERS, second=WORKING_AGE, null=STRAY)
     _sheets_of_one_workbook(first=PENSIONERS, second=WORKING_AGE)
     assert sheet.count(f"<text:p>{STRAY}</text:p>") == 1
 
@@ -1227,7 +1220,7 @@ def test_two_workbooks_laid_out_alike_are_declared_alike_but_for_their_bounds(
 ) -> None:
     sources = [declared_source(asset=asset) for asset in (first, second)]
 
-    _alike_but_for_bounds(first=first, second=second)
+    _alike_but(first=first, second=second, unlike=BOUNDS)
     assert sources[0].url != sources[1].url
     assert sources[0].params[FILENAME_PREFIX] != sources[1].params[FILENAME_PREFIX]
     assert _params_but(asset=first, param=FILENAME_PREFIX) == _params_but(
@@ -1262,9 +1255,8 @@ BELOW_ONE = "[low]"
 
 
 def test_the_road_goods_are_declared_alike_but_for_bounds_and_figures_below_1() -> None:
-    _alike_but_for_bounds_and_a_null(
-        first=ROAD_GOODS[0], second=ROAD_GOODS[1], null=BELOW_ONE
-    )
+    _alike_but(first=ROAD_GOODS[0], second=ROAD_GOODS[1], unlike=BOUNDS_AND_NULLS)
+    _one_null_more(first=ROAD_GOODS[0], second=ROAD_GOODS[1], null=BELOW_ONE)
 
 
 # The rough sleeping snapshot, whose totals give [z] for an authority's code
