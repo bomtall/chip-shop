@@ -28,8 +28,10 @@ period_columns = true
 # replaces it with one a year longer: the probe finds the new workbook by its
 # url, and the key is fetched and built again whole. The same estimates
 # rounded, the regions' and England's to thousands and the districts' to tens,
-# on the sheet LT_125_rounded, and the page's other tables, as of stock by
-# tenure, which ons.dwelling_stock_by_tenure reads, are not read
+# on the sheet LT_125_rounded, are not read; of the page's other tables, the
+# vacant dwellings, live table 615, and the council dwelling stock, live table
+# 116, are read by declarations of their own, the stock by tenure by
+# ons.dwelling_stock_by_tenure, and the rest are not read
 [keys]
 kind = "static"
 values = ["all"]

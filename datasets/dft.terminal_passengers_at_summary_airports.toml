@@ -1,0 +1,62 @@
+name = "dft.terminal_passengers_at_summary_airports"
+description = "The number of terminal passengers, arriving and departing, at each summary reporting airport of the United Kingdom, those that give only high-level figures, each year the table gives, 2015 to 2025 in its release of December 2026, in thousands, with former summary reporting airports and the total of them all, from the Department for Transport's aviation statistics, its table AVI0102f, of the Civil Aviation Authority's figures; one key holding the series as last published."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are collected by the Civil Aviation Authority."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+
+# The workbook's sheet AVI0102f holds the table under its title and eight lines
+# of notes, a row an airport and a column a year, which each release adds one
+# to, so a release that adds a note moves the header and fails the build, to be
+# declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "avi0102"
+filename_suffix = ".ods"
+sheet = "AVI0102f"
+header = "A10"
+period_columns = true
+
+# One key, all, as the sheet holds the series and each year's release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. Each of the workbook's other sheets is read by a
+# declaration of its own, as AVI0102e is by dft.terminal_passengers_by_airport
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each airport and year
+header_row = true
+primary_key = ["airport", "period"]
+
+# As written, a summary reporting airport or a former one, as note 4 says, and
+# the total of them all, Summary Reporting Airports Total. A name is part of
+# the key, so an airport renamed is a new airport from that release, as for
+# dft.terminal_passengers_by_airport
+[table.columns.airport]
+dtype = "str"
+source_name = "Summary Reporting Airport [Note 4]"
+
+# The calendar year
+[table.columns.period]
+dtype = "i64"
+
+# Thousands of passengers, as the sheet says, written to three decimal places:
+# [n] where the airport reported no traffic, and [Note 2] where it reported as
+# a full reporting airport instead, as Lydd did until 2017. Each is hashed to
+# 15 significant digits, every digit a double holds for certain, so it is kept
+# as written. The total has been up to about 163,000 passengers a year, in
+# 2023, so a file of passengers, or of millions, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[n]", "[Note 2]"]
+bounds = { maximum = [50, 1_000] }

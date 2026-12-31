@@ -1,0 +1,64 @@
+name = "dft.air_transport_movements_by_airport"
+description = "The number of air transport movements, landings and take-offs, at each full reporting airport of the United Kingdom each year the table gives, 2015 to 2025 in its release of December 2026, in thousands, with former full reporting airports and the total of them all, from the Department for Transport's aviation statistics, its table AVI0102b, of the Civil Aviation Authority's figures; one key holding the series as last published."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are collected by the Civil Aviation Authority."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+
+# The workbook's sheet AVI0102b holds the table under its title and six lines
+# of notes, a row an airport and a column a year, which each release adds one
+# to, so a release that adds a note moves the header and fails the build, to be
+# declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "avi0102"
+filename_suffix = ".ods"
+sheet = "AVI0102b"
+header = "A8"
+period_columns = true
+
+# One key, all, as the sheet holds the series and each year's release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. Each of the workbook's other sheets is read by a
+# declaration of its own, as AVI0102e is by dft.terminal_passengers_by_airport
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each airport and year
+header_row = true
+primary_key = ["airport", "period"]
+
+# As written, a former full reporting airport marked with note 3, which no
+# longer reports but has within ten years, as the notes say, and the total of
+# them all, Full Reporting Airports Total. Its notes are part of the key, so an
+# airport that stops reporting, and gains note 3, is a new airport from that
+# release, its series split, and no check fails; mapping every name would make
+# such a change fail the build, at the cost of listing every airport
+[table.columns.airport]
+dtype = "str"
+source_name = "Full Reporting Airport"
+
+# The calendar year, its notes left out, as 2015 [r] [Note 5], revised
+[table.columns.period]
+dtype = "i64"
+
+# Thousands of movements, as the sheet says, written to three decimal places:
+# [n] where the airport reported no traffic, and [Note 2] where it reported as
+# a summary airport instead, as Lydd has since 2017. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written. The total has been up to about 2.23 million movements a year, in
+# 2017, so a file of movements, or of millions, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[n]", "[Note 2]"]
+bounds = { maximum = [1_000, 10_000] }
