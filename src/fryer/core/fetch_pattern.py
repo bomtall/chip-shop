@@ -1,6 +1,8 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
+from fryer.core.declaration import DiscoveredKeys, PageListing
+from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
     KEYLESS_ROWS,
@@ -13,6 +15,11 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_cells_of,
     period_columns_of,
+)
+from fryer.core.wordpress_fields import (
+    FIELDS_FIELD,
+    PUBLISHED_FIELD,
+    asks_when_published,
 )
 
 if TYPE_CHECKING:
@@ -61,6 +68,11 @@ class FetchPattern(StrEnum):
     # labels holding commas unquoted, so the build checks it as written
     # against the declared names and reads the rows by position
     UNQUOTED_HEADER_ZIP = auto()
+    # One file of text, as for http_file, from a source that republishes a
+    # period's file beside the one it supersedes: each publication is a key of
+    # its own, which the build adds to each row, so every file is kept and a
+    # revision is a new key rather than a listing that fails
+    HTTP_PUBLICATIONS = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -93,8 +105,10 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source = declaration.source
-    if source is None:
-        return []
+    # A source of publications that could not tell them apart is refused first
+    problems = _publication_problems(declaration=declaration)
+    if source is None or problems:
+        return problems
     return _uncounted_problems(
         declaration=declaration, source=source
     ) or _fitted_problems(declaration=declaration, source=source)
@@ -142,6 +156,43 @@ def _uncounted_problems(*, declaration: Declaration, source: Source) -> list[str
         " build of its own, or of no workbook, gives none"
     )
     return [msg]
+
+
+def _publication_problems(*, declaration: Declaration) -> list[str]:
+    # A revision is keyed by the day the page linking to it was published,
+    # which a listing of WordPress pages alone reads, where it asks for it,
+    # and its rows are told from the first file's by that day, without which
+    # the rows of a period's files would be given alike
+    pattern = FetchPattern.HTTP_PUBLICATIONS
+    source, keys, table = declaration.source, declaration.keys, declaration.table
+    if source is None or source.fetch != pattern:
+        return []
+    if not (isinstance(keys, DiscoveredKeys) and isinstance(keys.listing, PageListing)):
+        msg = (
+            f"keys: {pattern} keys each revision by when the page linking to it"
+            " was published, so its keys are discovered by a wordpress_pages"
+            " listing"
+        )
+        return [msg]
+    if not asks_when_published(listing=keys.listing):
+        msg = (
+            f"keys.listing.url: {pattern} keys each revision by when the page"
+            " linking to it was published, so the listing asks for each page's"
+            f" {PUBLISHED_FIELD}, which the url's {FIELDS_FIELD} leaves out"
+        )
+        return [msg]
+    if (
+        table is not None
+        and declaration.build is None
+        and KEY_REVISED_ON not in table.source_names().values()
+    ):
+        msg = (
+            f"table: {pattern} keys each of a period's files apart, so the table"
+            f" declares a column read from {KEY_REVISED_ON}, the day a revision was"
+            " published, to tell their rows apart"
+        )
+        return [msg]
+    return []
 
 
 def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:

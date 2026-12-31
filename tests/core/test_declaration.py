@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import (
+    REPEAT,
     Access,
     AssetFormat,
     CollectedKeys,
     DiscoveredKeys,
+    DType,
     ItemListing,
     NewestKeys,
     NewestListing,
@@ -846,6 +848,83 @@ def test_a_listing_of_pages_needs_no_source_url(tmp_path: Path) -> None:
     assert isinstance(declaration.keys.listing, PageListing)
     assert declaration.keys.listing.names == ("Monthly sales %B %Y",)
     assert declaration.keys.listing.start == "2025-11"
+
+
+# A column of the day each file was published as a revision of its month,
+# which a source of publications declares, and how its source names its fetch
+REVISED_ON = """
+[table.columns.revised_on]
+dtype = "date"
+source_name = "key_revised_on"
+"""
+
+
+# A listing of pages asked for some of their fields, with or without the day
+# each was published
+PARTLY = "pages?parent=7&_fields=link,content"
+DATED = f"{PARTLY},date_gmt"
+
+
+def _publications(*, text: str) -> str:
+    return text.replace('fetch = "http_file"', 'fetch = "http_publications"', 1)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["pages?parent=7", DATED, "pages?parent=7&_fields=id"],
+    ids=["every field", "its fields with its date", "its parents"],
+)
+def test_a_source_of_publications_loads_with_a_listing_of_pages(
+    tmp_path: Path, url: str
+) -> None:
+    # A listing of parents asks for their children's dates itself
+    pages = _pages(replace=("pages?parent=7", url))
+    text = _publications(text=pages) + REVISED_ON
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "http_publications"
+    assert declaration.table is not None
+    assert declaration.table.columns["revised_on"].source_name == "key_revised_on"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _publications(text=MINIMAL) + REVISED_ON,
+            (
+                "keys: http_publications keys each revision by when the page"
+                " linking to it was published, so its keys are discovered by a"
+                " wordpress_pages listing"
+            ),
+        ),
+        (
+            _publications(text=_pages(replace=("pages?parent=7", PARTLY))) + REVISED_ON,
+            (
+                "keys.listing.url: http_publications keys each revision by when"
+                " the page linking to it was published, so the listing asks for"
+                " each page's date_gmt, which the url's _fields leaves out"
+            ),
+        ),
+        (
+            _publications(text=_pages()),
+            (
+                "table: http_publications keys each of a period's files apart, so"
+                " the table declares a column read from key_revised_on"
+            ),
+        ),
+    ],
+    ids=["keys of a range", "pages not asked when published", "no column revised"],
+)
+def test_a_source_of_publications_it_cannot_tell_apart_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
 
 
 @pytest.mark.parametrize(
@@ -1758,5 +1837,83 @@ def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
     path = write_declaration(
         directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
     )
+
+    assert expected in _problems(path=path)
+
+
+REPEATS = ('primary_key = ["id"]\n', 'primary_key = ["id"]\nrepeats_keys = true\n')
+
+
+def test_a_table_whose_source_repeats_keys_is_built_with_a_column_more(
+    tmp_path: Path,
+) -> None:
+    text = MINIMAL.replace(*REPEATS, 1)
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert table.primary_key == ("id",)
+    assert table.built_key() == ("id", REPEAT)
+    assert {name: each.dtype for name, each in table.built_columns().items()} == {
+        "id": DType.STR,
+        REPEAT: DType.I64,
+    }
+
+
+def test_a_table_whose_source_repeats_no_key_is_built_as_declared(
+    tmp_path: Path,
+) -> None:
+    # Free to name a column for what the build adds elsewhere
+    text = MINIMAL + '\n[table.columns.repeat]\ndtype = "i64"\n'
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert not table.repeats_keys
+    assert table.built_key() == table.primary_key
+    assert table.built_columns() == table.columns
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        pytest.param(
+            "example.sales",
+            MINIMAL.replace(*REPEATS, 1) + '\n[table.columns.repeat]\ndtype = "i64"\n',
+            "repeats_keys adds the column repeat, so the table cannot declare one"
+            " of that name",
+            id="a column of the name the build adds",
+        ),
+        pytest.param(
+            "example.sales",
+            MINIMAL.replace(*REPEATS, 1).replace(
+                'attribution = "Synthetic"',
+                'attribution = "Synthetic"\nbuild = "fryer.derive.sales:clean"',
+                1,
+            ),
+            "repeats_keys is read by the config-driven build, so a table with a"
+            " build of its own does not set it",
+            id="a build of its own",
+        ),
+        pytest.param(
+            "derived.sales_by_area",
+            DERIVED.replace(
+                'primary_key = ["area"]\n',
+                'primary_key = ["area"]\nrepeats_keys = true\n',
+                1,
+            ),
+            "repeats_keys is read by the config-driven build",
+            id="an asset built from others",
+        ),
+    ],
+)
+def test_repeated_keys_are_refused_where_the_build_cannot_number_them(
+    tmp_path: Path, name: str, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name=name, text=text)
 
     assert expected in _problems(path=path)

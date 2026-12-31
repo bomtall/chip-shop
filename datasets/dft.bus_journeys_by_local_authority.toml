@@ -1,0 +1,88 @@
+name = "dft.bus_journeys_by_local_authority"
+description = "The estimated number of passenger journeys on local bus services in each local transport authority of England each year ending March since 2010, in millions, with England, England outside London, its regions, its strategic, combined and former metropolitan county authorities, and some historic and successor authorities, which overlap and are not all to be summed, from the Department for Transport's bus statistics, its table BUS01e; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end:
+# bus01. and ods, as the page attaches bus01_hist.ods beside bus01.ods, which
+# bus01 and .ods would match too
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/bus-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/bus-statistics-data-tables"
+
+# The workbook's sheet BUS01e holds the table under its title and seven lines
+# of notes, a row an area and a column a year ending March, which each release
+# adds one to, then a column of notes, so a release that adds a note moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "bus01."
+filename_suffix = "ods"
+sheet = "BUS01e"
+header = "A9"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The journeys by region,
+# BUS01a, are read by dft.bus_journeys_by_region, and the elderly and disabled
+# concessionary journeys by authority, BUS01g, by
+# dft.concessionary_bus_journeys_by_local_authority; the journeys per head and
+# the concessionary journeys' other tables, BUS01b to BUS01d, BUS01f and
+# BUS01h, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and year
+header_row = true
+primary_key = ["area_code", "period"]
+
+# The area's GSS code: an authority's, as E06000047, or a region's, a strategic
+# authority's or England's, and England outside London's, E92000002
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Area code"
+
+[table.columns.area_name]
+dtype = "str"
+source_name = "Area name [note 6]"
+
+# Whether the area is one of the local transport authorities of the latest year
+# that together cover England once, which note 7 says to sum: yes or no,
+# Greater Lincolnshire's three marked with note 8 as grouped otherwise, and [z]
+# for the regions and England, which are not authorities
+[table.columns.in_transport_authority_breakdown]
+dtype = "str"
+source_name = "Included in LTA breakdown? [note 7]"
+nulls = ["[z]"]
+map = { "Yes" = "yes", "Yes [note 8]" = "yes", "No" = "no", "No [note 8]" = "no" }
+
+# The row's note, [r] for a figure revised by more than 5%, or [z] for none
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+nulls = ["[z]"]
+
+# The year ending March, as each column is headed: 2010 for April 2009 to March
+# 2010
+[table.columns.period]
+dtype = "i64"
+
+# Millions of journeys, written to six decimal places, [x] for a year an
+# authority was not one, as Bournemouth and Poole since the year ending March
+# 2021 and North and West Northamptonshire before 2022. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written. England's have been up to about 4,670 million a year, in the year
+# ending March 2014, so a file in thousands, or in billions, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [1_000, 50_000] }

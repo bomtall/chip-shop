@@ -28,6 +28,9 @@ URL = "https://data.example.org/files/sales-{key}.csv"
 PAGE = "https://www.example.org/releases"
 HTML = "text/html"
 JSON = "application/json"
+# The pattern of one file a key, and of one publication of a period a key
+FILE = "http_file"
+PUBLICATIONS = "http_publications"
 LISTED = b"""<ul>
 <li><a href="https://data.example.org/files/sales-2025.csv">2025</a></li>
 <li><a href="https://data.example.org/files/sales-provisional-2026.csv">so far</a></li>
@@ -43,9 +46,9 @@ KEYS = DiscoveredKeys(
 )
 
 
-def _source(*, url: str | None) -> Source:
+def _source(*, url: str | None, fetch: str) -> Source:
     return Source(
-        fetch="http_file",
+        fetch=fetch,
         url=url,
         hosts=("www.example.org", "data.example.org"),
         terms="Synthetic test data",
@@ -62,7 +65,9 @@ def _discover(*, replies: list[Reply], url: str | None, into: Path) -> dict[str,
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        return discover(client=client, source=_source(url=url), keys=KEYS, into=into)
+        return discover(
+            client=client, source=_source(url=url, fetch=FILE), keys=KEYS, into=into
+        )
 
 
 def _page(*, body: bytes, media_type: str) -> Reply:
@@ -172,7 +177,9 @@ def _discover_items(*, body: bytes, into: Path) -> dict[str, str]:
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        return discover(client=client, source=_source(url=None), keys=ITEMS, into=into)
+        return discover(
+            client=client, source=_source(url=None, fetch=FILE), keys=ITEMS, into=into
+        )
 
 
 def test_a_search_offers_each_release_at_its_items_file(tmp_path: Path) -> None:
@@ -234,7 +241,9 @@ def _discover_pages(*, html: str, into: Path, keys: ListedKeys) -> dict[str, str
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        return discover(client=client, source=_source(url=None), keys=keys, into=into)
+        return discover(
+            client=client, source=_source(url=None, fetch=FILE), keys=keys, into=into
+        )
 
 
 def test_pages_offer_each_month_at_the_file_its_link_gives(tmp_path: Path) -> None:
@@ -298,7 +307,7 @@ QUARTERS = DiscoveredKeys(
 YEARS_ASKED = f"{PAGES}&_fields=id&per_page=100"
 QUARTERS_ASKED = (
     "https://www.example.org/wp-json/wp/v2/pages?parent=31,32"
-    "&_fields=link,content&per_page=100"
+    "&_fields=link,content,date_gmt&per_page=100"
 )
 
 
@@ -337,7 +346,10 @@ def _discover_quarters(*, routes: Routes, into: Path) -> dict[str, str]:
         sleep=sleep,
     ) as client:
         return discover(
-            client=client, source=_source(url=None), keys=QUARTERS, into=into
+            client=client,
+            source=_source(url=None, fetch=FILE),
+            keys=QUARTERS,
+            into=into,
         )
 
 
@@ -354,6 +366,43 @@ def test_files_on_the_pages_children_are_found_in_two_requests(
     }
     assert routes.downloads() == [YEARS_ASKED, QUARTERS_ASKED]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_source_of_publications_finds_every_file_of_a_quarter(
+    tmp_path: Path,
+) -> None:
+    # Its pattern keys a revision, which its link says it is, apart from the
+    # quarter's first file, by the day its page was published, where any
+    # other source's listing refuses it
+    first = _quarter(year="2026-27", quarter=1, name="q1-y2.csv")
+    page = _quarter(year="2026-27", quarter=1, name="q1-revised.csv")
+    html = json.dumps(page["content"]).replace(" (CSV)", " (revised 2027-02-11) (CSV)")
+    revised = {
+        **page,
+        "date_gmt": "2027-02-11T09:30:05",
+        "content": json.loads(html),
+    }
+    routes = _year_pages(years=[{"id": 32}, {"id": 31}], quarters=[revised, first])
+    sleep = sleeper()
+
+    with HttpClient(
+        transport=mock_transport(routes=routes),
+        policy=POLITE,
+        clock=sleep.clock,
+        sleep=sleep,
+    ) as client:
+        found = discover(
+            client=client,
+            source=_source(url=None, fetch=PUBLICATIONS),
+            keys=QUARTERS,
+            into=tmp_path,
+        )
+
+    assert found == {
+        "2026-Q2": "https://www.example.org/files/q1-y2.csv",
+        "2026-Q2-revised-2027-02-11": "https://www.example.org/files/q1-revised.csv",
+    }
+    assert routes.downloads() == [YEARS_ASKED, QUARTERS_ASKED]
 
 
 def test_pages_without_children_to_ask_for_fail_the_listing(tmp_path: Path) -> None:

@@ -27,8 +27,8 @@ header = "A2"
 # One key, all, as the sheet holds the whole series and each quarter's release
 # replaces it with one a quarter longer: the probe finds the new workbook by
 # its url, and the key is fetched and built again whole. The workbook's claims
-# by prior route are home_office.asylum_claims_by_prior_route; its claims by
-# age, sex and location are not read, as that declaration says
+# by prior route are home_office.asylum_claims_by_prior_route, and its claims
+# by age, sex and location home_office.asylum_claims
 [keys]
 kind = "static"
 values = ["all"]

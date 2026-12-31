@@ -1,0 +1,67 @@
+name = "derived.vte_risk_assessment_latest"
+description = "The admissions of patients aged 16 and over to each acute NHS trust and independent provider in England, those risk assessed for venous thromboembolism (VTE), and their share, by month, each quarter as NHS England published it last: its latest revision, or its first file where it has none, from its quarterly VTE risk assessment statistics, in one key holding every quarter."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+build = "fryer.derive.revisions:vte_risk_assessment_latest"
+
+# Every file of every quarter, so the one key is built again whenever a
+# quarter is published or revised
+[reads]
+"nhs_england.vte_risk_assessment" = "all"
+
+# Every row of each quarter's file published last, and none of another, so a
+# provider a revision leaves out is left out here
+[table]
+primary_key = ["org_code", "month"]
+
+[table.columns.org_code]
+dtype = "str"
+
+[table.columns.org_name]
+dtype = "str"
+
+[table.columns.icb_name]
+dtype = "str"
+
+[table.columns.region]
+dtype = "str"
+
+[table.columns.operated_by]
+dtype = "str"
+
+[table.columns.org_type]
+dtype = "str"
+
+# Bounded as nhs_england.vte_risk_assessment bounds them, which every file
+# from April 2025 to September 2026 is held to
+[table.columns.assessed_admissions]
+dtype = "i64"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.total_admissions]
+dtype = "i64"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.assessed_share]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 0.9], maximum = [0.5, 1] }
+
+[table.columns.standard_met]
+dtype = "str"
+
+[table.columns.month]
+dtype = "date"
+
+# The quarter, by its first day, and the day its file was published as a
+# revision, null where the quarter's first file is the last
+[table.columns.quarter]
+dtype = "date"
+
+[table.columns.revised_on]
+dtype = "date"
+
+# A row of one file a provider and month, so no more rows than every file has
+[[table.validators]]
+name = "rows_not_multiplied"
+params = { driving = "nhs_england.vte_risk_assessment" }

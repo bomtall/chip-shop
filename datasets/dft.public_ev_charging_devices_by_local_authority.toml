@@ -1,0 +1,74 @@
+name = "dft.public_ev_charging_devices_by_local_authority"
+description = "The number of publicly available electric vehicle charging devices, at all speeds, in each local authority of the United Kingdom at the start of each quarter since October 2019, with the United Kingdom, Great Britain, its countries, England's regions and its former metropolitan counties, from the Department for Transport's electric vehicle charging infrastructure statistics, official statistics in development, its table 1a of public EV charging devices; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are of the devices charge point operators report, collated by Zapmap."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own,
+# under a name with the quarter it counts to between its start and end, as
+# evci9001_2026-10_EV_charging_devices_UK.ods, so the file is found by its
+# name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/electric-vehicle-charging-infrastructure-statistics-data-tables-evci"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/electric-vehicle-charging-infrastructure-statistics-data-tables-evci"
+
+# The workbook's sheet 1a holds the table under its title and a line of notes,
+# a row an area and a column a quarter, which each release adds one to, so a
+# release that adds a note moves the header and fails the build, to be declared
+# again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "evci9001_"
+filename_suffix = "_EV_charging_devices_UK.ods"
+sheet = "1a"
+header = "A3"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The devices of 50kW
+# and over, each per 100,000 people, and by speed, location, rural or urban
+# classification and constituency, on the workbook's other sheets, are not
+# read, nor the page's tables of chargers from January 2025, as
+# dft.public_ev_chargers_by_region reads by region
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and quarter
+header_row = true
+primary_key = ["area_code", "period"]
+
+# The area's GSS code: a local authority's, as E06000047, or the United
+# Kingdom's, K02000001, Great Britain's, a country's, a region's or a former
+# metropolitan county's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Local authority / region code"
+
+# As written, an authority since merged into another saying so, as
+# Barrow-in-Furness (abolished April 2023)
+[table.columns.area_name]
+dtype = "str"
+source_name = "Local authority / region name"
+
+# The quarter's first day, at whose midnight the devices in operation were
+# counted, as note 1 says: each column headed by its month, as Oct-19, read as
+# its first day, so a month spelt otherwise fails the build
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "%b-%y"
+
+# A count of devices, [x] for a quarter an authority was not one, before it was
+# formed or after it was merged into another, as in April 2021 and April 2023,
+# when unitary authorities replaced districts. The United Kingdom has had up to
+# about 98,000 devices, in October 2026, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]"]
+bounds = { maximum = [50_000, 1_000_000] }

@@ -1,0 +1,77 @@
+name = "mhclg.vacant_dwellings_by_local_authority"
+description = "The number of vacant dwellings in each local authority district of England each autumn since 2004, on the day its council tax base was taken, now the first Monday in October, with England and its regions, and the districts since merged into unitary authorities for the years before: every dwelling empty for council tax, liable or exempt, from the Ministry of Housing, Communities and Local Government's live tables on dwelling stock, its table 615 of all vacants; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are from local authorities' council tax base returns."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-dwelling-stock-including-vacants"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-dwelling-stock-including-vacants"
+
+# The workbook's sheet All_vacants holds the table under its title and a line
+# saying it holds one, a row an area and a column a day, which each year's
+# release adds one to, so a release that adds a line moves the header and fails
+# the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_615"
+filename_suffix = ".ods"
+sheet = "All_vacants"
+header = "A3"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The long-term vacants, on
+# the sheet All_long_term_vacants, are read by
+# mhclg.long_term_vacant_dwellings_by_local_authority; those owned by local
+# authorities, housing associations and the rest of the public sector, on the
+# workbook's other sheets, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and day
+header_row = true
+primary_key = ["area_code", "period"]
+
+# Country, region or a kind of district, kept in lower case, so a kind added
+# fails the build
+[table.columns.geography_type]
+dtype = "str"
+source_name = "Geography type"
+map = { "Country" = "country", "Region" = "region", "Unitary authority" = "unitary authority", "Non-metropolitan district" = "non-metropolitan district", "Metropolitan district" = "metropolitan district", "London borough" = "london borough" }
+
+# The area's GSS code, as E07000157, a region's, or England's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "ONS code"
+
+[table.columns.area_name]
+dtype = "str"
+source_name = "Area"
+
+# The day the council tax base was taken, as each column is headed, 01/11/2004
+# for 1 November 2004, as note 1 says the date varied before it was fixed
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "%d/%m/%Y"
+
+# Dwellings, [x] for a year an area was not one, before it was formed or after
+# it was merged into another, three of them fractions, Dacorum's estimate for
+# 2012 and the sums of its region and of England. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written. England has had up to about 796,000, in 2026, so a file in thousands
+# is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [200_000, 10_000_000] }
