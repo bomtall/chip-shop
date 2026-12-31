@@ -15,9 +15,11 @@ from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
     CAPITALS_SPREADSHEET,
+    COMMAS_SPREADSHEET,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    MARKED_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
     UNIT_SPREADSHEET,
@@ -73,6 +75,18 @@ HOMES = pl.DataFrame(
 # Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
 # each carrying nothing, a count of 0 or none and no share
 NO_SITE: dict[str, Value] = {"B8": date(2024, 2, 1), "C8": 0, "B9": date(2024, 3, 1)}
+
+# The visits' counts and the homes' figures written as text, a comma between
+# their thousands, one of the homes marked revised, as GOV.UK's tables of
+# Defra's and DCMS's write some
+COMMAED: dict[str, Value] = {"C5": "1,200", "C7": "1,300"}
+TEXT_YEARS = (
+    Column(header=2015, cells=("1,200", "[x]", None)),
+    Column(header=2016, cells=("1,250 [r]", "..", "[c]")),
+    Column(header="2017", cells=("1,300", 655, "[z]")),
+)
+# Which of the homes' rows is marked so
+MARKED = [False, True, False, False, False, False, False, False]
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
@@ -522,3 +536,65 @@ def test_a_source_that_counts_no_rows_with_no_key_reads_every_row_as_before(
 
     assert built.height == BUILT.height + KEYLESS
     assert built["site"].null_count() == KEYLESS
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_figures_written_with_commas_are_built_as_the_numbers_they_are(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says a comma parts their thousands
+    data = visits(form=form, cells={**CELLS, **COMMAED}, merged=())
+    declared = Declaration.model_validate(tomllib.loads(COMMAS_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), BUILT)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_revised_figures_are_built_beside_a_flag_of_their_mark(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # One flag a row, on the row of the period whose cell is marked
+    data = homes(form=form, columns=(CODES, NAMES, *TEXT_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(MARKED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        HOMES.with_columns(marked_revised=pl.Series(MARKED, dtype=pl.Boolean)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "data", "failed"),
+    [
+        pytest.param(
+            DECLARED,
+            visits(form=FORMATS[0], cells={**CELLS, **COMMAED}, merged=()),
+            "conversion from `str` to `i64` failed in column 'visits'",
+            id="commas",
+        ),
+        pytest.param(
+            WIDE,
+            homes(
+                form=FORMATS[0],
+                columns=(
+                    CODES,
+                    NAMES,
+                    YEARS[0],
+                    Column(header=2016, cells=("1250 [r]", "..", "[c]")),
+                    YEARS[2],
+                    NOTES,
+                ),
+            ),
+            "conversion from `str` to `i64` failed in column 'value'",
+            id="a mark",
+        ),
+    ],
+)
+def test_figures_written_as_text_fail_the_build_where_the_source_does_not_say(
+    tmp_path: Path, declared: Declaration, data: bytes, failed: str
+) -> None:
+    # As before, so a table that never writes them fails where one appears
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert failed in str(raised.value)

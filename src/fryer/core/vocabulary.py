@@ -121,7 +121,7 @@ def _kind_problems(*, kind: str, dtype: DType, ranged: bool) -> list[str]:
     if ranged and kind in NEVER_NULL_KINDS:
         problem = (
             f"kind: a column of kind {kind} is never null, so it cannot be absent"
-            " from some keys, as first_key or last_key says it is"
+            " from some keys, as first_key, last_key or absent_from says it is"
         )
         return [problem]
     if dtype in held:
