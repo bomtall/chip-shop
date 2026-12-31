@@ -27,6 +27,8 @@ from tests.core.declarations import (
     DISCOVERED,
     FEED_ITEMS,
     GOVUK_SPREADSHEET,
+    KEYLESS,
+    KEYLESS_SPREADSHEET,
     MINIMAL,
     NEWEST,
     PERIOD_SPREADSHEET,
@@ -1444,6 +1446,32 @@ def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
     path = write_declaration(directory=tmp_path, name="example.prices", text=text)
 
     assert expected in _problems(path=path)
+
+
+def test_a_table_that_counts_its_rows_with_no_key_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.visits", text=KEYLESS_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["keyless_rows"] == KEYLESS
+
+
+def test_a_count_of_rows_with_no_key_of_no_whole_number_is_refused(
+    tmp_path: Path,
+) -> None:
+    # As it loads, before anything is fetched
+    old = f"keyless_rows = {KEYLESS}\n"
+    assert old in KEYLESS_SPREADSHEET
+    text = KEYLESS_SPREADSHEET.replace(old, "keyless_rows = 0\n", 1)
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        "source.params: params.keyless_rows is how many rows of the table have an"
+        " empty cell in their key and carry nothing"
+    ) in _problems(path=path)
 
 
 @pytest.mark.parametrize("column", ["period", "value"])

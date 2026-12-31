@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import DType
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.sheet_layout import HEADER, SHEET, cell_at
+from fryer.core.sheet_layout import HEADER, KEYLESS_ROWS, SHEET, cell_at, layout_of
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
 from fryer.fetch.named_file import FILENAME_SUFFIX
@@ -95,7 +96,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_twenty_eight_workbooks_a_govuk_page_attaches() -> None:
+def test_the_thirty_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "defra.bat_populations",
         "defra.wild_bird_populations",
@@ -109,8 +110,10 @@ def test_the_twenty_eight_workbooks_a_govuk_page_attaches() -> None:
         "desnz.non_domestic_fuel_prices_quarterly",
         "desnz.petroleum_product_prices_monthly",
         "desnz.power_producer_fuel_prices_quarterly",
+        "dft.air_traffic_at_uk_airports",
         "dft.bus_journeys_by_region",
         "dft.local_bus_fares_index_quarterly",
+        "dft.port_freight_by_port_route_and_cargo",
         "dft.public_ev_chargers_by_region",
         "home_office.actions_against_sponsors",
         "home_office.asylum_claims_by_prior_route",
@@ -282,9 +285,15 @@ ODS_REPEATED = 'table:number-rows-repeated="'
 # What each DfT and Defra workbook's fixture names, every one invented
 FAKE_NAMED = {
     "dft.public_ev_chargers_by_region": "area_name",
+    "dft.port_freight_by_port_route_and_cargo": "port",
     "defra.wild_bird_populations": "group",
 }
 EV_CHARGERS = "dft.public_ev_chargers_by_region"
+# The port freight's table, whose routes are each a region and a country, and
+# whose fixture holds two rows with no port that carry nothing, as the real
+# sheet's of 2002 do
+PORT_FREIGHT = "dft.port_freight_by_port_route_and_cargo"
+UNSPECIFIED = "Unspecified"
 # The Home Office's tables, each keyed by its quarter first, and those of them
 # by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [asset for asset in WORKBOOKS if asset.startswith("home_office.")]
@@ -344,6 +353,33 @@ def test_nothing_a_workbook_fixture_names_is_real(asset: str, column: str) -> No
     built = every_key(asset=asset)
 
     assert all(each.startswith(FAKE_NAME) for each in built[column])
+
+
+def test_no_route_of_the_port_freight_fixture_is_real() -> None:
+    built = every_key(asset=PORT_FREIGHT)
+
+    for name in ("region", "country"):
+        assert all(
+            each.startswith(FAKE_NAME) or each == UNSPECIFIED for each in built[name]
+        ), name
+
+
+def test_the_port_freight_fixtures_rows_with_no_port_are_passed_over(
+    tmp_path: Path,
+) -> None:
+    # Each carrying nothing, as many as its source counts, and every other row
+    # built
+    source = declared_source(asset=PORT_FREIGHT)
+    port = declared_table(asset=PORT_FREIGHT).source_names()["port"]
+    read = read_sheet_table(
+        path=served(raw=fixtures(asset=PORT_FREIGHT)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect()
+    built = every_key(asset=PORT_FREIGHT)
+
+    assert read[port].null_count() == source.params[KEYLESS_ROWS]
+    assert built.height == read.height - read[port].null_count()
+    assert built["port"].null_count() == 0
 
 
 def test_no_area_code_of_the_ev_chargers_fixture_is_real() -> None:

@@ -15,6 +15,8 @@ from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
     CAPITALS_SPREADSHEET,
+    KEYLESS,
+    KEYLESS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
     WIDE_SPREADSHEET,
@@ -64,6 +66,10 @@ HOMES = pl.DataFrame(
         "value": pl.Int64,
     },
 )
+
+# Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
+# each carrying nothing, a count of 0 or none and no share
+NO_SITE: dict[str, Value] = {"B8": date(2024, 2, 1), "C8": 0, "B9": date(2024, 3, 1)}
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
@@ -435,3 +441,27 @@ def test_a_sheet_of_its_number_holding_another_table_fails_the_build(
         "sheet 1 is titled Synthetic annual change in prices, by area, in A1, where"
         " its title reads Synthetic prices, by area"
     ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_rows_with_no_key_that_carry_nothing_are_passed_over_as_counted(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As DfT's port freight writes two rows of passenger cars with no port
+    data = visits(form=form, cells={**CELLS, **NO_SITE}, merged=())
+    declared = Declaration.model_validate(tomllib.loads(KEYLESS_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), BUILT)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_source_that_counts_no_rows_with_no_key_reads_every_row_as_before(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each built with its null key, for the validators to hold back
+    data = visits(form=form, cells={**CELLS, **NO_SITE}, merged=())
+
+    built = _built(tmp_path=tmp_path, data=data, declared=DECLARED)
+
+    assert built.height == BUILT.height + KEYLESS
+    assert built["site"].null_count() == KEYLESS

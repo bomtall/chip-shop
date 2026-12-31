@@ -147,6 +147,14 @@ nulls = [".."]
 digits = 15
 """
 
+# The same table, some of whose rows have no site and carry nothing, each
+# figure 0 or empty, as a source writes for a flow it has no port for, and how
+# many of them its source counts
+KEYLESS = 2
+KEYLESS_SPREADSHEET = SPREADSHEET.replace(
+    'header = "A4"\n', f'header = "A4"\nkeyless_rows = {KEYLESS}\n', 1
+)
+
 # A table of a column a year, as tests.clean.homes lays it out, read as a row
 # for each area and year: its id columns declared, and its period and value
 WIDE_SPREADSHEET = """\

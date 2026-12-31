@@ -6,6 +6,7 @@ from fryer.core.frozen import FrozenModel
 from fryer.core.sheet_layout import (
     FOOTER,
     HEADER,
+    KEYLESS_ROWS,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
     SHEET,
@@ -52,15 +53,17 @@ class WantedTable(Wanted):
     # As Wanted, and how the build reads the file's table, which the fetch does
     # not: where it is, which a source of a workbook's table may not leave out;
     # whether its periods are columns, false when left out, as the build reads
-    # it; and how its sheet's title reads, how the line below its rows starts
-    # and which column's cells are periods, where the source says. Said once,
-    # for every pattern that finds its workbook by its name
+    # it; and how its sheet's title reads, how the line below its rows starts,
+    # which column's cells are periods and how many rows name no key and carry
+    # nothing, where the source says. Said once, for every pattern that finds
+    # its workbook by its name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
         " sheet and first header cell of its table, whether its periods are"
         " columns, true or false, and how its sheet's title reads, how the line"
-        " below its rows starts and its column of periods written as people write"
-        " them, if it says"
+        " below its rows starts, its column of periods written as people write"
+        " them and how many of its rows have an empty cell in their key and carry"
+        " nothing, if it says"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
@@ -69,6 +72,9 @@ class WantedTable(Wanted):
     footer: str | None = Field(default=None, alias=FOOTER, min_length=1, strict=True)
     period_cells: str | None = Field(
         default=None, alias=PERIOD_CELLS, min_length=1, strict=True
+    )
+    keyless_rows: int | None = Field(
+        default=None, alias=KEYLESS_ROWS, ge=1, strict=True
     )
 
 

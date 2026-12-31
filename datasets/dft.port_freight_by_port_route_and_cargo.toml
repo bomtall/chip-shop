@@ -1,0 +1,148 @@
+name = "dft.port_freight_by_port_route_and_cargo"
+description = "The freight handled at the United Kingdom's major ports each year since 2000, by port, by the region and country of the port it was loaded at or unloaded at, flows of under 200 units and 500 tonnes put together by region, by direction, inwards or outwards, and by the category of its cargo, with the category's group and description: its tonnage, in thousands of tonnes, its units, loaded, empty and in all, and its twenty-foot equivalent units, each in thousands, as the cargo is measured, from the Department for Transport's port freight statistics, its table PORT0499, the port level downloadable dataset; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end,
+# which port0400.ods and the page's other tables do not have. The workbook is
+# about 9.4 MB
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/port-and-domestic-waterborne-freight-statistics-port"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/port-and-domestic-waterborne-freight-statistics-port"
+
+# The workbook's sheet port0499 holds the table under its title, four lines of
+# notes and a block for its filters, a row of its total of the rows a filter
+# shows under a header of its own, which is not read, so a release that adds a
+# note moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "port0499"
+filename_suffix = ".ods"
+sheet = "port0499"
+header = "A8"
+# Two rows of 2002 have no port, each of passenger cars, motorcycles and their
+# trailers or caravans driven outwards on roll-on roll-off ships, one to the
+# European Union's small flows and one to a route unspecified, and carry
+# nothing, their tonnage and their units 0 or empty, as the cargo has no
+# tonnage, its vehicles carrying no goods; they are passed over and counted,
+# so a release that writes another such row, or fills one in, fails the
+# build, and a row with no port that carries a figure is kept and its key held
+# back by primary_key_not_null
+keyless_rows = 2
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The page's other tables,
+# most of them for filtering by port and year, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header. A row a year, port, country of the port at
+# the route's other end, direction and category of cargo, each held once by
+# the real sheet's 146,018 rows that name their port; the region is a label of
+# the country in its year, as ten countries that joined the European Union
+# moved between regions, and the cargo's group and description are labels of
+# its category, so add nothing to the key
+header_row = true
+primary_key = ["year", "port", "country", "direction", "cargo_category"]
+
+# Its header gives the notes on the years revised, which a release that
+# revises others renames, so fails the build, to be declared again, the new
+# header beside this one as also_named
+[table.columns.year]
+dtype = "i64"
+source_name = "Year [Note 3], [Note 4], [Note 6]"
+
+# One of the United Kingdom's major ports, by its name, as Aberdeen
+[table.columns.port]
+dtype = "str"
+source_name = "Major Port"
+
+# The region of the port the cargo was loaded at or unloaded at, as America,
+# United Kingdom (inc CHI & IOM) for traffic along the coast, or Unspecified
+# where it was not given, or was an offshore installation in international
+# waters
+[table.columns.region]
+dtype = "str"
+source_name = "Port of Load/Unload Region [Note 2]"
+
+# Its country, as Norway or United Kingdom (Coastwise), or the region's small
+# flows, as America - Small Flows, where flows of under 200 units and 500
+# tonnes are put together, or Unspecified
+[table.columns.country]
+dtype = "str"
+source_name = "Port of Load/Unload Country [Note 2]"
+
+# Kept in lower case, so a direction added fails the build
+[table.columns.direction]
+dtype = "str"
+source_name = "Direction"
+map = { "Inwards" = "inwards", "Outwards" = "outwards" }
+
+# The cargo's group, as Liquid Bulk or Ro-Ro Self Propelled, a label of its
+# category
+[table.columns.cargo_group]
+dtype = "str"
+source_name = "Cargo Group"
+
+# The cargo's category, by its code in the EC Directive on statistical returns
+# of the carriage of goods by sea, from 11, liquefied gas, to 99, other general
+# cargo, kept as written. 2025's release added 24, wood pellets, and 93, wind
+# farm products, which were before counted as other dry bulk and other general
+# cargo
+[table.columns.cargo_category]
+dtype = "str"
+source_name = "Cargo Category"
+
+# The category's description, as Crude oil
+[table.columns.cargo_description]
+dtype = "str"
+source_name = "Cargo Description [Note 5]"
+
+# In thousands, of tonnes or of units, each 0 where the cargo is not so
+# measured, as the workbook's cargo definitions say: no tonnage of passenger
+# vehicles, which carry no goods, no units of bulk or general cargo, and no
+# twenty-foot equivalent units but of containers, so loaded and empty units
+# need not add up to the units in all; empty in a few rows of 2002 and 2007.
+# Each is hashed to 15 significant digits, every digit a double holds for
+# certain, so it is kept as written
+
+# Up to about 17,340 thousand tonnes a row, so a file in tonnes, or in
+# millions of tonnes, is caught
+[table.columns.tonnage_thousand_tonnes]
+dtype = "f64"
+source_name = "Tonnage (thousands)"
+digits = 15
+bounds = { maximum = [2_000, 200_000] }
+
+[table.columns.loaded_units_thousand]
+dtype = "f64"
+source_name = "Loaded Units (thousands) [Note 1]"
+digits = 15
+
+[table.columns.empty_units_thousand]
+dtype = "f64"
+source_name = "Empty Units (thousands) [Note 1]"
+digits = 15
+
+# Up to about 1,483 thousand units a row, so a file in units, or in millions,
+# is caught
+[table.columns.total_units_thousand]
+dtype = "f64"
+source_name = "Total Units (thousands)"
+digits = 15
+bounds = { maximum = [200, 20_000] }
+
+# Twenty-foot equivalent units, of containers, up to about 955 thousand a row,
+# so a file in units, or in millions, is caught
+[table.columns.teu_thousand]
+dtype = "f64"
+source_name = "TEU (thousands)"
+digits = 15
+bounds = { maximum = [100, 10_000] }

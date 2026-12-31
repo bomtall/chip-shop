@@ -8,6 +8,7 @@ from fryer.core.sheet_layout import (
     PERIOD_COLUMNS,
     VALUE,
     LayoutError,
+    keyless_rows_of,
     layout_of,
     period_cells_of,
     period_columns_of,
@@ -186,6 +187,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         layout_of(source=source)
         period_columns_of(source=source)
         period_cells_of(source=source)
+        keyless_rows_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []
