@@ -6,7 +6,7 @@ import pytest
 from fryer.clean.configured_publications import build_publications
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
-from fryer.core.declaration import Column, DType, Source, Table
+from fryer.core.declaration import REPEAT, Column, DType, Source, Table
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -76,6 +76,21 @@ def test_a_file_without_a_header_row_is_read_by_the_fields_it_has(
     )
 
     assert built.select("code", "count").rows() == [("0A1", 12), ("0C3", 7)]
+
+
+def test_a_file_that_repeats_a_key_has_its_rows_numbered(tmp_path: Path) -> None:
+    repeating = Table(
+        primary_key=("code",),
+        header_row=True,
+        repeats_keys=True,
+        columns=COUNTED | SAID,
+    )
+
+    built = _built(
+        table=repeating, data=ROWS + b"0A1,12\n", key="2025-Q3", tmp_path=tmp_path
+    )
+
+    assert built.select("code", REPEAT).rows() == [("0A1", 1), ("0C3", 1), ("0A1", 2)]
 
 
 def test_only_what_the_table_declares_is_added(tmp_path: Path) -> None:

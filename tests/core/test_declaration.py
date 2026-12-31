@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import (
+    REPEAT,
     Access,
     AssetFormat,
     CollectedKeys,
     DiscoveredKeys,
+    DType,
     ItemListing,
     NewestKeys,
     NewestListing,
@@ -1756,5 +1758,83 @@ def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
     path = write_declaration(
         directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
     )
+
+    assert expected in _problems(path=path)
+
+
+REPEATS = ('primary_key = ["id"]\n', 'primary_key = ["id"]\nrepeats_keys = true\n')
+
+
+def test_a_table_whose_source_repeats_keys_is_built_with_a_column_more(
+    tmp_path: Path,
+) -> None:
+    text = MINIMAL.replace(*REPEATS, 1)
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert table.primary_key == ("id",)
+    assert table.built_key() == ("id", REPEAT)
+    assert {name: each.dtype for name, each in table.built_columns().items()} == {
+        "id": DType.STR,
+        REPEAT: DType.I64,
+    }
+
+
+def test_a_table_whose_source_repeats_no_key_is_built_as_declared(
+    tmp_path: Path,
+) -> None:
+    # Free to name a column for what the build adds elsewhere
+    text = MINIMAL + '\n[table.columns.repeat]\ndtype = "i64"\n'
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert not table.repeats_keys
+    assert table.built_key() == table.primary_key
+    assert table.built_columns() == table.columns
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        pytest.param(
+            "example.sales",
+            MINIMAL.replace(*REPEATS, 1) + '\n[table.columns.repeat]\ndtype = "i64"\n',
+            "repeats_keys adds the column repeat, so the table cannot declare one"
+            " of that name",
+            id="a column of the name the build adds",
+        ),
+        pytest.param(
+            "example.sales",
+            MINIMAL.replace(*REPEATS, 1).replace(
+                'attribution = "Synthetic"',
+                'attribution = "Synthetic"\nbuild = "fryer.derive.sales:clean"',
+                1,
+            ),
+            "repeats_keys is read by the config-driven build, so a table with a"
+            " build of its own does not set it",
+            id="a build of its own",
+        ),
+        pytest.param(
+            "derived.sales_by_area",
+            DERIVED.replace(
+                'primary_key = ["area"]\n',
+                'primary_key = ["area"]\nrepeats_keys = true\n',
+                1,
+            ),
+            "repeats_keys is read by the config-driven build",
+            id="an asset built from others",
+        ),
+    ],
+)
+def test_repeated_keys_are_refused_where_the_build_cannot_number_them(
+    tmp_path: Path, name: str, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name=name, text=text)
 
     assert expected in _problems(path=path)

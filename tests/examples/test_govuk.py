@@ -4,9 +4,10 @@ import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
-from fryer.core.declaration import DType
+from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import HEADER, SHEET, cell_at
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -95,7 +96,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_twenty_eight_workbooks_a_govuk_page_attaches() -> None:
+def test_the_thirty_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "defra.bat_populations",
         "defra.wild_bird_populations",
@@ -113,8 +114,10 @@ def test_the_twenty_eight_workbooks_a_govuk_page_attaches() -> None:
         "dft.local_bus_fares_index_quarterly",
         "dft.public_ev_chargers_by_region",
         "home_office.actions_against_sponsors",
+        "home_office.asylum_claims",
         "home_office.asylum_claims_by_prior_route",
         "home_office.asylum_initial_decisions",
+        "home_office.citizenship_applications",
         "home_office.citizenship_grants",
         "home_office.sponsor_licence_applications",
         "mhclg.council_tax_receipts_by_year",
@@ -297,6 +300,9 @@ BY_NATIONALITY = [
 # are not counted by nationality, as no other table is
 CLAIMS_BY_PRIOR_ROUTE = "home_office.asylum_claims_by_prior_route"
 NOT_BY_NATIONALITY = "Total (pre-2020)"
+# The detailed datasets whose key is every column but the count and is given
+# on more than one row, each row kept and numbered
+REPEATING = [asset for asset in HOME_OFFICE if declared_table(asset=asset).repeats_keys]
 
 
 @pytest.mark.parametrize("asset", QUARTERLY)
@@ -371,6 +377,20 @@ def test_each_table_by_nationality_declares_its_year_and_place_alike() -> None:
             assert columns[name] == first[name], name
 
 
+def test_each_asylum_table_by_claimant_declares_them_alike() -> None:
+    # The claims and the decisions on them give the same classifications
+    claims, decisions = (
+        declared_table(asset=asset).columns
+        for asset in (
+            "home_office.asylum_claims",
+            "home_office.asylum_initial_decisions",
+        )
+    )
+
+    for name in ("age", "sex", "applicant_type", "uasc"):
+        assert claims[name] == decisions[name], name
+
+
 @pytest.mark.parametrize("asset", BY_NATIONALITY)
 def test_no_nationality_or_region_of_a_home_office_fixture_is_real(
     asset: str,
@@ -382,6 +402,28 @@ def test_no_nationality_or_region_of_a_home_office_fixture_is_real(
         assert all(
             each.startswith(FAKE_NAME) or each in totals for each in built[name]
         ), name
+
+
+def test_the_home_office_tables_that_repeat_keys() -> None:
+    assert REPEATING == [
+        "home_office.asylum_claims",
+        "home_office.citizenship_applications",
+    ]
+
+
+@pytest.mark.parametrize("asset", REPEATING)
+def test_each_fixture_that_repeats_keys_shows_a_key_given_again_and_a_copy(
+    asset: str,
+) -> None:
+    # A key's later row that differs and a whole copy of its first are each
+    # kept and numbered, so the build is seen doing both
+    built = every_key(asset=asset)
+    again = built.filter(pl.col(REPEAT) > 1).drop(REPEAT)
+    first = built.filter(pl.col(REPEAT) == 1).drop(REPEAT)
+
+    copies = again.join(first, on=again.columns, how="semi", nulls_equal=True)
+
+    assert 0 < copies.height < again.height
 
 
 @dataclass(frozen=True, kw_only=True)
