@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<office:document-content xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.4">
+<office:body>
+<office:spreadsheet>
+<table:table table:name="Cover_sheet">
+<table:table-column table:number-columns-repeated="16384"/>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic area of land in biodiversity-positive agri-environment schemes in England</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Summary</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic data, invented for fryer's tests.</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Copyright</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>All content is available under the Open Government Licence v3.0, except where otherwise stated</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row table:number-rows-repeated="1048571"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>
+</table:table>
+<table:table table:name="2">
+<table:table-column table:number-columns-repeated="16384"/>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Worksheet 2: Synthetic actions included as biodiversity-positive<text:s/></text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Source: Synthetic Farming Directorate</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>This worksheet contains 1 table.</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Please refer to Note 1</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Some shorthand is used in this table, [x] = unavailable, [z] = not applicable</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Action</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2023</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2024</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2025</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic action, headlands left unsown</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>4,321</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>6,054</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>7,210</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic action, beetle banks</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>-152</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>208</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>231</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic action, contour grass strips</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>7,940</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>9,105</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>10,288</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic action, very low inputs on grassland</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>401,236</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>652,817</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>1,004,592</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic action, sand dunes</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>0</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>0</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>265</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic action, riparian habitats</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>0</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>[x]</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>0</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16380"/></table:table-row>
+<table:table-row table:number-rows-repeated="1048564"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>
+</table:table>
+</office:spreadsheet>
+</office:body>
+</office:document-content>
