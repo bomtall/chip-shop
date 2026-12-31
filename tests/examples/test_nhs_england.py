@@ -96,6 +96,18 @@ WAITING_LISTS = "nhs_england.community_health_services_waiting_lists"
 VTE = "nhs_england.vte_risk_assessment"
 # Each of its quarters as NHS England published it last
 VTE_LATEST = "derived.vte_risk_assessment_latest"
+# 2024-25's files, each in the layout of the day it was published: those of
+# January 2025 give no ICB, operator or standard, call an NHS trust an acute
+# trust and give the region before the provider's name; those of March to
+# June 2025 give no standard
+JANUARY_2025 = ["2024-Q2", "2024-Q3"]
+SPRING_2025 = [
+    "2024-Q2-revised-2025-04-10",
+    "2024-Q3-revised-2025-04-10",
+    "2024-Q4",
+    "2024-Q4-revised-2025-04-10",
+    "2025-Q1",
+]
 # The series published whole, each upload at a new url, each one key at the
 # newest file its work area's page links to
 SYSTEM = "nhs_england.ambulance_system_indicators"
@@ -182,6 +194,21 @@ LINE_ENDINGS = {
     VTE: "\n",
     **dict.fromkeys(NEWEST_TEXT, "\r\n"),
 }
+# The files whose header orders their columns otherwise than the declaration:
+# VTE's of January 2025, which give the region before the provider's name
+HEADED_OTHERWISE = dict.fromkeys(
+    ((VTE, key) for key in JANUARY_2025),
+    (
+        "org_code",
+        "region",
+        "org_name",
+        "org_type",
+        "number_of_vte_assessed_admissions",
+        "total_admissions",
+        "percentage_of_admitted_patients_risk_assessed_for_vte",
+        "date",
+    ),
+)
 # Before the dashboard's header, as its source writes one, which the build drops
 BOM = "\ufeff"
 # What each source writes before its header, where it writes anything
@@ -229,12 +256,16 @@ def test_the_fixture_has_no_real_rows(asset: str) -> None:
     ("asset", "ending"), LINE_ENDINGS.items(), ids=list(LINE_ENDINGS)
 )
 def test_the_fixture_is_headed_as_the_source_is(asset: str, ending: str) -> None:
-    # By the columns its file has, not those a build adds from its key
+    # By the columns its file has, not those a build adds from its key, in
+    # the declared order, but where its source orders them otherwise
     table = declared_table(asset=asset)
     for key, raw in fixtures(asset=asset).items():
         text = raw.read_bytes().decode("utf-8")
         header = text.removeprefix(BEFORE_HEADER.get(asset, "")).partition(ending)[0]
-        assert header.replace('"', "").split(",") == file_fields(table=table, key=key)
+        fields = file_fields(table=table, key=key)
+        names = header.replace('"', "").split(",")
+        assert names == list(HEADED_OTHERWISE.get((asset, key), fields))
+        assert sorted(names) == sorted(fields)
 
 
 def test_each_month_of_ae_holds_one_row_a_provider_and_englands() -> None:
@@ -672,8 +703,9 @@ def test_the_vte_fixture_holds_no_real_provider() -> None:
     built = every_key(asset=VTE)
 
     assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
+    # The ICB's name is null in the files of January 2025, which give none
     for name in ("org_name", "icb_name", "region"):
-        assert all(FAKE_NAME in each for each in built[name]), name
+        assert all(FAKE_NAME in each for each in built[name].drop_nulls()), name
 
 
 def test_each_vte_key_holds_the_months_of_its_quarter() -> None:
@@ -696,6 +728,17 @@ def test_each_vte_key_says_the_day_its_file_was_revised() -> None:
     }
 
     assert revised == {
+        "2024-Q2": {None},
+        "2024-Q2-revised-2025-04-10": {date(2025, 4, 10)},
+        "2024-Q2-revised-2025-08-14": {date(2025, 8, 14)},
+        "2024-Q3": {None},
+        "2024-Q3-revised-2025-04-10": {date(2025, 4, 10)},
+        "2024-Q3-revised-2025-08-14": {date(2025, 8, 14)},
+        "2024-Q4": {None},
+        "2024-Q4-revised-2025-04-10": {date(2025, 4, 10)},
+        "2024-Q4-revised-2025-08-14": {date(2025, 8, 14)},
+        "2025-Q1": {None},
+        "2025-Q1-revised-2025-08-14": {date(2025, 8, 14)},
         "2025-Q2": {None},
         "2025-Q2-revised-2026-02-12": {date(2026, 2, 12)},
         "2025-Q3": {None},
@@ -706,6 +749,43 @@ def test_each_vte_key_says_the_day_its_file_was_revised() -> None:
         "2026-Q1-revised-2026-08-13": {date(2026, 8, 13)},
         "2026-Q2": {None},
         "2026-Q3": {None},
+    }
+
+
+def test_each_vte_file_of_2024_25_is_read_in_the_layout_of_its_day() -> None:
+    # The private hospital, in every file of 2024-25, has an ICB, an operator
+    # and a standard met or not where its file gives them, and none where it
+    # does not
+    every = fixtures(asset=VTE)
+    of_2024_25 = [key for key in every if key < "2025-Q2"]
+    columns = frozenset({"icb_name", "operated_by", "standard_met"})
+    absent = {}
+    for key in of_2024_25:
+        built = collected(asset=VTE, key=key, raw=every[key])
+        private = built.filter(pl.col("org_code") == "0D4E5")
+        assert private.height == MONTHS // QUARTERS
+        absent[key] = {name for name in columns if private[name].is_null().any()}
+
+    assert absent == {
+        **dict.fromkeys(of_2024_25, frozenset()),
+        **dict.fromkeys(JANUARY_2025, columns),
+        **dict.fromkeys(SPRING_2025, frozenset({"standard_met"})),
+    }
+
+
+def test_an_nhs_trust_is_an_acute_trust_in_the_vte_files_of_january_2025() -> None:
+    every = fixtures(asset=VTE)
+    kinds = {
+        key: set(collected(asset=VTE, key=key, raw=every[key])["org_type"])
+        for key in ("2024-Q2", "2024-Q2-revised-2025-04-10")
+    }
+
+    assert kinds == {
+        "2024-Q2": {"Acute trust", "Independent provider"},
+        "2024-Q2-revised-2025-04-10": {
+            "NHS acute care provider",
+            "Independent provider",
+        },
     }
 
 
@@ -742,14 +822,41 @@ def test_vte_asks_for_its_year_pages_then_the_pages_under_them() -> None:
     )
 
 
-def test_the_vte_listing_offers_every_file_of_each_quarter_from_2025_26() -> None:
-    # Each quarter's first file and its revision, each on a page of its own,
-    # and 2026-27's two, at the files they were held at before the revisions
-    # were kept; 2024-25's, before the start, are passed over
+def test_the_vte_listing_offers_every_file_of_each_quarter_from_2024_25() -> None:
+    # Each quarter's first file and its revisions, each on a page of its own,
+    # one of August 2025 linked as VTE risk assessment-2024-25, and 2026-27's
+    # two; 2025-26's and 2026-27's at the files they were held at before
+    # 2024-25's were read
     offers = _offers(asset=VTE, text=_listing(asset=VTE))
 
     file = "VTE-Risk-Assessment"
+    january = f"{UPLOADS}/2025/01/vte-risk-assessment-2024-25-quarter"
     assert offers == {
+        "2024-Q2": f"{january}-1-fixture.csv",
+        "2024-Q2-revised-2025-04-10": (
+            f"{UPLOADS}/2025/04/{file}-2024-25-Quarter-1-revised-fixture.csv"
+        ),
+        "2024-Q2-revised-2025-08-14": (
+            f"{UPLOADS}/2025/08/{file}-2024-25-Quarter-1-revised-2025-08-14-fixture.csv"
+        ),
+        "2024-Q3": f"{january}-2-fixture.csv",
+        "2024-Q3-revised-2025-04-10": (
+            f"{UPLOADS}/2025/04/{file}-2024-25-Quarter-2-revised-fixture.csv"
+        ),
+        "2024-Q3-revised-2025-08-14": (
+            f"{UPLOADS}/2025/08/{file}-2024-25-Quarter-2-revised-2025-08-14-fixture.csv"
+        ),
+        "2024-Q4": f"{UPLOADS}/2025/03/{file}-2024-25-Quarter-3-fixture.csv",
+        "2024-Q4-revised-2025-04-10": (
+            f"{UPLOADS}/2025/04/{file}-2024-25-Quarter-3-revised-fixture.csv"
+        ),
+        "2024-Q4-revised-2025-08-14": (
+            f"{UPLOADS}/2025/08/{file}-2024-25-Quarter-3-revised-2025-08-14-fixture.csv"
+        ),
+        "2025-Q1": f"{UPLOADS}/2025/06/{file}-2024-25-Quarter-4-fixture.csv",
+        "2025-Q1-revised-2025-08-14": (
+            f"{UPLOADS}/2025/08/{file}-2024-25-Quarter-4-revised-2025-08-14-fixture.csv"
+        ),
         "2025-Q2": f"{UPLOADS}/2025/09/{file}-2025-26-Quarter-1-fixture.csv",
         "2025-Q2-revised-2026-02-12": (
             f"{UPLOADS}/2026/02/{file}-2025-26-Quarter-1-revised-2026-02-12-fixture.csv"
@@ -842,6 +949,10 @@ def test_two_files_of_a_quarter_on_one_page_fail_the_listing() -> None:
 # Each quarter's file published last, of VTE's example: its revision, or, for
 # a quarter not revised, its first
 PUBLISHED_LAST = [
+    "2024-Q2-revised-2025-08-14",
+    "2024-Q3-revised-2025-08-14",
+    "2024-Q4-revised-2025-08-14",
+    "2025-Q1-revised-2025-08-14",
     "2025-Q2-revised-2026-02-12",
     "2025-Q3-revised-2026-02-12",
     "2025-Q4-revised-2026-08-13",

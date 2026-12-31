@@ -1824,7 +1824,7 @@ def test_a_column_says_the_keys_whose_files_have_it(tmp_path: Path) -> None:
         pytest.param(
             'attribution = "Synthetic"',
             'attribution = "Synthetic"\nbuild = "fryer.derive.sales:by_code"',
-            "a table with a build of its own gives neither: code",
+            "a table with a build of its own gives none of them: code",
             id="a build of its own",
         ),
     ],
@@ -1833,6 +1833,99 @@ def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
     tmp_path: Path, old: str, new: str, expected: str
 ) -> None:
     text = MINIMAL + ADDED_IN_2022
+    assert old in text
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
+    )
+
+    assert expected in _problems(path=path)
+
+
+# A column a republished year's file lacks, and a day it writes otherwise,
+# though its key sorts between keys whose files are laid out alike
+REPUBLISHED = (
+    '\n[table.columns.code]\ndtype = "str"\nabsent_from = ["2021-revised"]\n'
+    '\n[table.columns.sold]\ndtype = "date"\n'
+    'time_format_in = { "2021-revised" = "%d/%m/%Y" }\n'
+)
+
+
+def test_a_column_says_the_keys_whose_files_lack_it_or_write_it_otherwise(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.sales", text=MINIMAL + REPUBLISHED
+        )
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert table.ranged() == ["code"]
+    assert list(table.source_names_in(key="2021-revised")) == ["id", "sold"]
+    assert list(table.source_names_in(key="2022")) == ["id", "code", "sold"]
+    sold = table.columns["sold"]
+    assert sold.time_format_of(key="2021-revised") == "%d/%m/%Y"
+    assert sold.time_format_of(key="2022") is None
+
+
+def test_a_key_named_needs_no_step_as_it_is_matched_as_written(
+    tmp_path: Path,
+) -> None:
+    text = (MINIMAL + REPUBLISHED).replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"',
+        'kind = "static"\nvalues = ["2021", "2021-revised"]',
+        1,
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.ranged() == ["code"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            '["2021-revised"]',
+            '["2021-revised", "2021-revised"]',
+            "absent_from lists a key more than once",
+            id="a key twice",
+        ),
+        pytest.param(
+            'primary_key = ["id"]',
+            'primary_key = ["id", "code"]',
+            "so code cannot have a first_key, last_key or absent_from",
+            id="a key column",
+        ),
+        pytest.param(
+            'dtype = "date"\ntime_format_in',
+            'dtype = "str"\ntime_format_in',
+            "time_format_in says how a date or datetime is written, so dtype must"
+            " be date or datetime, not str",
+            id="a format of text",
+        ),
+        pytest.param(
+            '= "%d/%m/%Y" }',
+            '= "" }',
+            "String should have at least 1 character",
+            id="an empty format",
+        ),
+        pytest.param(
+            'attribution = "Synthetic"',
+            'attribution = "Synthetic"\nbuild = "fryer.derive.sales:by_code"',
+            "a table with a build of its own gives none of them: code, sold",
+            id="a build of its own",
+        ),
+    ],
+)
+def test_a_key_named_is_refused_where_it_cannot_be(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    text = MINIMAL + REPUBLISHED
     assert old in text
     path = write_declaration(
         directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
