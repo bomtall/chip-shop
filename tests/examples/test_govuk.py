@@ -374,6 +374,9 @@ SUMMARIES = [asset for asset in ENDED if asset.startswith("home_office.")]
 # How a December release could head its latest calendar year, which a
 # summary table's starts must not leave out
 DECEMBER = "Year ending December 2026"
+# How each of the Home Office's starts of a year ending in a quarter begins,
+# one for each quarter's month, of which a release gives its own alone
+YEAR_ENDING = "Year ending "
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [
@@ -769,8 +772,9 @@ def test_the_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
 def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
     tmp_path: Path, asset: str
 ) -> None:
-    # So the example leaves out columns, as the real sheet gives them; a
-    # release need not give each start, as each quarter names its own month
+    # Each start a header cell's, so the example reads each column it leaves
+    # out, as the real sheet gives it, but the years ending in a quarter, of
+    # which a release names its own quarter's month alone
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source)
     assert starts is not None
@@ -778,8 +782,13 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
         path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
         layout=layout_of(source=source),
     ).collect_schema()
+    months = tuple(start for start in starts if start.startswith(YEAR_ENDING))
 
-    assert any(name.startswith(starts) for name in header)
+    for start in starts:
+        if start not in months:
+            assert any(name.startswith(start) for name in header), start
+    if months:
+        assert any(name.startswith(months) for name in header)
 
 
 def test_each_home_office_summary_table_ends_its_years_alike() -> None:
