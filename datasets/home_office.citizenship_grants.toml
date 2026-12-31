@@ -50,12 +50,12 @@ source_name = "Year"
 dtype = "str"
 source_name = "Quarter"
 
-# Written with a space after it, and kept in lower case without it, so a group
-# added fails the build
+# Written with a space after it, which the reader trims, and kept in lower
+# case, so a group added fails the build
 [table.columns.application_type_group]
 dtype = "str"
 source_name = "Application type group"
-map = { "Naturalisation " = "naturalisation", "Registration " = "registration" }
+map = { "Naturalisation" = "naturalisation", "Registration" = "registration" }
 
 # The section of the British Nationality Act 1981 the grant was made under, as
 # the Home Office groups them, kept in lower case, so a route added fails the

@@ -1,0 +1,90 @@
+name = "nhs_england.covid_19_vaccinations_by_icb"
+description = "COVID-19 vaccinations given in England in the campaign to date, for England, each NHS region and each integrated care board (ICB), by the GP practice of the person vaccinated, from NHS England's weekly COVID-19 vaccination statistics; one key holding the campaign to date as last published."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, COVID-19 Vaccinations. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_spreadsheet"
+# No url: each week's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A workbook whose sheet of regions and ICBs holds the table, its header in
+# row 10 from column B, below the title, the period and the source's other
+# notes. The cohorts and the weeks are on sheets of their own, each header
+# with a blank cell, as one merged across two columns has, so not read
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "COVID vaccination by region ICB", header = "B10" }
+# A campaign's first file replaces the last of the campaign before, in
+# spring and in autumn. Across the last four it was 4% to 22% smaller, at
+# most 198,837 bytes after 256,048, in April 2026, its sheet of every week
+# since December 2020 keeping it large, so a download may be smaller by
+# half, the default, which still catches a stub or a cut-off download
+max_shrink = 0.5
+
+# One key, all, as each week's file holds the campaign to date, a week
+# longer, under a new name linked above the last. The new file is found at
+# its new url, which the probe sees moved, so the key is fetched and built
+# again whole: an older week's is kept only as a version of the key, in its
+# history, not apart from it. The period a file runs to is in its title
+# rows, not its table, so a version is known by when it was fetched
+[keys]
+kind = "newest"
+# The work area's page, from the statistics site's REST API: the campaign's
+# file is the latest of the links of COVID-19 weekly vaccinations and the
+# day it was published, to a spreadsheet, so the monthly files and the
+# earlier collections beside them are passed over. Earlier campaigns' files
+# are archived two levels below it, which the listing does not read, so a
+# page linking to none of its weekly files, as between campaigns it may,
+# fails the listing rather than offer an older one. The campaign starts
+# where the newest file does, now with 1 October 2026
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=82444&_fields=link,content", media_type = "application/json", names = ["COVID-19 weekly vaccinations %d %B %Y"], suffix = ".xlsx" }
+
+[table]
+# The sheet names its columns in its header row
+header_row = true
+# A row for England, then each region and the ICBs in it
+primary_key = ["organisation_code"]
+
+# In the order of the source's columns
+
+# England's code X24, a region's, as Y56, or an ICB's, three letters and
+# digits, or five for an ICB formed by a merger in April 2026
+[table.columns.organisation_code]
+dtype = "str"
+source_name = "Organisation code"
+
+# England's is England3, after the note that the regions do not add up to
+# it, as some of those vaccinated are registered with a GP outside England,
+# or with none known
+[table.columns.organisation_name]
+dtype = "str"
+source_name = "Organisation name"
+
+# National, Region or ICB
+[table.columns.organisation_type]
+dtype = "str"
+source_name = "Organisation type"
+
+# The vaccinations given from the campaign's start. England's were 733,023
+# in the campaign's first file, of 8 October 2026, and 4,342,636 in the file
+# of 24 December; an ICB's were 6,838 to 279,515 in those two files, so the
+# bounds catch a count below nought or a campaign in thousands
+[table.columns.vaccinations]
+dtype = "i64"
+source_name = "Number of COVID vaccinations"
+bounds = { minimum = [0, 200_000], maximum = [50_000, 20_000_000] }
+
+# England, the seven regions and the 36 ICBs, as the campaign's first file
+# and the newest have them, so a table cut short, as by a blank row
+# between two regions, or one without England's row fails. When ICBs next
+# merge, it fails until declared again
+[[table.validators]]
+name = "row_count_bounds"
+params = { low = 44, high = 44 }
+
+# National, Region and ICB, so a table without England's row fails however
+# many ICBs there are. A declared validator of drift is given its drift
+# settings: no change from the version before, which the bounds hold anyway
+[[table.validators]]
+name = "distinct_count"
+params = { column = "organisation_type", low = 3, high = 3, max_change = 0, change = "amount", minimum_baseline = 1 }

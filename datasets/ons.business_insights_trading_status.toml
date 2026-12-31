@@ -43,17 +43,17 @@ primary_key = ["wave", "industry_or_size_band"]
 dtype = "str"
 source_name = "Dates"
 
-# As text, Wave 170, and Wave 07 to Wave 09 with a nought, kept as written:
-# the source writes a space after a few, one row of wave 84 and every row of
-# wave 139
+# As text, Wave 170, and Wave 07 to Wave 09 with a nought, kept as written
+# but for the space the source writes after a few, one row of wave 84 and
+# every row of wave 139, which the reader trims
 [table.columns.wave]
 dtype = "str"
 source_name = "Wave"
 
 # Each industry, size band of employees, or all businesses, each read to one
-# name, as a band the source writes with a space after it, 0 - 9 in the waves
-# from 139, is one band. A release that adds one fails the build until it is
-# declared
+# name, 0 - 9 among them, which the source writes with a space after it in the
+# waves from 139 and the reader trims. A release that adds one fails the build
+# until it is declared
 [table.columns.industry_or_size_band]
 dtype = "str"
 source_name = "Industry/Size Band"
@@ -74,7 +74,6 @@ source_name = "Industry/Size Band"
 "Arts, entertainment and recreation" = "arts_entertainment_and_recreation"
 "Other service activities" = "other_service_activities"
 "0 - 9" = "0_to_9"
-"0 - 9 " = "0_to_9"
 "10 - 49" = "10_to_49"
 "50 - 99" = "50_to_99"
 "100 - 249" = "100_to_249"

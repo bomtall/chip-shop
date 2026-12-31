@@ -4,7 +4,7 @@ import polars as pl
 
 from fryer.clean.refuse import refuse_rows
 from fryer.clean.repeats import number_repeats
-from fryer.clean.zipped import zipped_rows
+from fryer.clean.zipped import scan_member, zipped_rows
 
 if TYPE_CHECKING:
     from fryer.clean.raw_key import RawKey
@@ -40,7 +40,10 @@ def build_sdmx_grouped(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # source repeats keys once no group row is among them. One module, so the
     # code hash follows the carrying as well as the reader and the cleaning
     return number_repeats(
-        table=table, rows=carried(frame=zipped_rows(table=table, raw=raw), table=table)
+        table=table,
+        rows=carried(
+            frame=zipped_rows(table=table, raw=raw, reader=scan_member), table=table
+        ),
     )
 
 

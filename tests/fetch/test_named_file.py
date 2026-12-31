@@ -1,7 +1,8 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import pytest
+from pydantic import Field
 
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
@@ -31,7 +32,7 @@ def _file(*, name: str) -> File:
     return File(filename=name, url=f"https://files.example.org/{name}")
 
 
-def _source(*, fetch: str, params: Mapping[str, str | int]) -> Source:
+def _source(*, fetch: str, params: Mapping[str, str | int | bool]) -> Source:
     return Source(
         fetch=fetch,
         url=PAGE,
@@ -86,6 +87,53 @@ def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
     )
 
     assert (wanted.prefix, wanted.sheet, wanted.header) == (PREFIX, "Table_1", "A5")
+    # Left out, as for a table laid out as it is read
+    assert wanted.period_columns is False
+
+
+def test_a_table_of_period_columns_is_read_beside_where_the_table_is() -> None:
+    # Which the build reads, to read the table long, and the fetch passes over
+    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": True}
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.sheet, wanted.period_columns) == ("Table_1", True)
+
+
+def test_period_columns_that_are_no_flag_are_refused() -> None:
+    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": "true"}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    message = str(raised.value)
+    assert (
+        "and no others but params.period_columns, params.title, params.footer and"
+        " params.period_cells, which may be left out"
+    ) in message
+    assert "whether its periods are columns, true or false" in message
+
+
+def test_a_source_may_say_how_its_files_table_is_read() -> None:
+    # Its sheet's title, the line below its rows and its column of periods,
+    # which the build reads and the fetch does not
+    params = {
+        **PARAMS,
+        "sheet": "1",
+        "header": "A3",
+        "title": "Synthetic prices",
+        "footer": "Source: ",
+        "period_cells": "month",
+    }
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.title, wanted.footer) == ("Synthetic prices", "Source: ")
+    assert wanted.period_cells == "month"
 
 
 def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
@@ -102,18 +150,39 @@ def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> 
     assert "first_row" in str(raised.value)
 
 
+class WantedSheet(Wanted):
+    # A file and one param more it may give, as no pattern's model has yet
+    SAYS: ClassVar[str] = "the type its file is served as, and its sheet"
+    sheet: str | None = Field(default=None, alias="sheet", min_length=1, strict=True)
+
+
+def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
+    source = _source(fetch="synthetic_pattern", params={"media_type": "text/csv"})
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=source, model=WantedSheet)
+
+    assert (
+        "params.filename_suffix, each text, and no others but params.sheet, which may"
+        " be left out: "
+    ) in str(raised.value)
+
+
 @pytest.mark.parametrize(
     ("model", "named"),
     [
         pytest.param(
             Wanted,
-            "params.media_type, params.filename_prefix and params.filename_suffix,",
+            "params.media_type, params.filename_prefix and params.filename_suffix,"
+            " each text, and no others: ",
             id="a file",
         ),
         pytest.param(
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
-            " params.sheet and params.header,",
+            " params.sheet and params.header, each text, and no others but"
+            " params.period_columns, params.title, params.footer and"
+            " params.period_cells, which may be left out: ",
             id="a file's table",
         ),
     ],
@@ -126,7 +195,5 @@ def test_a_source_without_its_params_is_refused_naming_its_pattern_and_them(
     with pytest.raises(FetchError) as raised:
         wanted_of(source=source, model=model)
 
-    assert f"synthetic_pattern needs {named} each text, and no others: " in str(
-        raised.value
-    )
+    assert f"synthetic_pattern needs {named}" in str(raised.value)
     assert model.SAYS in str(raised.value)

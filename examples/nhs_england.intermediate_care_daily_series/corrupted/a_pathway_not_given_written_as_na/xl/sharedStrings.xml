@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="60" uniqueCount="60">
+<si><t>Title:</t></si>
+<si><t>Intermediate Care Data Collection</t></si>
+<si><t>Summary:</t></si>
+<si><t>The intermediate care data collection collects data on the inpatient population of intermediate care providers and their discharge status each day.</t></si>
+<si><t>Period:</t></si>
+<si><t>2022-10-17</t></si>
+<si><t>-</t></si>
+<si><t>2026-11-30</t></si>
+<si><t>Source:</t></si>
+<si><t>NHS England data collection</t></si>
+<si><t>Basis:</t></si>
+<si><t>Provider</t></si>
+<si><t>Published:</t></si>
+<si><t>2026-12-10</t></si>
+<si><t>Revised:</t></si>
+<si><t>Status:</t></si>
+<si><t>Published</t></si>
+<si><t>Contact:</t></si>
+<si><t>fixture@example.org</t></si>
+<si><t>Contents</t></si>
+<si><t>Daily Series</t></si>
+<si><t>National daily metrics since October 2022</t></si>
+<si><t>Daily Series- IC</t></si>
+<si><t>National daily metrics since July 2024</t></si>
+<si><t>Weekly Series</t></si>
+<si><t>National weekly metrics since July 2024</t></si>
+<si><t>Daily Series: National daily metrics since October 2022</t></si>
+<si><t>1. A number of changes to the collection took place in October 2022 which caused a break in the time series so daily data are published from 17 October 2022 onwards.&#10;2. Question changes from 23/10/23 mean some categories only have data before or after that date.</t></si>
+<si><t>Total number of patients discharged</t></si>
+<si><t>Pathway 0</t></si>
+<si><t>Pathway 1</t></si>
+<si><t>Pathway 2</t></si>
+<si><t>Pathway 3</t></si>
+<si><t>Other</t></si>
+<si><t>Total number of patients discharged by Pathway</t></si>
+<si><t>Date</t></si>
+<si><t>The number of patients who did not meet the requirements to remain in an intermediate care service (criteria to reside)</t></si>
+<si><t>Number of patients discharged</t></si>
+<si><t>The number of patients remaining in hospital who did not meet the requirements to remain in an intermediate care service (criteria to reside)</t></si>
+<si><t xml:space="preserve">Pathway 0 – Discharged to a domestic home, hotel, or other temporary accommodation without the need for new/increased care or support from health and social care </t></si>
+<si><t>Pathway 0 – Discharged back to an original care home placement when the care home has confirmed they can continue to meet the person’s needs with the same level of support</t></si>
+<si><t>Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home with a new/increased care package to manage long term care needs</t></si>
+<si><t>Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home to continue with rehabilitation, reablement and recovery</t></si>
+<si><t xml:space="preserve">Pathway 1 – Discharged to a domestic home, hotel, or other temporary accommodation, or hospice at home to continue with rehabilitation, reablement and recovery and with the support of a care package </t></si>
+<si><t>Pathway 1 – Discharged back to original care home placement to continue with rehabilitation, reablement and recovery or with an increased level of support</t></si>
+<si><t>Pathway 2 – Transferred to other non-acute bedded care for ongoing treatment</t></si>
+<si><t>Pathway 3 – Discharged to a care home as a new admission</t></si>
+<si><t>Pathway 3 – Discharged to a care home/hospice as a new admission for end-of-life care</t></si>
+<si><t xml:space="preserve">Person has been admitted into an acute hospital bed including a virtual ward </t></si>
+<si><t>Person has died</t></si>
+<si><t>Daily Series: National daily metrics since July 2024</t></si>
+<si><t>The number of patients who meet the requirements to remain in an intermediate care service (criteria to reside) split by the number falling into the reasons to reside categories</t></si>
+<si><t>The number of patients who meet the requirements to remain in an intermediate care service (criteria to reside) split by rehabilitation, reablement and recovery stage</t></si>
+<si><t>low clinical risk; low rehab and/or reablement needs</t></si>
+<si><t>low clinical risk; high rehab and/or reablement needs</t></si>
+<si><t>Weekly Series: National weekly metrics since July 2024</t></si>
+<si><t>Number of patients delayed by reason</t></si>
+<si><t>Date (week commencing)</t></si>
+<si><t>Number of additional days in total patients have remained in hospital since they did not meet the requirements to remain in an intermediate care service (criteria to reside)</t></si>
+<si><t>N/A</t></si>
+</sst>

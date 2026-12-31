@@ -7,7 +7,7 @@ import pytest
 
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.sheet_layout import Cell, layout_of
+from fryer.core.sheet_layout import Cell, cell_at, layout_of
 from fryer.core.workbook import open_workbook
 from tests.examples.golden import (
     ASSETS,
@@ -15,6 +15,7 @@ from tests.examples.golden import (
     collected,
     declaration,
     declared_source,
+    declared_table,
     fixtures,
     read_golden,
 )
@@ -54,17 +55,70 @@ class Sheets:
 # and notes, then the table read and another beside it
 COVER = "Cover"
 REAL_TIME = Sheets(first=(COVER, "Contents", "Notes"), after=1)
+# The House Price Index's tables and the long tables of student migration on
+# sheets named by number, as their real workbooks order them, after their
+# cover, contents and notes: a fixture holds those of the numbered sheets it
+# reads, or those another sheet's table may be put on as a release numbers
+# them otherwise
+
+
+def _numbered(*, cover: str, numbers: tuple[str, ...], read: str) -> Sheets:
+    before = numbers.index(read)
+    return Sheets(
+        first=(cover, "Contents", "Notes", *numbers[:before]),
+        after=len(numbers) - before - 1,
+    )
+
+
+HPI = "Cover sheet"
+STUDENTS = ("11", "12", "13", "14", "17", "18", "19", "20")
+
+
+# The housing analysis team's affordability workbooks: contents, metadata and
+# terms, then a table a sheet, the last read
+AFFORDABILITY = ("Contents", "Metadata", "Terms and Conditions")
 # Each of the others by every sheet before the table read
 LAYOUTS = {
     "ons.automotive_fuel_spending": REAL_TIME,
+    "ons.average_house_prices": _numbered(cover=HPI, numbers=("2",), read="2"),
     "ons.business_insights_trading_status": Sheets(
         first=("Read me", "Table of Contents", "Notes (3)"), after=1
     ),
+    "ons.cpi_contributions_by_import_intensity": Sheets(
+        first=("Contents", "CPIH Contributions"), after=0
+    ),
+    "ons.cpih_contributions_by_import_intensity": Sheets(first=("Contents",), after=1),
     "ons.direct_debit_failure_rates": REAL_TIME,
     "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
     "ons.gas_system_average_price": REAL_TIME,
+    "ons.house_price_annual_change": _numbered(cover=HPI, numbers=("3", "7"), read="3"),
+    "ons.house_price_annual_change_new_and_pre_owned": _numbered(
+        cover=HPI, numbers=("5",), read="5"
+    ),
+    "ons.house_price_index": _numbered(cover=HPI, numbers=("1", "3"), read="1"),
+    "ons.house_price_monthly_change": _numbered(
+        cover=HPI, numbers=("3", "7"), read="7"
+    ),
+    "ons.house_prices_cash_and_mortgage": _numbered(
+        cover=HPI, numbers=("6",), read="6"
+    ),
+    "ons.house_prices_first_time_and_former_owner": _numbered(
+        cover=HPI, numbers=("4",), read="4"
+    ),
+    "ons.house_prices_new_and_pre_owned": _numbered(
+        cover=HPI, numbers=("5",), read="5"
+    ),
+    "ons.housing_purchase_affordability_by_local_authority": Sheets(
+        first=AFFORDABILITY, after=0
+    ),
+    "ons.housing_purchase_affordability_by_region": Sheets(
+        first=(*AFFORDABILITY, "3a"), after=0
+    ),
     "ons.potential_redundancies": REAL_TIME,
+    "ons.private_rental_affordability_by_local_authority": Sheets(
+        first=(*AFFORDABILITY, "Table 3"), after=0
+    ),
     "ons.private_rents": Sheets(first=("Cover sheet", "Contents", "Notes"), after=0),
     "ons.producer_price_indices": Sheets(
         first=("Cover sheet", "Contents", "Notes", "Description", "Weights"), after=0
@@ -76,6 +130,30 @@ LAYOUTS = {
     "ons.revolut_card_spending_by_sector": REAL_TIME,
     "ons.rightmove_new_listings": REAL_TIME,
     "ons.ship_visits_to_major_ports": REAL_TIME,
+    "ons.student_migration_dependant_visa_by_age_and_sex": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="20"
+    ),
+    "ons.student_migration_dependant_visa_by_nationality": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="14"
+    ),
+    "ons.student_migration_eu_by_age_and_sex": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="18"
+    ),
+    "ons.student_migration_eu_by_nationality": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="12"
+    ),
+    "ons.student_migration_non_eu_by_age_and_sex": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="17"
+    ),
+    "ons.student_migration_non_eu_by_nationality": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="11"
+    ),
+    "ons.student_migration_study_visa_by_age_and_sex": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="19"
+    ),
+    "ons.student_migration_study_visa_by_nationality": _numbered(
+        cover="Cover Sheet", numbers=STUDENTS, read="13"
+    ),
     "ons.subnational_trade": Sheets(
         first=("Cover Notes", "Data Notes", "Table of Contents", "Table 1 Total Trade"),
         after=1,
@@ -86,8 +164,9 @@ LAYOUTS = {
 GAS = "ons.gas_system_average_price"
 BICS = "ons.business_insights_trading_status"
 # The survey's smallest band of size, which it writes with a space after it in
-# the waves from 139, and the one name it is read to
-SMALLEST, SPACED, BAND = ">0 - 9<", ">0 - 9 <", "0_to_9"
+# the waves from 139, as its fixture's shared strings hold each, and the one
+# name it is read to
+SMALLEST, SPACED, BAND = "0 - 9", "0 - 9 ", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
 
@@ -105,15 +184,33 @@ def _sheet_read(*, asset: str) -> str:
     return layout_of(source=declared_source(asset=asset)).sheet
 
 
+def _column(*, cell: str) -> int:
+    # The column of a cell of a sheet's XML, by its reference, r="E195"
+    return cell_at(reference=cell.partition('"')[2].partition('"')[0]).column
+
+
 def test_the_datasets_an_ons_page_links_to() -> None:
     assert DATASETS == [
         "ons.automotive_fuel_spending",
+        "ons.average_house_prices",
         "ons.business_insights_trading_status",
+        "ons.cpi_contributions_by_import_intensity",
+        "ons.cpih_contributions_by_import_intensity",
         "ons.direct_debit_failure_rates",
         "ons.dwelling_stock_by_tenure",
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
+        "ons.house_price_annual_change",
+        "ons.house_price_annual_change_new_and_pre_owned",
+        "ons.house_price_index",
+        "ons.house_price_monthly_change",
+        "ons.house_prices_cash_and_mortgage",
+        "ons.house_prices_first_time_and_former_owner",
+        "ons.house_prices_new_and_pre_owned",
+        "ons.housing_purchase_affordability_by_local_authority",
+        "ons.housing_purchase_affordability_by_region",
         "ons.potential_redundancies",
+        "ons.private_rental_affordability_by_local_authority",
         "ons.private_rents",
         "ons.producer_price_indices",
         "ons.region_to_region_payment_flows",
@@ -121,6 +218,14 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.revolut_card_spending_by_sector",
         "ons.rightmove_new_listings",
         "ons.ship_visits_to_major_ports",
+        "ons.student_migration_dependant_visa_by_age_and_sex",
+        "ons.student_migration_dependant_visa_by_nationality",
+        "ons.student_migration_eu_by_age_and_sex",
+        "ons.student_migration_eu_by_nationality",
+        "ons.student_migration_non_eu_by_age_and_sex",
+        "ons.student_migration_non_eu_by_nationality",
+        "ons.student_migration_study_visa_by_age_and_sex",
+        "ons.student_migration_study_visa_by_nationality",
         "ons.subnational_trade",
         "ons.textkernel_new_online_job_adverts_by_region",
         "ons.uk_flights",
@@ -184,12 +289,17 @@ def test_a_double_excel_writes_to_17_digits_is_kept_as_it_reads() -> None:
 
 
 def test_a_band_the_survey_writes_with_a_space_after_it_is_one_band() -> None:
+    # As the reader trims the space, which the map need not list
     raw = fixtures(asset=BICS)[KEY]
     strings = (raw / "xl/sharedStrings.xml").read_text(encoding="utf-8")
+    bands = declared_table(asset=BICS).columns["industry_or_size_band"].map
     built = collected(asset=BICS, key=KEY, raw=raw)
 
-    assert SMALLEST in strings
-    assert SPACED in strings
+    assert f">{SMALLEST}<" in strings
+    assert f">{SPACED}<" in strings
+    assert bands is not None
+    assert SMALLEST in bands
+    assert SPACED not in bands
     # One row of it a wave, under one name
     assert built.filter(pl.col("industry_or_size_band") == BAND).height == (
         built["wave"].n_unique()
@@ -205,14 +315,19 @@ def test_a_change_to_one_value_changes_the_hash(asset: str, tmp_path: Path) -> N
     place = _sheets(asset=asset, tmp_path=tmp_path).index(_sheet_read(asset=asset)) + 1
     sheet = changed / f"xl/worksheets/sheet{place}.xml"
     lines = sheet.read_text(encoding="utf-8").splitlines(keepends=True)
-    # The last number of the last row: a cell of a value, not of a string
-    last = next(at for at in reversed(range(len(lines))) if "<row " in lines[at])
-    cells = lines[last].split("<c ")
-    at = next(
-        at
-        for at in reversed(range(len(cells)))
-        if "<v>" in cells[at] and 't="s"' not in cells[at]
+    # The table's last number: a cell of a value, not of a string, in the last
+    # row holding one, in the table's own columns, not a table's beside it
+    header = layout_of(source=declared_source(asset=asset)).header
+    table = declaration(asset=asset).table
+    assert table is not None
+    own = range(header.column, header.column + len(table.columns))
+    last, at = next(
+        (line, at)
+        for line in reversed(range(len(lines)))
+        for at, cell in reversed(list(enumerate(lines[line].split("<c "))))
+        if "<v>" in cell and 't="s"' not in cell and _column(cell=cell) in own
     )
+    cells = lines[last].split("<c ")
     before, _, rest = cells[at].partition("<v>")
     value, _, after = rest.partition("</v>")
     cells[at] = f"{before}<v>{int(float(value)) + 1}</v>{after}"

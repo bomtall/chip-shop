@@ -107,7 +107,7 @@ def test_a_zip_with_no_header_row_is_judged_by_what_its_key_has(
     members = Members(prefix=f"{key}/", suffix=".csv")
 
     assert raw_validators(declaration=declared, key=key)[-1] == RawZipFieldCount(
-        members=members, fields=fields
+        members=members, fields=fields, header=None
     )
 
 
@@ -120,7 +120,7 @@ def test_police_crime_is_judged_by_the_members_its_month_reads() -> None:
         *EVERY,
         RawNotHtml(),
         RawZipMembers(members=members),
-        RawZipFieldCount(members=members, fields=None),
+        RawZipFieldCount(members=members, fields=None, header=None),
     )
 
 
@@ -134,7 +134,7 @@ def test_code_point_open_is_judged_by_the_width_its_columns_declare() -> None:
         *EVERY,
         RawNotHtml(),
         RawZipMembers(members=members),
-        RawZipFieldCount(members=members, fields=10),
+        RawZipFieldCount(members=members, fields=10, header=None),
     )
 
 
@@ -149,7 +149,33 @@ def test_a_zip_of_groups_and_observations_is_judged_as_any_zip_by_its_header() -
         *EVERY,
         RawNotHtml(),
         RawZipMembers(members=members),
-        RawZipFieldCount(members=members, fields=None),
+        RawZipFieldCount(members=members, fields=None, header=None),
+    )
+
+
+def test_a_zip_whose_header_is_read_as_written_is_judged_by_it_and_its_width() -> None:
+    members = Members(prefix="WS_NA_SEC_DSS_csv_flat", suffix=".csv")
+    declared = declaration(asset="bis.debt_securities_statistics")
+    assert declared.table is not None
+    names = list(declared.table.source_names().values())
+
+    assert raw_validators(declaration=declared, key="all") == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=members),
+        RawZipFieldCount(members=members, fields=51, header=",".join(names)),
+    )
+
+
+def test_a_zip_whose_header_is_read_as_written_kept_whole_is_judged_whole() -> None:
+    declared = Declaration.model_validate(
+        {**SOURCE, "source": {**ZIPPED, "fetch": "unquoted_header_zip"}}
+    )
+
+    assert raw_validators(declaration=declared, key="2024") == (
+        *EVERY,
+        RawNotHtml(),
+        RawZipMembers(members=SALES_2024),
     )
 
 
@@ -207,6 +233,23 @@ def test_a_file_a_govuk_page_attaches_is_judged_as_one_file_of_text() -> None:
 
 def test_a_govuk_attachment_no_table_is_read_from_is_judged_by_size_alone() -> None:
     source = {**FETCH, "fetch": "govuk_attachment"}
+    declared = Declaration.model_validate({**SOURCE, "source": source})
+
+    assert raw_validators(declaration=declared, key="2024") == EVERY
+
+
+@pytest.mark.parametrize("key", ["2025-Q2", "2025-Q2-revised-2026-02-12"])
+def test_a_publication_is_judged_by_the_fields_of_its_file_not_its_key(
+    key: str,
+) -> None:
+    # VTE's eleven, not the quarter and the day revised its build adds
+    assert raw_validators(
+        declaration=declaration(asset="nhs_england.vte_risk_assessment"), key=key
+    ) == (*EVERY, RawNotHtml(), RawFieldCount(fields=11))
+
+
+def test_a_publication_no_table_is_read_from_is_judged_by_size_alone() -> None:
+    source = {**FETCH, "fetch": "http_publications"}
     declared = Declaration.model_validate({**SOURCE, "source": source})
 
     assert raw_validators(declaration=declared, key="2024") == EVERY

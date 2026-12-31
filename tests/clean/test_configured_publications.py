@@ -1,0 +1,121 @@
+from datetime import date
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fryer.clean.configured_publications import build_publications
+from fryer.clean.error import CleanError
+from fryer.clean.raw_key import RawKey
+from fryer.core.declaration import REPEAT, Column, DType, Source, Table
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import polars as pl
+
+SOURCE = Source(
+    fetch="http_publications",
+    hosts=("www.example.org",),
+    terms="Synthetic test data",
+)
+TEXT = Column(dtype=DType.STR)
+COUNT = Column(dtype=DType.I64)
+COUNTED = {"code": TEXT, "count": COUNT}
+# What the key says of its file, read into columns of the table's own names
+SAID = {
+    "quarter": Column(dtype=DType.DATE, source_name="key_period"),
+    "revised_on": Column(dtype=DType.DATE, source_name="key_revised_on"),
+}
+HEADED = Table(primary_key=("code",), header_row=True, columns=COUNTED | SAID)
+ROWS = b"code,count\n0A1,12\n0C3,7\n"
+REVISION = "2025-Q3-revised-2026-02-12"
+
+
+def _built(*, table: Table, data: bytes, key: str, tmp_path: Path) -> pl.DataFrame:
+    raw = tmp_path / "file.csv"
+    raw.write_bytes(data)
+    return build_publications(
+        table=table, raw=RawKey(path=raw, source=SOURCE, key=key, into=tmp_path)
+    ).collect()
+
+
+def _refusal(*, table: Table, data: bytes, key: str, tmp_path: Path) -> str:
+    with pytest.raises(CleanError) as raised:
+        _built(table=table, data=data, key=key, tmp_path=tmp_path)
+    return str(raised.value)
+
+
+def test_a_quarters_first_file_is_given_its_quarter_and_no_day_revised(
+    tmp_path: Path,
+) -> None:
+    built = _built(table=HEADED, data=ROWS, key="2025-Q3", tmp_path=tmp_path)
+
+    assert built.rows() == [
+        ("0A1", 12, date(2025, 7, 1), None),
+        ("0C3", 7, date(2025, 7, 1), None),
+    ]
+
+
+def test_a_revision_is_given_its_quarter_and_the_day_it_was_published(
+    tmp_path: Path,
+) -> None:
+    built = _built(table=HEADED, data=ROWS, key=REVISION, tmp_path=tmp_path)
+
+    assert built.select("quarter", "revised_on").unique().rows() == [
+        (date(2025, 7, 1), date(2026, 2, 12))
+    ]
+
+
+def test_a_file_without_a_header_row_is_read_by_the_fields_it_has(
+    tmp_path: Path,
+) -> None:
+    unheaded = Table(primary_key=("code",), columns=COUNTED | SAID)
+
+    built = _built(
+        table=unheaded, data=b"0A1,12\n0C3,7\n", key=REVISION, tmp_path=tmp_path
+    )
+
+    assert built.select("code", "count").rows() == [("0A1", 12), ("0C3", 7)]
+
+
+def test_a_file_that_repeats_a_key_has_its_rows_numbered(tmp_path: Path) -> None:
+    repeating = Table(
+        primary_key=("code",),
+        header_row=True,
+        repeats_keys=True,
+        columns=COUNTED | SAID,
+    )
+
+    built = _built(
+        table=repeating, data=ROWS + b"0A1,12\n", key="2025-Q3", tmp_path=tmp_path
+    )
+
+    assert built.select("code", REPEAT).rows() == [("0A1", 1), ("0C3", 1), ("0A1", 2)]
+
+
+def test_only_what_the_table_declares_is_added(tmp_path: Path) -> None:
+    revised = Table(
+        primary_key=("code",),
+        header_row=True,
+        columns={**COUNTED, "revised_on": SAID["revised_on"]},
+    )
+
+    built = _built(table=revised, data=ROWS, key=REVISION, tmp_path=tmp_path)
+
+    assert built.columns == ["code", "count", "revised_on"]
+
+
+def test_a_file_with_a_column_the_reader_adds_is_refused(tmp_path: Path) -> None:
+    data = b"code,count,key_revised_on\n0A1,12,2026-02-12\n"
+
+    problem = _refusal(table=HEADED, data=data, key=REVISION, tmp_path=tmp_path)
+
+    assert "the file has a column key_revised_on, a name the reader adds" in problem
+
+
+def test_a_key_of_no_publication_is_refused(tmp_path: Path) -> None:
+    problem = _refusal(
+        table=HEADED, data=ROWS, key="2025-Q3-revised", tmp_path=tmp_path
+    )
+
+    assert "'2025-Q3-revised' is not a publication of a period" in problem

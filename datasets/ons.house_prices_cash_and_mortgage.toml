@@ -1,0 +1,64 @@
+name = "ons.house_prices_cash_and_mortgage"
+description = "The average price of a home bought each month since January 2012 in Great Britain, in pounds, by cash buyers and by mortgage buyers, not seasonally adjusted, from the ONS's UK House Price Index monthly price statistics, its table 5a, from HM Land Registry's and Registers of Scotland's data; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from HM Land Registry's, Registers of Scotland's and HM Revenue and Customs' data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is an edition of its own, named for its day, as
+# 16december2026, holding one file named for the dataset, with a number after
+# it in some, so the file is found by how its name starts and ends, in the
+# newest edition
+url = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/ukhousepriceindexmonthlypricestatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/ukhousepriceindexmonthlypricestatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "ukhousepriceindexmonthlypricestatistics"
+filename_suffix = ".xlsx"
+# Its table 5a, on sheet 6, of the average prices, a row a month, headed in row
+# 5 below its sheet's title, two lines and its own title; table 5b beside it,
+# their changes over a year, is not read. The workbook's sheets are named by
+# number, so the sheet is read only while its title starts as this says, before
+# its notes
+sheet = "6"
+title = "House price level (£s) & Annual house price percentage change by cash or mortgage buyer, Great Britain"
+header = "A5"
+# Each recent month's cell gives a note after it in square brackets, [r] where
+# the month is revised, [p] where it is provisional, or a note's number, as Sep
+# 2026 [note 5], and June and July 2023 are written in full; each month is read
+# less its note, and named as %b names it
+period_cells = "time_period"
+
+# One key, all, as the file holds the whole series, from January 2012, and each
+# release replaces it with one a month longer, as a new edition: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["time_period"]
+# Every month from the first to the last
+suites = ["monthly_series"]
+
+# The month, written as Jan 2011, and kept as its first day
+[table.columns.time_period]
+dtype = "date"
+kind = "event_date"
+source_name = "Time period"
+time_format = "%b %Y"
+
+# Each average price, rounded to the pound. Mortgage buyers' have run from
+# 156,255 to 283,486 pounds, so a file in thousands, or in pence, is caught
+[table.columns.cash_buyer]
+dtype = "i64"
+source_name = "Cash buyer"
+
+[table.columns.mortgage_buyer]
+dtype = "i64"
+source_name = "Mortgage buyer"
+bounds = { minimum = [50_000, 200_000], maximum = [200_000, 1_000_000] }

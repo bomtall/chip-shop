@@ -92,10 +92,11 @@ def members_of(*, source: Source, key: Key) -> Members:
 
 
 def positional_names(*, table: Table, key: Key) -> list[str]:
-    # The fields of a key's member with no header row: the declared columns
-    # its file has, in the source, by position, but for the two the reader
-    # adds. Here, not with the reader, so the raw checks count the same fields
-    # without the build
+    # The fields of a key's member with no header row, or with one read as
+    # written rather than as CSV, which must be these names joined by commas:
+    # the declared columns its file has, in the source, by position, but for
+    # the two the reader adds. Here, not with the reader, so the raw checks
+    # count the same fields, and compare the same header, without the build
     return [
         name for name in table.source_names_in(key=key).values() if name not in ADDED
     ]

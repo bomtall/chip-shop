@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="43" uniqueCount="43">
+<si><t xml:space="preserve">Synthetic UK House Price Index: monthly price statistics</t></si>
+<si><t xml:space="preserve">This workbook contains synthetic data, invented for fryer's tests.</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Publication dates</t></si>
+<si><t xml:space="preserve">The data tables in this spreadsheet are invented. January 2023 is the base period used for indices.</t></si>
+<si><t xml:space="preserve">Table of contents</t></si>
+<si><t xml:space="preserve">This worksheet contains one table.</t></si>
+<si><t xml:space="preserve">Worksheet Number</t></si>
+<si><t xml:space="preserve">Worksheet Title</t></si>
+<si><t xml:space="preserve">Worksheet 5</t></si>
+<si><t xml:space="preserve">House price level (£s) &amp; Annual house price percentage change by new or pre-owned dwelling, UK</t></si>
+<si><t xml:space="preserve">Notes</t></si>
+<si><t xml:space="preserve">Note number</t></si>
+<si><t xml:space="preserve">Note text</t></si>
+<si><t xml:space="preserve">note 3</t></si>
+<si><t xml:space="preserve">Northern Ireland data is only available on a quarterly basis.</t></si>
+<si><t xml:space="preserve">note 4</t></si>
+<si><t xml:space="preserve">Northern Ireland data is not available on a seasonally adjusted basis.</t></si>
+<si><t xml:space="preserve">note 5</t></si>
+<si><t xml:space="preserve">Data for the most recent two months are suppressed.</t></si>
+<si><t xml:space="preserve">note 6</t></si>
+<si><t xml:space="preserve">[r] = revised and [p] = provisional. [x] = not available.</t></si>
+<si><t xml:space="preserve">House price level (£s) &amp; Annual house price percentage change by new or pre-owned dwelling, UK [note 1] [note 2] [note 6] [note 7] [note 8] [note 9]</t></si>
+<si><t xml:space="preserve">This worksheet contains two tables presented next to each other horizontally with one blank column in between each table.</t></si>
+<si><t xml:space="preserve">Some cells refer to notes that can be found within the notes worksheet.</t></si>
+<si><t xml:space="preserve">Table 4a: House price level (£s) by new or pre-owned dwelling, UK</t></si>
+<si><t xml:space="preserve">Table 4b: Annual house price percentage change by new or pre-owned dwelling, UK</t></si>
+<si><t xml:space="preserve">Time period</t></si>
+<si><t xml:space="preserve">New dwellings</t></si>
+<si><t xml:space="preserve">Pre-owned dwellings</t></si>
+<si><t xml:space="preserve">Apr 2023</t></si>
+<si><t xml:space="preserve">May 2023</t></si>
+<si><t xml:space="preserve">June 2023</t></si>
+<si><t xml:space="preserve">July 2023</t></si>
+<si><t xml:space="preserve">Aug 2023</t></si>
+<si><t xml:space="preserve">Sep 2023</t></si>
+<si><t xml:space="preserve">Oct 2023</t></si>
+<si><t xml:space="preserve">Nov 2023 [r]</t></si>
+<si><t xml:space="preserve">Dec 2023 [r]</t></si>
+<si><t xml:space="preserve">Jan 2024 [r]</t></si>
+<si><t xml:space="preserve">Feb 2024 [note 5]</t></si>
+<si><t xml:space="preserve">[x]</t></si>
+<si><t xml:space="preserve">Mar 2024 [note 5]</t></si>
+</sst>

@@ -1,0 +1,27 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "the_tables_numbered_as_in_february"
+key = "all"
+# Sheet 17 given the table of study-dependant visas, under the title it would
+# have had there, as February 2026's release numbered that table 17 under the
+# same header
+build_error = "sheet 17 is titled Table 17: Cohorts of long-term non-EU+ nationals who arrived in the UK between YE June 2024 and YE June 2025 on study-dependant visas"
+
+# The built key
+
+[[variants]]
+name = "every_proportion_in_per_cent"
+key = "all"
+# Every share written in per cent, as 22 for 0.22
+caught_by = [
+    { validator = "minimum", column_name = "proportions" },
+    { validator = "maximum", column_name = "proportions" },
+]

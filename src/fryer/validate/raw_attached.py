@@ -1,7 +1,9 @@
 from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.publications import file_fields
 from fryer.core.sheet_layout import layout_of
+from fryer.core.written_header import written_header
 from fryer.core.zip_members import members_of, positional_names
 from fryer.validate.raw_checks import (
     RawFieldCount,
@@ -70,6 +72,20 @@ def _file(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidato
     )
 
 
+def _publication(
+    *, source: Source, key: Key, table: Table | None
+) -> tuple[RawValidator, ...]:
+    del source
+    if table is None:
+        return ()
+    # Read as http_file's is, a field for each declared column the key's file
+    # has, but for those the build adds from its key
+    return (
+        RawNotHtml(),
+        RawFieldCount(fields=len(file_fields(table=table, key=key))),
+    )
+
+
 def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:
     # Whatever reads it, a zip is judged whole, by the members its key names
     members = members_of(source=source, key=key)
@@ -79,7 +95,25 @@ def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator
     # The config-driven build reads each member by its header row, or by
     # position as the declared columns where it has none
     fields = None if table.header_row else len(positional_names(table=table, key=key))
-    return (*whole, RawZipFieldCount(members=members, fields=fields))
+    return (*whole, RawZipFieldCount(members=members, fields=fields, header=None))
+
+
+def _unquoted_header_zip(
+    *, source: Source, key: Key, table: Table | None
+) -> tuple[RawValidator, ...]:
+    # Judged whole as any zip is
+    whole = _zip(source=source, key=key, table=None)
+    if table is None:
+        return whole
+    # The build checks each member's first line as written against the
+    # declared names joined by commas, then reads its rows by position as them
+    names = positional_names(table=table, key=key)
+    counted = RawZipFieldCount(
+        members=members_of(source=source, key=key),
+        fields=len(names),
+        header=written_header(names=names),
+    )
+    return (*whole, counted)
 
 
 def _series(
@@ -132,4 +166,6 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.ONS_DATASET: _workbook,
     # The workbook a page attaches, read as http_spreadsheet's is
     FetchPattern.GOVUK_SPREADSHEET: _workbook,
+    FetchPattern.UNQUOTED_HEADER_ZIP: _unquoted_header_zip,
+    FetchPattern.HTTP_PUBLICATIONS: _publication,
 }
