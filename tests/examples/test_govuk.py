@@ -11,11 +11,13 @@ from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
+    AFTER_PERIODS,
     HEADER,
     KEYLESS_ROWS,
     PERIOD,
     SHEET,
     VALUE,
+    after_periods_of,
     cell_at,
     layout_of,
     period_columns_of,
@@ -107,7 +109,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
+def test_the_fifty_one_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "defra.bat_populations",
@@ -128,15 +130,21 @@ def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
         "dft.concessionary_bus_journeys_by_local_authority",
         "dft.local_a_road_speeds_by_local_authority",
         "dft.local_bus_fares_index_quarterly",
+        "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_units_by_quarter",
         "dft.port_freight_by_port_route_and_cargo",
         "dft.public_ev_chargers_by_region",
         "dft.public_ev_charging_devices_by_local_authority",
         "dft.terminal_passengers_by_airport",
         "home_office.actions_against_sponsors",
+        "home_office.asylum_age_assessments",
         "home_office.asylum_claims",
         "home_office.asylum_claims_by_prior_route",
+        "home_office.asylum_grants_by_type",
         "home_office.asylum_initial_decisions",
+        "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
+        "home_office.british_citizenship_refusals_by_reason",
         "home_office.citizenship_applications",
         "home_office.citizenship_grants",
         "home_office.sponsor_licence_applications",
@@ -149,6 +157,7 @@ def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.fire_response_times",
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_housing_supply_by_component",
         "mhclg.planning_quality_county_decisions",
         "mhclg.planning_quality_major_decisions",
         "mhclg.planning_quality_non_major_decisions",
@@ -315,6 +324,8 @@ FAKE_NAMED = {
     "dft.bus_journeys_by_local_authority": ("area_name",),
     "dft.concessionary_bus_journeys_by_local_authority": ("area_name",),
     "dft.local_a_road_speeds_by_local_authority": ("area_name",),
+    "dft.major_port_tonnage_by_quarter": ("port",),
+    "dft.major_port_units_by_quarter": ("port",),
     "dft.port_freight_by_port_route_and_cargo": ("port",),
     "dft.public_ev_chargers_by_region": ("area_name",),
     "dft.public_ev_charging_devices_by_local_authority": ("area_name",),
@@ -353,6 +364,13 @@ WIDE = [
     for asset in WORKBOOKS
     if period_columns_of(source=declared_source(asset=asset))
 ]
+# The wide tables whose last period is followed by columns that are no period,
+# each known by how it starts, which 16.2i takes up, and those of them that
+# are the Home Office's summary tables, whose years are followed alike
+ENDED = [
+    asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
+]
+SUMMARIES = [asset for asset in ENDED if asset.startswith("home_office.")]
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [
@@ -545,9 +563,11 @@ def _rows_written(*, text: str, at: int) -> int:
     return int(tag.partition(ODS_REPEATED)[2].partition('"')[0])
 
 
-def _last_number_of_first_row(
-    *, raw: Path, asset: str, form: WorkbookFormat
+def _number_of_first_row(
+    *, raw: Path, asset: str, form: WorkbookFormat, last: bool
 ) -> Written:
+    # Its last number, or its first, a period's in a table whose last period
+    # is followed by columns that are no period
     params = declared_source(asset=asset).params
     header = cell_at(reference=str(params[HEADER]))
     if form == WorkbookFormat.XLSX:
@@ -568,29 +588,50 @@ def _last_number_of_first_row(
             counted += _rows_written(text=text, at=row)
         opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
     # One row to a line
-    start = text.rindex(opening, row, text.index(row_end, row)) + len(opening)
+    end = text.index(row_end, row)
+    found = text.rindex(opening, row, end) if last else text.index(opening, row, end)
+    start = found + len(opening)
     return Written(part=part, start=start, end=text.index(closing, start))
 
 
-@pytest.mark.parametrize("asset", WORKBOOKS)
-def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
-    tmp_path: Path, asset: str
-) -> None:
+def _changed(*, asset: str, into: Path, last: bool) -> Path:
+    # A copy of the fixture with one number of its first row one more
     raw = fixtures(asset=asset)["all"]
-    changed = tmp_path / raw.name
+    changed = into / raw.name
     shutil.copytree(raw, changed)
-    number = _last_number_of_first_row(
-        raw=changed, asset=asset, form=_format_of(raw=raw, into=tmp_path)
+    number = _number_of_first_row(
+        raw=changed, asset=asset, form=_format_of(raw=raw, into=into), last=last
     )
     text = number.part.read_text(encoding="utf-8")
     value = str(float(text[number.start : number.end]) + 1)
     number.part.write_text(
         text[: number.start] + value + text[number.end :], encoding="utf-8"
     )
+    return changed
+
+
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
+    tmp_path: Path, asset: str
+) -> None:
+    changed = _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
     assert content != read_golden(asset=asset).content[KEY]
+
+
+@pytest.mark.parametrize("asset", ENDED)
+def test_a_change_to_a_column_after_the_periods_leaves_the_hash_as_it_is(
+    tmp_path: Path, asset: str
+) -> None:
+    # The first row's last number, in the last column after its periods,
+    # which is left out
+    changed = _changed(asset=asset, into=tmp_path, last=True)
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert content == read_golden(asset=asset).content[KEY]
 
 
 # MHCLG's tables of an authority, each naming it and giving its code
@@ -681,24 +722,82 @@ WIDE_PAIRS = [
         "mhclg.vacant_dwellings_by_local_authority",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
     ),
+    ("dft.major_port_tonnage_by_quarter", "dft.major_port_units_by_quarter"),
 ]
 
 
-def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_nineteen_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dft.bus_journeys_by_local_authority",
         "dft.concessionary_bus_journeys_by_local_authority",
         "dft.local_a_road_speeds_by_local_authority",
+        "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_units_by_quarter",
         "dft.public_ev_charging_devices_by_local_authority",
         "dft.terminal_passengers_by_airport",
+        "home_office.asylum_age_assessments",
+        "home_office.asylum_grants_by_type",
+        "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
+        "home_office.british_citizenship_refusals_by_reason",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_housing_supply_by_component",
         "mhclg.vacant_dwellings_by_local_authority",
     ]
+
+
+def test_the_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
+    assert ENDED == [
+        "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_units_by_quarter",
+        "home_office.asylum_age_assessments",
+        "home_office.asylum_grants_by_type",
+        "home_office.british_citizenship_by_route",
+        "home_office.british_citizenship_refusals_by_reason",
+        "mhclg.net_housing_supply_by_component",
+    ]
+
+
+@pytest.mark.parametrize("asset", ENDED)
+def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each start a header cell's, so the example reads each column it leaves
+    # out, as the real sheet gives it
+    source = declared_source(asset=asset)
+    starts = after_periods_of(source=source)
+    assert starts is not None
+    header = read_sheet_table(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect_schema()
+
+    for start in starts:
+        assert any(name.startswith(start) for name in header), start
+
+
+def test_each_home_office_summary_table_ends_its_years_alike() -> None:
+    # Each a calendar year, followed by the years ending in the latest
+    # quarter and the change between them, a copy in each declaration, as a
+    # declaration cannot leave its params to another; so a change to one is
+    # made to the others
+    sources = [declared_source(asset=asset) for asset in SUMMARIES]
+    tables = [declared_table(asset=asset) for asset in SUMMARIES]
+
+    assert SUMMARIES == [
+        "home_office.asylum_age_assessments",
+        "home_office.asylum_grants_by_type",
+        "home_office.british_citizenship_by_route",
+        "home_office.british_citizenship_refusals_by_reason",
+    ]
+    for source, table in zip(sources, tables, strict=True):
+        assert source.params[AFTER_PERIODS] == sources[0].params[AFTER_PERIODS]
+        assert table.columns[PERIOD] == tables[0].columns[PERIOD]
+        assert table.primary_key == ("measure", PERIOD)
 
 
 @pytest.mark.parametrize("asset", WIDE)

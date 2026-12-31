@@ -10,6 +10,7 @@ from fryer.core.sheet_layout import (
     Cell,
     LayoutError,
     SheetLayout,
+    after_periods_of,
     cell_at,
     column_letters,
     keyless_rows_of,
@@ -17,7 +18,7 @@ from fryer.core.sheet_layout import (
     period_cells_of,
     period_columns_of,
 )
-from tests.core.declarations import KEYLESS
+from tests.core.declarations import AFTER, KEYLESS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -308,4 +309,90 @@ def test_a_count_of_rows_with_no_key_that_is_no_whole_number_is_refused(
     assert (
         "params.keyless_rows is how many rows of the table have an empty cell in"
         " their key and carry nothing, each passed over: a whole number, from 1"
+    ) in str(raised.value)
+
+
+# A table of period columns, as a source that says how the columns after its
+# periods start gives
+WIDE = {"sheet": "Table_2", "header": "A3", "period_columns": True}
+
+
+def test_a_source_says_how_each_column_after_its_periods_starts() -> None:
+    said = _source(params={**WIDE, "after_periods": AFTER})
+    unsaid = _source(params=WIDE)
+
+    assert after_periods_of(source=said) == ("Change", "Percentage change")
+    # Every header cell but the id columns a period, as before, when the
+    # source says none
+    assert after_periods_of(source=unsaid) is None
+
+
+def test_each_start_is_read_as_one_line_as_a_header_cell_is() -> None:
+    # So a start is declared as the header cell reads
+    source = _source(
+        params={**WIDE, "after_periods": " Year  ending ;Change in\nthe latest year"}
+    )
+
+    assert after_periods_of(source=source) == (
+        "Year ending",
+        "Change in the latest year",
+    )
+
+
+@pytest.mark.parametrize("starts", ["", 1, True])
+def test_starts_that_are_no_text_are_refused(*, starts: str | int | bool) -> None:
+    source = _source(params={**WIDE, "after_periods": starts})
+
+    with pytest.raises(LayoutError) as raised:
+        after_periods_of(source=source)
+
+    assert (
+        "params.after_periods is text: how each column after the periods starts,"
+        " the starts parted by ;"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "starts",
+    [
+        pytest.param("Change;", id="last"),
+        pytest.param("; Change", id="first"),
+        pytest.param("Change;  ;Percentage change", id="spaces alone"),
+    ],
+)
+def test_an_empty_start_is_refused(starts: str) -> None:
+    # Which every header cell starts with, so every one would be left out
+    source = _source(params={**WIDE, "after_periods": starts})
+
+    with pytest.raises(LayoutError) as raised:
+        after_periods_of(source=source)
+
+    assert (
+        "params.after_periods is how each column after the periods starts, the"
+        " starts parted by ;, and none of them empty, which every header cell"
+        f" starts with: {starts}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [
+        pytest.param({}, id="not given"),
+        pytest.param({"period_columns": False}, id="false"),
+    ],
+)
+def test_starts_of_columns_after_periods_that_are_not_columns_are_refused(
+    periods: dict[str, bool],
+) -> None:
+    # Nothing else ends a table's periods, so they would be left unread
+    source = _source(
+        params={"sheet": "Table_2", "header": "A3", **periods, "after_periods": AFTER}
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        after_periods_of(source=source)
+
+    assert (
+        "params.after_periods says where the periods of a table of period columns"
+        " end, so is given only beside params.period_columns = true"
     ) in str(raised.value)

@@ -39,6 +39,14 @@ YEARS = (
 )
 NOTES = Column(header="Notes", cells=("[note 1]", None, "[note 2]"))
 COLUMNS = (CODES, NAMES, *YEARS, NOTES)
+# The columns a release may give after the last year, which are no period:
+# the change in the latest year and its percentage, each headed by the years
+# it spans, so renamed as the year moves on
+CHANGE = Column(header="Change 2016 to 2017 [r]", cells=(50, "[x]", "[x]"))
+PERCENTAGE = Column(
+    header="Percentage change 2016 to 2017 (%)", cells=(0.04, "[x]", "[x]")
+)
+AFTER_YEARS = (CHANGE, PERCENTAGE)
 # The table as the reader gives it, a row for each area and year with a
 # value or a marker, and none for the empty cell, each as text
 FIRST = {"Area code": "E99000001", "Area name": "Fixtureland", "Notes": "[note 1]"}

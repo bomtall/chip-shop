@@ -1,0 +1,34 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_measure_added"
+key = "all"
+# Irish citizen registrations, a measure the table has not had
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "the_percentage_change_headed_otherwise"
+key = "all"
+# % change in the latest year, as Asy_09a to Asy_09c head it, after the
+# change, so neither read as a period nor passed over
+build_error = "the table's header has % change in the latest year after Year ending September 2025, the first column after its periods, and it starts as none of params.after_periods says a column after them does"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of people, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]

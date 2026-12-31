@@ -1,0 +1,73 @@
+name = "home_office.asylum_grants_by_type"
+description = "People granted protection or another form of leave at their asylum claim's initial decision each year since 2010, by the type of grant, refugee permission, temporary refugee permission, humanitarian protection, discretionary leave, leave as an unaccompanied child and other grants, and in all, with the people arriving on a resettlement scheme and the total of both, in the United Kingdom, from the Home Office's immigration system statistics, its asylum summary table Asy_02a; one key holding the calendar years as last revised, the years ending in the latest quarter and the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as asylum-summary-sep-2026-tables.ods,
+# so the file is found by its name's start and end, which no other file the
+# page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Asy_02a holds the table under its title and four lines
+# of links, its key and its source, a row a type of grant and a column a
+# calendar year, which each February's release adds one to, so a release that
+# adds a line moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "asylum-summary-"
+filename_suffix = ".ods"
+sheet = "Asy_02a"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, then the change
+# between them and its percentage, which each quarter renames, and which
+# December's release, whose latest year is a calendar year, may give without
+# the years ending in it; each is left out, and a column after them that
+# starts otherwise fails the build
+after_periods = "Year ending; Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The initial decisions by quarter are
+# home_office.asylum_initial_decisions, from Asy_D02, and the age assessments
+# home_office.asylum_age_assessments, from Asy_05; the workbook's other summary
+# tables are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each measure and year
+header_row = true
+primary_key = ["measure", "period"]
+
+# What the row counts, its header cell Date of initial decision, as the years
+# are the columns, kept in lower case, so a type added fails the build: the
+# grants at an initial decision, in all and by type, which an appeal may add
+# to, as note 11 says, UASC Leave being an unaccompanied child's, since April
+# 2013, as note 26 says, and other grants those on family and private life,
+# outside the rules, Calais leave and exceptional leave, as note 27 says; the
+# arrivals on resettlement schemes; and the total of both
+[table.columns.measure]
+dtype = "str"
+source_name = "Date of initial decision"
+map = { "Asylum-related grants" = "asylum-related grants", "Refugee Permission" = "refugee permission", "Temporary Refugee Permission" = "temporary refugee permission", "Humanitarian Protection" = "humanitarian protection", "Discretionary Leave" = "discretionary leave", "UASC Leave" = "uasc leave", "Other Grants" = "other grants", "Resettlement arrivals" = "resettlement arrivals", "Total" = "total" }
+
+# The calendar year of the decision, or of the arrival
+[table.columns.period]
+dtype = "i64"
+
+# People, z where a type of grant did not apply, as temporary refugee
+# permission but in 2022 and 2023. A year's grants and arrivals have been up to
+# about 65,800, in 2023, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z"]
+bounds = { maximum = [20_000, 1_000_000] }

@@ -1,0 +1,79 @@
+name = "dft.major_port_units_by_quarter"
+description = "The units of freight handled at each major port of the United Kingdom each quarter since 2009, containers and roll-on roll-off units, with vehicles that carry no freight, as passenger and trade vehicles, inwards and outwards together, in thousands of units, with the ports since closed and the total of them all, from the Department for Transport's port freight statistics, its table PORT0502, the latest year provisional; one key holding the whole series as last revised, the four-quarter totals and the changes in them left out."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end,
+# which port0503.ods and the page's other tables do not have
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/port-and-domestic-waterborne-freight-statistics-port"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/port-and-domestic-waterborne-freight-statistics-port"
+
+# The workbook's sheet Units_(Both_Directions) holds the table under its
+# title and five lines of notes, a row a port and a column a quarter, which
+# each quarter's release adds one to, so a release that adds a note moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "port0502"
+filename_suffix = ".ods"
+sheet = "Units_(Both_Directions)"
+header = "A7"
+period_columns = true
+# The last quarter is followed, with no blank column between, by the change
+# from the same quarter a year before, the totals of the four quarters to it
+# and to that quarter, and the change between them, each a formula of the
+# quarters and renamed each quarter, as Four quarter total to Q3 2026 (B);
+# each is left out, and a column after them that starts otherwise fails the
+# build
+after_periods = "Percentage change; Four quarter total"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The tonnage handled
+# is dft.major_port_tonnage_by_quarter, from the sheet
+# Tonnage_(Both_Directions); the tonnage and units inwards and outwards apart,
+# on the workbook's other four sheets, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each port and quarter
+header_row = true
+primary_key = ["port", "period"]
+
+# As written, a port since closed marked with its note, as Fleetwood [Note 2],
+# which ceased in 2010, and Stranraer [Note 3], whose traffic moved to Loch
+# Ryan in November 2011, and the total, Total at all major ports. Its notes are
+# part of the key, so a port given a note is a new port from that release, its
+# series split, and no check fails; mapping every name would make such a
+# change fail the build, at the cost of listing every port
+[table.columns.port]
+dtype = "str"
+source_name = "Major Port"
+
+# The calendar year and its quarter, as each column is headed, the latest
+# year's note that it is provisional left out: 2026 Q3, kept as text, as the
+# other quarterly tables keep theirs. Text, as no dtype reads a quarter, so no
+# cast checks a header: a column after the quarters that does not start as
+# those after them do fails the build, but one before them is read as a
+# period, caught by the value's minimum where a figure falls
+[table.columns.period]
+dtype = "str"
+
+# Thousands of units, as the sheet says, most written to three decimal places
+# and a few in full. Each is hashed to 15 significant digits, every digit a
+# double holds for certain, so it is kept as written. None is below 0, a port
+# that handles no units, as Boston, or a closed one, being 0, so a column of
+# changes with a fall among them is caught; the total has been up to about 6.9
+# million units a quarter, in 2016 Q3, so a file in units, or in millions, is
+# caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [2_000, 100_000] }
