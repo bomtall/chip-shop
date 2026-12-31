@@ -63,10 +63,10 @@ dtype = "date"
 kind = "event_date"
 time_format = "%d/%m/%Y"
 
-# Dwellings, [x] for a year an area was not one, before it was formed or after
-# it was merged into another, and [z] where none applies, as the cover says,
-# though no figure is so written now; three of them fractions, Dacorum's
-# estimate for 2012 and the sums of its region and of England. Each is hashed
+# Dwellings, three of them fractions, Dacorum's estimate for 2012 and the sums
+# of its region and of England; [x] for a year an area was not one, before it
+# was formed or after it was merged into another, and [z] where none applies,
+# as the cover says, though no figure is so written now. Each is hashed
 # to 15 significant digits, every digit a double holds for certain, so it is
 # kept as written. England has had up to about 333,000, in 2026, so a file in
 # thousands is caught
