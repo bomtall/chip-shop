@@ -169,7 +169,7 @@ Independent of phases 2 to 9. Needs only phase 1.
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ☐ | 10.1 | One command to boot a throwaway VM and run a trivial playbook in it; the Machine CI job | The VM boots and the job passes locally and in CI |
+| ◐ | 10.1 | One command to boot a throwaway VM and run a trivial playbook in it; the Machine CI job | The VM boots and the job passes locally and in CI |
 | ☐ | 10.2 | `bootstrap.sh`, the playbook skeleton, the machine config schema | A second run reports zero changes |
 | ☐ | 10.3 | Packages and hardening | Password and root login are refused in the VM |
 | ☐ | 10.4 | The data disk | The second virtual disk is mounted; a disk needing formatting is refused |
