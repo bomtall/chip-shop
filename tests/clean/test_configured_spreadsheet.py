@@ -19,6 +19,8 @@ from tests.core.declarations import (
     KEYLESS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    UNIT,
+    UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
 
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
+UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
 BUILT = pl.DataFrame(
     {
         "site": ["Fixtureland Museum", "Fixture-on-Sea Gallery", "Fixtureland Museum"],
@@ -284,6 +287,60 @@ def test_a_period_whose_header_gives_notes_is_built_without_them(
     data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
 
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "declared",
+    [pytest.param(WIDE, id="no unit said"), pytest.param(UNITS, id="its unit said")],
+)
+def test_a_period_whose_header_gives_its_unit_is_built_without_it(
+    tmp_path: Path, form: WorkbookFormat, declared: Declaration
+) -> None:
+    # So its years are cast as declared, as a release that writes the unit, or
+    # not, builds as the one before it, whether or not the source says it
+    units = (f"2015 ({UNIT})", f"2016({UNIT}) [r]", "2017")
+    years = tuple(
+        Column(header=header, cells=year.cells)
+        for header, year in zip(units, YEARS, strict=True)
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_a_footnote_is_built_without_it(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says no unit, whatever stands in round brackets after a
+    # period is left out, as a footnote is
+    noted = ("2015", "2016(3)", "2017 (provisional)")
+    years = tuple(
+        Column(header=header, cells=year.cells)
+        for header, year in zip(noted, YEARS, strict=True)
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As its figures would mean something else
+    other = f"2017 (thousand {UNIT})"
+    years = (*YEARS[:2], Column(header=other, cells=YEARS[2].cells))
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert (
+        f"the table's header has a period {other} in thousand {UNIT}, where the"
+        f" source says its figures are in {UNIT}"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)

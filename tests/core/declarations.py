@@ -202,6 +202,12 @@ dtype = "i64"
 dtype = "i64"
 nulls = ["[x]", "[c]", "[z]", ".."]
 """
+# WIDE_SPREADSHEET's table, its source saying the unit its figures are in,
+# which each year's header cell may give in round brackets after the year
+UNIT = "dwellings"
+UNIT_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n", f'period_columns = true\nperiod_unit = "{UNIT}"\n', 1
+)
 # A table of a row a month on a sheet named by its number, known by how its
 # title reads, as the ONS publishes many: each recent month's cell gives a
 # note after it, as Aug 2026 [r], and June and July are written in full

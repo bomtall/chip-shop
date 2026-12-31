@@ -35,6 +35,8 @@ from tests.core.declarations import (
     NEWEST,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    UNIT,
+    UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     derived,
     newest,
@@ -1411,6 +1413,53 @@ def test_a_table_of_period_columns_loads(tmp_path: Path) -> None:
 
     assert declaration.source is not None
     assert declaration.source.params["period_columns"] is True
+
+
+def test_a_table_of_period_columns_whose_source_says_their_unit_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=UNIT_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_unit"] == UNIT
+
+
+UNIT_PARAM = f'period_unit = "{UNIT}"\n'
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            UNIT_PARAM,
+            "period_unit = 1\n",
+            "source.params: params.period_unit is text: the unit the table's figures"
+            " are in",
+            id="no text",
+        ),
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.period_unit is the unit each period's header cell"
+            " gives after it, which a table of period columns alone has, so a"
+            " source gives it only with params.period_columns",
+            id="no period columns",
+        ),
+    ],
+)
+def test_a_unit_is_given_as_text_for_a_table_of_period_columns(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a unit is not left unread
+    assert old in UNIT_SPREADSHEET
+    text = UNIT_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
 
 
 # The period and the value as WIDE_SPREADSHEET declares them, each read by its

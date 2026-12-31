@@ -10,6 +10,7 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_unit_of,
 )
 
 if TYPE_CHECKING:
@@ -23,7 +24,8 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
     # source names read as text by its header, each cell of a column of
     # periods as the period it names where its source says, as a row for each
-    # id and period where its source says its periods are columns, less the
+    # id and period where its source says its periods are columns, each
+    # period's header in the unit its source says, if it says, less the
     # rows that name no key and carry nothing where its source counts them,
     # then cleaned as its columns declare. One module, as for a file of rows,
     # so the code hash follows the reader as well as the cleaning
@@ -32,7 +34,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     if periods is not None:
         read = period_cells(table=table, raw=read, column=periods)
     if period_columns_of(source=raw.source):
-        read = period_rows(table=table, raw=read)
+        read = period_rows(
+            table=table, raw=read, unit=period_unit_of(source=raw.source)
+        )
     keyless = keyless_rows_of(source=raw.source)
     if keyless is not None:
         read = keyless_rows(table=table, raw=read, count=keyless)

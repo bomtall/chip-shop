@@ -93,14 +93,22 @@ def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
 
 
 def test_a_table_of_period_columns_is_read_beside_where_the_table_is() -> None:
-    # Which the build reads, to read the table long, and the fetch passes over
-    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": True}
+    # Which the build reads, to read the table long, and the fetch passes over,
+    # with the unit its periods' header cells give, where the source says
+    params = {
+        **PARAMS,
+        "sheet": "Table_1",
+        "header": "A5",
+        "period_columns": True,
+        "period_unit": "£ million",
+    }
 
     wanted = wanted_of(
         source=_source(fetch="ons_dataset", params=params), model=WantedTable
     )
 
     assert (wanted.sheet, wanted.period_columns) == ("Table_1", True)
+    assert wanted.period_unit == "£ million"
 
 
 def test_period_columns_that_are_no_flag_are_refused() -> None:
@@ -111,8 +119,9 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.period_columns, params.title, params.footer,"
-        " params.period_cells and params.keyless_rows, which may be left out"
+        "and no others but params.period_columns, params.period_unit,"
+        " params.title, params.footer, params.period_cells and"
+        " params.keyless_rows, which may be left out"
     ) in message
     assert "whether its periods are columns, true or false" in message
 
@@ -184,8 +193,9 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.period_columns, params.title, params.footer,"
-            " params.period_cells and params.keyless_rows, which may be left out: ",
+            " params.period_columns, params.period_unit, params.title,"
+            " params.footer, params.period_cells and params.keyless_rows, which"
+            " may be left out: ",
             id="a file's table",
         ),
     ],

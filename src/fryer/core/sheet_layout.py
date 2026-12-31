@@ -21,6 +21,11 @@ PERIOD_COLUMNS = "period_columns"
 PERIOD = "period"
 VALUE = "value"
 ADDED = (PERIOD, VALUE)
+# And, for such a table, the unit its figures are in, which each period's
+# header cell may give in round brackets after the period, as 2016 (£ million)
+# does, so a release that heads a period in another unit, whose figures would
+# mean something else, fails the build
+PERIOD_UNIT = "period_unit"
 # And, for a table whose totals a blank row parts from its rows, the number of
 # the row its rows start in: the rows between its header and that row are its
 # totals, then the blank row. Right below the header when not given
@@ -170,6 +175,17 @@ def period_columns_of(*, source: Source) -> bool:
         )
         raise LayoutError(msg)
     return periods
+
+
+def period_unit_of(*, source: Source) -> str | None:
+    # None when not given, so what stands in round brackets after a period is
+    # left out whatever it is, as a footnote, 2020(3), is
+    return _text_of(
+        source=source,
+        name=PERIOD_UNIT,
+        says="the unit the table's figures are in, as each period's header cell"
+        " gives it in round brackets after the period",
+    )
 
 
 def period_cells_of(*, source: Source) -> str | None:

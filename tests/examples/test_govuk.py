@@ -107,10 +107,12 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
+def test_the_forty_six_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "defra.bat_populations",
+        "defra.farm_holdings_by_region",
+        "defra.farmed_area_by_region",
         "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
@@ -311,6 +313,8 @@ ODS_REPEATED = 'table:number-rows-repeated="'
 # that names a place, every one invented
 FAKE_NAMED = {
     "dcms.museum_and_gallery_visits_monthly": ("museum", "museum_group"),
+    "defra.farm_holdings_by_region": ("region",),
+    "defra.farmed_area_by_region": ("region",),
     "defra.wild_bird_populations": ("group",),
     "dft.bus_journeys_by_local_authority": ("area_name",),
     "dft.concessionary_bus_journeys_by_local_authority": ("area_name",),
@@ -347,7 +351,7 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f takes up
+# 16.2f and 16.1k take up
 WIDE = [
     asset
     for asset in WORKBOOKS
@@ -684,9 +688,11 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_fourteen_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
+        "defra.farm_holdings_by_region",
+        "defra.farmed_area_by_region",
         "dft.bus_journeys_by_local_authority",
         "dft.concessionary_bus_journeys_by_local_authority",
         "dft.local_a_road_speeds_by_local_authority",
