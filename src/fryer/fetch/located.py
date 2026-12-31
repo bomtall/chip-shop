@@ -17,9 +17,12 @@ if TYPE_CHECKING:
 
 class Located(FrozenModel):
     # One key of a source and the url of its file, which a fetch fetches and a
-    # probe asks after
+    # probe asks after, and where the key was last fetched from, None if it
+    # never was, so a pattern that finds the newest file itself can refuse one
+    # older than readers have
     key: Key
     url: str
+    fetched: str | None
 
 
 def locate(
@@ -37,10 +40,11 @@ def locate(
     newest file its pages link to, has each where the listing said: where it
     says now, if this run listed the key, else where the key was last fetched
     from, as a key kept from what readers see may no longer be listed, or not
-    listed this run. Any other source needs its url.
+    listed this run. Any other source needs its url. Where the key was last
+    fetched from goes with it either way.
     """
     if source.url is not None:
-        return Located(key=key, url=key_url(url=source.url, key=key))
+        return Located(key=key, url=key_url(url=source.url, key=key), fetched=fetched)
     if not _listed(keys=keys):
         # A url dropped from a declaration fails, rather than the key quietly
         # going on from where the ledger says it was fetched
@@ -53,7 +57,7 @@ def locate(
             " and it has never been fetched"
         )
         raise FetchError(msg)
-    return Located(key=key, url=url)
+    return Located(key=key, url=url, fetched=fetched)
 
 
 def _listed(*, keys: Keys | None) -> bool:

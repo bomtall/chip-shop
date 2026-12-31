@@ -17,7 +17,7 @@
       "asset": "land_registry.price_paid",
       "key": "2024",
       "outcome": "matched",
-      "data_id": "b9bdf09fd387b1f0ad84b1320b43a24baf1dabe6fb7a9d2dfc75de20cece2388",
+      "data_id": "3fcaf55594d7a509202714d98b906e3aa33bee80779d7694242520ec27956734",
       "recorded": "b30749699303c9c573c3fa50c40c0a363119e3ea6e299b0bed30a5d3741d5c20",
       "changed": []
     },
@@ -25,7 +25,7 @@
       "asset": "land_registry.price_paid",
       "key": "2013",
       "outcome": "matched",
-      "data_id": "798760fab308a430d0b3cb5df398ec801ddd2c321eb2d11fe21f0511ffecd061",
+      "data_id": "2f9af0443602b65562fe5e20f0ea0483935d3dd52e3762f79dda97ef42527d37",
       "recorded": "1b4072760d364f35c6984140d793532b95b3aae95617675af0cd275628f4a465",
       "changed": []
     }

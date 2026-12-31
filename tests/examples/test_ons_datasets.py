@@ -106,6 +106,12 @@ LAYOUTS = {
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
     "ons.gas_system_average_price": REAL_TIME,
     "ons.house_price_annual_change": _numbered(cover=HPI, numbers=("3", "7"), read="3"),
+    "ons.house_price_annual_change_cash_and_mortgage": _numbered(
+        cover=HPI, numbers=("6",), read="6"
+    ),
+    "ons.house_price_annual_change_first_time_and_former_owner": _numbered(
+        cover=HPI, numbers=("4",), read="4"
+    ),
     "ons.house_price_annual_change_new_and_pre_owned": _numbered(
         cover=HPI, numbers=("5",), read="5"
     ),
@@ -239,6 +245,8 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
         "ons.house_price_annual_change",
+        "ons.house_price_annual_change_cash_and_mortgage",
+        "ons.house_price_annual_change_first_time_and_former_owner",
         "ons.house_price_annual_change_new_and_pre_owned",
         "ons.house_price_index",
         "ons.house_price_monthly_change",

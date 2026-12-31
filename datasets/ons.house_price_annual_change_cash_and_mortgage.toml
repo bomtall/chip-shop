@@ -1,0 +1,70 @@
+name = "ons.house_price_annual_change_cash_and_mortgage"
+description = "The change in per cent over the year to each month since January 2012 of the average price of a home bought in Great Britain, by cash buyers and by mortgage buyers, not seasonally adjusted, from the ONS's UK House Price Index monthly price statistics, its table 5b, from HM Land Registry's and Registers of Scotland's data; the months of 2012 have no figures, as the prices start in January 2012; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics, from HM Land Registry's, Registers of Scotland's and HM Revenue and Customs' data, licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# month's release is an edition of its own, named for its day, as
+# 16december2026, holding one file named for the dataset, with a number after
+# it in some, so the file is found by how its name starts and ends, in the
+# newest edition
+url = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/ukhousepriceindexmonthlypricestatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/inflationandpriceindices/datasets/ukhousepriceindexmonthlypricestatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "ukhousepriceindexmonthlypricestatistics"
+filename_suffix = ".xlsx"
+# Its table 5b, on sheet 6, of the changes over a year, a row a month, headed
+# in E5 below its sheet's title, two lines and its own title, beside table 5a,
+# its average prices, ons.house_prices_cash_and_mortgage. The workbook's
+# sheets are named by number, so the sheet is read only while its title starts
+# as this says, before its notes
+sheet = "6"
+title = "House price level (£s) & Annual house price percentage change by cash or mortgage buyer, Great Britain"
+header = "E5"
+# Each recent month's cell gives a note after it in square brackets, [r] where
+# the month is revised, [p] where it is provisional, or a note's number, as Sep
+# 2026 [note 5], June and July 2023 are written in full, and July 2025 is an
+# Excel date, its first day, 2025-07-01; each month is read less its note,
+# named as %b names it, and a date as the time_format writes it
+period_cells = "time_period"
+
+# One key, all, as the file holds the whole series, from January 2012, and each
+# release replaces it with one a month longer, as a new edition: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["time_period"]
+# Every month from the first to the last
+suites = ["monthly_series"]
+
+# The month, written as Jan 2012, and kept as its first day
+[table.columns.time_period]
+dtype = "date"
+kind = "event_date"
+source_name = "Time period"
+time_format = "%b %Y"
+
+# Each change in per cent, to one decimal place, and [x] for each month of
+# 2012, which has no price a year before. Mortgage buyers' have run from -2.7
+# to 13.8, so a file of prices, or of shares of one, is caught
+[table.columns.cash_buyer]
+dtype = "f64"
+source_name = "Cash buyer"
+digits = 15
+nulls = ["[x]"]
+
+[table.columns.mortgage_buyer]
+dtype = "f64"
+source_name = "Mortgage buyer"
+digits = 15
+nulls = ["[x]"]
+bounds = { minimum = [-50, 0], maximum = [1, 50] }
