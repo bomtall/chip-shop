@@ -26,8 +26,10 @@ period_columns = true
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
-# url, and the key is fetched and built again whole. The starts, and both by
-# funding stream, on the workbook's other sheets, and the page's tables by
+# url, and the key is fetched and built again whole. The completions by
+# funding stream, on sheet Live_Table_1000C, are read by
+# mhclg.affordable_homes_by_tenure_and_funding_stream; the starts, in all and
+# by funding stream, on the workbook's other sheets, and the page's tables by
 # local authority, are not read
 [keys]
 kind = "static"
