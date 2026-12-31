@@ -88,6 +88,89 @@ def test_a_year_is_read_less_the_notes_after_it() -> None:
     assert read == ["1990", "1994", "1995"]
 
 
+def test_a_month_written_as_a_date_is_written_as_its_time_format_writes_it() -> None:
+    # As the reader writes a date cell, so a table that writes a month or two
+    # as dates among months written as text reads by one time_format
+    read = _read(
+        text=PERIOD_SPREADSHEET,
+        column="month",
+        header="Time period",
+        cells=["Jun 2025", "2025-07-01", "2025-08-01", "Sep 2025 [r]"],
+    )
+
+    assert read == ["Jun 2025", "Jul 2025", "Aug 2025", "Sep 2025"]
+
+
+def test_a_month_written_as_a_date_is_written_by_the_declared_time_format() -> None:
+    read = _read(
+        text=CAPITALS_SPREADSHEET,
+        column="month",
+        header="Date",
+        cells=["2025 JUN", "2025-07-01"],
+    )
+
+    assert read == ["2025 Jun", "2025 Jul"]
+
+
+@pytest.mark.parametrize(
+    ("cell", "period"),
+    [
+        pytest.param("2025-07-15", "Jul 2025", id="the middle of a month"),
+        pytest.param("2025-07-31", "Jul 2025", id="the last day of a month"),
+        pytest.param("2025-08-02", "Aug 2025", id="the second day of a month"),
+    ],
+)
+def test_a_date_that_is_not_the_first_day_of_its_month_fails_the_build(
+    cell: str, period: str
+) -> None:
+    # It names a day, not the month it falls in
+    with pytest.raises(CleanError) as raised:
+        _read(
+            text=PERIOD_SPREADSHEET,
+            column="month",
+            header="Time period",
+            cells=["Jun 2025", cell],
+        )
+
+    assert (
+        f"column Time period has a date {cell}, which is not the first day of the"
+        f" period it falls in, {period}"
+    ) in str(raised.value)
+
+
+def test_a_date_is_written_at_midnight_where_the_time_format_gives_a_time() -> None:
+    # As the cast writes a date back, so it reads it as the same date
+    old = 'time_format = "%b %Y"\n'
+    assert old in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(old, 'time_format = "%Y-%m-%d %H:%M"\n', 1)
+
+    read = _read(text=text, column="month", header="Time period", cells=["2025-07-01"])
+
+    assert read == ["2025-07-01 00:00"]
+
+
+def test_a_date_in_a_column_of_no_dates_is_left_for_the_cast_to_refuse() -> None:
+    # A column of years is cast as integers, which a date is not
+    read = _read(
+        text=YEARLY_SPREADSHEET,
+        column="year",
+        header="Year",
+        cells=["2024", "2025-01-01"],
+    )
+
+    assert read == ["2024", "2025-01-01"]
+
+
+def test_a_date_in_a_column_of_iso_dates_is_left_as_its_cast_reads_it() -> None:
+    old = 'time_format = "%b %Y"\n'
+    assert old in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(old, "", 1)
+
+    read = _read(text=text, column="month", header="Time period", cells=["2025-07-15"])
+
+    assert read == ["2025-07-15"]
+
+
 @pytest.mark.parametrize(
     "cell",
     [
@@ -96,6 +179,8 @@ def test_a_year_is_read_less_the_notes_after_it() -> None:
         pytest.param("Sept 2023", id="no month's name"),
         pytest.param("Mar-2020", id="a month joined to its year"),
         pytest.param("2023  June", id="two spaces"),
+        pytest.param("20250701", id="a date written otherwise than the reader writes"),
+        pytest.param("2025-07-01T00:00:00", id="a date and time"),
     ],
 )
 def test_any_other_text_is_left_for_the_cast_to_read_or_refuse(cell: str) -> None:
