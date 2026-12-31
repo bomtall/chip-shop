@@ -1,0 +1,67 @@
+name = "defra.farmed_area_by_region"
+description = "The total area farmed by commercial agricultural holdings in each region of England and in England at June each year since 2010, in hectares, from the Department for Environment, Food & Rural Affairs's structure of the agricultural industry in England and the UK at June, its results by region, total farmed area; England's alone in 2020, when no full census was run; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own,
+# under a name with the day of its release at its end, as
+# structure-england-june-regions-16apr26.ods, so the file is found by its
+# name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/structure-of-the-agricultural-industry-in-england-and-the-uk-at-june"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/structure-of-the-agricultural-industry-in-england-and-the-uk-at-june"
+
+# The workbook's sheet Total_farmed_area holds the table right below its title,
+# which gives its unit, hectares, in the cell beside it, a row a region and a
+# column a year, which each year's release adds one to, its 2020 headed
+# 2020(2), its footnote in round brackets after it, which is left out of the
+# year. Its data notes follow the rows with no blank row between, so the rows
+# end at the first. The total number of holdings, a sheet beside it, is read by
+# defra.farm_holdings_by_region; each year's sheet of holdings and areas by
+# farm size and type, and the page's other files, are not read
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "structure-england-june-regions-"
+filename_suffix = ".ods"
+sheet = "Total_farmed_area"
+header = "A2"
+footer = "Data notes:"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each region and year
+header_row = true
+primary_key = ["region", "period"]
+
+# The region, as written, as North West and Merseyside or South East (incl.
+# London), or England for the whole, so the rows overlap. Its header cell ends
+# with a space, which the reader leaves out
+[table.columns.region]
+dtype = "str"
+source_name = "England Region"
+
+# The year, at 1 June. 2020's footnote, (2), says no full census was run then,
+# so its regions' cells are empty, with no row, and England's is from a small
+# survey
+[table.columns.period]
+dtype = "i64"
+
+# Hectares farmed by commercial holdings, estimated, unrounded since 2011, as
+# 572366.2615409037, so each is hashed to 15 significant digits, every digit a
+# double holds for certain. England's, the largest, has run from 8.88 million
+# hectares, in 2024, to 9.21 million, in 2019, of its 13 million or so, so a
+# file in acres, or in thousands of hectares, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { maximum = [5_000_000, 13_000_000] }

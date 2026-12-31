@@ -11,14 +11,31 @@ from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
-from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
+from tests.clean.homes import (
+    AFTER_YEARS,
+    CHANGE,
+    CODES,
+    COLUMNS,
+    NAMES,
+    NOTES,
+    YEARS,
+    Column,
+    homes,
+)
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
+    AFTER_SPREADSHEET,
+    AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
+    COMMAS_SPREADSHEET,
+    HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    MARKED_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    SUBTOTALS_SPREADSHEET,
+    UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -31,6 +48,15 @@ if TYPE_CHECKING:
 
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
+UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
+# The homes' years, each headed with their unit, with no space before it, or
+# none, as a release may head them
+UNIT_YEARS = tuple(
+    Column(header=header, cells=year.cells)
+    for header, year in zip(
+        (f"2015 ({HOMES_UNIT})", f"2016({HOMES_UNIT}) [r]", "2017"), YEARS, strict=True
+    )
+)
 BUILT = pl.DataFrame(
     {
         "site": ["Fixtureland Museum", "Fixture-on-Sea Gallery", "Fixtureland Museum"],
@@ -67,9 +93,33 @@ HOMES = pl.DataFrame(
     },
 )
 
+# Rows of the homes' subtotals with no code, as many as SUBTOTALS_SPREADSHEET
+# counts, one leading the first two areas and one the third, each one's cells
+# by column, a figure, a marker or nothing
+SUBTOTAL_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
+    (None, None),
+    ("Synthetic towns", "Synthetic villages"),
+    (1200, None),
+    (1250, "[c]"),
+    (1955, "[z]"),
+    (None, "[note 2]"),
+)
+
 # Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
 # each carrying nothing, a count of 0 or none and no share
 NO_SITE: dict[str, Value] = {"B8": date(2024, 2, 1), "C8": 0, "B9": date(2024, 3, 1)}
+
+# The visits' counts and the homes' figures written as text, a comma between
+# their thousands, one of the homes marked revised, as GOV.UK's tables of
+# Defra's and DCMS's write some
+COMMAED: dict[str, Value] = {"C5": "1,200", "C7": "1,300"}
+TEXT_YEARS = (
+    Column(header=2015, cells=("1,200", "[x]", None)),
+    Column(header=2016, cells=("1,250 [r]", "..", "[c]")),
+    Column(header="2017", cells=("1,300", 655, "[z]")),
+)
+# Which of the homes' rows is marked so
+MARKED = [False, True, False, False, False, False, False, False]
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
@@ -86,7 +136,7 @@ TITLED: dict[str, Value] = {
 PRICES = (1200, 1250, "[x]", 1300)
 
 
-def _periods(*, header: str, cells: tuple[str, ...]) -> dict[str, Value]:
+def _periods(*, header: str, cells: tuple[Value, ...]) -> dict[str, Value]:
     rows: dict[str, Value] = {"A3": header, "B3": "Fixtureland"}
     for row, (period, price) in enumerate(zip(cells, PRICES, strict=True), start=4):
         rows[f"A{row}"] = period
@@ -287,6 +337,55 @@ def test_a_period_whose_header_gives_notes_is_built_without_them(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "declared",
+    [pytest.param(WIDE, id="no unit said"), pytest.param(UNITS, id="its unit said")],
+)
+def test_a_period_whose_header_gives_its_unit_is_built_without_it(
+    tmp_path: Path, form: WorkbookFormat, declared: Declaration
+) -> None:
+    # So its years are cast as declared, as a release that writes the unit, or
+    # not, builds as the one before it, whether or not the source says it
+    data = homes(form=form, columns=(CODES, NAMES, *UNIT_YEARS, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_a_footnote_is_built_without_it(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says no unit, whatever stands in round brackets after a
+    # period is left out, as a footnote is
+    noted = ("2015", "2016(3)", "2017 (provisional)")
+    years = tuple(
+        Column(header=header, cells=year.cells)
+        for header, year in zip(noted, YEARS, strict=True)
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As its figures would mean something else
+    other = f"2017 (thousand {HOMES_UNIT})"
+    years = (*YEARS[:2], Column(header=other, cells=YEARS[2].cells))
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert (
+        f"the table's header has a period {other} in thousand {HOMES_UNIT}, where the"
+        f" source says its figures are in {HOMES_UNIT}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_whitespace_at_the_ends_of_a_text_cell_is_left_out_of_a_table_of_periods(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -327,6 +426,54 @@ def test_a_period_column_added_gives_new_rows_not_a_failure(
         ("E99000002", 660),
         ("E99000003", 95),
     ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_after_the_periods_are_left_out_where_its_source_says(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The change in the latest year and its percentage, before the notes, so
+    # the table builds as it would without them
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, *AFTER_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(AFTER_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The percentage change's header gives (%) after it, which would fail as
+    # another unit than the source says were it read as a period, as it is
+    # where the source says no columns follow the years; left out first, the
+    # years, each headed in the unit or none, build as they would alone
+    data = homes(form=form, columns=(CODES, NAMES, *UNIT_YEARS, *AFTER_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(AFTER_UNIT_SPREADSHEET))
+    percentage = AFTER_YEARS[-1].header
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert f"the table's header has a period {percentage} in %, where" in str(
+        raised.value
+    )
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_column_after_the_periods_its_source_does_not_declare_is_a_period(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is, so it fails as a year
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, CHANGE, NOTES))
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert "conversion from `str` to `i64` failed in column 'period'" in str(
+        raised.value
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -372,6 +519,52 @@ def test_a_month_whose_cell_gives_notes_is_built_without_them(
 
     months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
     assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_month_written_as_a_date_among_months_written_as_text_is_built_as_one(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the House Price Index's tables 3b and 5b write July and August 2025,
+    # each a date cell of the month's first day, read by the same time_format
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 1), date(2025, 8, 1), "Sep 2025 [r]"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
+    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_month_written_as_a_date_that_is_not_its_first_day_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # A day, which no month of a row a month names
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 15), "Aug 2025", "Sep 2025"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+        )
+
+    assert (
+        "column Time period has a date 2025-07-15, which is not the first day of"
+        " the period it falls in, Jul 2025"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -465,3 +658,88 @@ def test_a_source_that_counts_no_rows_with_no_key_reads_every_row_as_before(
 
     assert built.height == BUILT.height + KEYLESS
     assert built["site"].null_count() == KEYLESS
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As MHCLG's live table 122 leads its districts of each kind with their
+    # sum: each row with no code passed over, as many as the source counts,
+    # whatever it carries, so only the areas are read as a row for each period
+    led = tuple(
+        Column(
+            header=column.header,
+            cells=(first, *column.cells[:2], second, *column.cells[2:]),
+        )
+        for column, (first, second) in zip(COLUMNS, SUBTOTAL_CELLS, strict=True)
+    )
+    declared = Declaration.model_validate(tomllib.loads(SUBTOTALS_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_figures_written_with_commas_are_built_as_the_numbers_they_are(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says a comma parts their thousands
+    data = visits(form=form, cells={**CELLS, **COMMAED}, merged=())
+    declared = Declaration.model_validate(tomllib.loads(COMMAS_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), BUILT)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_revised_figures_are_built_beside_a_flag_of_their_mark(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # One flag a row, on the row of the period whose cell is marked
+    data = homes(form=form, columns=(CODES, NAMES, *TEXT_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(MARKED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        HOMES.with_columns(marked_revised=pl.Series(MARKED, dtype=pl.Boolean)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "data", "failed"),
+    [
+        pytest.param(
+            DECLARED,
+            visits(form=FORMATS[0], cells={**CELLS, **COMMAED}, merged=()),
+            "conversion from `str` to `i64` failed in column 'visits'",
+            id="commas",
+        ),
+        pytest.param(
+            WIDE,
+            homes(
+                form=FORMATS[0],
+                columns=(
+                    CODES,
+                    NAMES,
+                    YEARS[0],
+                    Column(header=2016, cells=("1250 [r]", "..", "[c]")),
+                    YEARS[2],
+                    NOTES,
+                ),
+            ),
+            "conversion from `str` to `i64` failed in column 'value'",
+            id="a mark",
+        ),
+    ],
+)
+def test_figures_written_as_text_fail_the_build_where_the_source_does_not_say(
+    tmp_path: Path, declared: Declaration, data: bytes, failed: str
+) -> None:
+    # As before, so a table that never writes them fails where one appears
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert failed in str(raised.value)

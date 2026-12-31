@@ -18,7 +18,7 @@ build_error = "incomplete mapping specified for `replace_strict`"
 name = "a_year_headed_twice_once_with_a_note"
 key = "all"
 # 2004/05 headed 2005/06 [p], the year after it, provisional
-build_error = "the table's header names more than one period once their notes are left out: 2005/06"
+build_error = "the table's header names more than one period once their notes or units are left out: 2005/06"
 
 # The built key
 

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -7,20 +8,27 @@ from pydantic import ValidationError
 
 from fryer.core.declaration import Source
 from fryer.core.sheet_layout import (
+    FIGURE_COMMAS,
+    REVISION_MARKS,
     Cell,
     LayoutError,
     SheetLayout,
+    after_periods_of,
     cell_at,
     column_letters,
+    figure_commas_of,
     keyless_rows_of,
+    keyless_subtotals_of,
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_unit_of,
+    revision_marks_of,
 )
-from tests.core.declarations import KEYLESS
+from tests.core.declarations import AFTER, KEYLESS, SUBTOTALS
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 FETCH = {
     "fetch": "http_spreadsheet",
@@ -208,6 +216,61 @@ def test_whether_periods_are_columns_is_a_flag(periods: str | int) -> None:
     assert "params.period_columns is true or false" in str(raised.value)
 
 
+@dataclass(frozen=True, kw_only=True)
+class Written:
+    # A param by which a source says how its figures are written, what reads
+    # it, and what its refusal says it is for
+    param: str
+    read: Callable[..., bool]
+    says: str
+
+
+WRITTEN = [
+    pytest.param(
+        Written(
+            param=FIGURE_COMMAS,
+            read=figure_commas_of,
+            says="whether a comma parts the thousands of each of the table's figures",
+        ),
+        id="commas",
+    ),
+    pytest.param(
+        Written(
+            param=REVISION_MARKS,
+            read=revision_marks_of,
+            says="whether a period's cell may carry a revision's mark after its figure",
+        ),
+        id="marks",
+    ),
+]
+
+
+@pytest.mark.parametrize("written", WRITTEN)
+@pytest.mark.parametrize("flag", [False, True])
+def test_a_source_says_whether_its_figures_are_written_so(
+    written: Written, *, flag: bool
+) -> None:
+    given = _source(params={"sheet": "2", "header": "A6", written.param: flag})
+    # Read as written, as before, when the source does not say
+    not_given = _source(params={"sheet": "2", "header": "A6"})
+
+    assert written.read(source=given) is flag
+    assert written.read(source=not_given) is False
+
+
+@pytest.mark.parametrize("written", WRITTEN)
+@pytest.mark.parametrize("flag", ["true", 1])
+def test_how_figures_are_written_is_a_flag(written: Written, flag: str | int) -> None:
+    source = _source(params={"sheet": "2", "header": "A6", written.param: flag})
+
+    with pytest.raises(LayoutError) as raised:
+        written.read(source=source)
+
+    assert f"params.{written.param} is true or false: {written.says}" in str(
+        raised.value
+    )
+
+
 def test_a_layout_gives_the_title_and_the_footer_its_source_names() -> None:
     source = _source(
         params={"sheet": "11", "header": "A4", "title": TITLE, "footer": FOOTER}
@@ -251,6 +314,45 @@ def test_a_title_that_does_not_start_with_how_the_title_starts_is_refused(
     assert (
         "params.title starts with how the sheet's title starts, before any ...,"
         f" which tells a sheet given another table from it, not with a gap: {title}"
+    ) in str(raised.value)
+
+
+def test_a_source_says_the_unit_its_figures_are_in() -> None:
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    said = _source(params={**params, "period_unit": "£ million"})
+    unsaid = _source(params=params)
+
+    assert period_unit_of(source=said) == "£ million"
+    # What stands in round brackets after a period left out whatever it is,
+    # when the source says none
+    assert period_unit_of(source=unsaid) is None
+
+
+@pytest.mark.parametrize("unit", ["", 1, False])
+def test_a_unit_that_is_no_text_is_refused(*, unit: str | int | bool) -> None:
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    source = _source(params={**params, "period_unit": unit})
+
+    with pytest.raises(LayoutError) as raised:
+        period_unit_of(source=source)
+
+    assert "params.period_unit is text: the unit the table's figures are in" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("unit", [" £ million", "£ million ", " "])
+def test_a_unit_with_a_space_at_either_end_is_refused(*, unit: str) -> None:
+    # As a header's unit is read without them, so it would match no header
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    source = _source(params={**params, "period_unit": unit})
+
+    with pytest.raises(LayoutError) as raised:
+        period_unit_of(source=source)
+
+    assert (
+        "params.period_unit has no space at either end, as a unit a period's"
+        f" header gives is read without them: '{unit}'"
     ) in str(raised.value)
 
 
@@ -308,4 +410,125 @@ def test_a_count_of_rows_with_no_key_that_is_no_whole_number_is_refused(
     assert (
         "params.keyless_rows is how many rows of the table have an empty cell in"
         " their key and carry nothing, each passed over: a whole number, from 1"
+    ) in str(raised.value)
+
+
+def test_a_source_counts_the_subtotals_with_no_key() -> None:
+    counted = _source(
+        params={"sheet": "1", "header": "A3", "keyless_subtotals": SUBTOTALS}
+    )
+    uncounted = _source(params={"sheet": "1", "header": "A3"})
+
+    assert keyless_subtotals_of(source=counted) == SUBTOTALS
+    # Every row read, as before, when the source counts none
+    assert keyless_subtotals_of(source=uncounted) is None
+
+
+@pytest.mark.parametrize(
+    "count",
+    [
+        pytest.param(0, id="none"),
+        pytest.param("4", id="text"),
+        pytest.param(True, id="a flag"),
+    ],
+)
+def test_a_count_of_subtotals_with_no_key_that_is_no_whole_number_is_refused(
+    *, count: str | int | bool
+) -> None:
+    # As a count of rows that carry nothing is, by the same reading
+    source = _source(params={"sheet": "1", "header": "A3", "keyless_subtotals": count})
+
+    with pytest.raises(LayoutError) as raised:
+        keyless_subtotals_of(source=source)
+
+    assert (
+        "params.keyless_subtotals is how many rows of the table have an empty cell"
+        " in their key and are subtotals of others, each passed over: a whole"
+        " number, from 1"
+    ) in str(raised.value)
+
+
+# A table of period columns, as a source that says how the columns after its
+# periods start gives
+WIDE = {"sheet": "Table_2", "header": "A3", "period_columns": True}
+
+
+def test_a_source_says_how_each_column_after_its_periods_starts() -> None:
+    said = _source(params={**WIDE, "after_periods": AFTER})
+    unsaid = _source(params=WIDE)
+
+    assert after_periods_of(source=said) == ("Change", "Percentage change")
+    # Every header cell but the id columns a period, as before, when the
+    # source says none
+    assert after_periods_of(source=unsaid) is None
+
+
+def test_each_start_is_read_as_one_line_as_a_header_cell_is() -> None:
+    # So a start is declared as the header cell reads
+    source = _source(
+        params={**WIDE, "after_periods": " Year  ending ;Change in\nthe latest year"}
+    )
+
+    assert after_periods_of(source=source) == (
+        "Year ending",
+        "Change in the latest year",
+    )
+
+
+@pytest.mark.parametrize("starts", ["", 1, True])
+def test_starts_that_are_no_text_are_refused(*, starts: str | int | bool) -> None:
+    source = _source(params={**WIDE, "after_periods": starts})
+
+    with pytest.raises(LayoutError) as raised:
+        after_periods_of(source=source)
+
+    assert (
+        "params.after_periods is text: how each column after the periods starts,"
+        " the starts parted by ;"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "starts",
+    [
+        pytest.param("Change;", id="last"),
+        pytest.param("; Change", id="first"),
+        pytest.param("Change;  ;Percentage change", id="spaces alone"),
+    ],
+)
+def test_an_empty_start_is_refused(starts: str) -> None:
+    # Which every header cell starts with, so every one would be left out
+    source = _source(params={**WIDE, "after_periods": starts})
+
+    with pytest.raises(LayoutError) as raised:
+        after_periods_of(source=source)
+
+    assert (
+        "params.after_periods is how each column after the periods starts, the"
+        " starts parted by ;, and none of them empty, which every header cell"
+        f" starts with: {starts}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [
+        pytest.param({}, id="not given"),
+        pytest.param({"period_columns": False}, id="false"),
+    ],
+)
+def test_starts_of_columns_after_periods_that_are_not_columns_are_refused(
+    periods: dict[str, bool],
+) -> None:
+    # Nothing else ends a table's periods, so they would be left unread
+    source = _source(
+        params={"sheet": "Table_2", "header": "A3", **periods, "after_periods": AFTER}
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        after_periods_of(source=source)
+
+    assert (
+        "params.after_periods says where the periods of a table of period columns"
+        " end, so is given only beside params.period_columns = true"
     ) in str(raised.value)

@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 from pydantic import AfterValidator, Field, ValidationError
 
+from fryer.core.days import day_of
 from fryer.core.frozen import FrozenModel
 from fryer.fetch.errors import FetchError
 from fryer.fetch.json_pages import json_page, page_file
@@ -32,11 +33,7 @@ PROBED = 1
 
 def _day(value: str) -> str:
     # Read back exactly as written, so no other form of a day is taken for one
-    try:
-        day = date.fromisoformat(value)
-    except ValueError:
-        day = None
-    if day is None or day.isoformat() != value:
+    if day_of(text=value) is None:
         msg = f"{value!r} is not a day written as YYYY-MM-DD"
         raise ValueError(msg)
     return value

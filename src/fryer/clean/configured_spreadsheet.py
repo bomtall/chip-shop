@@ -1,15 +1,22 @@
 from typing import TYPE_CHECKING
 
-from fryer.clean.keyless_rows import keyless_rows
+from fryer.clean.after_periods import after_periods
+from fryer.clean.figure_cells import figure_cells
+from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
 from fryer.clean.period_cells import period_cells
 from fryer.clean.sheet_periods import period_rows
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.clean.table import clean_table
 from fryer.core.sheet_layout import (
+    after_periods_of,
+    figure_commas_of,
     keyless_rows_of,
+    keyless_subtotals_of,
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_unit_of,
+    revision_marks_of,
 )
 
 if TYPE_CHECKING:
@@ -21,18 +28,38 @@ if TYPE_CHECKING:
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
-    # source names read as text by its header, each cell of a column of
-    # periods as the period it names where its source says, as a row for each
-    # id and period where its source says its periods are columns, less the
-    # rows that name no key and carry nothing where its source counts them,
-    # then cleaned as its columns declare. One module, as for a file of rows,
-    # so the code hash follows the reader as well as the cleaning
+    # source names read as text by its header, less the subtotals that name
+    # no key where its source counts them, each cell of a column of periods as
+    # the period it names where its source says, as a row for each id and
+    # period where its source says its periods are columns, less the columns
+    # after them where its source says how they start, each period's header in
+    # the unit its source says, if it says, each figure written as text read
+    # less the commas between its thousands and the revision's mark after it
+    # where its source says it may have them, less the rows that name no key
+    # and carry nothing where its source counts them, then cleaned as its
+    # columns declare. One module, as for a file of rows, so the code hash
+    # follows the reader as well as the cleaning
     read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
+    period_columns = period_columns_of(source=raw.source)
+    subtotals = keyless_subtotals_of(source=raw.source)
+    if subtotals is not None:
+        read = keyless_subtotals(
+            table=table, raw=read, count=subtotals, period_columns=period_columns
+        )
     periods = period_cells_of(source=raw.source)
     if periods is not None:
         read = period_cells(table=table, raw=read, column=periods)
-    if period_columns_of(source=raw.source):
-        read = period_rows(table=table, raw=read)
+    if period_columns:
+        starts = after_periods_of(source=raw.source)
+        if starts is not None:
+            read = after_periods(table=table, raw=read, starts=starts)
+        read = period_rows(
+            table=table, raw=read, unit=period_unit_of(source=raw.source)
+        )
+    commas = figure_commas_of(source=raw.source)
+    marks = revision_marks_of(source=raw.source)
+    if commas or marks:
+        read = figure_cells(table=table, raw=read, commas=commas, marks=marks)
     keyless = keyless_rows_of(source=raw.source)
     if keyless is not None:
         read = keyless_rows(table=table, raw=read, count=keyless)

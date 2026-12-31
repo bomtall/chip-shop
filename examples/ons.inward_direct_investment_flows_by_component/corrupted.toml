@@ -1,0 +1,24 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_component_renamed"
+key = "all"
+# Its second component, the dividends, named otherwise, as a release that
+# renames a component would
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "every_figure_in_billions"
+key = "all"
+# Each figure a thousandth of the fixture's, its years still headed in
+# £ million, as a file in billions that did not say so would give them
+caught_by = [{ validator = "maximum", column_name = "value" }]

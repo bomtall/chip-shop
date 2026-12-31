@@ -202,6 +202,63 @@ dtype = "i64"
 dtype = "i64"
 nulls = ["[x]", "[c]", "[z]", ".."]
 """
+# WIDE_SPREADSHEET's table, its source saying the unit its figures are in,
+# which each year's header cell may give in round brackets after the year
+HOMES_UNIT = "dwellings"
+UNIT_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
+    1,
+)
+# The unit the ONS heads each year of its foreign direct investment tables
+# with, as 2016 (£ million)
+POUNDS_MILLION = "£ million"
+# The same table, its areas of each kind led by a row of their subtotal,
+# which names no area, so has no code, as MHCLG's live table 122 leads its
+# districts of each kind, and how many of them its source counts
+SUBTOTALS = 2
+SUBTOTALS_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f"period_columns = true\nkeyless_subtotals = {SUBTOTALS}\n",
+    1,
+)
+# How each column after the same table's years starts, the change in the
+# latest year and its percentage, as tests.clean.homes lays them out before
+# its notes, each renamed by a release as the year moves on; and the table
+# whose source says so
+AFTER = "Change; Percentage change"
+AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
+)
+# The same table, its source saying the unit its figures are in too, which
+# each year's header may give in round brackets, as the percentage change's
+# header gives its own, (%), after the years
+AFTER_UNIT_SPREADSHEET = AFTER_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
+    1,
+)
+
+# The visits, each figure written as text with a comma between its
+# thousands, as 1,200, where a figure is given so
+COMMAS_SPREADSHEET = SPREADSHEET.replace(
+    'header = "A4"\n', 'header = "A4"\nfigure_commas = true\n', 1
+)
+# The homes, each period's figure written as text with commas, as 1,250, and
+# a figure revised marked so after it, as 1,250 [r], which is kept in a flag
+# the table declares beside the value
+MARKED_FLAG = """
+[table.columns.marked_revised]
+dtype = "bool"
+"""
+MARKED_SPREADSHEET = (
+    WIDE_SPREADSHEET.replace(
+        "period_columns = true\n",
+        "period_columns = true\nfigure_commas = true\nrevision_marks = true\n",
+        1,
+    )
+    + MARKED_FLAG
+)
 # A table of a row a month on a sheet named by its number, known by how its
 # title reads, as the ONS publishes many: each recent month's cell gives a
 # note after it, as Aug 2026 [r], and June and July are written in full

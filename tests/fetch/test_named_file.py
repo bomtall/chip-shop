@@ -7,7 +7,7 @@ from pydantic import Field
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
-from tests.core.declarations import KEYLESS
+from tests.core.declarations import AFTER, KEYLESS, SUBTOTALS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -93,14 +93,22 @@ def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
 
 
 def test_a_table_of_period_columns_is_read_beside_where_the_table_is() -> None:
-    # Which the build reads, to read the table long, and the fetch passes over
-    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": True}
+    # Which the build reads, to read the table long, and the fetch passes over,
+    # with the unit its periods' header cells give, where the source says
+    params = {
+        **PARAMS,
+        "sheet": "Table_1",
+        "header": "A5",
+        "period_columns": True,
+        "period_unit": "£ million",
+    }
 
     wanted = wanted_of(
         source=_source(fetch="ons_dataset", params=params), model=WantedTable
     )
 
     assert (wanted.sheet, wanted.period_columns) == ("Table_1", True)
+    assert wanted.period_unit == "£ million"
 
 
 def test_period_columns_that_are_no_flag_are_refused() -> None:
@@ -111,15 +119,19 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.period_columns, params.title, params.footer,"
-        " params.period_cells and params.keyless_rows, which may be left out"
+        "and no others but params.period_columns, params.period_unit,"
+        " params.title, params.footer, params.period_cells, params.keyless_rows,"
+        " params.keyless_subtotals,"
+        " params.figure_commas, params.revision_marks and params.after_periods,"
+        " which may be left out"
     ) in message
     assert "whether its periods are columns, true or false" in message
 
 
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
-    # Its sheet's title, the line below its rows, its column of periods and
-    # its rows with no key that carry nothing, which the build reads and the
+    # Its sheet's title, the line below its rows, its column of periods, its
+    # rows with no key that carry nothing, its subtotals with no key and how
+    # each column after its periods starts, which the build reads and the
     # fetch does not
     params = {
         **PARAMS,
@@ -129,6 +141,8 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "footer": "Source: ",
         "period_cells": "month",
         "keyless_rows": KEYLESS,
+        "keyless_subtotals": SUBTOTALS,
+        "after_periods": AFTER,
     }
 
     wanted = wanted_of(
@@ -137,6 +151,42 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
 
     assert (wanted.title, wanted.footer) == ("Synthetic prices", "Source: ")
     assert (wanted.period_cells, wanted.keyless_rows) == ("month", KEYLESS)
+    assert wanted.keyless_subtotals == SUBTOTALS
+    assert wanted.after_periods == AFTER
+
+
+def test_a_source_may_say_its_figures_are_written_as_text() -> None:
+    # With commas between their thousands and a revision's mark after them,
+    # which the build reads and the fetch does not
+    params = {
+        **PARAMS,
+        "sheet": "2",
+        "header": "A6",
+        "period_columns": True,
+        "figure_commas": True,
+        "revision_marks": True,
+    }
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.figure_commas, wanted.revision_marks) == (True, True)
+
+
+@pytest.mark.parametrize("param", ["figure_commas", "revision_marks"])
+def test_how_figures_are_written_is_refused_unless_a_flag(param: str) -> None:
+    params = {**PARAMS, "sheet": "2", "header": "A6", param: "true"}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    message = str(raised.value)
+    assert param in message
+    assert (
+        "whether a comma parts its figures' thousands and a revision's mark may"
+        " follow a figure, true or false"
+    ) in message
 
 
 def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
@@ -184,8 +234,12 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.period_columns, params.title, params.footer,"
-            " params.period_cells and params.keyless_rows, which may be left out: ",
+            " params.period_columns, params.period_unit, params.title,"
+            " params.footer, params.period_cells, params.keyless_rows,"
+            " params.keyless_subtotals,"
+            " params.figure_commas, params.revision_marks and"
+            " params.after_periods, which may be left"
+            " out: ",
             id="a file's table",
         ),
     ],

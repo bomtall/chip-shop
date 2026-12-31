@@ -1,0 +1,70 @@
+name = "home_office.british_citizenship_by_route"
+description = "Applications for British citizenship each year since 2004, by naturalisation and by registration and in all, with the grants by each route and in all and the refusals, in the United Kingdom, the Channel Islands and the Isle of Man, from the Home Office's immigration system statistics, its citizenship summary table Cit_01; one key holding the calendar years as last revised, the years ending in the latest quarter and the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# citizenship-summary-sep-2026-tables.ods, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Cit_01 holds the table under its title and four lines of
+# links and notes, a row a measure and a column a calendar year, which each
+# February's release adds one to, so a release that adds a line moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "citizenship-summary-"
+filename_suffix = ".ods"
+sheet = "Cit_01"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, then the change
+# between them and its percentage, which each quarter renames, and which
+# December's release, whose latest year is a calendar year, may give without
+# the years ending in it; each is left out, and a column after them that
+# starts otherwise fails the build. Each quarter's month is named, March,
+# June and September, so a year ending in December, which would be a calendar
+# year, is read as a period, and fails as a year, rather than left out
+after_periods = "Year ending March; Year ending June; Year ending September; Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. Grants since 1962 are home_office.british_citizenship_by_year,
+# from Cit_02, and refusals by reason
+# home_office.british_citizenship_refusals_by_reason, from Cit_04
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each measure and year
+header_row = true
+primary_key = ["measure", "period"]
+
+# What the row counts, its header cell Year, as the years are the columns, kept
+# in lower case, so a measure added fails the build: applications, by the date
+# each was raised, and grants, by the date each was decided, as note 4 says,
+# each by naturalisation, by registration and in all; and refusals, which
+# leave out rejections and withdrawals, as note 9 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "Total applications" = "total applications", "Naturalisation applications" = "naturalisation applications", "Registration applications" = "registration applications", "Total grants" = "total grants", "Naturalisation grants" = "naturalisation grants", "Registration grants" = "registration grants", "Total refusals" = "total refusals" }
+
+# The calendar year
+[table.columns.period]
+dtype = "i64"
+
+# People. A year's applications have been up to about 296,000, in 2025, so a
+# file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+bounds = { maximum = [100_000, 10_000_000] }

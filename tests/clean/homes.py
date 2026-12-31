@@ -1,12 +1,18 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fryer.core.sheet_layout import Cell
+from fryer.clean.sheet_periods import period_rows
+from fryer.clean.sheet_table import read_sheet_table
+from fryer.core.sheet_layout import Cell, SheetLayout
 from tests.core.workbooks import Sheet, Value, workbook
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
+    import polars as pl
+
+    from fryer.core.declaration import Table
     from fryer.core.workbook import WorkbookFormat
 
 # A synthetic table of a column a year, as GOV.UK and the ONS publish many:
@@ -15,6 +21,10 @@ if TYPE_CHECKING:
 # value may be a marker for none, or empty where an area has no value yet
 SHEET = "Table_2"
 HEADER = Cell(row=3, column=1)
+# Where the reader finds it: its rows right below its header
+LAYOUT = SheetLayout(
+    sheet=SHEET, title=None, header=HEADER, first_row=HEADER.row + 1, footer=None
+)
 ABOVE: dict[str, Value] = {
     "A1": "Table 2: Synthetic homes by area and year",
     "A2": "Some cells refer to notes, which can be found in the Notes worksheet.",
@@ -39,6 +49,14 @@ YEARS = (
 )
 NOTES = Column(header="Notes", cells=("[note 1]", None, "[note 2]"))
 COLUMNS = (CODES, NAMES, *YEARS, NOTES)
+# The columns a release may give after the last year, which are no period:
+# the change in the latest year and its percentage, each headed by the years
+# it spans, so renamed as the year moves on
+CHANGE = Column(header="Change 2016 to 2017 [r]", cells=(50, "[x]", "[x]"))
+PERCENTAGE = Column(
+    header="Percentage change 2016 to 2017 (%)", cells=(0.04, "[x]", "[x]")
+)
+AFTER_YEARS = (CHANGE, PERCENTAGE)
 # The table as the reader gives it, a row for each area and year with a
 # value or a marker, and none for the empty cell, each as text
 FIRST = {"Area code": "E99000001", "Area name": "Fixtureland", "Notes": "[note 1]"}
@@ -71,3 +89,19 @@ def homes(*, form: WorkbookFormat, columns: Sequence[Column]) -> bytes:
     return workbook(
         form=form, sheets=[Sheet(name=SHEET, cells=laid_out(columns=columns))]
     )
+
+
+def read_homes(
+    *, tmp_path: Path, form: WorkbookFormat, columns: Sequence[Column]
+) -> pl.LazyFrame:
+    # The table of these columns as the reader gives it, as text
+    path = tmp_path / f"book.{form}"
+    path.write_bytes(homes(form=form, columns=columns))
+    return read_sheet_table(path=path, layout=LAYOUT)
+
+
+def long_rows(
+    *, table: Table, raw: pl.LazyFrame, unit: str | None
+) -> list[dict[str, str | None]]:
+    # Read as a row for each id and period, each a record, in the unit given
+    return period_rows(table=table, raw=raw, unit=unit).collect().to_dicts()

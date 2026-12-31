@@ -21,6 +21,11 @@ PERIOD_COLUMNS = "period_columns"
 PERIOD = "period"
 VALUE = "value"
 ADDED = (PERIOD, VALUE)
+# And, for such a table, the unit its figures are in, which each period's
+# header cell may give in round brackets after the period, as 2016 (£ million)
+# does, so a release that heads a period in another unit, whose figures would
+# mean something else, fails the build
+PERIOD_UNIT = "period_unit"
 # And, for a table whose totals a blank row parts from its rows, the number of
 # the row its rows start in: the rows between its header and that row are its
 # totals, then the blank row. Right below the header when not given
@@ -47,6 +52,38 @@ PERIOD_CELLS = "period_cells"
 # build of its own gives none, nor does a source of period columns, whose
 # rows are read as a row for each period
 KEYLESS_ROWS = "keyless_rows"
+# And, for a table whose rows of each kind are led by a row of their subtotal,
+# which names no area, as it is none, so has an empty cell in its key, as
+# MHCLG's live table 122 leads its districts of each kind, how many it holds,
+# each passed over, whatever it carries, so a release that writes one more,
+# gives one a key, or leaves the key of another row empty fails the build.
+# Read by the config-driven build alone, of the sheet's own rows, before any
+# is read as a row for each period, so a source of period columns may give it,
+# and a source that counts its rows that carry nothing gives it not, as it
+# passes over those too
+KEYLESS_SUBTOTALS = "keyless_subtotals"
+# And, for a table of period columns whose last period is followed, with no
+# blank column between, by columns that are no period, as the change in the
+# latest year, which a release renames as the year moves on, how each of
+# those columns' header cells starts, each start parted from the next by a
+# semicolon, as Change in the latest year; Percentage change in the latest
+# year: every header cell but the id columns that starts so is left out, and
+# no other, so none is read as a period and, as no start fits a period, no
+# period is passed over. Read only where its periods are columns, as nothing
+# else ends them
+AFTER_PERIODS = "after_periods"
+STARTS_PARTED_BY = ";"
+# And, for a table whose figures are written as text, as people write them:
+# whether a comma parts the thousands of each figure, as 5,566, each column
+# the table declares a number outside its key read less them, so a table that
+# does not say so fails its cast where a comma appears, as before
+FIGURE_COMMAS = "figure_commas"
+# And, for a table of period columns, whether a period's cell may carry a
+# revision's mark after its figure, as 51,995 [r], which the owners decided on
+# 2026-12-31 is read as the figure, the mark kept, true or false, in a column
+# of this name the reader adds beside the value: one figure a row, so one flag
+REVISION_MARKS = "revision_marks"
+MARKED_REVISED = "marked_revised"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -162,14 +199,60 @@ def _first_row(*, source: Source, header: Cell) -> int:
 def period_columns_of(*, source: Source) -> bool:
     # False when not given, so a source that does not give it reads its table
     # as it is laid out, as every one did before
-    periods = source.params.get(PERIOD_COLUMNS, False)
-    if not isinstance(periods, bool):
+    return _flag_of(
+        source=source,
+        name=PERIOD_COLUMNS,
+        says="whether each header cell but the id columns the table declares is a"
+        " period",
+    )
+
+
+def figure_commas_of(*, source: Source) -> bool:
+    # False when not given, so a figure is read as it is written, as before
+    return _flag_of(
+        source=source,
+        name=FIGURE_COMMAS,
+        says="whether a comma parts the thousands of each of the table's figures,"
+        " as 5,566",
+    )
+
+
+def revision_marks_of(*, source: Source) -> bool:
+    # False when not given, so a figure is read as it is written, as before
+    return _flag_of(
+        source=source,
+        name=REVISION_MARKS,
+        says="whether a period's cell may carry a revision's mark after its figure,"
+        " as 51,995 [r]",
+    )
+
+
+def _flag_of(*, source: Source, name: str, says: str) -> bool:
+    flag = source.params.get(name, False)
+    if not isinstance(flag, bool):
+        msg = f"params.{name} is true or false: {says}"
+        raise LayoutError(msg)
+    return flag
+
+
+def period_unit_of(*, source: Source) -> str | None:
+    # None when not given, so what stands in round brackets after a period is
+    # left out whatever it is, as a footnote, 2020(3), is
+    unit = _text_of(
+        source=source,
+        name=PERIOD_UNIT,
+        says="the unit the table's figures are in, as each period's header cell"
+        " gives it in round brackets after the period",
+    )
+    # A header's unit is read less the spaces at its ends, so one declared with
+    # them would match no header, and every period giving it would fail
+    if unit is not None and unit != unit.strip():
         msg = (
-            f"params.{PERIOD_COLUMNS} is true or false: whether each header cell"
-            " but the id columns the table declares is a period"
+            f"params.{PERIOD_UNIT} has no space at either end, as a unit a"
+            f" period's header gives is read without them: '{unit}'"
         )
         raise LayoutError(msg)
-    return periods
+    return unit
 
 
 def period_cells_of(*, source: Source) -> str | None:
@@ -182,19 +265,63 @@ def period_cells_of(*, source: Source) -> str | None:
 
 
 def keyless_rows_of(*, source: Source) -> int | None:
+    return _count_of(
+        source=source,
+        name=KEYLESS_ROWS,
+        says="have an empty cell in their key and carry nothing",
+    )
+
+
+def keyless_subtotals_of(*, source: Source) -> int | None:
+    return _count_of(
+        source=source,
+        name=KEYLESS_SUBTOTALS,
+        says="have an empty cell in their key and are subtotals of others",
+    )
+
+
+def _count_of(*, source: Source, name: str, says: str) -> int | None:
     # None when not given, so every row is read, as before
-    if KEYLESS_ROWS not in source.params:
+    if name not in source.params:
         return None
-    count = source.params[KEYLESS_ROWS]
+    count = source.params[name]
     # True is no number, though Python takes it for 1
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         msg = (
-            f"params.{KEYLESS_ROWS} is how many rows of the table have an empty"
-            " cell in their key and carry nothing, each passed over: a whole"
-            " number, from 1"
+            f"params.{name} is how many rows of the table {says}, each passed"
+            " over: a whole number, from 1"
         )
         raise LayoutError(msg)
     return count
+
+
+def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
+    # None when not given, so every header cell but the id columns is a
+    # period, as before. Each start as one line, as a header cell is read, so
+    # a start is declared as the cell reads
+    text = _text_of(
+        source=source,
+        name=AFTER_PERIODS,
+        says="how each column after the periods starts, the starts parted by"
+        f" {STARTS_PARTED_BY}",
+    )
+    if text is None:
+        return None
+    starts = tuple(" ".join(start.split()) for start in text.split(STARTS_PARTED_BY))
+    if not all(starts):
+        msg = (
+            f"params.{AFTER_PERIODS} is how each column after the periods starts,"
+            f" the starts parted by {STARTS_PARTED_BY}, and none of them empty,"
+            f" which every header cell starts with: {text}"
+        )
+        raise LayoutError(msg)
+    if not period_columns_of(source=source):
+        msg = (
+            f"params.{AFTER_PERIODS} says where the periods of a table of period"
+            f" columns end, so is given only beside params.{PERIOD_COLUMNS} = true"
+        )
+        raise LayoutError(msg)
+    return starts
 
 
 def cell_at(*, reference: str) -> Cell:

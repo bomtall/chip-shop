@@ -1,0 +1,67 @@
+name = "ons.inward_direct_investment_positions_by_component"
+description = "The value of foreign companies' direct investment in the UK at the end of each year for the last ten, in pounds million, by component as the ONS lists them: their share of their UK companies' share capital and reserves, and the net amounts due to them on inter-company and branch head-office accounts, each with the amounts due to and from them; with the total, from the ONS's foreign direct investment involving UK companies, inward, its table 1.2 of international investment positions, on the directional basis; one key holding the ten years the latest release gives."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to the file of its one edition, current,
+# replaced each year under the name the last two releases have kept,
+# publicationtablesinward.xlsx, which is found by how it starts and ends, so a
+# release that names it anew fails the fetch, naming the files offered
+url = "https://www.ons.gov.uk/businessindustryandtrade/business/businessinnovation/datasets/foreigndirectinvestmentinvolvingukcompanies2013inwardtables"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/businessindustryandtrade/business/businessinnovation/datasets/foreigndirectinvestmentinvolvingukcompanies2013inwardtables"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "publicationtablesinward"
+filename_suffix = ".xlsx"
+# Its table 1.2, headed in row 4 below its title, its subtitle and a line
+# on its notes, a row a component and a column a year, each headed with
+# the unit its figures are in, 2016 (£ million). Its sheet is named by its
+# number, so it is known by its title too. The workbook's other tables, of
+# each by area and main country, and of the components and industries of
+# each since 2022, are not read here
+sheet = "1.2"
+header = "A4"
+title = "1.2 Summary of inward foreign direct investment international investment positions by component (directional)"
+period_columns = true
+# The unit each year's header cell gives after it, left out of the year, so
+# a release that heads a year in another, as £ billion, fails the build
+# rather than be read in millions; one that heads a year with no unit is
+# read in millions, as the others are
+period_unit = "£ million"
+
+# One key, all, as the file holds ten years, and each release replaces it
+# with the ten to its own, revised, the oldest dropped, which only the
+# versions built before it hold: the probe finds the file replaced under its
+# name by its ETag, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["measure", "period"]
+
+# The component, kept in lower case, so one added or renamed fails the build,
+# to be declared; the total last
+[table.columns.measure]
+dtype = "str"
+source_name = "Measure"
+map = { "Foreign companies’ share of UK companies’ share capital and reserves at end period" = "foreign companies’ share of uk companies’ share capital and reserves at end period", "Net amounts due to foreign parents on the inter-company account at end period" = "net amounts due to foreign parents on the inter-company account at end period", "Amounts due to foreign parents on the inter-company account at end period" = "amounts due to foreign parents on the inter-company account at end period", "Amounts due from foreign parents on the inter-company account at end period" = "amounts due from foreign parents on the inter-company account at end period", "Net amounts due to foreign parents on the branch head-office account at end period" = "net amounts due to foreign parents on the branch head-office account at end period", "Amounts due to foreign parents on the branch head-office account at end period" = "amounts due to foreign parents on the branch head-office account at end period", "Amounts due from foreign parents on the branch head-office account at end period" = "amounts due from foreign parents on the branch head-office account at end period", "Total foreign direct investment international investment position in the UK at end period" = "total foreign direct investment international investment position in the uk at end period" }
+
+# The calendar year, at whose end the position stands
+[table.columns.period]
+dtype = "i64"
+
+# Pounds million, whole, negative for a net disinvestment, as the workbook's
+# note 4 says; c where the ONS suppresses a figure, so no company's can be
+# told, and low for one below half a million either way, each null. The total,
+# the largest of the table's figures, has run from £1.19 trillion, in 2016, to
+# £2.20 trillion, in 2023, so a file in billions, or thousands, is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["c", "low"]
+bounds = { maximum = [200_000, 20_000_000] }

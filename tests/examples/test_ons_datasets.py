@@ -7,8 +7,16 @@ import pytest
 
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.sheet_layout import Cell, cell_at, layout_of
+from fryer.core.sheet_layout import (
+    PERIOD,
+    PERIOD_UNIT,
+    VALUE,
+    Cell,
+    cell_at,
+    layout_of,
+)
 from fryer.core.workbook import open_workbook
+from tests.core.declarations import POUNDS_MILLION
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -16,6 +24,7 @@ from tests.examples.golden import (
     declaration,
     declared_source,
     declared_table,
+    every_key,
     fixtures,
     read_golden,
 )
@@ -74,6 +83,10 @@ HPI = "Cover sheet"
 STUDENTS = ("11", "12", "13", "14", "17", "18", "19", "20")
 
 
+# The foreign direct investment workbooks: a cover, contents and notes, then
+# the table read, which the real ones follow with their other tables, and the
+# list of the countries in each area
+DIRECT_INVESTMENT = Sheets(first=("Cover_sheet", "Contents", "Notes"), after=1)
 # The housing analysis team's affordability workbooks: contents, metadata and
 # terms, then a table a sheet, the last read
 AFFORDABILITY = ("Contents", "Metadata", "Terms and Conditions")
@@ -93,6 +106,12 @@ LAYOUTS = {
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
     "ons.gas_system_average_price": REAL_TIME,
     "ons.house_price_annual_change": _numbered(cover=HPI, numbers=("3", "7"), read="3"),
+    "ons.house_price_annual_change_cash_and_mortgage": _numbered(
+        cover=HPI, numbers=("6",), read="6"
+    ),
+    "ons.house_price_annual_change_first_time_and_former_owner": _numbered(
+        cover=HPI, numbers=("4",), read="4"
+    ),
     "ons.house_price_annual_change_new_and_pre_owned": _numbered(
         cover=HPI, numbers=("5",), read="5"
     ),
@@ -115,6 +134,18 @@ LAYOUTS = {
     "ons.housing_purchase_affordability_by_region": Sheets(
         first=(*AFFORDABILITY, "3a"), after=0
     ),
+    "ons.inward_direct_investment_earnings_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_earnings_by_component": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_flows_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_flows_by_component": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_positions_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_positions_by_component": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_earnings_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_earnings_by_component": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_flows_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_flows_by_component": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_positions_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_positions_by_component": DIRECT_INVESTMENT,
     "ons.potential_redundancies": REAL_TIME,
     "ons.private_rental_affordability_by_local_authority": Sheets(
         first=(*AFFORDABILITY, "Table 3"), after=0
@@ -169,6 +200,19 @@ BICS = "ons.business_insights_trading_status"
 SMALLEST, SPACED, BAND = "0 - 9", "0 - 9 ", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
+# The foreign direct investment tables, outward and inward, of a column a
+# year, each heading its years with the unit its figures are in
+DIRECT_INVESTMENT_TABLES = [
+    asset for asset in DATASETS if "_direct_investment_" in asset
+]
+BY_AREA = [asset for asset in DIRECT_INVESTMENT_TABLES if asset.endswith("_country")]
+# The economy of a row that is the whole of an area or a continent
+WHOLE = "All"
+# Inward table 2.1, whose last year is headed with no space before its unit,
+# as its fixture's is, and the years its fixture gives
+INWARD_FLOWS = "ons.inward_direct_investment_flows_by_area_and_country"
+NO_SPACE, NO_UNIT = f"2025({POUNDS_MILLION})", "2025"
+FIXTURE_YEARS = {2022, 2023, 2024, 2025}
 
 
 def _workbook(*, asset: str, tmp_path: Path) -> Workbook:
@@ -201,6 +245,8 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.energy_performance_certificates_for_existing_homes",
         "ons.gas_system_average_price",
         "ons.house_price_annual_change",
+        "ons.house_price_annual_change_cash_and_mortgage",
+        "ons.house_price_annual_change_first_time_and_former_owner",
         "ons.house_price_annual_change_new_and_pre_owned",
         "ons.house_price_index",
         "ons.house_price_monthly_change",
@@ -209,6 +255,18 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.house_prices_new_and_pre_owned",
         "ons.housing_purchase_affordability_by_local_authority",
         "ons.housing_purchase_affordability_by_region",
+        "ons.inward_direct_investment_earnings_by_area_and_country",
+        "ons.inward_direct_investment_earnings_by_component",
+        "ons.inward_direct_investment_flows_by_area_and_country",
+        "ons.inward_direct_investment_flows_by_component",
+        "ons.inward_direct_investment_positions_by_area_and_country",
+        "ons.inward_direct_investment_positions_by_component",
+        "ons.outward_direct_investment_earnings_by_area_and_country",
+        "ons.outward_direct_investment_earnings_by_component",
+        "ons.outward_direct_investment_flows_by_area_and_country",
+        "ons.outward_direct_investment_flows_by_component",
+        "ons.outward_direct_investment_positions_by_area_and_country",
+        "ons.outward_direct_investment_positions_by_component",
         "ons.potential_redundancies",
         "ons.private_rental_affordability_by_local_authority",
         "ons.private_rents",
@@ -337,3 +395,50 @@ def test_a_change_to_one_value_changes_the_hash(asset: str, tmp_path: Path) -> N
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
     assert content != read_golden(asset=asset).content[KEY]
+
+
+def test_each_foreign_direct_investment_table_declares_its_unit_alike() -> None:
+    # A copy in each declaration, as a declaration cannot leave its params to
+    # another; so a change to one is made to the others. Each table's figures
+    # are as large as it measures, so its bounds are its own
+    first = declared_table(asset=DIRECT_INVESTMENT_TABLES[0]).columns
+    for asset in DIRECT_INVESTMENT_TABLES:
+        columns = declared_table(asset=asset).columns
+        assert declared_source(asset=asset).params[PERIOD_UNIT] == POUNDS_MILLION, asset
+        assert columns[PERIOD] == first[PERIOD], asset
+        assert columns[VALUE].model_dump(exclude={"bounds"}) == first[VALUE].model_dump(
+            exclude={"bounds"}
+        ), asset
+
+
+@pytest.mark.parametrize("asset", BY_AREA)
+def test_no_economy_of_a_foreign_direct_investment_fixture_is_real(
+    asset: str,
+) -> None:
+    built = every_key(asset=asset)
+
+    assert all(each == WHOLE or each.startswith(FAKE) for each in built["economy"])
+
+
+def test_a_year_headed_with_no_space_before_its_unit_or_with_none_is_the_year(
+    tmp_path: Path,
+) -> None:
+    # 2025(£ million), as inward table 2.1 heads its last year, builds as the
+    # year 2025, and so does 2025 alone, as a release that leaves the unit out
+    # would head it, to the same content
+    raw = fixtures(asset=INWARD_FLOWS)[KEY]
+    changed = tmp_path / raw.name
+    shutil.copytree(raw, changed)
+    strings = changed / "xl/sharedStrings.xml"
+    text = strings.read_text(encoding="utf-8")
+    assert f">{NO_SPACE}<" in text
+    strings.write_text(
+        text.replace(f">{NO_SPACE}<", f">{NO_UNIT}<", 1), encoding="utf-8"
+    )
+
+    content = build(
+        asset=INWARD_FLOWS, key=KEY, raw=changed, location=tmp_path / "store"
+    )
+
+    assert set(every_key(asset=INWARD_FLOWS)[PERIOD]) == FIXTURE_YEARS
+    assert content == read_golden(asset=INWARD_FLOWS).content[KEY]

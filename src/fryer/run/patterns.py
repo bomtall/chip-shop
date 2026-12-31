@@ -20,6 +20,7 @@ from fryer.fetch import (
     govuk_spreadsheet,
     http_file,
     http_zip,
+    newest_month_file,
     ons_dataset,
     ukhsa_paged,
     world_bank_paged,
@@ -143,5 +144,13 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # period, read as http_file's is with what its key says of it
     FetchPattern.HTTP_PUBLICATIONS: Pattern(
         fetch=http_file.fetch, probe=http_file.probe, build=build_publications
+    ),
+    # One file of text, the newest of those named for a month, found and
+    # asked after by a HEAD of each month's name back from the clock's, and
+    # read as http_file's is
+    FetchPattern.NEWEST_MONTH_FILE: Pattern(
+        fetch=newest_month_file.fetch,
+        probe=newest_month_file.probe,
+        build=build_configured,
     ),
 }

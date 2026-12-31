@@ -19,10 +19,10 @@ media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 filename_prefix = "ukhousepriceindexmonthlypricestatistics"
 filename_suffix = ".xlsx"
 # Its table 3a, on sheet 4, of the average prices, a row a month, headed in row
-# 5 below its sheet's title, two lines and its own title; table 3b beside it,
-# their changes over a year, is not read. The workbook's sheets are named by
-# number, so the sheet is read only while its title starts as this says, before
-# its notes
+# 5 below its sheet's title, two lines and its own title; table 3b beside it is
+# ons.house_price_annual_change_first_time_and_former_owner. The workbook's
+# sheets are named by number, so the sheet is read only while its title starts
+# as this says, before its notes
 sheet = "4"
 title = "House price level (£s) & Annual house price percentage change by FTB or FOO, Great Britain"
 header = "A5"
