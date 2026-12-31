@@ -6,7 +6,7 @@ from fryer.clean.cast import read_date, write_date
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import period_of
 from fryer.core.days import day_of
-from fryer.core.declaration import DType
+from fryer.core.declaration import Column, DType
 from fryer.core.frozen import FrozenModel
 from fryer.core.months import MONTH_NAMES
 from fryer.core.sheet_layout import PERIOD_CELLS
@@ -32,9 +32,12 @@ SPACE = " "
 # 2025, which the owners decided on 2026-12-31 is read as that period, its
 # day kept as published, so nothing the publisher says is lost and the key
 # the period has does not move; empty where the cell names the period, in
-# words or as its first day. The table declares it, a date read by its own
-# name, as clean_table refuses a column it does not declare
+# words or as its first day. The table declares it as the reader writes it,
+# a date in ISO 8601 read by its own name and nothing else, so a table that
+# leaves it out or declares it otherwise fails every build, a day or none,
+# not the first release that writes a day
 PUBLISHED_DAY = "published_day"
+DAY_DECLARED = Column(dtype=DType.DATE)
 
 
 class PeriodCell(FrozenModel):
@@ -71,6 +74,15 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
     # cast refuses one, so no day is added beside either
     declared = table.columns[column]
     time_format = declared.time_format if declared.dtype == DType.DATE else None
+    if time_format is not None and table.columns.get(PUBLISHED_DAY) != DAY_DECLARED:
+        msg = (
+            f"params.{PERIOD_CELLS} adds {PUBLISHED_DAY} beside {column}, a column"
+            " of dates read by a time_format, the day a date cell gives where it"
+            " is not the first day of the period it falls in, so the table"
+            ' declares it as dtype = "date" and nothing else, read by its own name'
+            " in ISO 8601, as the reader writes it"
+        )
+        raise CleanError(msg)
     present = raw.collect_schema().names()
     # A header cell of its name would be read in its place, and lost
     if time_format is not None and PUBLISHED_DAY in present:

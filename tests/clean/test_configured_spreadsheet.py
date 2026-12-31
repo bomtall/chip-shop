@@ -129,6 +129,15 @@ ADDED_YEAR = 2018
 # Each site read to a code of its own, as a column a map reads is
 SITES = {"Fixtureland Museum": "museum", "Fixture-on-Sea Gallery": "gallery"}
 
+# Why a table of a column of dates read by a time_format whose days it does
+# not declare as the reader writes them fails its build
+UNDECLARED_DAY = (
+    "params.period_cells adds published_day beside month, a column of dates read"
+    " by a time_format, the day a date cell gives where it is not the first day"
+    ' of the period it falls in, so the table declares it as dtype = "date" and'
+    " nothing else, read by its own name in ISO 8601, as the reader writes it"
+)
+
 # A sheet named by its number, titled with notes after its title, of a row a
 # period, each period's cell as a test says
 NUMBERED = "1"
@@ -610,9 +619,44 @@ def test_a_table_of_dated_periods_that_does_not_declare_their_days_fails_the_bui
             declared=Declaration.model_validate(tomllib.loads(text)),
         )
 
-    assert "the source has columns that are not declared: published_day" in str(
-        raised.value
+    assert UNDECLARED_DAY in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "declared",
+    [
+        pytest.param(f'{DAY_COLUMN}time_format = "%d %b %Y"\n', id="not in ISO 8601"),
+        pytest.param(
+            DAY_COLUMN.replace('"date"', '"datetime"'), id="a column of datetimes"
+        ),
+        pytest.param(DAY_COLUMN.replace('"date"', '"str"'), id="a column of text"),
+        pytest.param(f'{DAY_COLUMN}source_name = "Day"\n', id="from a header cell"),
+        pytest.param(f'{DAY_COLUMN}nulls = ["[x]"]\n', id="given nulls"),
+    ],
+)
+def test_a_table_that_declares_the_days_otherwise_than_written_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, declared: str
+) -> None:
+    # On every build, as one that leaves them out does, though no cell gives a
+    # day, so the table fails its first build, not the first release that
+    # writes a day, which only then its cast or its other name would refuse
+    assert DAY_COLUMN in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(DAY_COLUMN, declared, 1)
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 1), "Aug 2025", "Sep 2025"),
     )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(text)),
+        )
+
+    assert UNDECLARED_DAY in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)
