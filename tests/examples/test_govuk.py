@@ -513,6 +513,23 @@ def test_the_net_additions_fixtures_recoded_districts_are_each_their_own_key() -
         assert old["last"] < new["first"]
 
 
+# Where the net additions' codes of no GSS code put 99: the department's own
+# after its letter, as A9901, and those before the GSS codes first, as 99AA,
+# where no real one has it
+NET_ADDITIONS_CODES = {"dclg_code": 1, "former_area_code": 0}
+
+
+@pytest.mark.parametrize(("column", "at"), NET_ADDITIONS_CODES.items())
+def test_no_other_code_of_the_net_additions_fixture_is_real(
+    column: str, at: int
+) -> None:
+    # Each empty for England, the counties and the like, and fake where given
+    codes = every_key(asset=NET_ADDITIONS)[column].drop_nulls()
+
+    assert not codes.is_empty()
+    assert all(each[at : at + len(FAKE_CODE)] == FAKE_CODE for each in codes)
+
+
 @pytest.mark.parametrize(("asset", "codes"), CODED.items())
 def test_no_area_code_of_a_workbook_fixture_is_real(
     asset: str, codes: list[str]
