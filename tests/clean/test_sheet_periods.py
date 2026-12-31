@@ -5,21 +5,17 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_periods import period_rows
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import Declaration
-from fryer.core.sheet_layout import SheetLayout
 from tests.clean.homes import (
     CODES,
     COLUMNS,
-    HEADER,
     NAMES,
     NOTES,
     ROWS,
-    SHEET,
     YEARS,
     Column,
-    homes,
+    long_rows,
+    read_homes,
 )
 from tests.core.declarations import POUNDS_MILLION, WIDE_SPREADSHEET
 from tests.core.workbooks import FORMATS
@@ -46,13 +42,11 @@ def _rows(
     table: Table,
     unit: str | None,
 ) -> list[dict[str, str | None]]:
-    path = tmp_path / f"book.{form}"
-    path.write_bytes(homes(form=form, columns=columns))
-    layout = SheetLayout(
-        sheet=SHEET, title=None, header=HEADER, first_row=HEADER.row + 1, footer=None
+    return long_rows(
+        table=table,
+        raw=read_homes(tmp_path=tmp_path, form=form, columns=columns),
+        unit=unit,
     )
-    read = read_sheet_table(path=path, layout=layout)
-    return period_rows(table=table, raw=read, unit=unit).collect().to_dicts()
 
 
 @pytest.mark.parametrize("form", FORMATS)

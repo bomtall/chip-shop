@@ -11,9 +11,20 @@ from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
-from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
+from tests.clean.homes import (
+    AFTER_YEARS,
+    CHANGE,
+    CODES,
+    COLUMNS,
+    NAMES,
+    NOTES,
+    YEARS,
+    Column,
+    homes,
+)
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
+    AFTER_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
     HOMES_UNIT,
@@ -398,6 +409,33 @@ def test_a_period_column_added_gives_new_rows_not_a_failure(
         ("E99000002", 660),
         ("E99000003", 95),
     ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_after_the_periods_are_left_out_where_its_source_says(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The change in the latest year and its percentage, before the notes, so
+    # the table builds as it would without them
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, *AFTER_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(AFTER_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_column_after_the_periods_its_source_does_not_declare_is_a_period(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is, so it fails as a year
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, CHANGE, NOTES))
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert "conversion from `str` to `i64` failed in column 'period'" in str(
+        raised.value
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)

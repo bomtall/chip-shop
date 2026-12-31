@@ -49,12 +49,7 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
     any declared column missing does; its header cell is read as a period
     until then.
     """
-    ids = frozenset(
-        each
-        for name, names in table.read_names().items()
-        if name not in ADDED
-        for each in names
-    )
+    ids = id_headers(table=table)
     heading = raw.collect_schema().names()
     periods = _periods(heading=heading, ids=ids, unit=unit)
     _refuse_no_value(raw=raw, headers=list(periods))
@@ -67,6 +62,20 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
         )
         .filter(pl.col(VALUE).is_not_null())
         .with_columns(pl.col(PERIOD).replace_strict(periods))
+    )
+
+
+def id_headers(*, table: Table) -> frozenset[str]:
+    """Each header cell an id column may be read from, by any of its names.
+
+    Every column the table declares but the period and value the reader adds,
+    so a table of period columns reads every other header cell as a period.
+    """
+    return frozenset(
+        each
+        for name, names in table.read_names().items()
+        if name not in ADDED
+        for each in names
     )
 
 

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from fryer.clean.after_periods import after_periods
 from fryer.clean.figure_cells import figure_cells
 from fryer.clean.keyless_rows import keyless_rows
 from fryer.clean.period_cells import period_cells
@@ -7,6 +8,7 @@ from fryer.clean.sheet_periods import period_rows
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.clean.table import clean_table
 from fryer.core.sheet_layout import (
+    after_periods_of,
     figure_commas_of,
     keyless_rows_of,
     layout_of,
@@ -27,8 +29,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
     # source names read as text by its header, each cell of a column of
     # periods as the period it names where its source says, as a row for each
-    # id and period where its source says its periods are columns, each
-    # period's header in the unit its source says, if it says, each figure
+    # id and period where its source says its periods are columns, less the
+    # columns after them where its source says how they start, each period's
+    # header in the unit its source says, if it says, each figure
     # written as text read less the commas between its thousands and the
     # revision's mark after it where its source says it may have them, less
     # the rows that name no key and carry nothing where its source counts them,
@@ -39,6 +42,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     if periods is not None:
         read = period_cells(table=table, raw=read, column=periods)
     if period_columns_of(source=raw.source):
+        starts = after_periods_of(source=raw.source)
+        if starts is not None:
+            read = after_periods(table=table, raw=read, starts=starts)
         read = period_rows(
             table=table, raw=read, unit=period_unit_of(source=raw.source)
         )

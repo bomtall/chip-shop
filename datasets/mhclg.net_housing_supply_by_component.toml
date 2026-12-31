@@ -1,0 +1,83 @@
+name = "mhclg.net_housing_supply_by_component"
+description = "The net additional dwellings in England each financial year since 2006-07, unrounded, and their components: new build completions, net conversions, net changes of use, net other gains and demolitions, which are subtracted, with those under each permitted development right, and the adjustments that spread the difference from each census over the ten years before it, from the Ministry of Housing, Communities and Local Government's live tables on net supply of housing, its table 120, the latest year provisional; one key holding the whole series as last revised, the change over the latest year left out."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are from local authorities' housing flows reconciliation returns, adjusted to the Office for National Statistics's censuses of 2011 and 2021."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end,
+# which live table 122 and the page's others do not have
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-net-supply-of-housing"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-net-supply-of-housing"
+
+# The workbook's sheet LT120_unrounded holds the table under its title and
+# three lines of notes, a row a component and a column a financial year, which
+# each November's release adds one to, so a release that adds a note moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_120"
+filename_suffix = ".ods"
+sheet = "LT120_unrounded"
+header = "A5"
+period_columns = true
+# The last year is followed, with no blank column between, by the change over
+# the latest year, as Change 2024-25 to 2025-26 [r] [p], which each release
+# renames, then the column of notes; the change is left out, and a column
+# after it that starts otherwise fails the build
+after_periods = "Change"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The same figures rounded
+# to the nearest ten, on the sheet LT120_rounded, and the page's other tables,
+# as the net additions by local authority, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each component and year
+header_row = true
+primary_key = ["component", "period"]
+
+# As written, those under a permitted development right each as Of which under
+# permitted development right, then the right, as Office to residential, or
+# the total of them for new build and for changes of use; and the total net
+# additional dwellings, of new build, conversions, changes of use and other
+# gains less demolitions, with the census adjustments, as the cover says.
+# Kept as written rather than mapped, as each right's name is long: a
+# component added is new rows, and one renamed a new component, no check
+# failing, as a release that adds a right, as storage to residential was
+# removed from 2024-25, would otherwise fail the build
+[table.columns.component]
+dtype = "str"
+source_name = "Components of net housing supply"
+
+# The component's notes, as [note 3] beside demolitions, empty for most
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# April to March, as each column is headed, its notes and its marks of revised
+# and provisional left out, as 2025-26 [p]: 2006-07. Text, as no dtype reads a
+# financial year, so no cast checks a header: a column after the years that
+# does not start as the change does fails the build, but one before the change
+# is read as a period, so fails the build only where a cell is not a whole
+# number, or is caught by the value's minimum where a figure falls
+[table.columns.period]
+dtype = "str"
+
+# Dwellings: [x] where a figure was not collected, as each permitted
+# development right before it was, and [z] where none applies, as each
+# census's adjustment outside the ten years it spans. None is below 0,
+# demolitions being given as a number to subtract, so a column of changes with
+# a fall among them is caught; the total has been up to 248,591 a year, in
+# 2019-20, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]", "[z]"]
+bounds = { minimum = [0, 1_000], maximum = [100_000, 10_000_000] }
