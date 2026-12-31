@@ -6,12 +6,14 @@ from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
     KEYLESS_ROWS,
+    KEYLESS_SUBTOTALS,
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
     VALUE,
     LayoutError,
     keyless_rows_of,
+    keyless_subtotals_of,
     layout_of,
     period_cells_of,
     period_columns_of,
@@ -98,6 +100,9 @@ SPREADSHEET_PATTERNS: Mapping[FetchPattern, LayoutReader] = {
     FetchPattern.ONS_DATASET: LayoutReader.FETCH,
     FetchPattern.GOVUK_SPREADSHEET: LayoutReader.FETCH,
 }
+# The counts of rows with no key that the config-driven build of a workbook's
+# table passes over
+COUNTED = (KEYLESS_ROWS, KEYLESS_SUBTOTALS)
 
 
 def pattern_problems(*, declaration: Declaration) -> list[str]:
@@ -148,14 +153,17 @@ def _uncounted_problems(*, declaration: Declaration, source: Source) -> list[str
         and declaration.build is None
         and source.fetch in SPREADSHEET_PATTERNS
     )
-    if read or KEYLESS_ROWS not in source.params:
+    if read:
         return []
-    msg = (
-        f"source.params: params.{KEYLESS_ROWS} is read by the config-driven build"
-        " of a workbook's table alone, so a source of no table, of one with a"
-        " build of its own, or of no workbook, gives none"
-    )
-    return [msg]
+    return [
+        (
+            f"source.params: params.{name} is read by the config-driven build of a"
+            " workbook's table alone, so a source of no table, of one with a build"
+            " of its own, or of no workbook, gives none"
+        )
+        for name in COUNTED
+        if name in source.params
+    ]
 
 
 def _publication_problems(*, declaration: Declaration) -> list[str]:
@@ -227,6 +235,15 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " period, so a source gives one or the other"
         )
         return [msg]
+    # Every row with no key is passed over as a subtotal, so none is left for
+    # the count of those that carry nothing
+    if all(name in source.params for name in COUNTED):
+        msg = (
+            f"source.params: params.{KEYLESS_SUBTOTALS} passes over every row"
+            f" with an empty cell in its key, those params.{KEYLESS_ROWS} counts"
+            " among them, so a source gives one or the other"
+        )
+        return [msg]
     return _period_cell_problems(source=source, table=table)
 
 
@@ -274,6 +291,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_columns_of(source=source)
         period_cells_of(source=source)
         keyless_rows_of(source=source)
+        keyless_subtotals_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

@@ -202,6 +202,15 @@ dtype = "i64"
 dtype = "i64"
 nulls = ["[x]", "[c]", "[z]", ".."]
 """
+# The same table, its areas of each kind led by a row of their subtotal,
+# which names no area, so has no code, as MHCLG's live table 122 leads its
+# districts of each kind, and how many of them its source counts
+SUBTOTALS = 2
+SUBTOTALS_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f"period_columns = true\nkeyless_subtotals = {SUBTOTALS}\n",
+    1,
+)
 # A table of a row a month on a sheet named by its number, known by how its
 # title reads, as the ONS publishes many: each recent month's cell gives a
 # note after it, as Aug 2026 [r], and June and July are written in full

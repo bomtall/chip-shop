@@ -7,12 +7,14 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.clean.sheet_periods import period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
     HEADER,
     KEYLESS_ROWS,
+    KEYLESS_SUBTOTALS,
     PERIOD,
     SHEET,
     VALUE,
@@ -107,7 +109,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
+def test_the_forty_five_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "defra.bat_populations",
@@ -149,6 +151,7 @@ def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.fire_response_times",
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.planning_quality_county_decisions",
         "mhclg.planning_quality_major_decisions",
         "mhclg.planning_quality_non_major_decisions",
@@ -327,6 +330,7 @@ FAKE_NAMED = {
         "country",
     ),
     "mhclg.long_term_vacant_dwellings_by_local_authority": ("area_name",),
+    "mhclg.net_additional_dwellings_by_local_authority": ("area_name",),
     "mhclg.vacant_dwellings_by_local_authority": ("area_name",),
 }
 # The port freight's table, whose routes are each a region and a country, and
@@ -449,6 +453,64 @@ def test_the_port_freight_fixtures_rows_with_no_port_are_passed_over(
     assert read[port].null_count() == source.params[KEYLESS_ROWS]
     assert built.height == read.height - read[port].null_count()
     assert built["port"].null_count() == 0
+
+
+# MHCLG's net additional dwellings, whose fixture leads its districts of each
+# kind with a row of their subtotal, which has no code, and gives two
+# districts each on two rows of one name and kind, before and after their
+# recoding, as the real sheet does
+NET_ADDITIONS = "mhclg.net_additional_dwellings_by_local_authority"
+RECODED = ("geography_type", "area_name")
+RECODED_DISTRICTS = 2
+
+
+def test_the_net_additions_fixtures_subtotals_are_passed_over_and_summed_again(
+    tmp_path: Path,
+) -> None:
+    # As many as its source counts, each the sum of the districts of its kind,
+    # which a reader sums again from the rows built
+    source = declared_source(asset=NET_ADDITIONS)
+    table = declared_table(asset=NET_ADDITIONS)
+    names = table.source_names()
+    kinds = table.columns["geography_type"].map
+    assert kinds is not None
+    read = read_sheet_table(
+        path=served(raw=fixtures(asset=NET_ADDITIONS)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect()
+    subtotals = read.filter(pl.col(names["area_code"]).is_null())
+    built = every_key(asset=NET_ADDITIONS)
+    sums = {
+        (kind, period): value
+        for kind, period, value in built.group_by("geography_type", PERIOD)
+        .agg(pl.col(VALUE).sum())
+        .iter_rows()
+    }
+    periods = [name for name in read.columns if name not in names.values()]
+
+    assert subtotals.height == source.params[KEYLESS_SUBTOTALS]
+    assert built["area_code"].null_count() == 0
+    for row in subtotals.iter_rows(named=True):
+        kind = kinds[row[names["geography_type"]]]
+        for header in periods:
+            period = period_of(text=header, holder=NET_ADDITIONS)
+            assert float(row[header]) == pytest.approx(sums[kind, period]), header
+
+
+def test_the_net_additions_fixtures_recoded_districts_are_each_their_own_key() -> None:
+    # Each of the two on a row of its old code, with figures to a year, and one
+    # of its new code, with figures after it, each built under its own code
+    built = every_key(asset=NET_ADDITIONS)
+    held = built.filter(pl.col(VALUE).is_not_null())
+    spans = held.group_by(*RECODED, "area_code").agg(
+        first=pl.col(PERIOD).min(), last=pl.col(PERIOD).max()
+    )
+    recoded = spans.filter(pl.struct(*RECODED).is_duplicated())
+
+    assert recoded.select(RECODED).n_unique() == RECODED_DISTRICTS
+    for _, codes in recoded.group_by(*RECODED):
+        old, new = codes.sort("first").iter_rows(named=True)
+        assert old["last"] < new["first"]
 
 
 @pytest.mark.parametrize(("asset", "codes"), CODED.items())
@@ -684,7 +746,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_thirteen_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dft.bus_journeys_by_local_authority",
@@ -697,6 +759,7 @@ def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.vacant_dwellings_by_local_authority",
     ]
 

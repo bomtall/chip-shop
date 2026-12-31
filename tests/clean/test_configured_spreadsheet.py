@@ -19,6 +19,7 @@ from tests.core.declarations import (
     KEYLESS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    SUBTOTALS_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -65,6 +66,18 @@ HOMES = pl.DataFrame(
         "period": pl.Int64,
         "value": pl.Int64,
     },
+)
+
+# Rows of the homes' subtotals with no code, as many as SUBTOTALS_SPREADSHEET
+# counts, one leading the first two areas and one the third, each one's cells
+# by column, a figure, a marker or nothing
+SUBTOTAL_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
+    (None, None),
+    ("Synthetic towns", "Synthetic villages"),
+    (1200, None),
+    (1250, "[c]"),
+    (1955, "[z]"),
+    (None, "[note 2]"),
 )
 
 # Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
@@ -465,3 +478,26 @@ def test_a_source_that_counts_no_rows_with_no_key_reads_every_row_as_before(
 
     assert built.height == BUILT.height + KEYLESS
     assert built["site"].null_count() == KEYLESS
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As MHCLG's live table 122 leads its districts of each kind with their
+    # sum: each row with no code passed over, as many as the source counts,
+    # whatever it carries, so only the areas are read as a row for each period
+    led = tuple(
+        Column(
+            header=column.header,
+            cells=(first, *column.cells[:2], second, *column.cells[2:]),
+        )
+        for column, (first, second) in zip(COLUMNS, SUBTOTAL_CELLS, strict=True)
+    )
+    declared = Declaration.model_validate(tomllib.loads(SUBTOTALS_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, HOMES)
