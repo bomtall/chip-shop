@@ -73,6 +73,11 @@ class FetchPattern(StrEnum):
     # its own, which the build adds to each row, so every file is kept and a
     # revision is a new key rather than a listing that fails
     HTTP_PUBLICATIONS = auto()
+    # One file of text named for the month its figures run to, the newest
+    # the source holds, found by asking after each month's name back from the
+    # clock's, as no page lists it at a url that lasts, and read as
+    # http_file's is
+    NEWEST_MONTH_FILE = auto()
 
 
 # The patterns that fetch features, a shape and its properties each, so the

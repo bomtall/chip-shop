@@ -85,13 +85,17 @@ def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
         return model.model_validate(source.params)
     except ValidationError as error:
         fields = model.model_fields.values()
-        needed = [f"params.{each.alias}" for each in fields if each.is_required()]
+        required = [each for each in fields if each.is_required()]
+        needed = [f"params.{each.alias}" for each in required]
         optional = [f"params.{each.alias}" for each in fields if not each.is_required()]
+        # Each text, unless the model needs a number too, which its SAYS names
+        texts = all(each.annotation is str for each in required)
+        kind = ", each text," if texts else ","
         may = (
             f" but {_listed(names=optional)}, which may be left out" if optional else ""
         )
         msg = (
-            f"{source.fetch} needs {_listed(names=needed)}, each text, and no"
+            f"{source.fetch} needs {_listed(names=needed)}{kind} and no"
             f" others{may}: {model.SAYS}: {error}"
         )
         raise FetchError(msg) from error
