@@ -1,14 +1,17 @@
-from datetime import date
 from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.clean.cast import read_date, write_date
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import period_of
+from fryer.core.days import day_of
 from fryer.core.declaration import DType
 from fryer.core.months import MONTH_NAMES
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from fryer.core.declaration import Table
 
 # Each month's name in full or as %b writes it, its first three letters, in
@@ -62,33 +65,23 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
 
 def _period(*, text: str, header: str, time_format: str | None) -> str:
     period = period_of(text=text, holder=f"column {header}")
-    day = _day(text=period)
+    day = day_of(text=period)
     if day is not None and time_format is not None:
         return _dated(day=day, header=header, time_format=time_format)
     return SPACE.join(NAMED.get(word.upper(), word) for word in period.split(SPACE))
 
 
-def _day(*, text: str) -> date | None:
-    # The date of a cell the reader writes as one, in ISO 8601; a round trip
-    # refuses what fromisoformat() lets through, such as 20250701
-    try:
-        day = date.fromisoformat(text)
-    except ValueError:
-        return None
-    return day if day.isoformat() == text else None
-
-
 def _dated(*, day: date, header: str, time_format: str) -> str:
-    # Written by the time_format as the cast writes a date back, at midnight,
-    # and read back by it as the cast reads one, so a date that is not the
-    # first day of what the time_format writes, as 2025-07-15 by %b %Y, fails
-    # the build rather than read as that period's first day
-    written = pl.Series([day]).cast(pl.Datetime("us")).dt.to_string(time_format)
-    first = written.str.to_date(format=time_format, strict=True, exact=True)
-    if first.item() != day:
+    # Written by the time_format as the cast writes a date back, and read back
+    # as the cast reads one, so a date that is not the first day of what the
+    # time_format writes, as 2025-07-15 by %b %Y, fails the build rather than
+    # read as that period's first day
+    written = pl.select(write_date(value=pl.lit(day), time_format=time_format)).item()
+    first = pl.select(read_date(text=pl.lit(written), time_format=time_format)).item()
+    if first != day:
         msg = (
             f"column {header} has a date {day}, which is not the first day of the"
-            f" period it falls in, {written.item()}"
+            f" period it falls in, {written}"
         )
         raise CleanError(msg)
-    return written.item()
+    return written

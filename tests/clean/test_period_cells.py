@@ -149,6 +149,39 @@ def test_a_date_is_written_at_midnight_where_the_time_format_gives_a_time() -> N
     assert read == ["2025-07-01 00:00"]
 
 
+def test_a_date_in_a_column_of_years_is_read_only_as_a_years_first_day() -> None:
+    # Written by %Y, 2025-07-01 would read back as 2025-01-01, another date
+    old = 'time_format = "%b %Y"\n'
+    assert old in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(old, 'time_format = "%Y"\n', 1)
+
+    read = _read(text=text, column="month", header="Time period", cells=["2025-01-01"])
+    with pytest.raises(CleanError) as raised:
+        _read(text=text, column="month", header="Time period", cells=["2025-07-01"])
+
+    assert read == ["2025"]
+    assert (
+        "column Time period has a date 2025-07-01, which is not the first day of the"
+        " period it falls in, 2025"
+    ) in str(raised.value)
+
+
+def test_a_date_in_a_column_of_datetimes_is_left_for_the_cast_to_refuse() -> None:
+    # A row's period is a date; a column of times is read only as declared
+    old = 'dtype = "date"\nsource_name = "Time period"\ntime_format = "%b %Y"\n'
+    assert old in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(
+        old,
+        'dtype = "datetime"\nsource_name = "Time period"\n'
+        'time_format = "%Y-%m-%d %H:%M"\n',
+        1,
+    )
+
+    read = _read(text=text, column="month", header="Time period", cells=["2025-07-01"])
+
+    assert read == ["2025-07-01"]
+
+
 def test_a_date_in_a_column_of_no_dates_is_left_for_the_cast_to_refuse() -> None:
     # A column of years is cast as integers, which a date is not
     read = _read(
