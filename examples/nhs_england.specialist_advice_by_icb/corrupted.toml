@@ -49,6 +49,24 @@ key = "all"
 # A row of a type the map does not know
 build_error = "incomplete mapping specified for `replace_strict`"
 
+[[variants]]
+name = "diverted_written_as_a_letter"
+key = "all"
+# The first row's Diverted Requests written as its letter, which the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "processed_written_as_a_letter"
+key = "all"
+# The first row's Processed Requests written as its letter, which the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "in_scope_written_as_a_letter"
+key = "all"
+# The first row's In scope of ERF? written as its letter, which the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
 # The table
 
 [[variants]]
@@ -78,3 +96,11 @@ name = "a_month_left_out"
 key = "all"
 # September 2026's rows gone, between August's and October's
 caught_by = [{ validator = "no_date_gaps", column_name = "activity_month" }]
+
+[[variants]]
+name = "the_file_to_march_2026_at_the_link"
+key = "all"
+# The months to March 2026 alone, as the old file would hold were the file
+# split at the geography of 1 April 2026, its link still read as so named,
+# judged on 15 December 2026
+caught_by = [{ validator = "freshness", column_name = "activity_month" }]

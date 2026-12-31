@@ -26,9 +26,11 @@ kind = "newest"
 # so the provider workbook, the ICB files and England's workbook beside it are
 # passed over; the ICB file is nhs_england.specialist_advice_by_icb. The name
 # says no period, so a second file so named fails the listing, and it holds
-# the start its link says, so a link that says another start fails the
-# listing until declared again. The series starts where the newest file
-# does, now with April 2022, the collection's first month published
+# the start its link says, so a link that no longer starts with it, as one
+# saying from April 2023, fails the listing until declared again. A link
+# that says more after it is still read as so named, which the freshness
+# check below guards. The series starts where the newest file does, now with
+# April 2022, the collection's first month published
 listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=107733&_fields=link,content", media_type = "application/json", names = ["Provider specialist advice activity full dataset from April 2022"], suffix = ".csv" }
 
 [table]
@@ -112,3 +114,24 @@ map = { "Yes" = "yes", "No" = "no" }
 dtype = "i64"
 source_name = "Requests"
 bounds = { minimum = [0, 100], maximum = [2000, 200000] }
+
+# The newest month is at most 120 days before the day the file is judged.
+# Each upload runs to the month before last, as that of 10 December 2026 ran
+# to October 2026, 70 days before it, and is replaced a month later, so a
+# version rebuilt just before the next upload is about 105 days past its
+# newest month, and 120 leaves two weeks for an upload late. A name is read
+# from the start of a link's text, so were the file split as the ICB
+# workbooks are, at the geography of 1 April 2026, the old file's link, as
+# Provider specialist advice activity full dataset from April 2022 to March
+# 2026, would still be read as so named, and the new one's not, though that
+# is less likely here, as providers do not move with the ICBs. That file
+# fails here, its newest month March 2026, rather than replace the series
+# with one that stops at the split. A split made at a later change, in the
+# first upload to hold a month after it, is not caught at once: the old file
+# then reaches as far as the upload before did, about 100 days before it, so
+# it holds every month the key held and adds none. It fails at the next
+# upload, as the page uploads every file again each month at a new url, the
+# old ICB workbook among them
+[[table.validators]]
+name = "freshness"
+params = { column = "activity_month", limit = "P120D" }
