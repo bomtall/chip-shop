@@ -4,7 +4,7 @@ Status: started. Design decisions are settled; the work is cut into steps in [ST
 
 This file is a working document. As each phase lands, its section is deleted here, because the code, the config and the generated docs replace it. When the last phase is done the file goes.
 
-Contents: [Goal](#goal) · [Objective](#objective-what-the-data-is-for) · [Start here](#start-here) · [Not in scope](#not-in-scope) · [Principles](#principles) · [The old code](#the-old-code) · [Terms](#terms) · [Design](#design) · [Operating it](#operating-it) · [Working on the repo](#working-on-the-repo) · [Tool landscape](#tool-landscape) · [Phases](#phases) · [Starting from scratch](#starting-from-scratch) · [Decisions](#decisions) · [Open questions](#open-questions) · [Needed from people](#needed-from-people) · [Risks](#risks) · [Sources](#sources)
+Contents: [Goal](#goal) · [Objective](#objective-what-the-data-is-for) · [Knowledge](#knowledge-what-is-known-beyond-the-data) · [Start here](#start-here) · [Not in scope](#not-in-scope) · [Principles](#principles) · [The old code](#the-old-code) · [Terms](#terms) · [Design](#design) · [Operating it](#operating-it) · [Working on the repo](#working-on-the-repo) · [Tool landscape](#tool-landscape) · [Phases](#phases) · [Starting from scratch](#starting-from-scratch) · [Decisions](#decisions) · [Open questions](#open-questions) · [Needed from people](#needed-from-people) · [Risks](#risks) · [Sources](#sources)
 
 ## Goal
 
@@ -119,6 +119,79 @@ Each theme has its questions; the data **held**, already declared in `datasets/`
 - *Held.* `desnz.non_domestic_fuel_prices_quarterly` for the cost of energy; `ons.labour_market_statistics` for pay; `ons.retail_sales` and `ons.revolut_card_spending_by_sector` for what people spend on; and `ons.postcode_directory` to place a business in its area.
 - *Wanted.* Businesses started and closed, by area and kind (Companies House, and the ONS's business demography); insolvencies (the Insolvency Service); business premises and their rateable values (the Valuation Office Agency); and population by area, as under Where to live in the UK.
 - *To build.* For an area, the kinds of small business that open and last, and those that close, beside who lives there and what it costs to start one.
+
+## Knowledge: what is known beyond the data
+
+Decided 2026-12-31. The data answers a theme's questions with figures. Knowledge is what careful people have already found out about the same questions: the research, the reviews and the reports. A figure can then be read beside what is known about it. Do good schools raise the price of homes nearby, and by how much? What makes waits for treatment grow? Does an ageing population drive up health spending, or does the cost come in the last years of life whatever the age? Each item of knowledge is tied to the questions it bears on, as a derived asset is, and only work of high standing is taken.
+
+Phase 18 in [STEPS.md](STEPS.md) does the work.
+
+### What counts as high standing
+
+Standing is decided by rules in config and applied in code, never by a model and never by hand at run time. Each item has a kind, and each kind has its own test:
+
+| Kind | What it is | Taken when |
+|---|---|---|
+| Review | A systematic review or meta-analysis, such as Cochrane's; an evidence toolkit, such as the Education Endowment Foundation's; or a scientific body's assessment, such as the IPCC's | It passes the test for research, or its publisher is on the list |
+| Research | An article in a peer-reviewed journal | It is not retracted; its journal's publisher is on the list; and its citations are in the top tenth of its field and year, or it is too new for them to tell |
+| Report | The analysis of a body with a statutory role or a published standard: the statistics offices, central banks and international organisations, Parliament's research services, the audit and fiscal watchdogs, and independent institutes that publish their funding and methods | Its publisher is on the list |
+| Working paper | Research not yet peer reviewed: central bank and NBER working papers, and preprints such as arXiv's | Its publisher or server is on the list. It is always shown as not yet peer reviewed, and gives way to the published version once there is one |
+| Policy | A government's white paper or plan: what it means to do, not evidence that it works | Its publisher is a government department or the NHS. It is shown as a statement of intent, with the targets it sets, never as a finding |
+| Reference | An encyclopaedia article, such as Wikipedia's | It is read for the works it cites, which are judged as their own kind. Its own text is kept as background, with its quality class, such as featured or good, and is never cited as a finding |
+
+Rules for every kind:
+
+- **The publisher list is config.** Each entry gives the publisher's kinds, its basis, such as a statute, a peer-review policy or a funding statement, and the page that says so. Entries are added and removed by review, like any other change.
+- **A journal is judged by its publisher, not by a number.** A trial on 2026-12-31 found that citations alone let in journals of little standing. No cut-off on a journal's h-index both kept out a publisher widely listed as predatory, whose journal scored 90, and kept in the IMF's technical notes (28) and the LSE's policy review (22).
+- **Citations are compared like with like,** as figures are: by OpenAlex's percentile within field and year, since an older paper has had longer to be cited.
+- **Retracted and withdrawn work is dropped,** as OpenAlex's flag and Crossref's copy of the Retraction Watch database say, and a correction is shown beside its item.
+- **Opinion is left out:** news, comment, blogs, press releases, campaigns and advocacy, as the text catalogue left them out.
+- **Findings, not verdicts.** A page shows what a work found, with its kind, date and standing. Where works of standing disagree, it shows each.
+
+### How it is collected
+
+As the data is, in code, with no model in the run path:
+
+- **Through the open indexes first.** OpenAlex holds the metadata of most research under CC0, with each work's kind, licence, citation percentile and retraction flag. Europe PMC holds the biomedical literature, with full text for its open access part, and Crossref adds retractions and corrections. The indexes also hold the work of publishers that turn automated clients away or forbid collecting from their sites: the IMF's working papers, Cochrane's reviews and the IFS's working papers are all in OpenAlex.
+- **Each question names what it reads.** It names works chosen by a person, by DOI or address, reviewed like any other change, and queries to an index, whose answers must then pass the rules above. The trial found that a search phrase finds only what it says, so a question's key works are named and the queries widen them.
+- **A query's answer is raw,** stored as fetched with its date. Citations grow, and a rebuild must give the same answer.
+- **From publishers directly** where their terms and `robots.txt` allow, through their feeds and APIs. Those that turn away clients that are not browsers are not worked round, as the school performance site was not. Their work comes through the indexes, or by hand through the manual inbox (step 15.7).
+- **The licence is read for each item, not assumed for each publisher.** The World Bank, the OECD and the Met Office each set it per publication. Full text is kept only where the licence allows, such as CC BY, the Open Government Licence or the Open Parliament Licence, through phase 15's web archive and text validators. Otherwise an item is its metadata and a link, with its abstract where the abstract's licence allows. Each item says whether its text may be shown, as each text asset does.
+
+### How it is used
+
+- The Questions page (17.2) lists each question's readings beside its answers.
+- A theme's dashboard shows the readings for its questions under "What is known", each with its kind and standing.
+- Where a reading states a figure the data also gives, such as the premium paid for a home near a good school, the page sets the two side by side.
+- Once phase 15's search indexes land, the readings can be searched by text and by similarity.
+
+### The sources, checked 2026-12-31
+
+Each source was sent one request and its `robots.txt` read on 2026-12-31. Its own terms were read the same day. "Turned away" means it answered 403, or a bot check, to a client that is not a browser.
+
+| Source | What it gives | `robots.txt` and reach | Terms | Use |
+|---|---|---|---|---|
+| OpenAlex | Metadata of most research: kind, venue, publisher, licence, citation percentile within field and year, retraction flag | Allowed; answered | Metadata CC0. Abstracts only as a word index, "for legal reasons". A daily budget for each network: $0.10 without a key, $1 with a free one. A list call costs $0.0001 and a search ten times that | The main index, 18.2 |
+| Europe PMC | The biomedical literature, PubMed's included, with each article's licence, and full text for its open access part | Allowed; answered | Attribution expected; 10 requests a second; licences differ by article | Health and children's questions, 18.3 |
+| Crossref | DOI metadata, with retractions and corrections, Retraction Watch's among them | No `robots.txt`; answered | Metadata CC0, as facts. The Retraction Watch data is CC0, and a citation is asked. Abstracts keep their own licence. One query a second in the public pool | Retractions and corrections, 18.4 |
+| DOAJ | Open access journals, with each one's review process | Allowed; answered | Metadata CC0; 2 requests a second. Its Seal was retired in April 2025, so no rule tests for it | Open access journals' review process, in 18.1's rules |
+| arXiv | Preprints | Its API host's `robots.txt` disallows everything, though its API terms allow a request every 3 seconds | Metadata CC0; each e-print under its own licence | Through OpenAlex, which holds it, so no override is needed |
+| PubMed, through NCBI's E-utilities | Biomedical abstracts | `robots.txt` disallows everything | NLM claims no copyright in abstracts; asks for contact details | Through Europe PMC, which holds PubMed |
+| Semantic Scholar | Citations | No `robots.txt`; 429 without a key | Its API agreement allows only non-commercial internal use and forbids sharing the data | Left out; OpenAlex gives citations under CC0 |
+| RePEc and Unpaywall | Economics working papers; open access copies | Allowed; Unpaywall needs a real e-mail address in each request | RePEc excludes commercial use and discourages scraping; Unpaywall now runs on OpenAlex's data | Left out; OpenAlex holds the same |
+| CORE | Open access full text | Answered | Not read: its terms pages turned the agent away | Left out until its terms are read |
+| Parliament's library feeds: the House of Commons Library, the House of Lords Library and POST | Research briefings | Allowed; answered, 339 items in one feed | Open Parliament Licence v3, with its attribution line | Collected with full text, 18.6 |
+| Our World in Data | Articles | Allowed; answered, with an Atom feed | CC BY 4.0 for its own work | Collected with full text |
+| World Bank: its repository and its documents API | Reports and working papers | Allowed; both answered | Licence per work, from CC BY 4.0 to CC BY-NC-ND 3.0 IGO | Collected, the licence read per item |
+| BIS | Working papers and the Quarterly Review | Allowed; its feeds answered | All rights reserved, but non-commercial download and redistribution allowed; extracts up to 400 words | Metadata and a link from its feeds |
+| National Audit Office | Audit reports | Allowed; its feed carries news, and its sitemaps list the reports | NAO copyright, not the OGL: non-commercial reuse with a credit | Metadata and a link |
+| Met Office: State of the UK Climate | The yearly review of the UK's climate | Allowed; answered | Licence per edition: CC BY 4.0 for 2025, CC BY-NC 4.0 for 2024 | Through its DOI, the licence read per edition |
+| WHO's repository | Reports | `robots.txt` disallows its API and allows its files | CC BY-NC-SA 3.0 IGO | Through OpenAlex; files where allowed |
+| IMF | Working papers and reports | Turned away | Forbids automated bulk download and systematic copying without permission | Through OpenAlex only, which holds 8,876 of its working papers; metadata and a link |
+| Bank of England, OECD, IPCC, OBR, IFS, the King's Fund and the Health Foundation | Working papers, reports and assessments | Turned away, though `robots.txt` allows all but the Bank's and the Health Foundation's, which turned that away too | From CC BY 4.0, the OECD's since July 2024, and the OGL, the OBR's, through CC BY-NC-ND, the IPCC's and the King's Fund's, to all rights reserved | Through OpenAlex where it holds them, as it holds the Bank's Quarterly Bulletin and the IFS's working papers; otherwise by hand through the inbox |
+| Nuffield Trust, the Education Policy Institute, the Education Endowment Foundation, the Resolution Foundation and NBER | Reports, the teaching and learning toolkit, working papers | Allowed or no `robots.txt`; answered | All rights reserved, CC BY-NC-ND (the Resolution Foundation's), or the authors' copyright (NBER's, with weekly metadata files) | Metadata and a link |
+| Cochrane | Systematic reviews | Turned away | No licence for abstracts or plain-language summaries; text mining reserved | Through OpenAlex and Europe PMC; metadata and a link |
+| Wikipedia | Encyclopaedia articles, each with its quality class | Article pages allowed, with a 5-second crawl delay; `/w/` and `/api/`, the API, disallowed | CC BY-SA 4.0. Its policy wants a contact in each client's User-Agent and turns generic ones away | Read as a map, 18.7, from article pages only |
 
 ## Start here
 
@@ -1376,6 +1449,7 @@ Each phase ends with something that runs. Sizes are relative, not estimates of t
 | 14 | Console actions | The request service, admin identity from Tailscale, and the buttons, lowest risk first. | An admin pauses deploys and starts a backfill from the console; a non-admin cannot; both attempts are in the ledger. | M |
 | 15 | Feeds, text and models | Dependent fetches, collected keys with their own intervals, the web archive format, models as assets, recorded service calls, text validators, search indexes, and the news pilot. | A day of news is collected through the day, built once it closes, embedded with a stored model, and searchable in the console. | L |
 | 17 | Questions | The objective's themes as config a test checks, naming what answers each question; the Questions page; the wanted sources surveyed; then a dashboard for each theme, from the data held first. | Every derived asset and dashboard answers a question, and the Questions page shows each theme's answers and what each still waits for. | L |
+| 18 | Knowledge | The standing rules and the publisher list as config; the open indexes, OpenAlex, Europe PMC and Crossref's retractions; the readings tied to each question; publishers' own feeds where their terms allow; Wikipedia as a map; the readings on the Questions page and the dashboards; then full text and search, after phase 15. | Each question lists its readings of high standing, each with its kind and why it passed, and each theme's dashboard shows them beside its figures. | L |
 
 From phase 4 on, each phase also ships the console page for what it builds: Validation in 5, Plan and Runs in 6, Promotion and Version in 7, Sources in 8, Machine in 10.
 
@@ -1392,7 +1466,7 @@ The phases are not a queue. After a short serial start they split into five trac
    ├─ Console     component spike ── a page as each feature lands ───────────┼─ 11b Go-live
    ├─ Machine     10 Setup and its tests ── 11a Image, backups, alerts ──────┘
    └─ Datasets                       (after 4)    8  one step per source ──────── continues after go-live
-afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 Console actions · 15 Feeds, text and models · 17 Questions
+afterwards:  9 Derived data · 12 Explore and dashboards · 13 Hardening · 14 Console actions · 15 Feeds, text and models · 17 Questions · 18 Knowledge
 ```
 
 **Contracts come first, and are what make the rest parallel.** Phase 2 starts by fixing the interfaces every track codes against, as typed models and protocols with tests but no implementation. They are steps 2.2 to 2.7 in [STEPS.md](STEPS.md). The sketch below is the starting proposal, to be settled in those packages:
@@ -1548,7 +1622,7 @@ Decided 2026-10-14: the old code is removed, not migrated. Step 1.2 did it.
 
 ## Decisions
 
-Settled as of 2026-10-18; 20 to 22 on 2026-12-28; 23 on 2026-12-29.
+Settled as of 2026-10-18; 20 to 22 on 2026-12-28; 23 on 2026-12-29; 24 on 2026-12-31.
 
 | # | Decision | Choice | Notes |
 |---|---|---|---|
@@ -1575,6 +1649,7 @@ Settled as of 2026-10-18; 20 to 22 on 2026-12-28; 23 on 2026-12-29.
 | 21 | Charts | altair | Decided 2026-12-28, a runtime dependency approved then, in place of plotly; see Shared components. |
 | 22 | Checking the figures | Against what official sources published, both ways | Decided 2026-12-28: a validator holds a key whose figure, worked out from an aggregate, is outside a tolerance of one a source published, each check citing its value, tolerance, address and the source's own words; and the dashboard shows those same checks and what they measured. A handful of headline figures an asset, not tables of real data, as the repo is public. |
 | 23 | What the data is for | Insight into the world and life in it, as themes of questions | Decided 2026-12-29: deriving data starts from a question; see Objective. The questions move into config, checked by a test, in step 17.1. It is not a rule in `AGENTS.md`. |
+| 24 | Knowledge beyond the data | Research, reviews and reports of high standing, each tied to the questions it bears on and judged by rules in config | Decided 2026-12-31; see Knowledge. A journal is judged by its publisher, on a list reviewed like any other change, and a work by its citations within field and year and its retraction status, never by a model. |
 
 Smaller technical choices left to the phase that needs them:
 
@@ -1587,6 +1662,9 @@ Smaller technical choices left to the phase that needs them:
 None blocks starting.
 
 1. **Which heartbeat monitor?** It must run somewhere other than the server it watches. Assumed to be a hosted one such as healthchecks.io unless decided otherwise before phase 11; its pricing has not been checked. The alternative is to self-host it on another machine you already run.
+2. **Are MDPI's and Frontiers' journals of high enough standing?** Both are large and indexed, and the standing of both is argued over. They stay off the publisher list until the owners decide, in step 18.1.
+3. **Are government white papers wanted?** The policy kind takes them as statements of intent, with the targets they set. The text catalogue left out policy papers as not factual records. They are kept, as intent and never as evidence, unless the owners decide otherwise.
+4. **Wikipedia, and a contact in the User-Agent.** Wikimedia's policy wants a contact, an e-mail address or a URL, in each client's User-Agent, and turns generic ones away. The fetcher's User-Agent names the project and nothing about who runs it. Step 18.7 needs a contact held in the machine's config, never in the repo, or goes without Wikipedia.
 
 **To do, not blocking:**
 
@@ -1601,6 +1679,7 @@ The three items that gate the first merge are under Start here. The rest, with t
 - [ ] Open an account with an off-site object store. Phase 11.
 - [ ] Choose and set up the heartbeat monitor. Phase 11.
 - [ ] Give the server read-only access to the repo and the container registry. Phase 11.
+- [ ] Create a free OpenAlex API key, which takes a person's e-mail address, and keep it with the other secrets. Without one, every request from the machine's network shares one small free daily budget. Phase 18.
 
 ## Risks
 
@@ -1621,6 +1700,7 @@ The three items that gate the first merge are under Start here. The rest, with t
 | Private data or a hosted model is wanted later and the design has no room | Access classes, the spend budget, declared hosts and models-as-assets are in the contracts from the start, each with one value for now |
 | Collecting web pages creates millions of small files | One archive file per key instead of one file per page |
 | The console is a lot of UI to build and keep working | Pages are generated from declarations where possible; shared components; every page tested in CI; it only reads, so it can lag or be rebuilt without risk to data |
+| A reading of standing is wrong, or a body of standing leans one way | Every item shows its kind, date and standing; where works of standing disagree, each is shown; retractions are checked on every run; the publisher list is reviewed like code |
 | The scope is large for two owners | Each phase is usable on its own; phases 1 to 4 already give a correct, versioned Land Registry dataset |
 
 ## Sources
@@ -1641,3 +1721,4 @@ The three items that gate the first merge are under Start here. The rest, with t
 - Source reachability came from requests to each source on 2026-10-09.
 - Virtualisation on GitHub's hosted runners: [community discussion](https://github.com/orgs/community/discussions/8305).
 - The school performance site's `robots.txt` and the [DfE statistics API](https://api.education.gov.uk/statistics/v1/publications) were read on 2026-10-10.
+- The knowledge sources were each sent one request, and their `robots.txt` read, on 2026-12-31. Their terms were read the same day, and the standing rules were tried on 25 queries to OpenAlex and on the statistics of the 155 journals they returned.
