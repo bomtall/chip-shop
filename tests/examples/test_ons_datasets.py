@@ -247,6 +247,13 @@ LONG = "_by_area_country_and_"
 BY_YEAR = [asset for asset in DIRECT_INVESTMENT_TABLES if LONG not in asset]
 LONG_TABLES = [asset for asset in DIRECT_INVESTMENT_TABLES if LONG in asset]
 BY_INDUSTRY = [asset for asset in LONG_TABLES if asset.endswith("_industry")]
+# The outward tables by component, each mirrored by an inward one
+OUTWARD, INWARD = "ons.outward_", "ons.inward_"
+OUTWARD_BY_COMPONENT = [
+    asset
+    for asset in LONG_TABLES
+    if asset.startswith(OUTWARD) and asset.endswith("_component")
+]
 # The tables that name each row's continent, area and economy; the columns
 # that name them, the year a long table gives a row for each, and a long
 # table's total, its last column
@@ -542,6 +549,20 @@ def test_each_foreign_direct_investment_table_by_industry_lists_them_alike() -> 
             assert column.model_dump(exclude={"bounds"}) == first[name].model_dump(
                 exclude={"bounds"}
             ), (asset, name)
+
+
+@pytest.mark.parametrize("asset", OUTWARD_BY_COMPONENT)
+def test_each_foreign_direct_investment_table_by_component_names_them_as_inward(
+    asset: str,
+) -> None:
+    # Each outward component mirrors an inward one, so they are named alike,
+    # in the same order; their headers word each for its direction, so their
+    # source names differ
+    inward = asset.replace(OUTWARD, INWARD, 1)
+
+    assert list(declared_table(asset=asset).columns) == list(
+        declared_table(asset=inward).columns
+    )
 
 
 @pytest.mark.parametrize("asset", BY_AREA)
