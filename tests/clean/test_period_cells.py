@@ -5,9 +5,8 @@ import polars as pl
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.period_cells import period_cells
+from fryer.clean.period_cells import PUBLISHED_DAY, period_cells
 from fryer.core.declaration import Declaration
-from fryer.core.sheet_layout import PUBLISHED_DAY
 from tests.core.declarations import (
     CAPITALS_SPREADSHEET,
     PERIOD_SPREADSHEET,

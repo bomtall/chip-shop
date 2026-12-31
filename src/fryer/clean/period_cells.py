@@ -6,9 +6,10 @@ from fryer.clean.cast import read_date, write_date
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import period_of
 from fryer.core.days import day_of
+from fryer.core.declaration import DType
 from fryer.core.frozen import FrozenModel
 from fryer.core.months import MONTH_NAMES
-from fryer.core.sheet_layout import PERIOD_CELLS, PUBLISHED_DAY, period_date_format
+from fryer.core.sheet_layout import PERIOD_CELLS
 
 if TYPE_CHECKING:
     from datetime import date
@@ -25,6 +26,15 @@ NAMED = {
 }
 # What parts a period's words
 SPACE = " "
+# Beside a column of dates read by a time_format, as Jan 2012 by %b %Y, the
+# column the reader adds on every build: the day a date cell gives, as
+# 2025-07-15, where it is not the first day of the period it falls in, Jul
+# 2025, which the owners decided on 2026-12-31 is read as that period, its
+# day kept as published, so nothing the publisher says is lost and the key
+# the period has does not move; empty where the cell names the period, in
+# words or as its first day. The table declares it, a date read by its own
+# name, as clean_table refuses a column it does not declare
+PUBLISHED_DAY = "published_day"
 
 
 class PeriodCell(FrozenModel):
@@ -56,7 +66,11 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
     the key of a period a release writes as a day does not move. Any other
     text is left as it is, for the column's cast to read or refuse.
     """
-    time_format = period_date_format(column=table.columns[column])
+    # Its own time_format, where it is a column of dates; none for a column of
+    # ISO dates, in which a date stands as it is, or of another dtype, whose
+    # cast refuses one, so no day is added beside either
+    declared = table.columns[column]
+    time_format = declared.time_format if declared.dtype == DType.DATE else None
     present = raw.collect_schema().names()
     # A header cell of its name would be read in its place, and lost
     if time_format is not None and PUBLISHED_DAY in present:

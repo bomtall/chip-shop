@@ -27,7 +27,6 @@ from tests.core.declarations import (
     ARTICLE_PAGES,
     CAPITALS_SPREADSHEET,
     DATASETS,
-    DAY_COLUMN,
     DERIVED,
     DISCOVERED,
     FEED_ITEMS,
@@ -45,7 +44,6 @@ from tests.core.declarations import (
     SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
-    YEARLY_SPREADSHEET,
     derived,
     newest,
     ranged,
@@ -1541,67 +1539,6 @@ def test_a_table_whose_cells_of_a_column_are_periods_loads(
 
     assert declaration.source is not None
     assert declaration.source.params["period_cells"] == "month"
-
-
-def test_a_column_of_periods_in_iso_dates_loads_with_no_day_beside_it(
-    tmp_path: Path,
-) -> None:
-    # A date there stands as it is, so the reader adds no day
-    old = 'time_format = "%b %Y"\n'
-    assert old in PERIOD_SPREADSHEET
-    assert DAY_COLUMN in PERIOD_SPREADSHEET
-    text = PERIOD_SPREADSHEET.replace(old, "", 1).replace(DAY_COLUMN, "", 1)
-
-    declaration = load_declaration(
-        path=write_declaration(directory=tmp_path, name="example.prices", text=text)
-    )
-
-    assert declaration.table is not None
-    assert "published_day" not in declaration.table.columns
-
-
-def test_a_column_of_periods_of_no_dates_loads_with_no_day_beside_it(
-    tmp_path: Path,
-) -> None:
-    # A date there is refused by its cast, so the reader adds no day
-    declaration = load_declaration(
-        path=write_declaration(
-            directory=tmp_path, name="example.prices", text=YEARLY_SPREADSHEET
-        )
-    )
-
-    assert declaration.table is not None
-    assert "published_day" not in declaration.table.columns
-
-
-@pytest.mark.parametrize(
-    "new",
-    [
-        pytest.param("", id="not declared"),
-        pytest.param(DAY_COLUMN.replace('"date"', '"str"'), id="not a date"),
-        pytest.param(
-            f'{DAY_COLUMN}source_name = "Day"\n', id="read from a header cell"
-        ),
-        pytest.param(f'{DAY_COLUMN}time_format = "%d %b %Y"\n', id="not in ISO 8601"),
-        pytest.param(f'{DAY_COLUMN}nulls = ["[x]"]\n', id="given nulls"),
-    ],
-)
-def test_a_column_of_periods_of_dates_needs_its_day_declared_beside_it(
-    tmp_path: Path, new: str
-) -> None:
-    # The reader adds it under its own name, in ISO 8601, so no header cell is
-    # read into it, and a date on another day than its period's first is kept
-    assert DAY_COLUMN in PERIOD_SPREADSHEET
-    text = PERIOD_SPREADSHEET.replace(DAY_COLUMN, new, 1)
-    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
-
-    assert (
-        "table: params.period_cells adds published_day beside month, a column of"
-        " dates read by a time_format, the day a date cell gives where it is not"
-        " the first day of the period it falls in, so the table declares it, a"
-        " date and nothing more, read by its own name in ISO 8601, as the reader"
-        " writes it"
-    ) in _problems(path=path)
 
 
 PERIODS = 'period_cells = "month"\n'

@@ -3,11 +3,10 @@ from typing import TYPE_CHECKING, Self
 
 from pydantic import Field, model_validator
 
-from fryer.core.declaration import DType
 from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
-    from fryer.core.declaration import Column, Source
+    from fryer.core.declaration import Source
 
 # The parameters a pattern that reads a workbook's table reads: the name of
 # the sheet a key's table is on, and the first cell of the table's header, as
@@ -45,14 +44,6 @@ FOOTER = "footer"
 # square brackets after it, as Aug 2026 [r], as a period's header cell is, and
 # with a month's name, in capitals or in full, as JAN or June, as %b writes it
 PERIOD_CELLS = "period_cells"
-# And, where that column is of dates read by a time_format, as Jan 2012 by
-# %b %Y, the column the reader adds beside it: the day a date cell gives, as
-# 2025-07-15, where it is not the first day of the period it falls in, Jul
-# 2025, which the owners decided on 2026-12-31 is read as that period, its
-# day kept as published, so nothing the publisher says is lost and the key
-# the period has does not move; empty where the cell names the period, in
-# words or as its first day
-PUBLISHED_DAY = "published_day"
 # And, for a table that holds rows whose key has an empty cell and that carry
 # nothing, each figure empty or 0, as rows a source writes for flows it has no
 # port for, how many it holds, each passed over, so a release that writes one
@@ -271,14 +262,6 @@ def period_cells_of(*, source: Source) -> str | None:
         name=PERIOD_CELLS,
         says="the name of the column the table declares",
     )
-
-
-def period_date_format(*, column: Column) -> str | None:
-    # The time_format by which a column of period cells writes a date cell as
-    # the period it falls in, the reader adding PUBLISHED_DAY beside it: its
-    # own, where it is a column of dates. None for a column of ISO dates, in
-    # which a date stands as it is, or of another dtype, whose cast refuses one
-    return column.time_format if column.dtype == DType.DATE else None
 
 
 def keyless_rows_of(*, source: Source) -> int | None:

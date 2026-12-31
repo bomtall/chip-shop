@@ -8,9 +8,10 @@ from polars.testing import assert_frame_equal
 
 from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.error import CleanError
+from fryer.clean.period_cells import PUBLISHED_DAY
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
-from fryer.core.sheet_layout import PUBLISHED_DAY, Cell, cell_at
+from fryer.core.sheet_layout import Cell, cell_at
 from tests.clean.homes import (
     AFTER_YEARS,
     CHANGE,
@@ -28,6 +29,7 @@ from tests.core.declarations import (
     AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
+    DAY_COLUMN,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
@@ -576,6 +578,40 @@ def test_a_month_written_as_a_date_on_another_day_is_built_as_it_with_its_day(
     assert_frame_equal(
         built,
         _monthly_prices(months=months, days=[None, days[0], None, days[1]]),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "cell",
+    [
+        pytest.param("Jul 2025", id="a month in words"),
+        pytest.param(date(2025, 7, 1), id="a month's first day"),
+        pytest.param(date(2025, 7, 15), id="another day"),
+    ],
+)
+def test_a_table_of_dated_periods_that_does_not_declare_their_days_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cell: Value
+) -> None:
+    # On every build, a day or none, as the reader adds the column each time,
+    # so a table that leaves it out fails its first build, not the first
+    # release that writes a day
+    assert DAY_COLUMN in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(DAY_COLUMN, "", 1)
+    cells = _periods(
+        header="Time period", cells=("Jun 2025", cell, "Aug 2025", "Sep 2025")
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(text)),
+        )
+
+    assert "the source has columns that are not declared: published_day" in str(
+        raised.value
     )
 
 
