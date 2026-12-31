@@ -37,6 +37,8 @@ from tests.core.declarations import (
     MARKED_FLAG,
     MARKED_SPREADSHEET,
     MINIMAL,
+    MONTHS,
+    MONTHS_SPREADSHEET,
     NEWEST,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
@@ -1888,6 +1890,89 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
     # Before anything is fetched, as each layout parameter is
     assert old in AFTER_SPREADSHEET
     text = AFTER_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_table_that_says_how_a_period_of_a_second_kind_is_headed_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=MONTHS_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["month_periods"] == MONTHS
+
+
+# The columns the reader adds for a period of a second kind, as
+# MONTHS_SPREADSHEET declares them, and its key
+PERIOD_MONTH = '[table.columns.period_month]\ndtype = "str"\n'
+MONTH_NAMED = '[table.columns.month_named]\ndtype = "bool"\n'
+NAMED_KEY = 'primary_key = ["area_code", "month_named", "period"]'
+MONTHS_DECLARED = (
+    "table: params.month_periods reads each period of a second kind as its year,"
+    " adding period_month, its month as its header writes it, and month_named,"
+    " true where it is of that kind, so the table declares both, a str and a"
+    " bool, each read by its own name alone, and keys by month_named, as a"
+    " period of each kind may name one year"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.month_periods says how a table of period"
+            " columns heads its periods of a second kind, so is given only beside"
+            " params.period_columns = true",
+            id="periods not columns",
+        ),
+        pytest.param(
+            f'month_periods = "{MONTHS}"\n',
+            'month_periods = "Year ending %B"\n',
+            "source.params: params.month_periods reads as the header cell of a"
+            " period of the second kind does, as a time_format writes it",
+            id="no year",
+        ),
+        pytest.param(PERIOD_MONTH, "", MONTHS_DECLARED, id="no month declared"),
+        pytest.param(
+            PERIOD_MONTH,
+            f'{PERIOD_MONTH}source_name = "Month"\n',
+            MONTHS_DECLARED,
+            id="the month read from a header cell",
+        ),
+        pytest.param(
+            PERIOD_MONTH,
+            PERIOD_MONTH.replace('"str"', '"date"'),
+            MONTHS_DECLARED,
+            id="the month as a date",
+        ),
+        pytest.param(
+            MONTH_NAMED,
+            MONTH_NAMED.replace('"bool"', '"str"'),
+            MONTHS_DECLARED,
+            id="its kind as text",
+        ),
+        pytest.param(
+            NAMED_KEY,
+            'primary_key = ["area_code", "period"]',
+            MONTHS_DECLARED,
+            id="not keyed by its kind",
+        ),
+    ],
+)
+def test_a_heading_of_a_second_kind_and_its_columns_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in MONTHS_SPREADSHEET
+    text = MONTHS_SPREADSHEET.replace(old, new, 1)
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)

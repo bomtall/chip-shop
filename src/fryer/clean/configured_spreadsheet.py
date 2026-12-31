@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from fryer.clean.after_periods import after_periods
 from fryer.clean.figure_cells import figure_cells
 from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
+from fryer.clean.month_periods import month_periods
 from fryer.clean.period_cells import period_cells
 from fryer.clean.sheet_periods import period_rows
 from fryer.clean.sheet_table import read_sheet_table
@@ -13,6 +14,7 @@ from fryer.core.sheet_layout import (
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
+    month_periods_of,
     period_cells_of,
     period_columns_of,
     period_unit_of,
@@ -33,12 +35,13 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # the period it names where its source says, as a row for each id and
     # period where its source says its periods are columns, less the columns
     # after them where its source says how they start, each period's header in
-    # the unit its source says, if it says, each figure written as text read
-    # less the commas between its thousands and the revision's mark after it
-    # where its source says it may have them, less the rows that name no key
-    # and carry nothing where its source counts them, then cleaned as its
-    # columns declare. One module, as for a file of rows, so the code hash
-    # follows the reader as well as the cleaning
+    # the unit its source says, if it says, each period of a second kind read
+    # as its year beside its month where its source says how one is headed,
+    # each figure written as text read less the commas between its thousands
+    # and the revision's mark after it where its source says it may have them,
+    # less the rows that name no key and carry nothing where its source counts
+    # them, then cleaned as its columns declare. One module, as for a file of
+    # rows, so the code hash follows the reader as well as the cleaning
     read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
     period_columns = period_columns_of(source=raw.source)
     subtotals = keyless_subtotals_of(source=raw.source)
@@ -56,6 +59,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
         read = period_rows(
             table=table, raw=read, unit=period_unit_of(source=raw.source)
         )
+        months = month_periods_of(source=raw.source)
+        if months is not None:
+            read = month_periods(raw=read, periods=months)
     commas = figure_commas_of(source=raw.source)
     marks = revision_marks_of(source=raw.source)
     if commas or marks:

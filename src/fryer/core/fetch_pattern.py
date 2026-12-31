@@ -9,9 +9,12 @@ from fryer.core.sheet_layout import (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     MARKED_REVISED,
+    MONTH_NAMED,
+    MONTH_PERIODS,
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    PERIOD_MONTH,
     PERIOD_UNIT,
     REVISION_MARKS,
     VALUE,
@@ -21,6 +24,7 @@ from fryer.core.sheet_layout import (
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
+    month_periods_of,
     period_cells_of,
     period_columns_of,
     period_unit_of,
@@ -244,6 +248,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         _paired_param_problems(source=source, periods=periods)
         or _period_cell_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
+        or _month_problems(source=source, table=table)
     )
 
 
@@ -335,6 +340,37 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _month_problems(*, source: Source, table: Table) -> list[str]:
+    # A period of a second kind is read as its year, the reader adding its
+    # month and whether it is of that kind, each under its own name, so the
+    # table declares both, read by those names alone, so no header cell is
+    # read into either, and keys by the second, as a period of each kind may
+    # name one year
+    if month_periods_of(source=source) is None:
+        return []
+    month, named = table.columns.get(PERIOD_MONTH), table.columns.get(MONTH_NAMED)
+    read = table.read_names()
+    if (
+        month is None
+        or named is None
+        or month.dtype != DType.STR
+        or named.dtype != DType.BOOL
+        or read[PERIOD_MONTH] != (PERIOD_MONTH,)
+        or read[MONTH_NAMED] != (MONTH_NAMED,)
+        or MONTH_NAMED not in table.primary_key
+    ):
+        msg = (
+            f"table: params.{MONTH_PERIODS} reads each period of a second kind as"
+            f" its year, adding {PERIOD_MONTH}, its month as its header writes it,"
+            f" and {MONTH_NAMED}, true where it is of that kind, so the table"
+            " declares both, a str and a bool, each read by its own name alone,"
+            f" and keys by {MONTH_NAMED}, as a period of each kind may name one"
+            " year"
+        )
+        return [msg]
+    return []
+
+
 def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
     # Its build checks the header row its members have, and reads an empty
     # field left unquoted as the null it is
@@ -357,6 +393,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)
         after_periods_of(source=source)
+        month_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)
     except LayoutError as error:

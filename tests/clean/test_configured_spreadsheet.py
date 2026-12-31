@@ -19,11 +19,13 @@ from tests.clean.homes import (
     NAMES,
     NOTES,
     YEARS,
+    YEARS_ENDING,
     Column,
     homes,
 )
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
+    AFTER,
     AFTER_SPREADSHEET,
     AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
@@ -32,6 +34,7 @@ from tests.core.declarations import (
     KEYLESS,
     KEYLESS_SPREADSHEET,
     MARKED_SPREADSHEET,
+    MONTHS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS_SPREADSHEET,
@@ -89,6 +92,39 @@ HOMES = pl.DataFrame(
         "area_name": pl.String,
         "notes": pl.String,
         "period": pl.Int64,
+        "value": pl.Int64,
+    },
+)
+
+# The homes with their years ending in a month after the calendar years: each
+# area's calendar years, then its years ending in a month, each read as its
+# year, keyed apart by its kind and with its month beside it, the year ending
+# in December among them, of the year and the figures of a calendar year. Each
+# row's month and kind
+OWN = (None, False)
+SEPTEMBER, DECEMBER = ("September", True), ("December", True)
+AREA_KINDS = [OWN, OWN, OWN, SEPTEMBER, DECEMBER]
+KINDS = [*AREA_KINDS, *AREA_KINDS, OWN, OWN, DECEMBER]
+HOMES_ENDING = pl.DataFrame(
+    {
+        "area_code": ["E99000001"] * 5 + ["E99000002"] * 5 + ["E99000003"] * 3,
+        "area_name": ["Fixtureland"] * 5
+        + ["Fixture-on-Sea"] * 5
+        + ["Fixture Vale"] * 3,
+        "notes": ["[note 1]"] * 5 + [None] * 5 + ["[note 2]"] * 3,
+        "period": [2015, 2016, 2017, 2016, 2017] * 2 + [2016, 2017, 2017],
+        "period_month": [month for month, _ in KINDS],
+        "month_named": [named for _, named in KINDS],
+        "value": [1200, 1250, 1300, 1240, 1300, None, None, 655, None, 655]
+        + [None] * 3,
+    },
+    schema={
+        "area_code": pl.String,
+        "area_name": pl.String,
+        "notes": pl.String,
+        "period": pl.Int64,
+        "period_month": pl.String,
+        "month_named": pl.Boolean,
         "value": pl.Int64,
     },
 )
@@ -459,6 +495,50 @@ def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
         raised.value
     )
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_periods_of_a_second_kind_are_read_where_its_source_says_how(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Before the columns after the periods, which are left out, and the
+    # notes, so the calendar years build as they would alone
+    data = homes(
+        form=form, columns=(CODES, NAMES, *YEARS, *YEARS_ENDING, *AFTER_YEARS, NOTES)
+    )
+    declared = Declaration.model_validate(
+        tomllib.loads(
+            MONTHS_SPREADSHEET.replace(
+                "period_columns = true\n",
+                f'period_columns = true\nafter_periods = "{AFTER}"\n',
+                1,
+            )
+        )
+    )
+
+    built = _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert_frame_equal(built, HOMES_ENDING)
+    assert_frame_equal(
+        built.filter(~pl.col("month_named")).drop("period_month", "month_named"),
+        HOMES,
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_of_a_second_kind_its_source_does_not_declare_fails_as_a_year(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is a period of the table's own
+    # kind, the year ending in December among them
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, YEARS_ENDING[1], NOTES))
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert "conversion from `str` to `i64` failed in column 'period'" in str(
+        raised.value
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)
