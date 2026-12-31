@@ -1,10 +1,11 @@
 import tomllib
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 
 from fryer.clean.error import CleanError
+from fryer.clean.sheet_periods import period_rows
 from fryer.core.declaration import Declaration
 from tests.clean.homes import (
     CODES,
@@ -26,6 +27,9 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Table
     from fryer.core.workbook import WorkbookFormat
+
+# More areas than a machine has threads
+MANY_AREAS = 64
 
 
 def _table(*, text: str) -> Table:
@@ -65,6 +69,31 @@ def test_each_period_cell_is_a_row_of_its_id_columns_period_and_value(
     )
 
     assert rows == ROWS
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize("engine", ["in-memory", "streaming"])
+def test_the_rows_come_row_by_row_and_each_rows_periods_left_to_right(
+    tmp_path: Path, form: WorkbookFormat, engine: Literal["in-memory", "streaming"]
+) -> None:
+    # Whichever engine collects them, on however many threads: the in-memory
+    # engine unpivots a period at a time, and the streaming engine a morsel of
+    # rows at a time, so more areas than a machine has threads, each morsel
+    # several rows, as a real table's are
+    codes = tuple(f"E99{number:06}" for number in range(1, MANY_AREAS + 1))
+    years = ("2015", "2016", "2017")
+    columns = (
+        Column(header=CODES.header, cells=codes),
+        *(Column(header=year, cells=codes) for year in years),
+    )
+
+    rows = period_rows(
+        table=_table(text=WIDE_SPREADSHEET),
+        raw=read_homes(tmp_path=tmp_path, form=form, columns=columns),
+        unit=None,
+    ).collect(engine=engine)
+
+    assert rows.rows() == [(code, year, code) for code in codes for year in years]
 
 
 @pytest.mark.parametrize("form", FORMATS)
