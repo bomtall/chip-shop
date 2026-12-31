@@ -6,7 +6,7 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.clean.unquoted_header import build_unquoted_header
-from fryer.core.declaration import Column, DType, Source, Table
+from fryer.core.declaration import REPEAT, Column, DType, Source, Table
 from tests.core.zips import deflated
 
 if TYPE_CHECKING:
@@ -55,14 +55,33 @@ ROWS = (
 )
 
 
-def _built(*, text: str, tmp_path: Path) -> pl.DataFrame:
+def _built_as(*, table: Table, text: str, tmp_path: Path) -> pl.DataFrame:
     raw = tmp_path / "archive.zip"
     raw.write_bytes(deflated(members={MEMBER: text.encode()}))
     into = tmp_path / "members"
     into.mkdir()
     return build_unquoted_header(
-        table=TABLE, raw=RawKey(path=raw, source=SOURCE, key=KEY, into=into)
+        table=table, raw=RawKey(path=raw, source=SOURCE, key=KEY, into=into)
     ).collect()
+
+
+def _built(*, text: str, tmp_path: Path) -> pl.DataFrame:
+    return _built_as(table=TABLE, text=text, tmp_path=tmp_path)
+
+
+def test_a_member_that_repeats_a_key_has_its_rows_numbered(tmp_path: Path) -> None:
+    # Once read as any zip's members are, so whatever reads them
+    repeating = Table(
+        primary_key=TABLE.primary_key,
+        header_row=True,
+        repeats_keys=True,
+        columns=TABLE.columns,
+    )
+    again = "ZZB: Fixture République,LE: Stocks,2024,1.5,\n"
+
+    built = _built_as(table=repeating, text=HEADER + ROWS + again, tmp_path=tmp_path)
+
+    assert built.select("obs_value", REPEAT).rows() == [(-12.5, 1), (None, 1), (1.5, 2)]
 
 
 @pytest.mark.parametrize("end", ["\n", "\r\n"], ids=["LF", "CRLF"])

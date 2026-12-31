@@ -37,13 +37,15 @@ _BOUNDED: Mapping[BoundStatistic, type[Drift]] = {
 
 def table_validators(*, table: Table, keys: Keys | None) -> tuple[Validator, ...]:
     """Every validator a table's declaration attaches, with its parameters."""
+    # Of the table as built, with the columns its build adds, if any
+    columns, key = table.built_columns(), table.built_key()
     return (
-        ColumnsMatch(columns=tuple(table.columns)),
-        PrimaryKeyUnique(columns=table.primary_key),
-        PrimaryKeyNotNull(columns=table.primary_key),
+        ColumnsMatch(columns=tuple(columns)),
+        PrimaryKeyUnique(columns=key),
+        PrimaryKeyNotNull(columns=key),
         *(
             validator
-            for name, column in table.columns.items()
+            for name, column in columns.items()
             for validator in _column_validators(name=name, column=column)
         ),
         *(

@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.core.months import MONTH_NAMES
 from fryer.ui.charts import OTHER
 from fryer.ui.regions import ENGLAND_AND_WALES, in_region
 
@@ -31,20 +32,6 @@ SHOWN_TYPES = 4
 # its weights are even about the month
 HALF_YEAR = 6
 YEAR_OF_MONTHS = 12
-MONTH_NAMES = (
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-)
 RECORDED, TREND = "Recorded", "Trend"
 # A crime's outcome as first published, in five groups, by the names of
 # police.uk's outcome categories, which derived.street_crime_by_outcome

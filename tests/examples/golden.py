@@ -103,8 +103,10 @@ def fixtures(*, asset: str) -> dict[Key, Path]:
 
 
 def _by_key(*, folder: Path) -> dict[Key, Path]:
-    # By key, in key order, which is the order of the periods
-    return {named(path=path): path for path in sorted(folder.iterdir())}
+    # By key, in key order, which is the order of the periods, and not by
+    # file name, which puts 2025-Q3-revised-2026-02-12.csv before 2025-Q3.csv
+    by_key = {named(path=path): path for path in folder.iterdir()}
+    return {key: by_key[key] for key in sorted(by_key)}
 
 
 def input_fixtures(*, asset: str, read: AssetName) -> dict[Key, Path]:
@@ -189,7 +191,7 @@ def build(*, asset: str, key: Key, raw: Path, location: Path) -> ContentHash:
     with cleaned(asset=asset, key=key, raw=raw) as frame:
         return DiskStore(location=location).put_table(
             table=frame,
-            primary_key=table.primary_key,
+            primary_key=table.built_key(),
             digits=digits_of(table=table),
         )
 

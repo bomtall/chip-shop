@@ -8,10 +8,12 @@ import pytest
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
+from fryer.clean.configured_publications import build_publications
 from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
 from fryer.clean.configured_world_bank import build_world_bank
+from fryer.clean.repeats import number_repeats
 from fryer.clean.sdmx_grouped import build_sdmx_grouped
 from fryer.clean.unquoted_header import build_unquoted_header
 from fryer.clean.zipped import build_zipped
@@ -48,6 +50,7 @@ LOGIC = {
     "fryer/clean/written.py": ('EMPTY = ""', 'EMPTY = "-"'),
     "fryer/clean/table.py": ("if source != name", "if source"),
     "fryer/clean/cast.py": ("strict=True", "strict=False"),
+    "fryer/clean/repeats.py": ("pl.int_range(1,", "pl.int_range(0,"),
 }
 
 
@@ -397,6 +400,7 @@ def test_the_time_series_reader_is_reached_by_no_other_build() -> None:
         build_ukhsa,
         build_spreadsheet,
         build_unquoted_header,
+        build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.ons_time_series" not in reached.modules
@@ -425,6 +429,14 @@ def test_a_govuk_attachment_is_hashed_by_its_own_fetch_and_the_file_reader() -> 
     )
 
 
+def test_every_config_driven_build_reaches_the_numbering_of_repeated_keys() -> None:
+    # So a change to how rows that repeat a key are numbered gives each such
+    # table a new data id, whatever its pattern
+    for pattern in PATTERNS.values():
+        reached = reached_code(root=SRC, entries=(pattern.build.__module__,))
+        assert number_repeats.__module__ in reached.modules, pattern
+
+
 def test_a_new_pattern_is_reached_by_no_build() -> None:
     # Patterns are listed apart from what any build reads, so adding one
     # changes the code hash of no dataset's table
@@ -445,6 +457,7 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         build_ukhsa,
         build_spreadsheet,
         build_unquoted_header,
+        build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not listed & set(reached.modules), build.__module__
@@ -517,6 +530,8 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
         "fryer.fetch.listing",
         "fryer.fetch.wordpress_pages",
         "fryer.fetch.wordpress_newest",
+        "fryer.fetch.wordpress_publications",
+        "fryer.core.wordpress_fields",
         "fryer.fetch.html_links",
         "fryer.fetch.released",
         "fryer.core.release_names",
@@ -526,9 +541,63 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
         "fryer.fetch.http_file",
         build_configured.__module__,
         build_spreadsheet.__module__,
+        build_publications.__module__,
     ):
         reached = reached_code(root=SRC, entries=(entry,)).modules
         assert not listing & set(reached), entry
+
+
+def test_a_publication_is_hashed_by_the_file_fetch_and_its_own_build() -> None:
+    graph = load_graph(directory=DATASETS)
+    vte = "nhs_england.vte_risk_assessment"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{vte}", vte]
+    )
+
+    # Fetched and asked after as any one file is, so a raw key held is not
+    # fetched again for the pattern
+    assert hashes.fetches[f"raw.{vte}"] == (
+        reached_code(root=SRC, entries=("fryer.fetch.http_file",)).code_hash
+    )
+    reader = reached_code(root=SRC, entries=(build_publications.__module__,))
+    assert hashes.tables[vte].code_hash == reader.code_hash
+    # It reads the file as the config-driven build does, and its key, so a
+    # change to how a key is written moves its hash
+    assert {
+        "fryer.clean.configured_publications",
+        "fryer.core.publications",
+        "fryer.clean.headed",
+        "fryer.clean.headerless",
+        "fryer.clean.table",
+    } <= set(reader.modules)
+    assert "fryer.clean.configured" not in reader.modules
+    assert not [
+        module
+        for module in reader.modules
+        if module.startswith(("fryer.store", "fryer.fetch", "fryer.run"))
+    ]
+
+
+def test_the_reading_of_publications_is_reached_by_no_other_build() -> None:
+    # So adding it gave no other dataset a new data id
+    for build in (
+        build_configured,
+        build_zipped,
+        build_features,
+        build_world_bank,
+        build_time_series,
+        build_gho,
+        build_sdmx_grouped,
+        build_ukhsa,
+        build_spreadsheet,
+        build_unquoted_header,
+    ):
+        reached = reached_code(root=SRC, entries=(build.__module__,))
+        assert not {
+            "fryer.clean.configured_publications",
+            "fryer.core.publications",
+        } & set(reached.modules), build.__module__
 
 
 def test_a_grouped_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
@@ -568,6 +637,7 @@ def test_the_carrying_of_groups_is_reached_by_no_other_build() -> None:
         build_ukhsa,
         build_spreadsheet,
         build_unquoted_header,
+        build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert "fryer.clean.sdmx_grouped" not in reached.modules
@@ -585,6 +655,7 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
         build_sdmx_grouped,
         build_spreadsheet,
         build_unquoted_header,
+        build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not {"fryer.clean.ukhsa_pages", "fryer.core.ukhsa_page"} & set(
@@ -595,6 +666,7 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
 # The modules only the build of a spreadsheet reaches
 SPREADSHEET_READERS = frozenset(
     {
+        "fryer.clean.period_cells",
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.sheet_periods",
@@ -679,6 +751,7 @@ def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:
         build_sdmx_grouped,
         build_ukhsa,
         build_unquoted_header,
+        build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not SPREADSHEET_READERS & set(reached.modules)
@@ -722,6 +795,7 @@ def test_the_unquoted_header_reader_is_reached_by_no_other_build() -> None:
         build_sdmx_grouped,
         build_ukhsa,
         build_spreadsheet,
+        build_publications,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not {"fryer.clean.unquoted_header", "fryer.core.written_header"} & (

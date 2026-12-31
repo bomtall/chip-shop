@@ -41,7 +41,7 @@ def build_key(  # noqa: PLR0913 - each says what is built, and from what
         ) as frame:
             return into.put_table(
                 table=frame,
-                primary_key=table.primary_key,
+                primary_key=table.built_key(),
                 digits=digits_of(table=table),
             )
     finally:

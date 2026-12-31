@@ -465,6 +465,12 @@ class DeclaredValidator(FrozenModel):
     params: dict[Identifier, str | int | float | bool | tuple[str, ...]]
 
 
+# The column the config-driven build adds to a table whose source repeats
+# keys, after those declared: each row's place among its key's rows, 1, 2 and
+# on in the order the source gives them
+REPEAT = "repeat"
+
+
 class Table(FrozenModel):
     primary_key: tuple[str, ...] = Field(min_length=1)
     # Whether the source file's first row names its columns, which are then
@@ -475,10 +481,37 @@ class Table(FrozenModel):
     # row, then went missing, and fails the build. Otherwise an empty field is
     # null, quoted or not. A file without a header row is always read so
     quotes_empty_fields: bool = False
+    # Whether the source gives a key on more than one row, with no column to
+    # tell the rows apart, as a pivot table's source may. Every row is kept
+    # and counted, a whole copy of another too, as the publisher's own totals
+    # count them, and its repeat joins the key. The rows are numbered in the
+    # source's order, so a source that reorders them renumbers them
+    repeats_keys: bool = False
     # In the order of the source's columns, for a source file without a header row
     columns: dict[Identifier, Column] = Field(min_length=1)
     suites: tuple[Identifier, ...] = ()
     validators: tuple[DeclaredValidator, ...] = ()
+
+    def built_key(self) -> tuple[str, ...]:
+        # The columns that tell the built table's rows apart
+        return (*self.primary_key, REPEAT) if self.repeats_keys else self.primary_key
+
+    def built_columns(self) -> dict[str, Column]:
+        # Every column of the built table, by name: those declared, in their
+        # order, then those the build adds
+        if not self.repeats_keys:
+            return dict(self.columns)
+        return {**self.columns, REPEAT: Column(dtype=DType.I64)}
+
+    @model_validator(mode="after")
+    def _added_column_free(self) -> Self:
+        if self.repeats_keys and REPEAT in self.columns:
+            msg = (
+                f"repeats_keys adds the column {REPEAT}, so the table cannot"
+                " declare one of that name"
+            )
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _primary_key_in_columns(self) -> Self:
@@ -671,6 +704,17 @@ class Declaration(FrozenModel):
                     " need a step: range or discovered"
                 )
                 raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _repeats_built_from_config(self) -> Self:
+        repeats = self.table is not None and self.table.repeats_keys
+        if repeats and self.build is not None:
+            msg = (
+                "repeats_keys is read by the config-driven build, so a table with"
+                " a build of its own does not set it"
+            )
+            raise ValueError(msg)
         return self
 
     @model_validator(mode="after")

@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import (
+    REPEAT,
     Access,
     AssetFormat,
     CollectedKeys,
     DiscoveredKeys,
+    DType,
     ItemListing,
     NewestKeys,
     NewestListing,
@@ -21,6 +23,7 @@ from fryer.core.load import DeclarationError, load_declaration
 from fryer.core.period import Step
 from tests.core.declarations import (
     ARTICLE_PAGES,
+    CAPITALS_SPREADSHEET,
     DATASETS,
     DERIVED,
     DISCOVERED,
@@ -28,6 +31,7 @@ from tests.core.declarations import (
     GOVUK_SPREADSHEET,
     MINIMAL,
     NEWEST,
+    PERIOD_SPREADSHEET,
     SPREADSHEET,
     WIDE_SPREADSHEET,
     derived,
@@ -844,6 +848,83 @@ def test_a_listing_of_pages_needs_no_source_url(tmp_path: Path) -> None:
     assert declaration.keys.listing.start == "2025-11"
 
 
+# A column of the day each file was published as a revision of its month,
+# which a source of publications declares, and how its source names its fetch
+REVISED_ON = """
+[table.columns.revised_on]
+dtype = "date"
+source_name = "key_revised_on"
+"""
+
+
+# A listing of pages asked for some of their fields, with or without the day
+# each was published
+PARTLY = "pages?parent=7&_fields=link,content"
+DATED = f"{PARTLY},date_gmt"
+
+
+def _publications(*, text: str) -> str:
+    return text.replace('fetch = "http_file"', 'fetch = "http_publications"', 1)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["pages?parent=7", DATED, "pages?parent=7&_fields=id"],
+    ids=["every field", "its fields with its date", "its parents"],
+)
+def test_a_source_of_publications_loads_with_a_listing_of_pages(
+    tmp_path: Path, url: str
+) -> None:
+    # A listing of parents asks for their children's dates itself
+    pages = _pages(replace=("pages?parent=7", url))
+    text = _publications(text=pages) + REVISED_ON
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "http_publications"
+    assert declaration.table is not None
+    assert declaration.table.columns["revised_on"].source_name == "key_revised_on"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _publications(text=MINIMAL) + REVISED_ON,
+            (
+                "keys: http_publications keys each revision by when the page"
+                " linking to it was published, so its keys are discovered by a"
+                " wordpress_pages listing"
+            ),
+        ),
+        (
+            _publications(text=_pages(replace=("pages?parent=7", PARTLY))) + REVISED_ON,
+            (
+                "keys.listing.url: http_publications keys each revision by when"
+                " the page linking to it was published, so the listing asks for"
+                " each page's date_gmt, which the url's _fields leaves out"
+            ),
+        ),
+        (
+            _publications(text=_pages()),
+            (
+                "table: http_publications keys each of a period's files apart, so"
+                " the table declares a column read from key_revised_on"
+            ),
+        ),
+    ],
+    ids=["keys of a range", "pages not asked when published", "no column revised"],
+)
+def test_a_source_of_publications_it_cannot_tell_apart_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -1379,6 +1460,103 @@ def test_a_table_of_period_columns_declares_its_period_and_value(
     assert expected in _problems(path=path)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(PERIOD_SPREADSHEET, id="noted"),
+        pytest.param(CAPITALS_SPREADSHEET, id="in capitals"),
+    ],
+)
+def test_a_table_whose_cells_of_a_column_are_periods_loads(
+    tmp_path: Path, text: str
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.prices", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_cells"] == "month"
+
+
+PERIODS = 'period_cells = "month"\n'
+
+
+@pytest.mark.parametrize(
+    ("new", "expected"),
+    [
+        pytest.param(
+            'period_cells = "months"\n',
+            "source.params: params.period_cells names months, which the table does"
+            " not declare",
+            id="undeclared",
+        ),
+        pytest.param(
+            "period_cells = 1\n",
+            "source.params: params.period_cells is text: the name of the column",
+            id="no text",
+        ),
+        pytest.param(
+            f'{PERIODS}title = ""\n',
+            "source.params: params.title is text: how the sheet's title reads",
+            id="an empty title",
+        ),
+        pytest.param(
+            f'{PERIODS}title = "... by area"\n',
+            "source.params: params.title starts with how the sheet's title starts",
+            id="a title of a gap first",
+        ),
+        pytest.param(
+            f"{PERIODS}footer = false\n",
+            "source.params: params.footer is text: how the line right below the"
+            " table's rows starts",
+            id="a footer of no text",
+        ),
+    ],
+)
+def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
+    tmp_path: Path, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a column misnamed is not read as it is written
+    assert PERIODS in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace('title = "Synthetic prices, by area"\n', "", 1)
+    text = text.replace(PERIODS, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize("column", ["period", "value"])
+def test_a_column_of_periods_that_period_columns_adds_is_refused(
+    tmp_path: Path, column: str
+) -> None:
+    # It is added once the sheet's own columns are read, so none of its cells
+    # would be read as a period
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "{column}"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        f"source.params: params.period_cells names {column}, which"
+        " params.period_columns adds once the sheet's own columns are read"
+    ) in _problems(path=path)
+
+
+def test_an_id_column_of_periods_of_a_table_of_period_columns_loads(
+    tmp_path: Path,
+) -> None:
+    # The sheet holds it, so its cells are read as periods
+    old = "period_columns = true\n"
+    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "notes"\n', 1)
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.homes", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["period_cells"] == "notes"
+
+
 NO_SHEET = 'sheet = "Table_1"\n'
 NO_CELL = ('header = "A4"\n', 'header = "A0"\n')
 
@@ -1580,5 +1758,83 @@ def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
     path = write_declaration(
         directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
     )
+
+    assert expected in _problems(path=path)
+
+
+REPEATS = ('primary_key = ["id"]\n', 'primary_key = ["id"]\nrepeats_keys = true\n')
+
+
+def test_a_table_whose_source_repeats_keys_is_built_with_a_column_more(
+    tmp_path: Path,
+) -> None:
+    text = MINIMAL.replace(*REPEATS, 1)
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert table.primary_key == ("id",)
+    assert table.built_key() == ("id", REPEAT)
+    assert {name: each.dtype for name, each in table.built_columns().items()} == {
+        "id": DType.STR,
+        REPEAT: DType.I64,
+    }
+
+
+def test_a_table_whose_source_repeats_no_key_is_built_as_declared(
+    tmp_path: Path,
+) -> None:
+    # Free to name a column for what the build adds elsewhere
+    text = MINIMAL + '\n[table.columns.repeat]\ndtype = "i64"\n'
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert not table.repeats_keys
+    assert table.built_key() == table.primary_key
+    assert table.built_columns() == table.columns
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        pytest.param(
+            "example.sales",
+            MINIMAL.replace(*REPEATS, 1) + '\n[table.columns.repeat]\ndtype = "i64"\n',
+            "repeats_keys adds the column repeat, so the table cannot declare one"
+            " of that name",
+            id="a column of the name the build adds",
+        ),
+        pytest.param(
+            "example.sales",
+            MINIMAL.replace(*REPEATS, 1).replace(
+                'attribution = "Synthetic"',
+                'attribution = "Synthetic"\nbuild = "fryer.derive.sales:clean"',
+                1,
+            ),
+            "repeats_keys is read by the config-driven build, so a table with a"
+            " build of its own does not set it",
+            id="a build of its own",
+        ),
+        pytest.param(
+            "derived.sales_by_area",
+            DERIVED.replace(
+                'primary_key = ["area"]\n',
+                'primary_key = ["area"]\nrepeats_keys = true\n',
+                1,
+            ),
+            "repeats_keys is read by the config-driven build",
+            id="an asset built from others",
+        ),
+    ],
+)
+def test_repeated_keys_are_refused_where_the_build_cannot_number_them(
+    tmp_path: Path, name: str, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name=name, text=text)
 
     assert expected in _problems(path=path)

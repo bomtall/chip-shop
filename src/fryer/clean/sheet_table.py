@@ -5,7 +5,7 @@ import polars as pl
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.unread_cells import unread_cells
-from fryer.core.sheet_layout import Cell, column_letters
+from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
 
 if TYPE_CHECKING:
@@ -32,6 +32,14 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     header, so a sheet renamed, or a table moved or headed otherwise, fails
     the build rather than being read as another. A cell that holds an error,
     as #N/A, fails it too.
+
+    Where the layout gives a title, the sheet's must read so: start with the
+    text before its first gap, then hold the text after each gap in order,
+    so a sheet named by its number that a release gives another table of the
+    same header fails too, though the years its title names move on. Where
+    it gives a footer, the rows end at the first row whose cell in the
+    table's first column starts with it and whose other cells are blank, as
+    a source line right below them, with no blank row between, is.
     """
     data = path.read_bytes()
     try:
@@ -43,9 +51,36 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
         msg = f"the workbook has no sheet {layout.sheet}, only {', '.join(sheets)}"
         raise CleanError(msg)
     cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
+    if layout.title is not None:
+        _refuse_retitled(cells=cells, sheet=layout.sheet, title=layout.title)
     if workbook.format == WorkbookFormat.XLSX:
         _refuse_unread(data=data, sheet=layout.sheet)
     return _table(cells=cells, layout=layout)
+
+
+def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:
+    text = cells.text(cell=TITLE_CELL)
+    if text is None or not _titled(text=text, title=title):
+        msg = (
+            f"sheet {sheet} is titled {text or 'nothing'}, in"
+            f" {TITLE_CELL.reference()}, where its title reads {title}: another"
+            " table, as a release that numbers its sheets otherwise puts there"
+        )
+        raise CleanError(msg)
+
+
+def _titled(*, text: str, title: str) -> bool:
+    # Its start first, then each part after a gap, each after the last
+    start, *parts = title.split(GAP)
+    if not text.startswith(start):
+        return False
+    at = len(start)
+    for part in parts:
+        found = text.find(part, at)
+        if found < 0:
+            return False
+        at = found + len(part)
+    return True
 
 
 def _refuse_unread(*, data: bytes, sheet: str) -> None:
@@ -65,12 +100,14 @@ def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
     numbers = range(header.column, header.column + len(names))
     columns = [cells.column(number=number) for number in numbers]
     _refuse_moved(columns=columns, header=header, first_row=first)
-    # The first row blank across the table ends it, as does the sheet's end
+    # The first row blank across the table ends it, as does the sheet's end,
+    # or a footer
     end = next(
         (
             row
             for row in range(first, cells.height + 1)
             if _blank(columns=columns, row=row)
+            or _footed(columns=columns, row=row, footer=layout.footer)
         ),
         cells.height + 1,
     )
@@ -121,6 +158,22 @@ def _refuse_moved(
             f" {first_row}: a row dropped above them"
         )
         raise CleanError(msg)
+
+
+def _footed(
+    *, columns: Sequence[tuple[str | None, ...]], row: int, footer: str | None
+) -> bool:
+    # Whether the row's cell in the table's first column starts with the
+    # footer and the rest of it is blank, as a source line is, so a row of
+    # values whose first cell starts so is read as a row
+    first, *others = columns
+    text = first[row - 1]
+    return (
+        footer is not None
+        and text is not None
+        and text.startswith(footer)
+        and _blank(columns=others, row=row)
+    )
 
 
 def _blank(*, columns: Sequence[tuple[str | None, ...]], row: int) -> bool:

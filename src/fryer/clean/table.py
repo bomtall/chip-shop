@@ -7,6 +7,7 @@ from fryer.clean.codes import map_codes
 from fryer.clean.error import CleanError
 from fryer.clean.nulls import null_text
 from fryer.clean.rename import rename_columns
+from fryer.clean.repeats import number_repeats
 from fryer.core.declaration import DType
 
 if TYPE_CHECKING:
@@ -15,8 +16,14 @@ if TYPE_CHECKING:
 
 def clean_table(*, table: Table, raw: pl.LazyFrame, key: Key) -> pl.LazyFrame:
     # The build of one key of a dataset that names none: the source's text,
-    # renamed, cast and mapped as its columns declare. Expressible in config,
-    # so it needs no code
+    # renamed, cast and mapped as its columns declare, and its rows numbered
+    # where its source repeats keys. Expressible in config, so it needs no code
+    return number_repeats(table=table, rows=clean_rows(table=table, raw=raw, key=key))
+
+
+def clean_rows(*, table: Table, raw: pl.LazyFrame, key: Key) -> pl.LazyFrame:
+    # The source's text cleaned, its rows not yet numbered, so a build that
+    # cleans a key a part at a time numbers them once its parts are together
     sources = _sources(table=table, present=raw.collect_schema().names(), key=key)
     named = rename_columns(
         frame=raw,

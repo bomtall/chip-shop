@@ -10,7 +10,7 @@ from fryer.clean.sdmx_grouped import (
     UNSPANNED,
     build_sdmx_grouped,
 )
-from fryer.core.declaration import Column, DType, Source, Table
+from fryer.core.declaration import REPEAT, Column, DType, Source, Table
 from tests.core.zips import deflated
 
 if TYPE_CHECKING:
@@ -46,14 +46,18 @@ MONTHLY = "M,ZZA,2024-05,101.5,,A\n"
 DAILY = "D,ZZA,2024-05-31,NaN,,M\n"
 
 
-def _built(*, rows: str, tmp_path: Path) -> pl.DataFrame:
+def _built_as(*, table: Table, rows: str, tmp_path: Path) -> pl.DataFrame:
     raw = tmp_path / "archive.zip"
     raw.write_bytes(deflated(members={MEMBER: (HEADER + rows).encode()}))
     into = tmp_path / "members"
     into.mkdir()
     return build_sdmx_grouped(
-        table=TABLE, raw=RawKey(path=raw, source=SOURCE, key=KEY, into=into)
+        table=table, raw=RawKey(path=raw, source=SOURCE, key=KEY, into=into)
     ).collect()
+
+
+def _built(*, rows: str, tmp_path: Path) -> pl.DataFrame:
+    return _built_as(table=TABLE, rows=rows, tmp_path=tmp_path)
 
 
 def _refusal(*, rows: str, tmp_path: Path) -> str:
@@ -86,6 +90,27 @@ def test_the_observations_are_kept_in_their_order(tmp_path: Path) -> None:
     built = _built(rows=GROUP + rows, tmp_path=tmp_path)
 
     assert built["time_period"].to_list() == periods[::-1]
+
+
+def test_an_observation_given_again_is_numbered_once_its_group_is_carried(
+    tmp_path: Path,
+) -> None:
+    # Numbered among the observations alone, each with its group's attributes
+    repeating = Table(
+        primary_key=TABLE.primary_key,
+        header_row=True,
+        repeats_keys=True,
+        columns=TABLE.columns,
+    )
+    rows = GROUP + MONTHLY + GROUP + MONTHLY + "M,ZZA,2024-05,99.5,,A\n"
+
+    built = _built_as(table=repeating, rows=rows, tmp_path=tmp_path)
+
+    assert built.select("obs_value", "unit_measure", REPEAT).rows() == [
+        (101.5, "Index", 1),
+        (101.5, "Index", 2),
+        (99.5, "Index", 3),
+    ]
 
 
 def test_a_group_row_written_again_alike_is_one_group(tmp_path: Path) -> None:
