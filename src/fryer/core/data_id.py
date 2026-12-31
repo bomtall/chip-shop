@@ -27,12 +27,14 @@ LEFT_OUT_OF_TABLE = frozenset({"suites", "validators"})
 # Another name a column may have only lets a file headed so build, as a
 # release that renames it is, so naming one rebuilds no release already read
 LEFT_OUT_OF_COLUMNS = frozenset({"bounds", "also_named"})
-# The keys whose files have a column are hashed only where declared, so a
-# column with neither end keeps the hash it had before ranges were declared.
-# A range does decide what a key holds: narrowed past a key built while the
-# column was open, it nulls a column that key's file has, so the key must be
-# rebuilt, and refused, rather than keep values its declaration denies
-RANGE_ENDS = ("first_key", "last_key")
+# The keys whose files have a column, and how some keys' files write it, are
+# hashed only where declared, so a column that says neither keeps the hash it
+# had before either could be declared. Each does decide what a key holds:
+# narrowed past a key built while the column was open, a range nulls a column
+# that key's file has, so the key must be rebuilt, and refused, rather than
+# keep values its declaration denies, and a format read otherwise reads
+# another date or none
+BY_KEY = ("first_key", "last_key", "absent_from", "time_format_in")
 # Whether a source repeats keys is hashed only where set, so a table whose
 # source repeats none keeps the hash it had before the setting
 REPEATS_KEYS = "repeats_keys"
@@ -69,7 +71,7 @@ def config_hash(*, declaration: Declaration) -> str:
         "keys": {"listing": set(LEFT_OUT_OF_LISTING)},
         "table": {
             **dict.fromkeys((*LEFT_OUT_OF_TABLE, REPEATS_KEYS), True),
-            "columns": {"__all__": {*LEFT_OUT_OF_COLUMNS, *RANGE_ENDS}},
+            "columns": {"__all__": {*LEFT_OUT_OF_COLUMNS, *BY_KEY}},
         },
     }
     config = declaration.model_dump(mode="json", exclude=exclude)
@@ -78,7 +80,7 @@ def config_hash(*, declaration: Declaration) -> str:
         # A file without a header row is read by position, so the order of the
         # columns is content; a list keeps it where sorting the keys would not
         config["table"]["columns"] = [
-            [name, {**column, **_range(column=declared[name])}]
+            [name, {**column, **_by_key(column=declared[name])}]
             for name, column in config["table"]["columns"].items()
         ]
         if declaration.table.repeats_keys:
@@ -86,9 +88,9 @@ def config_hash(*, declaration: Declaration) -> str:
     return _hash_json(value=config)
 
 
-def _range(*, column: Column) -> dict[str, Key]:
-    ends = dict(zip(RANGE_ENDS, (column.first_key, column.last_key), strict=True))
-    return {end: key for end, key in ends.items() if key is not None}
+def _by_key(*, column: Column) -> dict[str, object]:
+    given = column.model_dump(mode="json", include=set(BY_KEY))
+    return {field: value for field, value in given.items() if value}
 
 
 def environment_hash(*, export: str, python: str) -> str:

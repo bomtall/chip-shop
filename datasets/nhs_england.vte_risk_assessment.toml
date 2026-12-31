@@ -29,16 +29,15 @@ step = "quarter"
 # API, each asked for its id alone, as its own links are not read, then the
 # pages under all of them at once, a page a file, with their links, html and
 # when each was published. A quarter's file is its link of VTE risk
-# assessment, the financial year and the quarter, to a CSV, and a revision
-# where the link then says revised, as (revised 2026-02-12); the figures are
-# passed over. The start is the first quarter of
-# 2025-26, as each of 2024-25's eleven files is laid out otherwise: none
-# before August 2025 says whether the standard was met, and the first of its
-# first two quarters give neither the ICB nor the operator, in another
-# order; and its revisions of August 2025 write a month as 01/04/2024. No
-# quarter was published from 2020-21 to 2023-24, and those of 2019-20 and
-# before are files named otherwise, linked on the year pages themselves
-listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&_fields=id", media_type = "application/json", names = ["VTE risk assessment {financial_year}: Quarter {financial_quarter}"], suffix = ".csv", start = "2025-Q2" }
+# assessment, the financial year and the quarter, to a CSV, one of August
+# 2025 with a hyphen before the year, and a revision where the link then
+# says revised, as (revised 2026-02-12); the figures are passed over. The
+# start is the first quarter of 2024-25, the first since the collection
+# stopped after 2019-20's third: no quarter was published from 2019-20's
+# fourth to 2023-24's, a gap the listing refuses, and those of 2019-20 and
+# before are linked on the year pages themselves, under other names, each a
+# wide table of a column a month under rows of titles and England's total
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&_fields=id", media_type = "application/json", names = ["VTE risk assessment {financial_year}: Quarter {financial_quarter}", "VTE risk assessment-{financial_year}: Quarter {financial_quarter}"], suffix = ".csv", start = "2024-Q2" }
 
 [table]
 # The file names its columns in its first row
@@ -47,7 +46,13 @@ header_row = true
 # again, told apart by revised_on
 primary_key = ["org_code", "month"]
 
-# In the order of the source's columns
+# In the order of the source's columns. Each of 2024-25's files is laid out
+# as on the day it was published, not by its quarter: the first files of its
+# first two quarters, of January 2025, give neither the ICB, the operator nor
+# whether the standard was met, and give the region before the provider's
+# name; its files of March to June 2025, the first of its third and fourth
+# quarters and the revisions of April 2025, do not say whether the standard
+# was met; and its revisions of August 2025 write a month as 01/04/2024
 
 # The provider's ODS code, three letters and digits for an NHS trust and five
 # for an independent provider's site
@@ -61,6 +66,7 @@ dtype = "str"
 
 [table.columns.icb_name]
 dtype = "str"
+absent_from = ["2024-Q2", "2024-Q3"]
 
 [table.columns.region]
 dtype = "str"
@@ -70,15 +76,18 @@ dtype = "str"
 [table.columns.operated_by]
 dtype = "str"
 nulls = ["NA"]
+absent_from = ["2024-Q2", "2024-Q3"]
 
+# An NHS trust is an acute trust in January 2025's files, and an NHS acute
+# care provider from March 2025's, each as the source writes it
 [table.columns.org_type]
 dtype = "str"
-map = { "Independent provider" = "Independent provider", "NHS acute care provider" = "NHS acute care provider" }
+map = { "Acute trust" = "Acute trust", "Independent provider" = "Independent provider", "NHS acute care provider" = "NHS acute care provider" }
 
 # The admissions of patients aged 16 and over that were risk assessed for
 # VTE, and every such admission: a provider's largest from 32,255 to 36,710
-# assessed and 34,788 to 37,467 admitted in each file from April 2025 to
-# September 2026, and England's 1.04 to 1.22 million and 1.15 to 1.33
+# assessed and 34,788 to 37,467 admitted in each file from April 2024 to
+# September 2026, and England's 0.89 to 1.22 million and 1.01 to 1.33
 # million a month, so the bounds catch a row of England's total, a file in
 # thousands and a count below nought
 [table.columns.assessed_admissions]
@@ -103,11 +112,21 @@ bounds = { minimum = [0, 0.9], maximum = [0.5, 1] }
 dtype = "str"
 source_name = "operational_standard_met"
 map = { yes = "yes", no = "no" }
+absent_from = [
+    "2024-Q2",
+    "2024-Q2-revised-2025-04-10",
+    "2024-Q3",
+    "2024-Q3-revised-2025-04-10",
+    "2024-Q4",
+    "2024-Q4-revised-2025-04-10",
+    "2025-Q1",
+]
 
 # The month, by its first day
 [table.columns.month]
 dtype = "date"
 source_name = "date"
+time_format_in = { "2024-Q2-revised-2025-08-14" = "%d/%m/%Y", "2024-Q3-revised-2025-08-14" = "%d/%m/%Y", "2024-Q4-revised-2025-08-14" = "%d/%m/%Y", "2025-Q1-revised-2025-08-14" = "%d/%m/%Y" }
 
 # What the key says of its file, after the source's columns: the quarter, by
 # its first day, and the day the file was published as a revision of it,

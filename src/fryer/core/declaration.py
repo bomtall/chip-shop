@@ -169,6 +169,11 @@ class Column(FrozenModel):
     # How a date or datetime is written in the source, in strftime codes; ISO 8601
     # when not given
     time_format: str | None = Field(default=None, min_length=1)
+    # How the files of some keys write it otherwise, by key, as a source that
+    # republished a period with its dates written another way has
+    time_format_in: dict[Key, Annotated[str, Field(min_length=1)]] = Field(
+        default_factory=dict
+    )
     map: dict[str, str] | None = Field(default=None, min_length=1)
     # The text the source writes for a value it does not have, such as -1, read
     # as null before the column is cast or mapped
@@ -180,6 +185,11 @@ class Column(FrozenModel):
     # not given
     first_key: Key | None = None
     last_key: Key | None = None
+    # Keys between them whose files lack the column all the same, as a source
+    # that republishes a period in the layout of the day has, whose keys sort
+    # by period and not by when each file was written: such a key must not
+    # have it either, and the column is null there
+    absent_from: tuple[Key, ...] = ()
     # The significant digits a float is hashed to: a sum computed in parallel can
     # differ in its last bits, which is not a change of data. A double holds 17
     digits: int | None = Field(default=None, ge=1, le=17)
@@ -210,13 +220,30 @@ class Column(FrozenModel):
 
     def ranged(self) -> bool:
         # Whether some keys' files may not have the column
-        return self.first_key is not None or self.last_key is not None
+        return (
+            self.first_key is not None
+            or self.last_key is not None
+            or bool(self.absent_from)
+        )
 
     def held_in(self, *, key: Key) -> bool:
         # Whether the key's file has the column
-        return (self.first_key is None or self.first_key <= key) and (
-            self.last_key is None or key <= self.last_key
+        return (
+            (self.first_key is None or self.first_key <= key)
+            and (self.last_key is None or key <= self.last_key)
+            and key not in self.absent_from
         )
+
+    @model_validator(mode="after")
+    def _absent_once(self) -> Self:
+        if len(set(self.absent_from)) != len(self.absent_from):
+            msg = "absent_from lists a key more than once"
+            raise ValueError(msg)
+        return self
+
+    def time_format_of(self, *, key: Key) -> str | None:
+        # How the key's file writes the column, where the declaration says
+        return self.time_format_in.get(key, self.time_format)
 
     @model_validator(mode="after")
     def _nulls_apart(self) -> Self:
@@ -238,9 +265,11 @@ class Column(FrozenModel):
 
     @model_validator(mode="after")
     def _format_goes_with_times(self) -> Self:
-        if self.time_format is not None and self.dtype not in TIME_DTYPES:
+        given = self.time_format is not None or bool(self.time_format_in)
+        if given and self.dtype not in TIME_DTYPES:
+            field = "time_format" if self.time_format is not None else "time_format_in"
             msg = (
-                "time_format says how a date or datetime is written, so dtype must be"
+                f"{field} says how a date or datetime is written, so dtype must be"
                 f" date or datetime, not {self.dtype}"
             )
             raise ValueError(msg)
@@ -554,7 +583,7 @@ class Table(FrozenModel):
             msg = (
                 "a column absent from some keys is null there, and a primary key"
                 f" or a shape is never null, so {', '.join(never)} cannot have a"
-                " first_key or last_key"
+                " first_key, last_key or absent_from"
             )
             raise ValueError(msg)
         return self
@@ -681,22 +710,35 @@ class Declaration(FrozenModel):
 
     @model_validator(mode="after")
     def _ranges_fit_keys(self) -> Self:
-        ranged = (
+        keyed = (
             {}
             if self.table is None
-            else {name: self.table.columns[name] for name in self.table.ranged()}
+            else {
+                name: column
+                for name, column in self.table.columns.items()
+                if column.ranged() or column.time_format_in
+            }
         )
-        if not ranged:
-            return self
-        if self.build is not None:
+        if keyed and self.build is not None:
             msg = (
-                "first_key and last_key are read by the config-driven build, so a"
-                f" table with a build of its own gives neither: {', '.join(ranged)}"
+                "first_key, last_key, absent_from and time_format_in are read by"
+                " the config-driven build, so a table with a build of its own gives"
+                f" none of them: {', '.join(keyed)}"
             )
             raise ValueError(msg)
+        # A key named in absent_from or time_format_in is matched as it is
+        # written, so only an end, which keys are compared with as text, needs
+        # keys of a step
+        ended = {
+            name: column
+            for name, column in keyed.items()
+            if column.first_key is not None or column.last_key is not None
+        }
+        if not ended:
+            return self
         match self.keys:
             case RangeKeys() | DiscoveredKeys():
-                for name, column in ranged.items():
+                for name, column in ended.items():
                     _ends_fit_step(name=name, column=column, step=self.keys.step)
             case _:
                 msg = (

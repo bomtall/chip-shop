@@ -33,7 +33,7 @@ dtype = "str"
 dtype = "str"
 
 # Bounded as nhs_england.vte_risk_assessment bounds them, which every file
-# from April 2025 to September 2026 is held to
+# from April 2024 to September 2026 is held to
 [table.columns.assessed_admissions]
 dtype = "i64"
 bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }

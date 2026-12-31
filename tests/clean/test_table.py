@@ -356,3 +356,66 @@ def test_a_column_a_key_should_have_but_does_not_is_refused() -> None:
         clean_table(table=RANGED, raw=_raw(columns=columns), key="2024-05")
 
     assert "New not in the table, so cannot be renamed" in str(raised.value)
+
+
+# A source that republishes a quarter in the layout of the day: its revision
+# of August 2025 drops a column the quarter's first file and the next
+# quarter's have, and writes its days another way, though its key sorts
+# between theirs
+REVISED = "2025-Q1-revised-2025-08-14"
+REPUBLISHED = Table.model_validate(
+    {
+        "primary_key": ["id"],
+        "columns": {
+            "id": {"dtype": "str"},
+            "code": {"dtype": "str", "absent_from": [REVISED]},
+            "day": {"dtype": "date", "time_format_in": {REVISED: "%d/%m/%Y"}},
+        },
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("key", "columns", "row"),
+    [
+        ("2025-Q1", {"code": "x", "day": "2025-01-31"}, ("a", "x", date(2025, 1, 31))),
+        (REVISED, {"day": "31/01/2025"}, ("a", None, date(2025, 1, 31))),
+        ("2025-Q2", {"code": "x", "day": "2025-04-30"}, ("a", "x", date(2025, 4, 30))),
+    ],
+)
+def test_a_key_named_reads_its_file_as_it_is_laid_out(
+    key: str, columns: dict[str, str], row: tuple[object, ...]
+) -> None:
+    raw = _raw(columns={"id": ["a"]} | {name: [each] for name, each in columns.items()})
+
+    cleaned = clean_table(table=REPUBLISHED, raw=raw, key=key).collect()
+
+    assert cleaned.schema == pl.Schema(
+        {"id": pl.String, "code": pl.String, "day": pl.Date}
+    )
+    assert cleaned.rows() == [row]
+
+
+def test_a_column_a_key_named_absent_has_is_refused() -> None:
+    raw = _raw(columns={"id": ["a"], "code": ["x"], "day": ["31/01/2025"]})
+
+    with pytest.raises(CleanError) as raised:
+        clean_table(table=REPUBLISHED, raw=raw, key=REVISED)
+
+    assert f"the source has code, declared absent from key {REVISED}" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "day"), [(REVISED, "2025-01-31"), ("2025-Q2", "30/04/2025")]
+)
+def test_a_day_written_otherwise_than_its_key_says_is_refused(
+    key: str, day: str
+) -> None:
+    columns = {"id": ["a"], "day": [day]} | ({} if key == REVISED else {"code": ["x"]})
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        clean_table(table=REPUBLISHED, raw=_raw(columns=columns), key=key).collect()
+
+    assert "conversion from `str` to `date` failed in column 'day'" in str(raised.value)
