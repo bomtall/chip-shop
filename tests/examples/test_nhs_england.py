@@ -11,6 +11,7 @@ from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
     RAW_PREFIX,
+    REPEAT,
     DiscoveredKeys,
     ListedKeys,
     NewestKeys,
@@ -102,6 +103,11 @@ OUTCOMES = "nhs_england.ambulance_clinical_outcomes"
 CONTINUING = "nhs_england.continuing_healthcare"
 FOLLOW_UP = "nhs_england.patient_initiated_follow_up"
 DASHBOARD = "nhs_england.rtt_dashboard_by_provider"
+# Specialist advice, by the provider responding and by the ICB the requests
+# were raised in, from one page, each giving a key on two rows
+ADVICE_BY_PROVIDER = "nhs_england.specialist_advice_by_provider"
+ADVICE_BY_ICB = "nhs_england.specialist_advice_by_icb"
+ADVICE = [ADVICE_BY_PROVIDER, ADVICE_BY_ICB]
 # And the workbooks so published: the series of mixed-sex accommodation's
 # breaches each month and of intermediate care each day, and the season of
 # each vaccination to date, a file a week
@@ -122,6 +128,14 @@ NEWEST_TEXT = {
         f"{UPLOADS}/2026/12/PIFU-Activity-by-month-and-provider-data-extract-fixture.csv"
     ),
     DASHBOARD: f"{UPLOADS}/2026/12/20261110_Apr23_to_Oct26_input_provider-fixture.csv",
+    ADVICE_BY_PROVIDER: (
+        f"{UPLOADS}/2026/12/"
+        "Provider-specialist-advice-activity-full-dataset-from-April-2022-fixture.csv"
+    ),
+    ADVICE_BY_ICB: (
+        f"{UPLOADS}/2026/12/"
+        "ICB-specialist-advice-activity-full-dataset-from-April-2022-fixture.csv"
+    ),
 }
 # And the workbooks
 NEWEST_WORKBOOKS = {
@@ -140,7 +154,7 @@ NEWEST = {**NEWEST_TEXT, **NEWEST_WORKBOOKS}
 SERIES = list(NEWEST)
 # The series whose names say no period, so a second file so named is refused
 UNDATED_WORKBOOKS = [TIME_SERIES, INTERMEDIATE]
-UNDATED = [CONTINUING, FOLLOW_UP, DASHBOARD, *UNDATED_WORKBOOKS]
+UNDATED = [CONTINUING, FOLLOW_UP, DASHBOARD, *ADVICE, *UNDATED_WORKBOOKS]
 # The flu vaccinations' file of the week before, linked below the newest, and
 # the newest file on the archive of the seasons before
 FLU_WEEK_BEFORE = f"{UPLOADS}/2026/12/Flu-vaccinations-17-December-2026-1-fixture.xlsx"
@@ -158,6 +172,8 @@ NAMING = {
     CONTINUING: ["organisation_code", "organisation_name"],
     FOLLOW_UP: ["provider_code", "provider_name", "region_name", "region_code"],
     DASHBOARD: ["provider_code"],
+    ADVICE_BY_PROVIDER: ["provider_code", "provider_name"],
+    ADVICE_BY_ICB: ["icb_code", "icb_name"],
 }
 # The sources of CSV files, each by how its files end a line
 LINE_ENDINGS = {
@@ -473,9 +489,10 @@ class _Copy:
 
 FIRST_RTT, *OTHER_RTT = RTT
 # The RTT measures' listing, both virtual ward tables' listing and workbooks,
-# the ambulance work area's page, which both its series are read from, and
+# the ambulance work area's page, which both its series are read from,
 # mixed-sex accommodation's data page, which its files by site and its time
-# series are read from
+# series are read from, and the specialist advice page, which both its files
+# are read from
 COPIES = [
     *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
     *(
@@ -484,6 +501,7 @@ COPIES = [
     ),
     _Copy(asset=OUTCOMES, of=SYSTEM, part=LISTING),
     _Copy(asset=TIME_SERIES, of=SITES, part=LISTING),
+    _Copy(asset=ADVICE_BY_ICB, of=ADVICE_BY_PROVIDER, part=LISTING),
 ]
 
 
@@ -902,6 +920,31 @@ def test_the_series_hold_no_real_rows(asset: str) -> None:
 
     for name in NAMING[asset]:
         assert all(_invented(text=each) for each in built[name]), name
+
+
+def test_the_specialist_advice_tables_alone_of_nhs_englands_repeat_keys() -> None:
+    nhs_england = sorted(path.stem for path in DATASETS.glob("nhs_england.*.toml"))
+
+    assert [
+        asset for asset in nhs_england if declared_table(asset=asset).repeats_keys
+    ] == sorted(ADVICE)
+
+
+@pytest.mark.parametrize("asset", ADVICE)
+def test_a_key_given_on_two_rows_that_differ_keeps_both(asset: str) -> None:
+    # As each file gives one in September 2026: a single request, first of the
+    # organisation's rows, then the key's row in its month's place, of its
+    # count. Both are kept and numbered in the file's order, as NHS England's
+    # own totals count both
+    built = every_key(asset=asset)
+    key = declared_table(asset=asset).primary_key
+    again = built.filter(pl.col(REPEAT) > 1)
+    both = built.join(again.select(key), on=key, how="semi").sort(REPEAT)
+    first, second = both["requests"].to_list()
+
+    assert again.height == 1
+    assert both[REPEAT].to_list() == [1, 2]
+    assert first == 1 < second
 
 
 def test_the_dashboards_file_begins_with_a_byte_order_mark_as_the_sources() -> None:

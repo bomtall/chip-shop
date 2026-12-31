@@ -1,0 +1,106 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given. A key given on more
+# than one row is no defect, as each row is kept and numbered
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops after its third field, which the build would pad with
+# nulls, as a row read by its header is
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "the_providers_file_at_the_link"
+key = "all"
+# The provider file beside it, headed by provider, not ICB
+build_error = "ICB Code, ICB Name not in the table"
+
+[[variants]]
+name = "a_month_written_otherwise"
+key = "all"
+# October 2026 written as 2026-10-01, not as 01/10/2026
+build_error = "conversion from `str` to `date` failed in column 'activity_month'"
+
+[[variants]]
+name = "a_type_of_advice_added"
+key = "all"
+# A row of a type the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "diverted_written_as_a_letter"
+key = "all"
+# The first row's Diverted Requests written as its letter, which the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "processed_written_as_a_letter"
+key = "all"
+# The first row's Processed Requests written as its letter, which the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "in_scope_written_as_a_letter"
+key = "all"
+# The first row's In scope of ERF? written as its letter, which the map does not know
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The table
+
+[[variants]]
+name = "an_organisation_without_its_code"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "all"
+caught_by = [{ validator = "minimum", column_name = "requests" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+caught_by = [{ validator = "maximum", column_name = "requests" }]
+
+[[variants]]
+name = "englands_rows_added"
+key = "all"
+# A row for England each month, of its post-referral requests processed, not
+# diverted and in scope, as many as England's real rows so keyed hold
+caught_by = [{ validator = "maximum", column_name = "requests" }]
+
+[[variants]]
+name = "a_month_left_out"
+key = "all"
+# September 2026's rows gone, between August's and October's
+caught_by = [{ validator = "no_date_gaps", column_name = "activity_month" }]
+
+[[variants]]
+name = "the_file_to_march_2026_at_the_link"
+key = "all"
+# The months to March 2026 alone, as the old file would hold were the file
+# split at the geography of 1 April 2026, its link still read as so named,
+# judged on 15 December 2026
+caught_by = [{ validator = "freshness", column_name = "activity_month" }]
