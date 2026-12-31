@@ -2,10 +2,16 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.clean.cast import read_date, write_date
+from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import period_of
+from fryer.core.days import day_of
+from fryer.core.declaration import DType
 from fryer.core.months import MONTH_NAMES
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from fryer.core.declaration import Table
 
 # Each month's name in full or as %b writes it, its first three letters, in
@@ -31,24 +37,51 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
     the build; and with each word that names a month, in capitals or in
     full, as JAN or June, written as %b writes it, Jan or Jun, so a table that
     writes June and July in full, or every month in capitals, reads by %b.
-    Any other text is left as it is, for the column's cast to read or refuse.
+    In a column of dates with a time_format, a date, as the reader writes a
+    date cell, 2025-07-01, is written as the time_format writes it, Jul 2025,
+    so a table that writes a month or two as dates among months written as
+    text reads by one; a date that is not the first day of the period it
+    falls in, as 2025-07-15 is not of Jul 2025, names a day, not a period,
+    and fails the build. Any other text is left as it is, for the column's
+    cast to read or refuse.
     """
     # By whichever of the column's names the header has; one it has none of is
     # missing, which clean_table refuses, as it does any declared column
     # missing. Each text once, in the sheet's order, as a column of periods
     # repeats them, so the first cell refused is the first on the sheet
+    declared = table.columns[column]
+    time_format = declared.time_format if declared.dtype == DType.DATE else None
     present = raw.collect_schema().names()
     read = raw
     for header in (name for name in table.read_names()[column] if name in present):
         texts = raw.select(pl.col(header).drop_nulls().unique(maintain_order=True))
         periods = {
-            text: _period(text=text, header=header)
+            text: _period(text=text, header=header, time_format=time_format)
             for text in texts.collect().to_series()
         }
         read = read.with_columns(pl.col(header).replace_strict(periods))
     return read
 
 
-def _period(*, text: str, header: str) -> str:
+def _period(*, text: str, header: str, time_format: str | None) -> str:
     period = period_of(text=text, holder=f"column {header}")
+    day = day_of(text=period)
+    if day is not None and time_format is not None:
+        return _dated(day=day, header=header, time_format=time_format)
     return SPACE.join(NAMED.get(word.upper(), word) for word in period.split(SPACE))
+
+
+def _dated(*, day: date, header: str, time_format: str) -> str:
+    # Written by the time_format as the cast writes a date back, and read back
+    # as the cast reads one, so a date that is not the first day of what the
+    # time_format writes, as 2025-07-15 by %b %Y, fails the build rather than
+    # read as that period's first day
+    written = pl.select(write_date(value=pl.lit(day), time_format=time_format)).item()
+    first = pl.select(read_date(text=pl.lit(written), time_format=time_format)).item()
+    if first != day:
+        msg = (
+            f"column {header} has a date {day}, which is not the first day of the"
+            f" period it falls in, {written}"
+        )
+        raise CleanError(msg)
+    return written

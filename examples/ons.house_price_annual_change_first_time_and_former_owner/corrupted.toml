@@ -1,0 +1,36 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_month_written_as_a_day_in_it"
+key = "all"
+# August 2023, which the table writes as an Excel date, written as the date of
+# the month's fifteenth day, not its first
+build_error = "column Time period has a date 2023-08-15, which is not the first day of the period it falls in, Aug 2023"
+
+# The built key
+
+[[variants]]
+name = "a_month_written_as_the_next_months_date"
+key = "all"
+# August 2023 written as the date of September's first day, as September is
+caught_by = [
+    { validator = "primary_key_unique" },
+    { validator = "no_date_gaps", column_name = "time_period" },
+]
+
+[[variants]]
+name = "the_tables_beside_each_other_swapped"
+key = "all"
+# The prices of table 3a where its changes are, headed alike, as a release that
+# orders the sheet's tables otherwise does
+caught_by = [
+    { validator = "minimum", column_name = "first_time_buyer" },
+    { validator = "maximum", column_name = "first_time_buyer" },
+]
