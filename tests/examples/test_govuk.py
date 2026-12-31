@@ -115,7 +115,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
+def test_the_eighty_five_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -150,7 +150,11 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "dft.local_a_road_speeds_by_transport_body",
         "dft.local_bus_fares_index_quarterly",
         "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_inwards_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.major_port_units_inwards_by_quarter",
+        "dft.major_port_units_outwards_by_quarter",
         "dft.port_freight_by_port_route_and_cargo",
         "dft.public_ev_chargers_by_region",
         "dft.public_ev_charging_devices_by_local_authority",
@@ -179,6 +183,9 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
         "mhclg.council_tax_receipts_by_year",
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.dwellings_started_and_completed_by_quarter",
         "mhclg.fire_incidents_by_authority",
@@ -187,6 +194,7 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_combined_authority",
         "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
         "mhclg.people_sleeping_rough_by_local_authority",
@@ -374,7 +382,11 @@ FAKE_NAMED = {
     "dft.local_a_road_speeds_by_local_authority": ("area_name",),
     "dft.local_a_road_speeds_by_transport_body": ("transport_body",),
     "dft.major_port_tonnage_by_quarter": ("port",),
+    "dft.major_port_tonnage_inwards_by_quarter": ("port",),
+    "dft.major_port_tonnage_outwards_by_quarter": ("port",),
     "dft.major_port_units_by_quarter": ("port",),
+    "dft.major_port_units_inwards_by_quarter": ("port",),
+    "dft.major_port_units_outwards_by_quarter": ("port",),
     "dft.port_freight_by_port_route_and_cargo": ("port",),
     "dft.public_ev_chargers_by_region": ("area_name",),
     "dft.public_ev_charging_devices_by_local_authority": ("area_name",),
@@ -391,6 +403,11 @@ FAKE_NAMED = {
         "region",
         "country",
     ),
+    "mhclg.council_tax_support_claimants_by_local_authority": ("area_name",),
+    "mhclg.council_tax_support_pensioner_claimants_by_local_authority": ("area_name",),
+    "mhclg.council_tax_support_working_age_claimants_by_local_authority": (
+        "area_name",
+    ),
     "mhclg.dwelling_stock_by_local_authority": ("area_name",),
     "mhclg.households_on_housing_registers_by_local_authority": (
         "local_authority",
@@ -400,6 +417,7 @@ FAKE_NAMED = {
     ),
     "mhclg.households_on_housing_registers_by_region": ("region", "country"),
     "mhclg.long_term_vacant_dwellings_by_local_authority": ("area_name",),
+    "mhclg.net_additional_dwellings_by_combined_authority": ("area_name",),
     "mhclg.net_additional_dwellings_by_local_authority": ("area_name",),
     "mhclg.people_sleeping_rough_by_local_authority": ("local_authority", "region"),
     "mhclg.vacant_dwellings_by_local_authority": ("area_name",),
@@ -422,15 +440,16 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f, 16.2i, 16.2j, 16.2k, 16.2l and 16.1k take up
+# 16.2f, 16.2i, 16.2j, 16.2k, 16.2l, 16.1k and 16.2p take up
 WIDE = [
     asset
     for asset in WORKBOOKS
     if period_columns_of(source=declared_source(asset=asset))
 ]
 # The wide tables whose last period is followed by columns that are no period,
-# each known by how it starts, which 16.2i takes up, and those of them that
-# are the Home Office's summary tables, whose years are followed alike
+# each known by how it starts, which 16.2i and 16.2p take up, and those of
+# them that are the Home Office's summary tables, whose years are followed
+# alike
 ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
 ]
@@ -601,19 +620,56 @@ def test_the_net_additions_fixtures_recoded_districts_are_each_their_own_key() -
 
 # Where the net additions' codes of no GSS code put 99: the department's own
 # after its letter, as A9901, and those before the GSS codes first, as 99AA,
-# where no real one has it
+# where no real one has it; and the net additions by combined authority, the
+# workbook's sheet LT122_b, whose codes are given alike
 NET_ADDITIONS_CODES = {"dclg_code": 1, "former_area_code": 0}
+BY_COMBINED_AUTHORITY = "mhclg.net_additional_dwellings_by_combined_authority"
 
 
+@pytest.mark.parametrize("asset", [NET_ADDITIONS, BY_COMBINED_AUTHORITY])
 @pytest.mark.parametrize(("column", "at"), NET_ADDITIONS_CODES.items())
-def test_no_other_code_of_the_net_additions_fixture_is_real(
-    column: str, at: int
+def test_no_other_code_of_a_net_additions_fixture_is_real(
+    asset: str, column: str, at: int
 ) -> None:
-    # Each empty for England, the counties and the like, and fake where given
-    codes = every_key(asset=NET_ADDITIONS)[column].drop_nulls()
+    # Each empty for England, the counties, the combined authorities and the
+    # like, and fake where given
+    codes = every_key(asset=asset)[column].drop_nulls()
 
     assert not codes.is_empty()
     assert all(each[at : at + len(FAKE_CODE)] == FAKE_CODE for each in codes)
+
+
+def test_the_net_additions_by_combined_authority_are_declared_as_by_district() -> None:
+    # The same columns of the same workbook, a copy in each declaration, as a
+    # declaration cannot leave its columns to another; so a change to one is
+    # made to the other. But the kinds of area, kept as written, as the owners
+    # settled on 2026-12-31 that labels are, where 16.2l keeps them in lower
+    # case, and no row a subtotal with no code
+    tables = [
+        declared_table(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
+    ]
+    sources = [
+        declared_source(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
+    ]
+    unlike = {"map", "bounds"}
+    kinds = tables[1].columns["geography_type"].map
+    assert kinds is not None
+
+    assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
+        exclude={"columns"}
+    )
+    assert list(tables[0].columns) == list(tables[1].columns)
+    for name, column in tables[0].columns.items():
+        assert column.model_dump(exclude=unlike) == tables[1].columns[name].model_dump(
+            exclude=unlike
+        ), name
+    assert all(label == kept for label, kept in kinds.items())
+    assert KEYLESS_SUBTOTALS not in sources[1].params
+    assert {
+        name: value
+        for name, value in sources[0].params.items()
+        if name not in {SHEET, KEYLESS_SUBTOTALS}
+    } == _params_but(asset=BY_COMBINED_AUTHORITY, param=SHEET)
 
 
 @pytest.mark.parametrize(("asset", "codes"), CODED.items())
@@ -898,10 +954,24 @@ WIDE_PAIRS = [
         "dft.air_freight_at_summary_airports",
     ),
     ("dft.major_port_tonnage_by_quarter", "dft.major_port_units_by_quarter"),
+    # PORT0502's sheets by direction, each declared as both directions' sheet
+    # of its measure
+    ("dft.major_port_tonnage_by_quarter", "dft.major_port_tonnage_inwards_by_quarter"),
+    (
+        "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
+    ),
+    ("dft.major_port_units_by_quarter", "dft.major_port_units_inwards_by_quarter"),
+    ("dft.major_port_units_by_quarter", "dft.major_port_units_outwards_by_quarter"),
+    # The council tax support claimants, all of them and those of working age
+    (
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
+    ),
 ]
 
 
-def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_fifty_three_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -921,7 +991,11 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
         "dft.local_a_road_speeds_by_local_authority",
         "dft.local_a_road_speeds_by_transport_body",
         "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_inwards_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.major_port_units_inwards_by_quarter",
+        "dft.major_port_units_outwards_by_quarter",
         "dft.public_ev_charging_devices_by_local_authority",
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
@@ -940,10 +1014,14 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_combined_authority",
         "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
         "mhclg.people_sleeping_rough_by_local_authority",
@@ -951,14 +1029,21 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_fourteen_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_inwards_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.major_port_units_inwards_by_quarter",
+        "dft.major_port_units_outwards_by_quarter",
         "home_office.asylum_age_assessments",
         "home_office.asylum_grants_by_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
         "mhclg.net_housing_supply_by_component",
     ]
 
@@ -1040,18 +1125,34 @@ def _alike_but_for_bounds(*, first: str, second: str) -> None:
         ].model_dump(exclude={"bounds"}), name
 
 
+def _alike_but_for_bounds_and_a_null(*, first: str, second: str, null: str) -> None:
+    # As _alike_but_for_bounds, but that the first's values read one marker of
+    # no figure more, which its sheet writes and the second's does not
+    tables = [declared_table(asset=asset) for asset in (first, second)]
+    unlike = {"bounds", "nulls"}
+    firsts, seconds = (table.columns for table in tables)
+
+    assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
+        exclude={"columns"}
+    )
+    assert list(firsts) == list(seconds)
+    for name, column in firsts.items():
+        assert column.model_dump(exclude=unlike) == seconds[name].model_dump(
+            exclude=unlike
+        ), name
+    assert null not in seconds[VALUE].nulls
+    assert set(firsts[VALUE].nulls) == {*seconds[VALUE].nulls, null}
+
+
 def _params_but(*, asset: str, param: str) -> dict[str, str | int | float | bool]:
     params = declared_source(asset=asset).params
     return {name: value for name, value in params.items() if name != param}
 
 
-@pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
-def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
-    first: str, second: str
-) -> None:
+def _sheets_of_one_workbook(*, first: str, second: str) -> None:
+    # Found alike, each read from a sheet of its own, laid out alike
     sources = [declared_source(asset=asset) for asset in (first, second)]
 
-    _alike_but_for_bounds(first=first, second=second)
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
     )
@@ -1059,6 +1160,55 @@ def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
     assert _params_but(asset=first, param=SHEET) == _params_but(
         asset=second, param=SHEET
     )
+
+
+@pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
+def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
+    first: str, second: str
+) -> None:
+    _alike_but_for_bounds(first=first, second=second)
+    _sheets_of_one_workbook(first=first, second=second)
+
+
+# The council tax support claimants who are pensioners, the workbook's table
+# 2, which alone writes .... where tables 3 and 4 write [z], in two quarters
+# after a district was merged, as its fixture does once
+PENSIONERS = "mhclg.council_tax_support_pensioner_claimants_by_local_authority"
+WORKING_AGE = "mhclg.council_tax_support_working_age_claimants_by_local_authority"
+STRAY = "...."
+
+
+def test_the_pensioners_are_declared_as_those_of_working_age_but_for_a_null() -> None:
+    raw = fixtures(asset=PENSIONERS)[KEY] / ODS_CONTENT
+    sheet = raw.read_text(encoding="utf-8").partition(
+        f'table:name="{declared_source(asset=PENSIONERS).params[SHEET]}"'
+    )[2]
+
+    _alike_but_for_bounds_and_a_null(first=PENSIONERS, second=WORKING_AGE, null=STRAY)
+    _sheets_of_one_workbook(first=PENSIONERS, second=WORKING_AGE)
+    assert sheet.count(f"<text:p>{STRAY}</text:p>") == 1
+
+
+# MHCLG's council tax support claimants, whose department's own code of an
+# authority puts 99 after its letter, as E9901, where no real one has it, and
+# gives England and each region as its Region writes it
+COUNCIL_TAX_SUPPORT = [
+    asset for asset in WIDE if asset.startswith("mhclg.council_tax_support_")
+]
+NOT_AN_AUTHORITY = "Eng"
+
+
+@pytest.mark.parametrize("asset", COUNCIL_TAX_SUPPORT)
+def test_no_code_of_a_council_tax_support_fixture_is_real(asset: str) -> None:
+    built = every_key(asset=asset)
+    authority = pl.col("class") != NOT_AN_AUTHORITY
+    authorities = built.filter(authority)
+    others = built.filter(~authority)
+
+    assert not authorities.is_empty()
+    assert all(each[1:3] == FAKE_CODE for each in authorities["e_code"])
+    assert not others.is_empty()
+    assert (others["e_code"] == others["region"]).all()
 
 
 # The tables of two workbooks, each on a page of its own, laid out alike, so
@@ -1112,16 +1262,9 @@ BELOW_ONE = "[low]"
 
 
 def test_the_road_goods_are_declared_alike_but_for_bounds_and_figures_below_1() -> None:
-    lifted, moved = (declared_table(asset=asset).columns for asset in ROAD_GOODS)
-    unlike = {"bounds", "nulls"}
-
-    assert list(lifted) == list(moved)
-    for name, column in lifted.items():
-        assert column.model_dump(exclude=unlike) == moved[name].model_dump(
-            exclude=unlike
-        ), name
-    assert BELOW_ONE not in moved[VALUE].nulls
-    assert set(lifted[VALUE].nulls) == {*moved[VALUE].nulls, BELOW_ONE}
+    _alike_but_for_bounds_and_a_null(
+        first=ROAD_GOODS[0], second=ROAD_GOODS[1], null=BELOW_ONE
+    )
 
 
 # The rough sleeping snapshot, whose totals give [z] for an authority's code
