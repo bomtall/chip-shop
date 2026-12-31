@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.error import CleanError
-from fryer.core.sheet_layout import ADDED, PERIOD, VALUE
+from fryer.core.sheet_layout import PERIOD, PERIOD_ADDED, VALUE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -69,12 +69,13 @@ def id_headers(*, table: Table) -> frozenset[str]:
     """Each header cell an id column may be read from, by any of its names.
 
     Every column the table declares but the period and value the reader adds,
+    and the month and kind of a period of a second kind it adds beside them,
     so a table of period columns reads every other header cell as a period.
     """
     return frozenset(
         each
         for name, names in table.read_names().items()
-        if name not in ADDED
+        if name not in PERIOD_ADDED
         for each in names
     )
 
@@ -95,7 +96,7 @@ def _periods(
     clashing = [
         f"{period}, headed {header}"
         for header, period in periods.items()
-        if period in ADDED
+        if period in PERIOD_ADDED
     ]
     if clashing:
         msg = (
@@ -173,18 +174,29 @@ def _refuse_repeated(*, periods: Mapping[str, str]) -> None:
     # Two header cells of one text 16.0's reader refuses, but two that differ
     # by their notes or units alone, as 2015 and 2015 [r] or 2015 (£ million),
     # name one period, which would have the values of both
+    refuse_read_alike(
+        read=periods,
+        why="the table's header names more than one period once their notes or"
+        " units are left out",
+    )
+
+
+def refuse_read_alike(*, read: Mapping[str, str], why: str) -> None:
+    """Refuse header cells that are read alike, so would share one key.
+
+    read gives what each header cell is read as; why leads the refusal, which
+    names each reading more than one cell gives, and the cells, in the order
+    read gives them.
+    """
     headers: dict[str, list[str]] = {}
-    for header, period in periods.items():
-        headers.setdefault(period, []).append(header)
-    repeated = sorted(period for period, named in headers.items() if len(named) > 1)
-    if repeated:
+    for header, reading in read.items():
+        headers.setdefault(reading, []).append(header)
+    alike = sorted(reading for reading, named in headers.items() if len(named) > 1)
+    if alike:
         each = "; ".join(
-            f"{period} from {', '.join(headers[period])}" for period in repeated
+            f"{reading} from {', '.join(headers[reading])}" for reading in alike
         )
-        msg = (
-            "the table's header names more than one period once their notes or"
-            f" units are left out: {each}"
-        )
+        msg = f"{why}: {each}"
         raise CleanError(msg)
 
 

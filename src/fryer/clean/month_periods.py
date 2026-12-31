@@ -2,16 +2,14 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from fryer.clean.error import CleanError
 from fryer.clean.figure_cells import WRITTEN
 from fryer.clean.period_cells import ABBREVIATED, SPACE
+from fryer.clean.sheet_periods import refuse_read_alike
 from fryer.core.frozen import FrozenModel
 from fryer.core.months import MONTH_NAMES
 from fryer.core.sheet_layout import MONTH_NAMED, PERIOD, PERIOD_MONTH, MonthWritten
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from fryer.core.sheet_layout import MonthPeriods
 
 # Each month's name, January first, as each way of writing it writes it
@@ -50,16 +48,23 @@ def month_periods(*, raw: pl.LazyFrame, periods: MonthPeriods) -> pl.LazyFrame:
     fail the build. Nothing is worked out from either kind: a derived table
     lines them up.
     """
-    texts = raw.select(pl.col(PERIOD).unique(maintain_order=True)).collect()
+    # Each period once, in the order of its text, so a refusal reads alike
+    # however the rows are ordered; the rows keep their order
+    texts = raw.select(pl.col(PERIOD).unique().sort()).collect().to_series()
     named = {
         text: found
-        for text in texts.to_series()
+        for text in texts
         if (found := _month_period(text=text, periods=periods)) is not None
     }
-    _refuse_shared_years(named=named)
+    years = {text: each.year for text, each in named.items()}
+    refuse_read_alike(
+        read=years,
+        why="the table's header names more than one period of the second kind in"
+        " a year, which would share a key",
+    )
     period = pl.col(PERIOD)
     return raw.with_columns(
-        period.replace({text: each.year for text, each in named.items()}),
+        period.replace(years),
         period.replace_strict(
             {text: each.month for text, each in named.items()},
             default=None,
@@ -81,17 +86,3 @@ def _month_period(*, text: str, periods: MonthPeriods) -> MonthPeriod | None:
     named = month in NAMES[periods.month]
     dated = len(year) == YEAR_DIGITS and year.isascii() and year.isdigit()
     return MonthPeriod(month=month, year=year) if space and named and dated else None
-
-
-def _refuse_shared_years(*, named: Mapping[str, MonthPeriod]) -> None:
-    years: dict[str, list[str]] = {}
-    for text, each in named.items():
-        years.setdefault(each.year, []).append(text)
-    shared = sorted(year for year, texts in years.items() if len(texts) > 1)
-    if shared:
-        each = "; ".join(f"{year} from {', '.join(years[year])}" for year in shared)
-        msg = (
-            "the table's header names more than one period of the second kind in"
-            f" a year, which would share a key: {each}"
-        )
-        raise CleanError(msg)

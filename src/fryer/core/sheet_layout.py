@@ -92,6 +92,10 @@ STARTS_PARTED_BY = ";"
 MONTH_PERIODS = "month_periods"
 PERIOD_MONTH = "period_month"
 MONTH_NAMED = "month_named"
+# Every column the reader of period columns may add, so none is read from a
+# header cell: the period and the value, and the two beside them for a period
+# of a second kind
+PERIOD_ADDED = (*ADDED, PERIOD_MONTH, MONTH_NAMED)
 # What opens a code of a time_format, and the space and year that end the
 # pattern
 CODE_OPENS = "%"

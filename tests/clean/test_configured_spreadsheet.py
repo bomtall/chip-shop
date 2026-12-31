@@ -37,6 +37,7 @@ from tests.core.declarations import (
     MONTHS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
@@ -45,6 +46,7 @@ from tests.core.declarations import (
 from tests.core.workbooks import FORMATS, Sheet, Value, workbook
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from fryer.core.workbook import WorkbookFormat
@@ -139,6 +141,11 @@ SUBTOTAL_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
     (1250, "[c]"),
     (1955, "[z]"),
     (None, "[note 2]"),
+)
+# And their cells of the years ending in a month after the calendar years
+ENDING_SUBTOTALS: tuple[tuple[Value | None, Value | None], ...] = (
+    (1240, None),
+    (1955, "[z]"),
 )
 
 # Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
@@ -747,13 +754,7 @@ def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
     # As MHCLG's live table 122 leads its districts of each kind with their
     # sum: each row with no code passed over, as many as the source counts,
     # whatever it carries, so only the areas are read as a row for each period
-    led = tuple(
-        Column(
-            header=column.header,
-            cells=(first, *column.cells[:2], second, *column.cells[2:]),
-        )
-        for column, (first, second) in zip(COLUMNS, SUBTOTAL_CELLS, strict=True)
-    )
+    led = _led(columns=COLUMNS, subtotals=SUBTOTAL_CELLS)
     declared = Declaration.model_validate(tomllib.loads(SUBTOTALS_SPREADSHEET))
 
     built = _built(
@@ -761,6 +762,55 @@ def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
     )
 
     assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_subtotals_are_passed_over_where_periods_of_a_second_kind_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Whether a period is of the second kind, which the key holds, is no cell
+    # of the sheet's own rows, as the period is not, so each subtotal is found
+    # by its code alone and the source's count of them checked
+    led = _led(
+        columns=(CODES, NAMES, *YEARS, *YEARS_ENDING, NOTES),
+        subtotals=(*SUBTOTAL_CELLS[:-1], *ENDING_SUBTOTALS, SUBTOTAL_CELLS[-1]),
+    )
+    data = homes(form=form, columns=led)
+
+    def declared(*, count: int) -> Declaration:
+        text = MONTHS_SPREADSHEET.replace(
+            "period_columns = true\n",
+            f"period_columns = true\nkeyless_subtotals = {count}\n",
+            1,
+        )
+        return Declaration.model_validate(tomllib.loads(text))
+
+    built = _built(tmp_path=tmp_path, data=data, declared=declared(count=SUBTOTALS))
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared(count=SUBTOTALS + 1))
+
+    assert_frame_equal(built, HOMES_ENDING)
+    assert (
+        f"params.keyless_subtotals is {SUBTOTALS + 1}, the rows of the table that"
+        " have an empty cell in their key, each a subtotal of others, and"
+        f" {SUBTOTALS} do"
+    ) in str(raised.value)
+
+
+def _led(
+    *,
+    columns: Sequence[Column],
+    subtotals: Sequence[tuple[Value | None, Value | None]],
+) -> tuple[Column, ...]:
+    # The homes, the first two areas led by a subtotal with no code and the
+    # third by another, each subtotal's cells by column
+    return tuple(
+        Column(
+            header=column.header,
+            cells=(first, *column.cells[:2], second, *column.cells[2:]),
+        )
+        for column, (first, second) in zip(columns, subtotals, strict=True)
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)

@@ -80,9 +80,11 @@ def _rows(
     return rows.collect().to_dicts()
 
 
-def _by_area(*, rows: Sequence[dict[str, str | None]]) -> list[dict[str, str | None]]:
-    # Each area's own periods, then its periods of the second kind, as the
-    # reader gives a row for each area's period cells in turn
+def _in_sheet_order(
+    *, rows: Sequence[dict[str, str | None]]
+) -> list[dict[str, str | None]]:
+    # The rows of each kind as the reader gives them, a row for each area's
+    # period cells in turn, its own periods, then the second kind's after them
     return sorted(rows, key=lambda row: (str(row["Area code"]), row[MONTH_NAMED]))
 
 
@@ -104,7 +106,7 @@ def test_each_year_ending_in_a_month_is_read_as_its_year_beside_its_month(
         periods=_declared(),
     )
 
-    assert _by_area(rows=rows) == _by_area(rows=[*OWN, *NAMED])
+    assert rows == _in_sheet_order(rows=[*OWN, *NAMED])
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -126,8 +128,8 @@ def test_a_table_that_gives_none_of_the_second_kind_reads_its_own_as_before(
 def test_a_month_as_its_first_three_letters_is_read_where_its_source_says(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # As Asy_03 heads its stocks at the end of September, Sep 2016, words
-    # before the month and all
+    # As Asy_03 heads its stocks at the end of September, Sep 2016, with no
+    # words before the month
     columns = (
         Column(header="Sep 2016", cells=YEARS_ENDING[0].cells),
         Column(header="Dec 2017 [p]", cells=YEARS_ENDING[1].cells),
@@ -140,7 +142,7 @@ def test_a_month_as_its_first_three_letters_is_read_where_its_source_says(
     )
     shortened = [{**row, PERIOD_MONTH: str(row[PERIOD_MONTH])[:3]} for row in NAMED]
 
-    assert _by_area(rows=rows) == _by_area(rows=[*OWN, *shortened])
+    assert rows == _in_sheet_order(rows=[*OWN, *shortened])
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -193,6 +195,6 @@ def test_two_periods_of_the_second_kind_in_one_year_fail_the_build(
 
     assert (
         "the table's header names more than one period of the second kind in a"
-        " year, which would share a key: 2017 from Year ending June 2017, Year"
-        " ending September 2017, Year ending December 2017"
+        " year, which would share a key: 2017 from Year ending December 2017,"
+        " Year ending June 2017, Year ending September 2017"
     ) in str(raised.value)
