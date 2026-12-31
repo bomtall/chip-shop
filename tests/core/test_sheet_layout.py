@@ -18,12 +18,13 @@ from fryer.core.sheet_layout import (
     column_letters,
     figure_commas_of,
     keyless_rows_of,
+    keyless_subtotals_of,
     layout_of,
     period_cells_of,
     period_columns_of,
     revision_marks_of,
 )
-from tests.core.declarations import AFTER, KEYLESS
+from tests.core.declarations import AFTER, KEYLESS, SUBTOTALS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -369,6 +370,41 @@ def test_a_count_of_rows_with_no_key_that_is_no_whole_number_is_refused(
     assert (
         "params.keyless_rows is how many rows of the table have an empty cell in"
         " their key and carry nothing, each passed over: a whole number, from 1"
+    ) in str(raised.value)
+
+
+def test_a_source_counts_the_subtotals_with_no_key() -> None:
+    counted = _source(
+        params={"sheet": "1", "header": "A3", "keyless_subtotals": SUBTOTALS}
+    )
+    uncounted = _source(params={"sheet": "1", "header": "A3"})
+
+    assert keyless_subtotals_of(source=counted) == SUBTOTALS
+    # Every row read, as before, when the source counts none
+    assert keyless_subtotals_of(source=uncounted) is None
+
+
+@pytest.mark.parametrize(
+    "count",
+    [
+        pytest.param(0, id="none"),
+        pytest.param("4", id="text"),
+        pytest.param(True, id="a flag"),
+    ],
+)
+def test_a_count_of_subtotals_with_no_key_that_is_no_whole_number_is_refused(
+    *, count: str | int | bool
+) -> None:
+    # As a count of rows that carry nothing is, by the same reading
+    source = _source(params={"sheet": "1", "header": "A3", "keyless_subtotals": count})
+
+    with pytest.raises(LayoutError) as raised:
+        keyless_subtotals_of(source=source)
+
+    assert (
+        "params.keyless_subtotals is how many rows of the table have an empty cell"
+        " in their key and are subtotals of others, each passed over: a whole"
+        " number, from 1"
     ) in str(raised.value)
 
 

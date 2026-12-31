@@ -47,6 +47,16 @@ PERIOD_CELLS = "period_cells"
 # build of its own gives none, nor does a source of period columns, whose
 # rows are read as a row for each period
 KEYLESS_ROWS = "keyless_rows"
+# And, for a table whose rows of each kind are led by a row of their subtotal,
+# which names no area, as it is none, so has an empty cell in its key, as
+# MHCLG's live table 122 leads its districts of each kind, how many it holds,
+# each passed over, whatever it carries, so a release that writes one more,
+# gives one a key, or leaves the key of another row empty fails the build.
+# Read by the config-driven build alone, of the sheet's own rows, before any
+# is read as a row for each period, so a source of period columns may give it,
+# and a source that counts its rows that carry nothing gives it not, as it
+# passes over those too
+KEYLESS_SUBTOTALS = "keyless_subtotals"
 # And, for a table of period columns whose last period is followed, with no
 # blank column between, by columns that are no period, as the change in the
 # latest year, which a release renames as the year moves on, how each of
@@ -230,16 +240,31 @@ def period_cells_of(*, source: Source) -> str | None:
 
 
 def keyless_rows_of(*, source: Source) -> int | None:
+    return _count_of(
+        source=source,
+        name=KEYLESS_ROWS,
+        says="have an empty cell in their key and carry nothing",
+    )
+
+
+def keyless_subtotals_of(*, source: Source) -> int | None:
+    return _count_of(
+        source=source,
+        name=KEYLESS_SUBTOTALS,
+        says="have an empty cell in their key and are subtotals of others",
+    )
+
+
+def _count_of(*, source: Source, name: str, says: str) -> int | None:
     # None when not given, so every row is read, as before
-    if KEYLESS_ROWS not in source.params:
+    if name not in source.params:
         return None
-    count = source.params[KEYLESS_ROWS]
+    count = source.params[name]
     # True is no number, though Python takes it for 1
     if isinstance(count, bool) or not isinstance(count, int) or count < 1:
         msg = (
-            f"params.{KEYLESS_ROWS} is how many rows of the table have an empty"
-            " cell in their key and carry nothing, each passed over: a whole"
-            " number, from 1"
+            f"params.{name} is how many rows of the table {says}, each passed"
+            " over: a whole number, from 1"
         )
         raise LayoutError(msg)
     return count

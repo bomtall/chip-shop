@@ -202,6 +202,15 @@ dtype = "i64"
 dtype = "i64"
 nulls = ["[x]", "[c]", "[z]", ".."]
 """
+# The same table, its areas of each kind led by a row of their subtotal,
+# which names no area, so has no code, as MHCLG's live table 122 leads its
+# districts of each kind, and how many of them its source counts
+SUBTOTALS = 2
+SUBTOTALS_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f"period_columns = true\nkeyless_subtotals = {SUBTOTALS}\n",
+    1,
+)
 # How each column after the same table's years starts, the change in the
 # latest year and its percentage, as tests.clean.homes lays them out before
 # its notes, each renamed by a release as the year moves on; and the table

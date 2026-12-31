@@ -39,6 +39,8 @@ from tests.core.declarations import (
     NEWEST,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    SUBTOTALS,
+    SUBTOTALS_SPREADSHEET,
     WIDE_SPREADSHEET,
     derived,
     newest,
@@ -1615,6 +1617,67 @@ def test_a_count_of_rows_with_no_key_beside_period_columns_is_refused(
         "source.params: params.keyless_rows counts the sheet's own rows, which"
         " params.period_columns reads as a row for each id and period, so a source"
         " gives one or the other"
+    ) in _problems(path=path)
+
+
+def test_a_table_of_period_columns_that_counts_its_subtotals_loads(
+    tmp_path: Path,
+) -> None:
+    # As the subtotals are counted among the sheet's own rows, before any is
+    # read as a row for each period
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=SUBTOTALS_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["keyless_subtotals"] == SUBTOTALS
+
+
+def test_a_count_of_subtotals_of_no_whole_number_is_refused(tmp_path: Path) -> None:
+    # As it loads, before anything is fetched
+    old = f"keyless_subtotals = {SUBTOTALS}\n"
+    assert old in SUBTOTALS_SPREADSHEET
+    text = SUBTOTALS_SPREADSHEET.replace(old, 'keyless_subtotals = "4"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.keyless_subtotals is how many rows of the table have"
+        " an empty cell in their key and are subtotals of others"
+    ) in _problems(path=path)
+
+
+def test_a_count_of_subtotals_that_no_build_reads_is_refused(tmp_path: Path) -> None:
+    # As a count of rows that carry nothing is, by the same check
+    old = 'fetch = "http_spreadsheet"\n'
+    assert old in SUBTOTALS_SPREADSHEET
+    text = SUBTOTALS_SPREADSHEET.replace(old, 'fetch = "http_file"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.keyless_subtotals is read by the config-driven build"
+        " of a workbook's table alone, so a source of no table, of one with a build"
+        " of its own, or of no workbook, gives none"
+    ) in _problems(path=path)
+
+
+def test_a_count_of_subtotals_beside_one_of_rows_that_carry_nothing_is_refused(
+    tmp_path: Path,
+) -> None:
+    # As every row with no key is passed over as a subtotal, so none would be
+    # left for the other count
+    old = f"keyless_rows = {KEYLESS}\n"
+    assert old in KEYLESS_SPREADSHEET
+    text = KEYLESS_SPREADSHEET.replace(
+        old, f"{old}keyless_subtotals = {SUBTOTALS}\n", 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        "source.params: params.keyless_subtotals passes over every row with an"
+        " empty cell in its key, those params.keyless_rows counts among them, so a"
+        " source gives one or the other"
     ) in _problems(path=path)
 
 

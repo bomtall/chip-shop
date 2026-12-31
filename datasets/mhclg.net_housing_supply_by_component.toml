@@ -32,9 +32,11 @@ after_periods = "Change"
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
-# url, and the key is fetched and built again whole. The same figures rounded
-# to the nearest ten, on the sheet LT120_rounded, and the page's other tables,
-# as the net additions by local authority, are not read
+# url, and the key is fetched and built again whole. The net additions by
+# local authority, live table 122, are
+# mhclg.net_additional_dwellings_by_local_authority; the same figures rounded
+# to the nearest ten, on the sheet LT120_rounded, and the page's other tables
+# are not read
 [keys]
 kind = "static"
 values = ["all"]
