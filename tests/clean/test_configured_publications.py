@@ -119,3 +119,84 @@ def test_a_key_of_no_publication_is_refused(tmp_path: Path) -> None:
     )
 
     assert "'2025-Q3-revised' is not a publication of a period" in problem
+
+
+# A file in sections, as NHS England's VTE risk assessment to 2019-20 holds its
+# acute trusts apart from its independent providers, each section's rows
+# read once for each of its periods
+IN_SECTIONS = Source(
+    fetch="http_publications",
+    hosts=("www.example.org",),
+    terms="Synthetic test data",
+    params={"sections": "Trusts; Others", "section_total": "TOTAL"},
+)
+SECTIONED = Table(
+    primary_key=("code", "month"),
+    header_row=True,
+    columns={
+        "kind": Column(dtype=DType.STR, source_name="section"),
+        "code": Column(dtype=DType.STR, source_name="Code"),
+        "month": Column(dtype=DType.DATE, source_name="period", time_format="%B %Y"),
+        "count": Column(dtype=DType.I64, source_name="Count"),
+    }
+    | SAID,
+)
+SECTIONS = b"""Trusts,April 2026,May 2026
+Code,Count,Count
+0A1,"1,200",12
+TOTAL,"1,200",12
+Others,April 2026,May 2026
+Code,Count,Count
+0C3,7,8
+TOTAL,7,8
+"""
+
+
+def _sectioned(*, source: Source, data: bytes, tmp_path: Path) -> pl.DataFrame:
+    raw = tmp_path / "file.csv"
+    raw.write_bytes(data)
+    return build_publications(
+        table=SECTIONED,
+        raw=RawKey(path=raw, source=source, key=REVISION, into=tmp_path),
+    ).collect()
+
+
+def test_a_file_in_sections_is_read_a_row_for_each_period_and_given_its_key(
+    tmp_path: Path,
+) -> None:
+    built = _sectioned(source=IN_SECTIONS, data=SECTIONS, tmp_path=tmp_path)
+
+    july, revised = date(2025, 7, 1), date(2026, 2, 12)
+    assert built.rows() == [
+        ("Trusts", "0A1", date(2026, 4, 1), 1200, july, revised),
+        ("Trusts", "0A1", date(2026, 5, 1), 12, july, revised),
+        ("Others", "0C3", date(2026, 4, 1), 7, july, revised),
+        ("Others", "0C3", date(2026, 5, 1), 8, july, revised),
+    ]
+
+
+def test_a_file_in_sections_with_a_column_the_reader_adds_is_refused(
+    tmp_path: Path,
+) -> None:
+    data = SECTIONS.replace(b"Code,Count,Count", b"key_revised_on,Count,Count")
+
+    with pytest.raises(CleanError) as raised:
+        _sectioned(source=IN_SECTIONS, data=data, tmp_path=tmp_path)
+
+    assert "the file has a column key_revised_on, a name the reader adds" in str(
+        raised.value
+    )
+
+
+def test_a_source_of_sections_that_says_no_total_is_refused(tmp_path: Path) -> None:
+    untotalled = Source(
+        fetch="http_publications",
+        hosts=("www.example.org",),
+        terms="Synthetic test data",
+        params={"sections": "Trusts; Others"},
+    )
+
+    with pytest.raises(CleanError) as raised:
+        _sectioned(source=untotalled, data=SECTIONS, tmp_path=tmp_path)
+
+    assert "params.section_total is the first field of the row" in str(raised.value)

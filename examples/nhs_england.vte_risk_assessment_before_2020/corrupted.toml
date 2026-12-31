@@ -1,0 +1,131 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2019-Q4"
+# A server's error page, sent under the type asked for, each of its lines one
+# field, so as wide as its first
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_empty_download"
+key = "2019-Q4"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2019-Q4"
+# The last row, of the independent providers' total, stops after its fifth
+# field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2019-Q4"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_section_renamed"
+key = "2019-Q4"
+# Independent Sector Providers, as 2014-15's files head them
+build_error = "the file has no section led by Independent Providers"
+
+[[variants]]
+name = "a_section_without_its_total"
+key = "2019-Q4"
+# The acute trusts' TOTAL left out, so their rows run into the blank rows
+# below them
+build_error = "row 14 of the file is blank, among the rows of section Acute Trusts before its total, TOTAL"
+
+[[variants]]
+name = "a_table_after_the_last_section"
+key = "2019-Q4"
+# A section of NHS Community Trusts, which no declared label leads
+build_error = "row 24 of the file is in no section, after a section's total, and is not blank"
+
+[[variants]]
+name = "a_column_renamed"
+key = "2019-Q4"
+# Organisation Name for Org Name, in both sections
+build_error = "Org Name not in the table, so cannot be renamed"
+
+[[variants]]
+name = "a_column_renamed_in_one_section"
+key = "2019-Q4"
+# Organisation Name for Org Name among the acute trusts alone
+build_error = "section Independent Providers gives the columns section, Org Code, Region, Org Name"
+
+[[variants]]
+name = "a_month_written_otherwise"
+key = "2019-Q4"
+# Oct-19 for October 2019, over the acute trusts' first month
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
+[[variants]]
+name = "a_period_moved_a_column"
+key = "2019-Q4"
+# November 2019 a column to the left of its group's first
+build_error = "the periods of section Acute Trusts, October 2019, November 2019, December 2019, Quarter 3 2019-20, do not each head as many of its 12 columns after its first 3"
+
+[[variants]]
+name = "a_figure_past_the_last_column"
+key = "2019-Q4"
+build_error = "row 11 of the file has a field past column 15, the last of section Acute Trusts"
+
+[[variants]]
+name = "a_percentage_without_its_sign"
+key = "2019-Q4"
+build_error = "not written as a percentage, with % after its number"
+
+[[variants]]
+name = "a_count_with_a_comma_out_of_place"
+key = "2019-Q4"
+build_error = "its commas do not each part the thousands of its figure"
+
+# The table
+
+[[variants]]
+name = "a_provider_given_twice_in_a_month"
+key = "2019-Q4"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_code"
+key = "2019-Q4"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2019-Q4"
+caught_by = [{ validator = "minimum", column_name = "assessed_admissions" }]
+
+[[variants]]
+name = "a_row_of_englands_total"
+key = "2019-Q4"
+# England's row among the acute trusts, its figures written as theirs are
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "2019-Q4"
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "every_percentage_a_share_of_one"
+key = "2019-Q4"
+# 0.9556% for 95.56%
+caught_by = [{ validator = "maximum", column_name = "assessed_percentage" }]

@@ -5,6 +5,7 @@ import polars as pl
 from fryer.clean.error import CleanError
 from fryer.clean.headed import scan_headed_csv
 from fryer.clean.headerless import scan_headerless_csv
+from fryer.clean.sections import scan_sections
 from fryer.clean.table import clean_table
 from fryer.core.publications import (
     FROM_KEY,
@@ -14,6 +15,7 @@ from fryer.core.publications import (
     file_fields,
     publication_of,
 )
+from fryer.core.sections import SectionsError, sections_of
 
 if TYPE_CHECKING:
     from fryer.clean.raw_key import RawKey
@@ -22,11 +24,12 @@ if TYPE_CHECKING:
 
 def build_publications(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a file that is one publication of a period, which names
-    # none: read as http_file's is, by its header row or by position, with
-    # what its key says of it, its period's first day and the day it was
-    # revised, under the names the reader adds, then cleaned as the columns
-    # declare. One module, as for a file of rows, so the code hash follows the
-    # reader, the key's reading and the cleaning
+    # none: read as http_file's is, by its header row or by position, or in
+    # the sections its source says it holds, with what its key says of it,
+    # its period's first day and the day it was revised, under the names the
+    # reader adds, then cleaned as the columns declare. One module, as for a
+    # file of rows, so the code hash follows the readers, the key's reading
+    # and the cleaning
     try:
         publication = publication_of(key=raw.key)
     except PublicationError as error:
@@ -47,12 +50,18 @@ def build_publications(*, table: Table, raw: RawKey) -> pl.LazyFrame:
 
 
 def _scanned(*, table: Table, raw: RawKey) -> pl.LazyFrame:
-    if not table.header_row:
+    try:
+        sections = sections_of(source=raw.source)
+    except SectionsError as error:
+        raise CleanError(str(error)) from error
+    if sections is None and not table.header_row:
         return scan_headerless_csv(
             path=raw.path, names=file_fields(table=table, key=raw.key)
         )
-    headed = scan_headed_csv(
-        path=raw.path, quotes_empty_fields=table.quotes_empty_fields
+    headed = (
+        scan_headed_csv(path=raw.path, quotes_empty_fields=table.quotes_empty_fields)
+        if sections is None
+        else scan_sections(path=raw.path, sections=sections, table=table)
     )
     clashing = [each for each in FROM_KEY if each in headed.collect_schema().names()]
     if clashing:
