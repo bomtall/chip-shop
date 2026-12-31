@@ -1,0 +1,144 @@
+from typing import TYPE_CHECKING
+
+import polars as pl
+
+from fryer.clean.cast import BOOLEANS, DIGITS
+from fryer.clean.error import CleanError
+from fryer.clean.keyless_rows import FIGURES
+from fryer.clean.sheet_periods import NOTE_CLOSES, NOTE_OPENS
+from fryer.core.frozen import FrozenModel
+from fryer.core.sheet_layout import MARKED_REVISED, VALUE
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from fryer.core.declaration import Table
+
+# What parts a figure's thousands, as 5,566, three digits after each
+COMMA = ","
+THOUSANDS = 3
+# What may stand before a figure's digits, and what parts its fraction
+MINUS = "-"
+POINT = "."
+ZERO = "0"
+# A revision's mark, after its figure and one space, as 51,995 [r]
+REVISED = "[r]"
+MARK = f" {REVISED}"
+# How the reader writes a flag, as clean_table casts one
+WRITTEN = {flag: text for text, flag in BOOLEANS.items()}
+
+
+class Figure(FrozenModel):
+    # A figure's cell as its column's cast is to read it, and whether the cell
+    # carried the revision's mark
+    text: str
+    marked: bool
+
+
+def figure_cells(
+    *, table: Table, raw: pl.LazyFrame, commas: bool, marks: bool
+) -> pl.LazyFrame:
+    """Read each figure written as text as its column's cast reads a number.
+
+    A figure is a cell of a column the table declares a number outside its
+    key, found by whichever of its names the header has. Where commas is
+    true, a comma may part its thousands, as 5,566, and it is read less
+    them, so a comma anywhere else, as 55,66, fails the build, rather than
+    give a number the source did not write. Where marks is true, the table
+    is of period columns, one figure a row, and the value's cell may carry
+    the revision's mark after its figure, as 51,995 [r], which is read as the
+    figure, the reader adding a column beside it, true where the cell was
+    marked and false elsewhere; a cell whose square brackets are not that
+    mark once, after one space, as another mark or an empty one, fails the
+    build. A text the column declares a null is left for clean_table to make
+    null, marked or not, and any other text, as a figure with a letter in
+    it, for its cast to refuse.
+    """
+    present = raw.collect_schema().names()
+    names = table.read_names()
+    columns: list[pl.Expr] = []
+    for name, column in table.columns.items():
+        figure = column.dtype in FIGURES and name not in table.primary_key
+        commaed, marked = commas and figure, marks and name == VALUE
+        if not (commaed or marked):
+            continue
+        for header in (each for each in names[name] if each in present):
+            columns += _read(
+                raw=raw,
+                header=header,
+                nulls=frozenset(column.nulls),
+                commas=commaed,
+                marks=marked,
+            )
+    return raw.with_columns(columns)
+
+
+def _read(
+    *,
+    raw: pl.LazyFrame,
+    header: str,
+    nulls: frozenset[str],
+    commas: bool,
+    marks: bool,
+) -> list[pl.Expr]:
+    # Each text once, in the sheet's order, so the first cell refused is the
+    # first on the sheet; and, where it may be marked, its flag
+    texts = raw.select(pl.col(header).drop_nulls().unique(maintain_order=True))
+    cells = {
+        text: _figure(text=text, header=header, nulls=nulls, commas=commas, marks=marks)
+        for text in texts.collect().to_series()
+    }
+    read = {text: cell.text for text, cell in cells.items()}
+    figures = [_replaced(header=header, texts=read, alias=header)]
+    if not marks:
+        return figures
+    flags = {text: WRITTEN[cell.marked] for text, cell in cells.items()}
+    return [*figures, _replaced(header=header, texts=flags, alias=MARKED_REVISED)]
+
+
+def _replaced(*, header: str, texts: Mapping[str, str], alias: str) -> pl.Expr:
+    return pl.col(header).replace_strict(texts, return_dtype=pl.String).alias(alias)
+
+
+def _figure(
+    *, text: str, header: str, nulls: frozenset[str], commas: bool, marks: bool
+) -> Figure:
+    marked = marks and text.endswith(MARK)
+    figure = text.removesuffix(MARK) if marked else text
+    if figure in nulls:
+        return Figure(text=figure, marked=marked)
+    if marks and (NOTE_OPENS in figure or NOTE_CLOSES in figure):
+        msg = (
+            f"column {header} has {text}, whose square brackets are not the"
+            f" revision's mark, {REVISED}, once after its figure and a space, as"
+            f" 51,995 {REVISED} has"
+        )
+        raise CleanError(msg)
+    if not (commas and COMMA in figure):
+        return Figure(text=figure, marked=marked)
+    whole = _less_commas(text=figure)
+    if whole is None:
+        msg = (
+            f"column {header} has {text}, whose commas do not each part the"
+            " thousands of its figure, as 5,566's does, so it is not read as a"
+            " number"
+        )
+        raise CleanError(msg)
+    return Figure(text=whole, marked=marked)
+
+
+def _less_commas(*, text: str) -> str | None:
+    # A minus, if any, then a whole number of one to three digits, not 0 where
+    # a comma follows, then three after each comma, then a point and digits,
+    # if any, so a comma that could part a fraction, as 0,5 or 1,50 might,
+    # is refused rather than read as thousands
+    whole, point, fraction = text.removeprefix(MINUS).partition(POINT)
+    first, *rest = whole.split(COMMA)
+    parted = (
+        0 < len(first) <= THOUSANDS
+        and not first.startswith(ZERO)
+        and all(len(part) == THOUSANDS for part in rest)
+        and all(set(part) <= set(DIGITS) for part in (first, *rest, fraction))
+        and bool(fraction) == bool(point)
+    )
+    return text.replace(COMMA, "") if parted else None

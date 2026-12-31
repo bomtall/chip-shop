@@ -11,14 +11,18 @@ from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
+    FIGURE_COMMAS,
     HEADER,
     KEYLESS_ROWS,
+    MARKED_REVISED,
     PERIOD,
+    REVISION_MARKS,
     SHEET,
     VALUE,
     cell_at,
     layout_of,
     period_columns_of,
+    revision_marks_of,
 )
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -107,9 +111,11 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_forty_four_workbooks_a_govuk_page_attaches() -> None:
+def test_the_forty_six_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
+        "dcms.museum_and_gallery_visits_quarterly",
+        "defra.agri_environment_area_by_action",
         "defra.bat_populations",
         "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
@@ -266,8 +272,14 @@ def test_a_change_to_one_price_or_measure_changes_the_hash(
     assert content != read_golden(asset=asset).content[KEY]
 
 
-# The tables of a quarter a row, which keep it as Q1 to Q4 however each writes it
-QUARTERLY = [asset for asset in WORKBOOKS if asset.endswith("_quarterly")]
+# The tables of a quarter a row, which keep it as Q1 to Q4 however each writes
+# it; DCMS's visits by quarter are a column a quarter, as each is headed
+QUARTERLY = [
+    asset
+    for asset in WORKBOOKS
+    if asset.endswith("_quarterly")
+    and not period_columns_of(source=declared_source(asset=asset))
+]
 QUARTERS = {"Q1", "Q2", "Q3", "Q4"}
 # The tables of a column a country of the European Union, which declare each
 # country alike
@@ -311,6 +323,8 @@ ODS_REPEATED = 'table:number-rows-repeated="'
 # that names a place, every one invented
 FAKE_NAMED = {
     "dcms.museum_and_gallery_visits_monthly": ("museum", "museum_group"),
+    "dcms.museum_and_gallery_visits_quarterly": ("museum", "museum_group"),
+    "defra.agri_environment_area_by_action": ("action",),
     "defra.wild_bird_populations": ("group",),
     "dft.bus_journeys_by_local_authority": ("area_name",),
     "dft.concessionary_bus_journeys_by_local_authority": ("area_name",),
@@ -347,7 +361,7 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f takes up
+# 16.2f and 16.2k take up
 WIDE = [
     asset
     for asset in WORKBOOKS
@@ -531,10 +545,12 @@ def test_each_fixture_that_repeats_keys_shows_a_key_given_again_and_a_copy(
 
 @dataclass(frozen=True, kw_only=True)
 class Written:
-    # Where a number's value is written in a fixture's part
+    # Where a number's value is written in a fixture's part, and whether as
+    # text, as a sheet of figures written as text, as 5,566, writes it
     part: Path
     start: int
     end: int
+    text: bool
 
 
 def _rows_written(*, text: str, at: int) -> int:
@@ -555,6 +571,7 @@ def _last_number_of_first_row(
         text = part.read_text(encoding="utf-8")
         row = text.index(f'<row r="{header.row + 1}">')
         opening, closing, row_end = "<v>", "</v>", "</row>"
+        written = False
     else:
         part = raw / ODS_CONTENT
         text = part.read_text(encoding="utf-8")
@@ -567,9 +584,14 @@ def _last_number_of_first_row(
             row = text.index("<table:table-row", row + 1)
             counted += _rows_written(text=text, at=row)
         opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
+        # A row of no number, its figures written as text, gives its last as
+        # its last cell's text
+        written = opening not in text[row : text.index(row_end, row)]
+        if written:
+            opening, closing = "<text:p>", "</text:p>"
     # One row to a line
     start = text.rindex(opening, row, text.index(row_end, row)) + len(opening)
-    return Written(part=part, start=start, end=text.index(closing, start))
+    return Written(part=part, start=start, end=text.index(closing, start), text=written)
 
 
 @pytest.mark.parametrize("asset", WORKBOOKS)
@@ -583,7 +605,11 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
         raw=changed, asset=asset, form=_format_of(raw=raw, into=tmp_path)
     )
     text = number.part.read_text(encoding="utf-8")
-    value = str(float(text[number.start : number.end]) + 1)
+    old = text[number.start : number.end]
+    # A figure written as text changed in its last digit, so it reads as written
+    value = (
+        old[:-1] + str((int(old[-1]) + 1) % 10) if number.text else str(float(old) + 1)
+    )
     number.part.write_text(
         text[: number.start] + value + text[number.end :], encoding="utf-8"
     )
@@ -684,9 +710,11 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_fourteen_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
+        "dcms.museum_and_gallery_visits_quarterly",
+        "defra.agri_environment_area_by_action",
         "dft.bus_journeys_by_local_authority",
         "dft.concessionary_bus_journeys_by_local_authority",
         "dft.local_a_road_speeds_by_local_authority",
@@ -705,12 +733,15 @@ def test_the_twelve_wide_tables_a_govuk_page_attaches() -> None:
 def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
     asset: str,
 ) -> None:
-    # Its id columns, then the period and the value the reader adds, so every
-    # wide table reads alike
+    # Its id columns, then the period and the value the reader adds, and the
+    # flag of a revision's mark it adds beside the value where it reads one,
+    # so every wide table reads alike
     table = declared_table(asset=asset)
+    marks = revision_marks_of(source=declared_source(asset=asset))
+    added = [PERIOD, VALUE, MARKED_REVISED] if marks else [PERIOD, VALUE]
 
     assert table.primary_key[-1] == PERIOD
-    assert list(table.columns)[-2:] == [PERIOD, VALUE]
+    assert list(table.columns)[-len(added) :] == added
 
 
 @pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
@@ -739,3 +770,64 @@ def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
     )
     assert sources[0].params[SHEET] != sources[1].params[SHEET]
     assert rest[0] == rest[1]
+
+
+# DCMS's visits by month and by quarter, two sheets of one workbook, and
+# Defra's agri-environment actions, whose every figure is written as text
+MUSEUM_VISITS = (
+    "dcms.museum_and_gallery_visits_monthly",
+    "dcms.museum_and_gallery_visits_quarterly",
+)
+ACTIONS = "defra.agri_environment_area_by_action"
+# How the actions' fixture writes its largest figure, and the number it is
+LARGEST = ("1,004,592", 1_004_592)
+
+
+def test_quarterly_visits_are_declared_as_the_monthly_but_for_their_period() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the other. The quarters, headed
+    # as no dtype reads, are text, and some of their figures are written as
+    # text with their revision's mark, which is kept beside the value
+    monthly, quarterly = (declared_table(asset=asset) for asset in MUSEUM_VISITS)
+    sources = [declared_source(asset=asset) for asset in MUSEUM_VISITS]
+    written = (SHEET, FIGURE_COMMAS, REVISION_MARKS)
+    rest = [
+        {param: value for param, value in source.params.items() if param not in written}
+        for source in sources
+    ]
+
+    assert quarterly.primary_key == monthly.primary_key
+    assert list(quarterly.columns) == [*monthly.columns, MARKED_REVISED]
+    for name, column in monthly.columns.items():
+        if name != PERIOD:
+            assert quarterly.columns[name] == column, name
+    assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
+        exclude={"params"}
+    )
+    assert rest[0] == rest[1]
+
+
+def test_the_visits_by_quarter_flag_each_figure_their_fixture_marks_revised() -> None:
+    # Two, as the real sheet marks two, each built as its number, and every
+    # other figure's flag false
+    built = every_key(asset=MUSEUM_VISITS[1])
+    marked = built.filter(pl.col(MARKED_REVISED))
+
+    assert marked.select("museum", VALUE).rows() == [
+        ("Synthetic museum [Note 3]", 61_995),
+        ("Synthetic museum [Note 3]", 55_253),
+    ]
+    assert built[MARKED_REVISED].null_count() == 0
+
+
+def test_the_actions_fixture_writes_each_figure_as_text_as_its_sheet_does() -> None:
+    # No figure a number, and those of thousands with commas between them
+    content = (fixtures(asset=ACTIONS)[KEY] / ODS_CONTENT).read_text(encoding="utf-8")
+    sheet = content.partition(
+        f'table:name="{declared_source(asset=ACTIONS).params[SHEET]}"'
+    )[2]
+    written, read = LARGEST
+
+    assert 'office:value-type="float"' not in sheet
+    assert written in sheet
+    assert read in every_key(asset=ACTIONS)[VALUE].to_list()

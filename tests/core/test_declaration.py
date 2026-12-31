@@ -31,6 +31,7 @@ from tests.core.declarations import (
     GOVUK_SPREADSHEET,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    MARKED_SPREADSHEET,
     MINIMAL,
     NEWEST,
     PERIOD_SPREADSHEET,
@@ -1634,6 +1635,77 @@ def test_an_id_column_of_periods_of_a_table_of_period_columns_loads(
 
     assert declaration.source is not None
     assert declaration.source.params["period_cells"] == "notes"
+
+
+# The flag of a revision's mark the homes declare, beside their value
+FLAG = '\n[table.columns.marked_revised]\ndtype = "bool"\n'
+
+
+def test_a_table_whose_figures_are_written_as_text_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=MARKED_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["figure_commas"] is True
+    assert declaration.source.params["revision_marks"] is True
+
+
+@pytest.mark.parametrize("param", ["figure_commas", "revision_marks"])
+def test_how_figures_are_written_is_refused_unless_a_flag(
+    tmp_path: Path, param: str
+) -> None:
+    # As it loads, before anything is fetched
+    old = f"{param} = true\n"
+    assert old in MARKED_SPREADSHEET
+    text = MARKED_SPREADSHEET.replace(old, f'{param} = "yes"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert f"source.params: params.{param} is true or false" in _problems(path=path)
+
+
+def test_revision_marks_of_a_table_not_of_period_columns_are_refused(
+    tmp_path: Path,
+) -> None:
+    # Whose rows may hold several figures, which one flag could not tell apart
+    old = 'header = "A4"\n'
+    assert old in SPREADSHEET
+    text = SPREADSHEET.replace(old, f"{old}revision_marks = true\n", 1) + FLAG
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        "source.params: params.revision_marks keeps a revision's mark beside the"
+        " value a table of period columns reads each period's cell into, one figure"
+        " a row, so a source gives it only with params.period_columns"
+    ) in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(FLAG, "", id="not declared"),
+        pytest.param(FLAG, FLAG.replace('"bool"', '"str"'), id="not a bool"),
+        pytest.param(
+            FLAG, f'{FLAG}source_name = "Revised"\n', id="read from a header cell"
+        ),
+        pytest.param(FLAG, f'{FLAG}also_named = ["Revised"]\n', id="read from either"),
+    ],
+)
+def test_revision_marks_need_their_flag_declared_beside_the_value(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    # The reader adds it under its own name, so no header cell is read into it
+    assert old in MARKED_SPREADSHEET
+    text = MARKED_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "table: params.revision_marks adds marked_revised beside value, true where"
+        " a period's cell marks its figure revised, so the table declares it, a"
+        " bool read by its own name alone"
+    ) in _problems(path=path)
 
 
 NO_SHEET = 'sheet = "Table_1"\n'

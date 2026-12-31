@@ -12,10 +12,12 @@ from fryer.core.sheet_layout import (
     SheetLayout,
     cell_at,
     column_letters,
+    figure_commas_of,
     keyless_rows_of,
     layout_of,
     period_cells_of,
     period_columns_of,
+    revision_marks_of,
 )
 from tests.core.declarations import KEYLESS
 
@@ -206,6 +208,45 @@ def test_whether_periods_are_columns_is_a_flag(periods: str | int) -> None:
         period_columns_of(source=source)
 
     assert "params.period_columns is true or false" in str(raised.value)
+
+
+# How a source says its figures are written, and what each param is for
+WRITTEN = {
+    "figure_commas": (
+        figure_commas_of,
+        "whether a comma parts the thousands of each of the table's figures",
+    ),
+    "revision_marks": (
+        revision_marks_of,
+        "whether a period's cell may carry a revision's mark after its figure",
+    ),
+}
+
+
+@pytest.mark.parametrize("param", list(WRITTEN))
+@pytest.mark.parametrize("flag", [False, True])
+def test_a_source_says_whether_its_figures_are_written_so(
+    param: str, *, flag: bool
+) -> None:
+    read, _ = WRITTEN[param]
+    given = _source(params={"sheet": "2", "header": "A6", param: flag})
+    # Read as written, as before, when the source does not say
+    not_given = _source(params={"sheet": "2", "header": "A6"})
+
+    assert read(source=given) is flag
+    assert read(source=not_given) is False
+
+
+@pytest.mark.parametrize("param", list(WRITTEN))
+@pytest.mark.parametrize("flag", ["true", 1])
+def test_how_figures_are_written_is_a_flag(param: str, flag: str | int) -> None:
+    read, says = WRITTEN[param]
+    source = _source(params={"sheet": "2", "header": "A6", param: flag})
+
+    with pytest.raises(LayoutError) as raised:
+        read(source=source)
+
+    assert f"params.{param} is true or false: {says}" in str(raised.value)
 
 
 def test_a_layout_gives_the_title_and_the_footer_its_source_names() -> None:

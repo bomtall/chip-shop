@@ -1,20 +1,24 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import DiscoveredKeys, PageListing
+from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
     KEYLESS_ROWS,
+    MARKED_REVISED,
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    REVISION_MARKS,
     VALUE,
     LayoutError,
+    figure_commas_of,
     keyless_rows_of,
     layout_of,
     period_cells_of,
     period_columns_of,
+    revision_marks_of,
 )
 from fryer.core.wordpress_fields import (
     FIELDS_FIELD,
@@ -227,7 +231,9 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " period, so a source gives one or the other"
         )
         return [msg]
-    return _period_cell_problems(source=source, table=table)
+    return _period_cell_problems(source=source, table=table) or _mark_problems(
+        source=source, table=table
+    )
 
 
 def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
@@ -255,6 +261,37 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _mark_problems(*, source: Source, table: Table) -> list[str]:
+    # A revision's mark is kept beside the figure it marks, which a table of
+    # period columns holds one of a row, so one flag a row tells each figure's
+    # mark; a table of several figures a row gives none. The reader adds the
+    # flag under its own name, so the table declares it, and no header cell
+    # is read into it
+    if not revision_marks_of(source=source):
+        return []
+    if not period_columns_of(source=source):
+        msg = (
+            f"source.params: params.{REVISION_MARKS} keeps a revision's mark beside"
+            f" the {VALUE} a table of period columns reads each period's cell into,"
+            " one figure a row, so a source gives it only with"
+            f" params.{PERIOD_COLUMNS}"
+        )
+        return [msg]
+    flag = table.columns.get(MARKED_REVISED)
+    if (
+        flag is None
+        or flag.dtype != DType.BOOL
+        or table.read_names()[MARKED_REVISED] != (MARKED_REVISED,)
+    ):
+        msg = (
+            f"table: params.{REVISION_MARKS} adds {MARKED_REVISED} beside"
+            f" {VALUE}, true where a period's cell marks its figure revised, so the"
+            " table declares it, a bool read by its own name alone"
+        )
+        return [msg]
+    return []
+
+
 def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
     # Its build checks the header row its members have, and reads an empty
     # field left unquoted as the null it is
@@ -274,6 +311,8 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_columns_of(source=source)
         period_cells_of(source=source)
         keyless_rows_of(source=source)
+        figure_commas_of(source=source)
+        revision_marks_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []
