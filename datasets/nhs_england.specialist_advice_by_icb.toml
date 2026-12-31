@@ -1,0 +1,119 @@
+name = "nhs_england.specialist_advice_by_icb"
+description = "Requests for specialist advice in England each month, by the integrated care board (ICB) the requests were raised in, the type of advice, whether processed and diverted, and whether the specialty is in scope of the elective recovery fund, from NHS England's outpatient recovery and transformation statistics; one key holding the whole series as last revised, each row the file gives for a key kept and numbered."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Outpatient Recovery and Transformation, Specialist Advice. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "http_file"
+# No url: each upload of the series is under a folder of the month it went
+# up, which only the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes
+params = { media_type = "application/octet-stream" }
+
+# One key, all, as the series is published whole, each month's upload a month
+# longer and revising the months before it, under the same name in the folder
+# of its month, its link replacing the last. The new upload is found at its
+# new url, which the probe sees moved, so the key is fetched and built again
+# whole: an older upload is kept only as a version of the key, in its
+# history, not apart from it
+[keys]
+kind = "newest"
+# The specialist advice page, below Outpatient Recovery and Transformation,
+# from the statistics site's REST API: the series' file is its link of ICB
+# specialist advice activity full dataset from April 2022, to a CSV, so the
+# ICB workbooks, the provider files and England's workbook beside it are
+# passed over; the provider file is nhs_england.specialist_advice_by_provider.
+# The name says no period, so a second file so named fails the listing, and
+# it holds the start its link says, so a link that says another start fails
+# the listing until declared again. The series starts where the newest file
+# does, now with April 2022, the collection's first month published
+listing = { kind = "wordpress_newest", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?include=107733&_fields=link,content", media_type = "application/json", names = ["ICB specialist advice activity full dataset from April 2022"], suffix = ".csv" }
+
+[table]
+# The file names its columns in its first row. A row a month for each ICB,
+# type of advice and whether its requests were diverted, processed and in
+# scope. Of the 24,543 rows of the upload of 10 December 2026, from April
+# 2022 to October 2026, one key is given on two rows, one ICB's post-referral
+# requests of September 2026 diverted, processed and in scope: a single
+# request, first of the ICB's rows, before its April 2022, then 2,435 in
+# September's place, so they are no whole copy. Every row is kept and
+# counted, numbered by its repeat in the file's order, the single request 1,
+# as the owners decided on 2026-12-30, as NHS England's own totals count
+# both: each of the
+# 660 cells of England's workbook beside it, by month, type and measure,
+# total, processed or diverted, and each of the 3,024 of the ICB workbook
+# from April 2026, by ICB too, is the sum of the file's rows, the two
+# included
+header_row = true
+repeats_keys = true
+primary_key = [
+    "activity_month",
+    "icb_code",
+    "advice_type",
+    "diverted",
+    "processed",
+    "in_scope_of_erf",
+]
+# Every month from the first to the last has its rows
+suites = ["monthly_series"]
+
+# In the order of the source's columns
+
+# The month the requests were raised in, by its first day, as 01/04/2022
+[table.columns.activity_month]
+dtype = "date"
+kind = "event_date"
+source_name = "Activity Month"
+time_format = "%d/%m/%Y"
+
+# The ICB's ODS code, as each month is reported for the ICBs of its day: the
+# 42 to March 2026, and from April the 36 of the geography of 1 April 2026,
+# 30 of them under a code held before and six under a new one of five
+# characters
+[table.columns.icb_code]
+dtype = "str"
+source_name = "ICB Code"
+
+[table.columns.icb_name]
+dtype = "str"
+source_name = "ICB Name"
+
+# Whether the requests were processed and returned to the referrer with
+# advice, which only a processed request is; kept in lower case, so another
+# word fails the build
+[table.columns.diverted]
+dtype = "str"
+source_name = "Diverted Requests"
+map = { "Yes" = "yes", "No" = "no" }
+
+# Whether the requests were received and responded to
+[table.columns.processed]
+dtype = "str"
+source_name = "Processed Requests"
+map = { "Yes" = "yes", "No" = "no" }
+
+# Whether the specialty is in scope of the elective recovery fund, which the
+# workbooks beside the file have left out since June 2025, and the file keeps
+[table.columns.in_scope_of_erf]
+dtype = "str"
+source_name = "In scope of ERF?"
+map = { "Yes" = "yes", "No" = "no" }
+
+# Advice before a referral, as Advice and Guidance, after it, as a referral's
+# triage, or another model; kept in lower case, so a type added fails the
+# build
+[table.columns.advice_type]
+dtype = "str"
+source_name = "Type of Specialist Advice"
+map = { "Pre Referral Specialist Advice (e.g Advice & Guidance)" = "pre_referral", "Post Referral Specialist Advice" = "post_referral", "Other" = "other" }
+
+# The requests, from 1 to 77,028 a row from April 2022 to October 2026, where
+# England's sums of the ICBs' rows by key reach 292,929 or more in every
+# month, so the bounds catch a count below nought, every count in thousands
+# and England's rows added
+[table.columns.requests]
+dtype = "i64"
+source_name = "Requests"
+bounds = { minimum = [0, 100], maximum = [5000, 250000] }

@@ -1,0 +1,56 @@
+Activity Month,ICB Code,ICB Name,Diverted Requests,Processed Requests,In scope of ERF?,Type of Specialist Advice,Requests
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,Yes,Post Referral Specialist Advice,25
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,No,Post Referral Specialist Advice,1
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,Yes,Post Referral Specialist Advice,16
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,No,Post Referral Specialist Advice,0
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,No,Post Referral Specialist Advice,2
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,16
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),1
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/08/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,Yes,Post Referral Specialist Advice,26
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,No,Post Referral Specialist Advice,1
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,Yes,Post Referral Specialist Advice,16
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,No,Post Referral Specialist Advice,0
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,No,Post Referral Specialist Advice,2
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,16
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),1
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/09/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,Yes,Post Referral Specialist Advice,26
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,No,Post Referral Specialist Advice,1
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,Yes,Post Referral Specialist Advice,17
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,No,Post Referral Specialist Advice,0
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,No,Post Referral Specialist Advice,2
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,16
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,No,No,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),1
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/10/2026,0Q1,NHS Fixture North Integrated Care Board,No,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/09/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,0
+01/08/2026,0Q2,NHS Fixture South Integrated Care Board,No,Yes,Yes,Post Referral Specialist Advice,9
+01/08/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,4
+01/08/2026,0Q2,NHS Fixture South Integrated Care Board,No,No,Yes,Post Referral Specialist Advice,3
+01/08/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),2
+01/08/2026,0Q2,NHS Fixture South Integrated Care Board,No,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),1
+01/09/2026,0Q2,NHS Fixture South Integrated Care Board,No,Yes,Yes,Post Referral Specialist Advice,10
+01/09/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,4
+01/09/2026,0Q2,NHS Fixture South Integrated Care Board,No,No,Yes,Post Referral Specialist Advice,3
+01/09/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),2
+01/09/2026,0Q2,NHS Fixture South Integrated Care Board,No,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),1
+01/10/2026,0Q2,NHS Fixture South Integrated Care Board,No,Yes,Yes,Post Referral Specialist Advice,10
+01/10/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Post Referral Specialist Advice,4
+01/10/2026,0Q2,NHS Fixture South Integrated Care Board,No,No,Yes,Post Referral Specialist Advice,3
+01/10/2026,0Q2,NHS Fixture South Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),2
+01/10/2026,0Q2,NHS Fixture South Integrated Care Board,No,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),1
+01/08/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,No,Yes,Yes,Other,0
+01/08/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,Yes,Yes,Yes,Other,0
+01/08/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),4
+01/08/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,No,No,No,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/09/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,No,Yes,Yes,Other,0
+01/09/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,Yes,Yes,Yes,Other,0
+01/09/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),4
+01/09/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,No,No,No,Pre Referral Specialist Advice (e.g Advice & Guidance),0
+01/10/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,No,Yes,Yes,Other,0
+01/10/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,Yes,Yes,Yes,Other,0
+01/10/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,Yes,Yes,Yes,Pre Referral Specialist Advice (e.g Advice & Guidance),4
+01/10/2026,0D7A1,NHS Fixture Marsh And Vale Integrated Care Board,No,No,No,Pre Referral Specialist Advice (e.g Advice & Guidance),0

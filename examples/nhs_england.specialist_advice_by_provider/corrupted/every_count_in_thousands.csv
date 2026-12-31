@@ -1,0 +1,56 @@
+Activity Month,Provider Code,Provider Name,Type of Specialist Advice,Diverted Requests,Processed Requests,In scope of ERF?,Requests
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,Yes,Yes,8
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,Yes,No,0
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,No,Yes,5
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,No,No,0
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,Yes,Yes,No,1
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,Yes,Yes,Yes,5
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,No,Yes,0
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,0
+01/08/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,Yes,Yes,0
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,Yes,Yes,9
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,Yes,No,0
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,No,Yes,5
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,No,No,0
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,Yes,Yes,No,1
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,Yes,Yes,Yes,5
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,No,Yes,0
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,0
+01/09/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,Yes,Yes,0
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,Yes,Yes,9
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,Yes,No,0
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,No,Yes,6
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,No,No,No,0
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,Yes,Yes,No,1
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Post Referral Specialist Advice,Yes,Yes,Yes,5
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,No,Yes,0
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,0
+01/10/2026,0A1,Fixture General Hospitals NHS Foundation Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,Yes,Yes,0
+01/09/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,Yes,Yes,Yes,0
+01/08/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,No,Yes,Yes,3
+01/08/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,Yes,Yes,Yes,1
+01/08/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,No,No,Yes,1
+01/08/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,1
+01/08/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Pre Referral Specialist Advice (e.g Advice & Guidance),No,Yes,Yes,0
+01/09/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,No,Yes,Yes,3
+01/09/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,Yes,Yes,Yes,1
+01/09/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,No,No,Yes,1
+01/09/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,1
+01/09/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Pre Referral Specialist Advice (e.g Advice & Guidance),No,Yes,Yes,0
+01/10/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,No,Yes,Yes,3
+01/10/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,Yes,Yes,Yes,1
+01/10/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Post Referral Specialist Advice,No,No,Yes,1
+01/10/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,1
+01/10/2026,0B2,"Fixture, Marsh And Vale Hospitals NHS Trust",Pre Referral Specialist Advice (e.g Advice & Guidance),No,Yes,Yes,0
+01/08/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Other,No,Yes,Yes,0
+01/08/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Other,Yes,Yes,Yes,0
+01/08/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,1
+01/08/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,No,No,0
+01/09/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Other,No,Yes,Yes,0
+01/09/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Other,Yes,Yes,Yes,0
+01/09/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,1
+01/09/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,No,No,0
+01/10/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Other,No,Yes,Yes,0
+01/10/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Other,Yes,Yes,Yes,0
+01/10/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),Yes,Yes,Yes,1
+01/10/2026,0C3,Fixture-On-Sea Teaching Hospitals NHS Trust,Pre Referral Specialist Advice (e.g Advice & Guidance),No,No,No,0
