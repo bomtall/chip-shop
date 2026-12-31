@@ -666,6 +666,8 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
 # The modules only the build of a spreadsheet reaches
 SPREADSHEET_READERS = frozenset(
     {
+        "fryer.clean.figure_cells",
+        "fryer.clean.figures",
         "fryer.clean.keyless_rows",
         "fryer.clean.period_cells",
         "fryer.clean.sheet_table",

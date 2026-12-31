@@ -29,11 +29,10 @@ period_columns = true
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it with one a quarter longer: the probe finds the new workbook by its url,
-# and the key is fetched and built again whole. The visits by quarter, on the
-# sheet Table_1b, some of whose revised cells give their mark beside the
-# figure, as 45,253 [r], which no declaration can read yet, and the visits by
-# month and by quarter of each financial year to 2018-19, on the sheets
-# Table_2a and Table_2b, are not read
+# and the key is fetched and built again whole. The visits by quarter are
+# dcms.museum_and_gallery_visits_quarterly, from the same workbook's
+# Table_1b; the visits by month and by quarter of each financial year to
+# 2018-19, on the sheets Table_2a and Table_2b, are not read
 [keys]
 kind = "static"
 values = ["all"]
