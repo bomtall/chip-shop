@@ -9,11 +9,14 @@ from fryer.core.sheet_layout import (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     MARKED_REVISED,
+    PARTED_BY,
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
     PERIOD_UNIT,
     REVISION_MARKS,
+    ROWS_ELSEWHERE,
+    ROWS_ELSEWHERE_BY,
     VALUE,
     LayoutError,
     after_periods_of,
@@ -25,6 +28,7 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     period_unit_of,
     revision_marks_of,
+    rows_elsewhere_of,
 )
 from fryer.core.wordpress_fields import (
     FIELDS_FIELD,
@@ -92,8 +96,16 @@ class FetchPattern(StrEnum):
 
 # The params the config-driven build of a workbook's table alone reads: how
 # many of its rows have no key and carry nothing, how many have no key and are
-# subtotals, and how its figures are written as text
-BUILT_PARAMS = (KEYLESS_ROWS, KEYLESS_SUBTOTALS, FIGURE_COMMAS, REVISION_MARKS)
+# subtotals, how its figures are written as text, and which of its rows
+# another declaration reads
+BUILT_PARAMS = (
+    KEYLESS_ROWS,
+    KEYLESS_SUBTOTALS,
+    FIGURE_COMMAS,
+    REVISION_MARKS,
+    ROWS_ELSEWHERE,
+    ROWS_ELSEWHERE_BY,
+)
 
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
@@ -162,8 +174,9 @@ def _fitted_problems(*, declaration: Declaration, source: Source) -> list[str]:
 
 def _unread_problems(*, declaration: Declaration, source: Source) -> list[str]:
     # Only the config-driven build of a workbook's table passes over its rows
-    # with no key and reads its figures written as text, so a param of either
-    # that no build reads is refused, whatever it gives, not left unread
+    # with no key or that another declaration reads, and reads its figures
+    # written as text, so a param of any that no build reads is refused,
+    # whatever it gives, not left unread
     read = (
         declaration.table is not None
         and declaration.build is None
@@ -244,6 +257,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         _paired_param_problems(source=source, periods=periods)
         or _period_cell_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
+        or _elsewhere_problems(source=source, table=table)
     )
 
 
@@ -335,6 +349,40 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
+    # The rows another declaration reads are told by a column the table
+    # declares and the sheet holds: a table of period columns gains its
+    # period and value once the sheet's own rows are read, so neither tells
+    # one. A label the column's map reads is this table's, so is no other's
+    elsewhere = rows_elsewhere_of(source=source)
+    if elsewhere is None:
+        return []
+    column = table.columns.get(elsewhere.column)
+    if column is None:
+        msg = (
+            f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
+            " which the table does not declare"
+        )
+        return [msg]
+    if period_columns_of(source=source) and elsewhere.column in ADDED:
+        msg = (
+            f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
+            f" which params.{PERIOD_COLUMNS} adds once the sheet's own rows are"
+            " read, so it tells none of them"
+        )
+        return [msg]
+    mapped = [label for label in elsewhere.labels if label in (column.map or {})]
+    if mapped:
+        msg = (
+            f"source.params: params.{ROWS_ELSEWHERE} names"
+            f" {f'{PARTED_BY} '.join(mapped)},"
+            f" which the map of {elsewhere.column} reads, so its rows are this"
+            " table's, not another declaration's"
+        )
+        return [msg]
+    return []
+
+
 def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
     # Its build checks the header row its members have, and reads an empty
     # field left unquoted as the null it is
@@ -359,6 +407,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         after_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)
+        rows_elsewhere_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

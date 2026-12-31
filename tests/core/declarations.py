@@ -230,6 +230,16 @@ AFTER = "Change; Percentage change"
 AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
     "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
 )
+# The same table, but that another declaration reads two of its areas' rows,
+# each told by the area's name, as a sheet of figures in two units is read, a
+# declaration a unit; and the table whose source passes them over
+ELSEWHERE = "Fixture Vale; Fixture-on-Sea"
+ELSEWHERE_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    'period_columns = true\nrows_elsewhere_by = "area_name"\n'
+    f'rows_elsewhere = "{ELSEWHERE}"\n',
+    1,
+)
 # The same table, its source saying the unit its figures are in too, which
 # each year's header may give in round brackets, as the percentage change's
 # header gives its own, (%), after the years

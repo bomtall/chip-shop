@@ -1,5 +1,5 @@
 from string import ascii_uppercase
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import Field, model_validator
 
@@ -72,7 +72,9 @@ KEYLESS_SUBTOTALS = "keyless_subtotals"
 # period is passed over. Read only where its periods are columns, as nothing
 # else ends them
 AFTER_PERIODS = "after_periods"
-STARTS_PARTED_BY = ";"
+# What parts each text of a param that gives several, as a start of a column
+# after the periods from the next
+PARTED_BY = ";"
 # And, for a table whose figures are written as text, as people write them:
 # whether a comma parts the thousands of each figure, as 5,566, each column
 # the table declares a number outside its key read less them, so a table that
@@ -84,6 +86,18 @@ FIGURE_COMMAS = "figure_commas"
 # of this name the reader adds beside the value: one figure a row, so one flag
 REVISION_MARKS = "revision_marks"
 MARKED_REVISED = "marked_revised"
+# And, for a sheet whose rows are read by more than one declaration, each its
+# own, as one whose column of figures gives counts on some rows and a rate on
+# others, each row's told by a label, as BUS08b's measures are: the column
+# the table declares whose cell gives the label, and the labels of the rows
+# another declaration reads, each parted from the next by a semicolon, as
+# Older passes per hundred eligible older people (Number) [note 4]. Each row
+# that gives one is passed over, and no other, so a row of a label a release
+# adds is read, for the column's map to refuse. Read by the config-driven
+# build alone, of the sheet's own rows, before any is read as a row for each
+# period
+ROWS_ELSEWHERE = "rows_elsewhere"
+ROWS_ELSEWHERE_BY = "rows_elsewhere_by"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -128,6 +142,14 @@ class SheetLayout(FrozenModel):
             )
             raise ValueError(msg)
         return self
+
+
+class RowsElsewhere(FrozenModel):
+    # The rows of a sheet another declaration reads, which the config-driven
+    # build passes over: those whose cell of the column the table declares of
+    # this name gives one of these labels, each as the sheet writes it
+    column: str = Field(min_length=1)
+    labels: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
 
 
 def layout_of(*, source: Source) -> SheetLayout:
@@ -303,15 +325,15 @@ def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
         source=source,
         name=AFTER_PERIODS,
         says="how each column after the periods starts, the starts parted by"
-        f" {STARTS_PARTED_BY}",
+        f" {PARTED_BY}",
     )
     if text is None:
         return None
-    starts = tuple(" ".join(start.split()) for start in text.split(STARTS_PARTED_BY))
+    starts = tuple(" ".join(start.split()) for start in text.split(PARTED_BY))
     if not all(starts):
         msg = (
             f"params.{AFTER_PERIODS} is how each column after the periods starts,"
-            f" the starts parted by {STARTS_PARTED_BY}, and none of them empty,"
+            f" the starts parted by {PARTED_BY}, and none of them empty,"
             f" which every header cell starts with: {text}"
         )
         raise LayoutError(msg)
@@ -322,6 +344,40 @@ def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
         )
         raise LayoutError(msg)
     return starts
+
+
+def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
+    # None when neither is given, so every row is read, as before. Each label
+    # less the spaces at its ends, as a text cell is read, so the spaces
+    # beside a semicolon are no part of it
+    column = _text_of(
+        source=source,
+        name=ROWS_ELSEWHERE_BY,
+        says="the name of the column the table declares whose label tells the"
+        " rows another declaration reads",
+    )
+    text = _text_of(
+        source=source,
+        name=ROWS_ELSEWHERE,
+        says=f"the labels of the rows another declaration reads, parted by {PARTED_BY}",
+    )
+    if column is None and text is None:
+        return None
+    if column is None or text is None:
+        msg = (
+            f"params.{ROWS_ELSEWHERE} and params.{ROWS_ELSEWHERE_BY} are given"
+            " together: the labels of the rows another declaration reads, and the"
+            " column the table declares that gives them"
+        )
+        raise LayoutError(msg)
+    labels = tuple(label.strip() for label in text.split(PARTED_BY))
+    if not all(labels):
+        msg = (
+            f"params.{ROWS_ELSEWHERE} is the labels of the rows another declaration"
+            f" reads, parted by {PARTED_BY}, and none of them empty: {text}"
+        )
+        raise LayoutError(msg)
+    return RowsElsewhere(column=column, labels=labels)
 
 
 def cell_at(*, reference: str) -> Cell:

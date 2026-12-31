@@ -28,6 +28,7 @@ from tests.core.declarations import (
     AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
+    ELSEWHERE_SPREADSHEET,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
@@ -681,6 +682,21 @@ def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
     )
 
     assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_rows_another_declaration_reads_are_passed_over_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As BUS08b's rows of a rate are, by their label, which another
+    # declaration reads, so only the rest are read as a row for each period
+    declared = Declaration.model_validate(tomllib.loads(ELSEWHERE_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=COLUMNS), declared=declared
+    )
+
+    assert_frame_equal(built, HOMES.filter(pl.col("area_name") == "Fixtureland"))
 
 
 @pytest.mark.parametrize("form", FORMATS)
