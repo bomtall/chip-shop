@@ -711,8 +711,8 @@ FIGURE_READERS = frozenset(
         "fryer.core.sheet_layout",
     }
 )
-# The modules only the build of publications reaches, which read a file in
-# sections
+# The modules of the config-driven builds that only the build of
+# publications reaches, which read a file in sections
 SECTION_READERS = frozenset({"fryer.clean.sections", "fryer.core.sections"})
 
 
@@ -820,7 +820,7 @@ def test_the_reading_of_figures_is_reached_by_spreadsheets_and_publications_alon
 
 
 def test_the_reading_of_sections_is_reached_by_no_other_build() -> None:
-    # So adding it gave no other dataset a new data id
+    # So adding it gave no other config-driven build a new data id
     for build in (
         build_configured,
         build_zipped,
@@ -835,6 +835,17 @@ def test_the_reading_of_sections_is_reached_by_no_other_build() -> None:
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
         assert not SECTION_READERS & set(reached.modules), build.__module__
+
+
+def test_the_params_of_sections_are_reached_where_a_declaration_is_checked() -> None:
+    # fryer.core.fetch_pattern checks them as a declaration loads, so the
+    # report of price paid by year, whose build loads declarations through
+    # fryer.read, reaches them, and a change to them moves its hash too, but
+    # not the reader
+    reached = reached_code(root=SRC, entries=("fryer.report.price_paid",)).modules
+
+    assert {"fryer.core.fetch_pattern", "fryer.core.sections"} <= set(reached)
+    assert "fryer.clean.sections" not in reached
 
 
 def test_an_unquoted_header_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:

@@ -3,7 +3,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import Source
-from fryer.core.sections import Sections, SectionsError, sections_of
+from fryer.core.sections import Sections, sections_of
+from fryer.core.sheet_layout import LayoutError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -26,7 +27,7 @@ def _source(*, params: Mapping[str, str | float | bool]) -> Source:
 
 
 def _refusal(*, params: Mapping[str, str | float | bool]) -> str:
-    with pytest.raises(SectionsError) as raised:
+    with pytest.raises(LayoutError) as raised:
         sections_of(source=_source(params=params))
     return str(raised.value)
 
@@ -58,12 +59,16 @@ def test_a_section_needs_no_total_of_its_periods_nor_a_percentage() -> None:
 
 
 def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
-    params = {**SECTIONED, "sections": " Acute  Trusts ;Independent\nProviders"}
+    params = {
+        "sections": " Acute  Trusts ;Independent\nProviders",
+        "section_total": " TOTAL ",
+    }
 
     sections = sections_of(source=_source(params=params))
 
     assert sections is not None
     assert sections.labels == ("Acute Trusts", "Independent Providers")
+    assert sections.total == "TOTAL"
 
 
 @pytest.mark.parametrize(
@@ -78,11 +83,18 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         ),
         (
             {**SECTIONED, "sections": "Acute Trusts; ; Independent Providers"},
-            "params.sections is text, the label of each section, each parted",
+            (
+                "params.sections is the label leading each section, the labels"
+                " parted by ;, and none of them empty, as a blank field leads no"
+                " section: Acute Trusts; ; Independent Providers"
+            ),
         ),
         (
             {**SECTIONED, "sections": 2},
-            "params.sections is text, the label of each section",
+            (
+                "params.sections is text: the label leading each section, the"
+                " labels parted by ;"
+            ),
         ),
         (
             {**SECTIONED, "sections": "Acute Trusts; Acute  Trusts"},
@@ -92,20 +104,46 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
             {"sections": "Acute Trusts"},
             (
                 "params.section_total is the first field of the row that ends each"
-                " section's rows, its total, as TOTAL"
+                " section's rows, its total, as TOTAL, which a file in sections"
+                " gives"
             ),
         ),
         (
-            {**SECTIONED, "section_total": "TOTAL; Total"},
-            "params.section_total is the first field of the row that ends each",
+            {**SECTIONED, "section_total": "  "},
+            (
+                "params.section_total is the first field of the row that ends each"
+                " section's rows, its total, as TOTAL, which a file in sections"
+                " gives"
+            ),
+        ),
+        (
+            {**SECTIONED, "section_total": 1},
+            (
+                "params.section_total is text: the first field of the row that ends"
+                " each section's rows"
+            ),
         ),
         (
             {**SECTIONED, "period_totals": ""},
-            "params.period_totals is text, how the period of each group",
+            (
+                "params.period_totals is text: how the period of each group of"
+                " columns of totals starts, the starts parted by ;"
+            ),
+        ),
+        (
+            {**SECTIONED, "period_totals": "Quarter;;Year"},
+            "and none of them empty, which every period starts with: Quarter;;Year",
         ),
         (
             {**SECTIONED, "percentages": True},
-            "params.percentages is text, the name of each column written",
+            (
+                "params.percentages is text: the name of each column written as"
+                " percentages, the names parted by ;"
+            ),
+        ),
+        (
+            {**SECTIONED, "percentages": "share;"},
+            "and none of them empty, as no column is named so: share;",
         ),
     ],
     ids=[
@@ -114,9 +152,12 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         "labels not text",
         "a label twice",
         "no total",
-        "two totals",
+        "a total of spaces alone",
+        "a total not text",
+        "no start of a total's period",
         "an empty start of a total's period",
         "percentages not text",
+        "an empty percentage",
     ],
 )
 def test_params_of_sections_that_could_not_be_read_as_they_say_are_refused(

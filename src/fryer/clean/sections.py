@@ -7,7 +7,7 @@ from fryer.clean.error import CleanError
 from fryer.clean.figure_cells import figure_cells
 from fryer.core.frozen import FrozenModel
 from fryer.core.sections import PERCENT_SIGN, PERCENTAGES, SECTION, SECTION_COLUMNS
-from fryer.core.sheet_layout import PERIOD
+from fryer.core.sheet_layout import PERIOD, one_line
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -56,8 +56,9 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     declares it under, so sections that name a column otherwise are read
     alike. Passed over, as each is the sum of what is kept: a group whose
     period starts as a total's does, each section's total, and every row
-    before the first section, as its title and England's figures. Any other
-    row outside a section that is not blank, a field past a section's last
+    before the first section, as its title and England's figures. A total
+    among those, which would be of a section no label leads, any other row
+    outside a section that is not blank, a field past a section's last
     column, a section with no total, and groups named otherwise fail the
     build, so nothing is passed over unseen. Every field is read as text, for
     clean_table to cast, but for a figure's commas between its thousands, and
@@ -66,6 +67,7 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     read = pl.scan_csv(path, has_header=False, infer_schema=False, glob=False)
     rows = [tuple(_field(text=each) for each in row) for row in read.collect().rows()]
     starts = _starts(rows=rows, sections=sections)
+    _refuse_unled(rows=rows, first=starts[0], sections=sections)
     frames = []
     for number, start in enumerate(starts):
         following = starts[number + 1].at if number + 1 < len(starts) else len(rows)
@@ -95,8 +97,9 @@ def _field(*, text: str | None) -> str | None:
 
 
 def _name(*, text: str | None) -> str | None:
-    # A label, a period or a column's name as one line, whatever its spaces
-    return None if text is None else " ".join(text.split())
+    # A label, a period or a column's name as one line, as the params that
+    # name them are read
+    return None if text is None else one_line(text=text)
 
 
 def _starts(*, rows: Sequence[Row], sections: Sections) -> list[_Start]:
@@ -117,6 +120,20 @@ def _starts(*, rows: Sequence[Row], sections: Sections) -> list[_Start]:
         msg = f"the file has more than one section led by {', '.join(repeated)}"
         raise CleanError(msg)
     return sorted(found, key=attrgetter("at"))
+
+
+def _refuse_unled(*, rows: Sequence[Row], first: _Start, sections: Sections) -> None:
+    # The rows before the first section, a title and England's figures, are
+    # passed over, so a row of a total among them is of a section no label
+    # leads, as one put before the others, which would be passed over unseen
+    for at in range(first.at):
+        if _name(text=rows[at][0]) == sections.total:
+            msg = (
+                f"row {at + 1} of the file is a total, {sections.total}, before the"
+                f" first section, {first.label}, so of a section no declared label"
+                " leads"
+            )
+            raise CleanError(msg)
 
 
 def _total(
@@ -196,12 +213,8 @@ def _columns(*, heading: Row, header: Row, start: _Start, table: Table) -> _Colu
                 f" otherwise than those under {groups[0].period}: {', '.join(under)}"
             )
             raise CleanError(msg)
-    return _Columns(
-        ids=_declared(names=texts[:ids], start=start, table=table),
-        figures=_declared(names=first, start=start, table=table),
-        groups=groups,
-        end=end,
-    )
+    declared = _declared(names=[*texts[:ids], *first], start=start, table=table)
+    return _Columns(ids=declared[:ids], figures=declared[ids:], groups=groups, end=end)
 
 
 def _declared(*, names: Sequence[str], start: _Start, table: Table) -> tuple[str, ...]:

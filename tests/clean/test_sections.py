@@ -284,6 +284,37 @@ def test_a_section_of_one_period_is_read_as_wide_as_its_header(tmp_path: Path) -
                 " section, Code, Title, period"
             ),
         ),
+        (
+            [
+                *LINES[:6],
+                "Community trusts" + PERIODS,
+                NAMES,
+                NORTH.replace("0A1", "0Z9"),
+                TRUSTS_TOTAL,
+                BLANK,
+                *LINES[6:],
+            ],
+            (
+                "row 10 of the file is a total, TOTAL, before the first section,"
+                " Trusts, so of a section no declared label leads"
+            ),
+        ),
+        (
+            [
+                "Trusts,, April 2026 ,,",
+                " Code , Assessed , Assessed ,,",
+                " 0A1 ,12,13,,",
+                "TOTAL,,12,,",
+                "Others,, April 2026 ,,",
+                " Code , Name , Assessed ,,",
+                " 0D4 , FIXTURE SOUTH ,1,,",
+                "TOTAL,,1,,",
+            ],
+            (
+                "section Trusts names more than one column Assessed, or one a name"
+                " the reader adds, section, period"
+            ),
+        ),
     ],
     ids=[
         "a section named otherwise",
@@ -302,6 +333,8 @@ def test_a_section_of_one_period_is_read_as_wide_as_its_header(tmp_path: Path) -
         "a percentage without its sign",
         "a comma that parts no thousands",
         "a column one section names otherwise",
+        "a section before the first",
+        "an id column named as a figure",
     ],
 )
 def test_a_file_not_laid_out_in_its_sections_is_refused(

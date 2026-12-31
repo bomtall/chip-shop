@@ -3,7 +3,13 @@ from typing import TYPE_CHECKING
 from pydantic import Field
 
 from fryer.core.frozen import FrozenModel
-from fryer.core.sheet_layout import PERIOD
+from fryer.core.sheet_layout import (
+    PERIOD,
+    LayoutError,
+    one_line,
+    parted_of,
+    text_of,
+)
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Source
@@ -17,7 +23,6 @@ if TYPE_CHECKING:
 # given as those rows write them, parted by a semicolon, as Acute Trusts;
 # Independent Providers
 SECTIONS = "sections"
-PARTED_BY = ";"
 # And the first field of the row that ends each section's rows, as TOTAL:
 # the section's total, passed over, as it is the sum of the rows kept
 SECTION_TOTAL = "section_total"
@@ -39,10 +44,6 @@ SECTION_COLUMNS = (SECTION, PERIOD)
 PARAMS = (SECTIONS, SECTION_TOTAL, PERIOD_TOTALS, PERCENTAGES)
 
 
-class SectionsError(Exception):
-    pass
-
-
 class Sections(FrozenModel):
     # How a file in sections is read: the label leading each section, the
     # first field of the row of each section's total, how the period of each
@@ -55,8 +56,14 @@ class Sections(FrozenModel):
 
 def sections_of(*, source: Source) -> Sections | None:
     # None where the source gives no sections, so its file is read by its
-    # header row or by position, as before
-    labels = _parted_of(source=source, name=SECTIONS, says="the label of each section")
+    # header row or by position, as before. Each part of a param as one line,
+    # as the reader reads a field it is held to
+    labels = parted_of(
+        source=source,
+        name=SECTIONS,
+        says="the label leading each section, the labels",
+        empty="as a blank field leads no section",
+    )
     if labels is None:
         given = [f"params.{name}" for name in PARAMS if name in source.params]
         if given:
@@ -64,56 +71,34 @@ def sections_of(*, source: Source) -> Sections | None:
                 f"{', '.join(given)} says how a file in sections is read, so is"
                 f" given only beside params.{SECTIONS}"
             )
-            raise SectionsError(msg)
+            raise LayoutError(msg)
         return None
     repeated = sorted({label for label in labels if labels.count(label) > 1})
     if repeated:
         msg = f"params.{SECTIONS} names {', '.join(repeated)} more than once"
-        raise SectionsError(msg)
-    total = _parted_of(
-        source=source,
-        name=SECTION_TOTAL,
-        says="the first field of the row of each section's total",
+        raise LayoutError(msg)
+    says = (
+        "the first field of the row that ends each section's rows, its total, as TOTAL"
     )
-    if total is None or len(total) > 1:
-        msg = (
-            f"params.{SECTION_TOTAL} is the first field of the row that ends each"
-            f" section's rows, its total, as TOTAL, which a file in sections gives"
-        )
-        raise SectionsError(msg)
+    total = text_of(source=source, name=SECTION_TOTAL, says=says)
+    if total is None or not one_line(text=total):
+        msg = f"params.{SECTION_TOTAL} is {says}, which a file in sections gives"
+        raise LayoutError(msg)
     return Sections(
         labels=labels,
-        total=total[0],
-        period_totals=_parted_of(
+        total=one_line(text=total),
+        period_totals=parted_of(
             source=source,
             name=PERIOD_TOTALS,
-            says="how the period of each group of columns of totals starts",
+            says="how the period of each group of columns of totals starts, the starts",
+            empty="which every period starts with",
         )
         or (),
-        percentages=_parted_of(
+        percentages=parted_of(
             source=source,
             name=PERCENTAGES,
-            says="the name of each column written as percentages",
+            says="the name of each column written as percentages, the names",
+            empty="as no column is named so",
         )
         or (),
     )
-
-
-def _parted_of(*, source: Source, name: str, says: str) -> tuple[str, ...] | None:
-    # None when not given. Each part as one line, as a field is read, so a
-    # part is declared as the file writes it, whatever its spaces
-    text = source.params.get(name)
-    if text is None:
-        return None
-    parts = (
-        tuple(" ".join(part.split()) for part in text.split(PARTED_BY))
-        if isinstance(text, str)
-        else ()
-    )
-    if not (parts and all(parts)):
-        msg = (
-            f"params.{name} is text, {says}, each parted from the next by"
-            f" {PARTED_BY}, and none of them empty: {text!r}"
-        )
-        raise SectionsError(msg)
-    return parts

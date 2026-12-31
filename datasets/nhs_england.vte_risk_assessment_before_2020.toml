@@ -41,13 +41,14 @@ step = "quarter"
 # link then says revised, as -Revised (CSV, 46KB); the pages of 2024-25 and
 # after link to no CSV themselves, and the workbooks of each quarter are
 # passed over, as are 2018-19's first two revisions, linked as workbooks
-# alone, so the derived table takes those quarters' first files. The start is the first quarter of 2017-18, the first of a year
-# whose page was put up in May 2021: 2016-17's was put up as its first
-# quarter was published, before the revisions it links to, which a key would
-# date before they were published, and as the gap rule holds every quarter
-# from the start, 2015-16 waits with it; both name their files otherwise, and
-# the years before are laid out otherwise. No quarter after 2019-20's third
-# was published before the collection stopped
+# alone, so the derived table takes those quarters' first files. The start
+# is the first quarter of 2017-18, the first of a year whose page was put up
+# in May 2021: 2016-17's was put up as its first quarter was published,
+# before the revisions it links to, which a key would date before they were
+# published, and as the gap rule holds every quarter from the start, 2015-16
+# waits with it; both name their files otherwise, and the years before are
+# laid out otherwise. No quarter after 2019-20's third was published before
+# the collection stopped
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&_fields=link,content,date_gmt", media_type = "application/json", names = ["VTE-Risk-Assessment-Quarter-{financial_quarter}-{financial_year}"], suffix = ".csv", start = "2017-Q2" }
 
 [table]

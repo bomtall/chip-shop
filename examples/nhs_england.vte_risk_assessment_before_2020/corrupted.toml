@@ -46,6 +46,13 @@ key = "2019-Q4"
 build_error = "row 14 of the file is blank, among the rows of section Acute Trusts before its total, TOTAL"
 
 [[variants]]
+name = "a_section_before_the_first"
+key = "2019-Q4"
+# A section of NHS Community Trusts ahead of the acute trusts, which no
+# declared label leads, found by its total among the rows passed over
+build_error = "row 12 of the file is a total, TOTAL, before the first section, Acute Trusts, so of a section no declared label leads"
+
+[[variants]]
 name = "a_table_after_the_last_section"
 key = "2019-Q4"
 # A section of NHS Community Trusts, which no declared label leads

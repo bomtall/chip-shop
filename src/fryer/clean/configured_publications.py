@@ -15,7 +15,8 @@ from fryer.core.publications import (
     file_fields,
     publication_of,
 )
-from fryer.core.sections import SectionsError, sections_of
+from fryer.core.sections import sections_of
+from fryer.core.sheet_layout import LayoutError
 
 if TYPE_CHECKING:
     from fryer.clean.raw_key import RawKey
@@ -52,7 +53,7 @@ def build_publications(*, table: Table, raw: RawKey) -> pl.LazyFrame:
 def _scanned(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     try:
         sections = sections_of(source=raw.source)
-    except SectionsError as error:
+    except LayoutError as error:
         raise CleanError(str(error)) from error
     if sections is None and not table.header_row:
         return scan_headerless_csv(

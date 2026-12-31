@@ -7,7 +7,6 @@ from fryer.core.sections import (
     PERCENTAGES,
     SECTION_COLUMNS,
     SECTIONS,
-    SectionsError,
     sections_of,
 )
 from fryer.core.sheet_layout import (
@@ -237,7 +236,7 @@ def _sections_problems(*, declaration: Declaration) -> list[str]:
         return []
     try:
         sections = sections_of(source=source)
-    except SectionsError as error:
+    except LayoutError as error:
         return [f"source.params: {error}"]
     if sections is None:
         return []
