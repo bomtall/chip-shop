@@ -21,7 +21,7 @@ from tests.clean.homes import (
     Column,
     homes,
 )
-from tests.core.declarations import WIDE_SPREADSHEET
+from tests.core.declarations import POUNDS_MILLION, WIDE_SPREADSHEET
 from tests.core.workbooks import FORMATS
 
 if TYPE_CHECKING:
@@ -114,14 +114,10 @@ def test_a_period_is_named_as_its_header_cell_reads_less_its_notes(
     ]
 
 
-# The unit the ONS heads each year of its foreign direct investment tables
-# with, as 2016 (£ million)
-UNIT = "£ million"
-
-
 @pytest.mark.parametrize("form", FORMATS)
 @pytest.mark.parametrize(
-    "unit", [pytest.param(None, id="no unit said"), pytest.param(UNIT, id="said")]
+    "unit",
+    [pytest.param(None, id="no unit said"), pytest.param(POUNDS_MILLION, id="said")],
 )
 def test_a_period_is_named_as_its_header_cell_reads_less_its_unit(
     tmp_path: Path, form: WorkbookFormat, unit: str | None
@@ -207,12 +203,12 @@ def test_a_period_headed_in_another_unit_than_the_source_says_fails_the_build(
                 other,
             ),
             table=_table(text=WIDE_SPREADSHEET),
-            unit=UNIT,
+            unit=POUNDS_MILLION,
         )
 
     assert (
         f"the table's header has a period {header} in {given}, where the source"
-        f" says its figures are in {UNIT}: a release in another unit"
+        f" says its figures are in {POUNDS_MILLION}: a release in another unit"
     ) in str(raised.value)
 
 
@@ -428,8 +424,9 @@ def test_two_periods_of_one_name_once_their_notes_are_left_out_fail_the_build(
         )
 
     assert (
-        "the table's header names more than one period once their notes are left"
-        " out: 2015 from 2015, 2015 [r]; 2016 from 2016, 2016 [p], 2016 [r]"
+        "the table's header names more than one period once their notes or units"
+        " are left out: 2015 from 2015, 2015 [r]; 2016 from 2016, 2016 [p],"
+        " 2016 [r]"
     ) in str(raised.value)
 
 
@@ -446,12 +443,12 @@ def test_two_periods_of_one_name_once_their_units_are_left_out_fail_the_build(
             form=form,
             columns=(*COLUMNS, again),
             table=_table(text=WIDE_SPREADSHEET),
-            unit=UNIT,
+            unit=POUNDS_MILLION,
         )
 
     assert (
-        "the table's header names more than one period once their notes are left"
-        " out: 2015 from 2015, 2015 (£ million)"
+        "the table's header names more than one period once their notes or units"
+        " are left out: 2015 from 2015, 2015 (£ million)"
     ) in str(raised.value)
 
 

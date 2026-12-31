@@ -279,6 +279,21 @@ def test_a_unit_that_is_no_text_is_refused(*, unit: str | int | bool) -> None:
     )
 
 
+@pytest.mark.parametrize("unit", [" £ million", "£ million ", " "])
+def test_a_unit_with_a_space_at_either_end_is_refused(*, unit: str) -> None:
+    # As a header's unit is read without them, so it would match no header
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    source = _source(params={**params, "period_unit": unit})
+
+    with pytest.raises(LayoutError) as raised:
+        period_unit_of(source=source)
+
+    assert (
+        "params.period_unit has no space at either end, as a unit a period's"
+        f" header gives is read without them: '{unit}'"
+    ) in str(raised.value)
+
+
 def test_a_source_names_the_column_whose_cells_are_periods() -> None:
     named = _source(params={"sheet": "1", "header": "A3", "period_cells": "month"})
     unnamed = _source(params={"sheet": "1", "header": "A3"})

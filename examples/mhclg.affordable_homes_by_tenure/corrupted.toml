@@ -22,7 +22,7 @@ build_error = "incomplete mapping specified for `replace_strict`"
 name = "a_year_headed_twice_once_with_a_note"
 key = "all"
 # 2024-25 headed 2023-24 [r], the year before it, revised
-build_error = "the table's header names more than one period once their notes are left out: 2023-24"
+build_error = "the table's header names more than one period once their notes or units are left out: 2023-24"
 
 # The built key
 

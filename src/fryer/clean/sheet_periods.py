@@ -162,10 +162,8 @@ def _is_note(*, rest: str) -> bool:
 
 def _refuse_repeated(*, periods: Mapping[str, str]) -> None:
     # Two header cells of one text 16.0's reader refuses, but two that differ
-    # by what follows the period in brackets alone, as 2015 and 2015 [r] or
-    # 2015 (£ million), name one period, which would have the values of both.
-    # The refusal calls all of what follows their notes, as the variants of
-    # tables already held quote it
+    # by their notes or units alone, as 2015 and 2015 [r] or 2015 (£ million),
+    # name one period, which would have the values of both
     headers: dict[str, list[str]] = {}
     for header, period in periods.items():
         headers.setdefault(period, []).append(header)
@@ -175,8 +173,8 @@ def _refuse_repeated(*, periods: Mapping[str, str]) -> None:
             f"{period} from {', '.join(headers[period])}" for period in repeated
         )
         msg = (
-            "the table's header names more than one period once their notes are"
-            f" left out: {each}"
+            "the table's header names more than one period once their notes or"
+            f" units are left out: {each}"
         )
         raise CleanError(msg)
 

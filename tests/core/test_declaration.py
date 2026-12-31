@@ -29,13 +29,13 @@ from tests.core.declarations import (
     DISCOVERED,
     FEED_ITEMS,
     GOVUK_SPREADSHEET,
+    HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
     MINIMAL,
     NEWEST,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
-    UNIT,
     UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     derived,
@@ -1425,10 +1425,10 @@ def test_a_table_of_period_columns_whose_source_says_their_unit_loads(
     )
 
     assert declaration.source is not None
-    assert declaration.source.params["period_unit"] == UNIT
+    assert declaration.source.params["period_unit"] == HOMES_UNIT
 
 
-UNIT_PARAM = f'period_unit = "{UNIT}"\n'
+UNIT_PARAM = f'period_unit = "{HOMES_UNIT}"\n'
 
 
 @pytest.mark.parametrize(
@@ -1440,6 +1440,12 @@ UNIT_PARAM = f'period_unit = "{UNIT}"\n'
             "source.params: params.period_unit is text: the unit the table's figures"
             " are in",
             id="no text",
+        ),
+        pytest.param(
+            UNIT_PARAM,
+            f'period_unit = "{HOMES_UNIT} "\n',
+            "source.params: params.period_unit has no space at either end",
+            id="a space after it",
         ),
         pytest.param(
             "period_columns = true\n",

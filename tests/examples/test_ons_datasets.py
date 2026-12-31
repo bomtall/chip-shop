@@ -16,6 +16,7 @@ from fryer.core.sheet_layout import (
     layout_of,
 )
 from fryer.core.workbook import open_workbook
+from tests.core.declarations import POUNDS_MILLION
 from tests.examples.golden import (
     ASSETS,
     build,
@@ -199,13 +200,12 @@ DIRECT_INVESTMENT_TABLES = [
     asset for asset in DATASETS if "_direct_investment_" in asset
 ]
 BY_AREA = [asset for asset in DIRECT_INVESTMENT_TABLES if asset.endswith("_country")]
-UNIT = "£ million"
 # The economy of a row that is the whole of an area or a continent
 WHOLE = "All"
 # Inward table 2.1, whose last year is headed with no space before its unit,
 # as its fixture's is, and the years its fixture gives
 INWARD_FLOWS = "ons.inward_direct_investment_flows_by_area_and_country"
-NO_SPACE, NO_UNIT = "2025(£ million)", "2025"
+NO_SPACE, NO_UNIT = f"2025({POUNDS_MILLION})", "2025"
 FIXTURE_YEARS = {2022, 2023, 2024, 2025}
 
 
@@ -396,7 +396,7 @@ def test_each_foreign_direct_investment_table_declares_its_unit_alike() -> None:
     first = declared_table(asset=DIRECT_INVESTMENT_TABLES[0]).columns
     for asset in DIRECT_INVESTMENT_TABLES:
         columns = declared_table(asset=asset).columns
-        assert declared_source(asset=asset).params[PERIOD_UNIT] == UNIT, asset
+        assert declared_source(asset=asset).params[PERIOD_UNIT] == POUNDS_MILLION, asset
         assert columns[PERIOD] == first[PERIOD], asset
         assert columns[VALUE].model_dump(exclude={"bounds"}) == first[VALUE].model_dump(
             exclude={"bounds"}

@@ -180,12 +180,21 @@ def period_columns_of(*, source: Source) -> bool:
 def period_unit_of(*, source: Source) -> str | None:
     # None when not given, so what stands in round brackets after a period is
     # left out whatever it is, as a footnote, 2020(3), is
-    return _text_of(
+    unit = _text_of(
         source=source,
         name=PERIOD_UNIT,
         says="the unit the table's figures are in, as each period's header cell"
         " gives it in round brackets after the period",
     )
+    # A header's unit is read less the spaces at its ends, so one declared with
+    # them would match no header, and every period giving it would fail
+    if unit is not None and unit != unit.strip():
+        msg = (
+            f"params.{PERIOD_UNIT} has no space at either end, as a unit a"
+            f" period's header gives is read without them: '{unit}'"
+        )
+        raise LayoutError(msg)
+    return unit
 
 
 def period_cells_of(*, source: Source) -> str | None:

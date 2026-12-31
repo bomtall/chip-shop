@@ -15,11 +15,11 @@ from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, homes
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
     CAPITALS_SPREADSHEET,
+    HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
-    UNIT,
     UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
@@ -299,7 +299,7 @@ def test_a_period_whose_header_gives_its_unit_is_built_without_it(
 ) -> None:
     # So its years are cast as declared, as a release that writes the unit, or
     # not, builds as the one before it, whether or not the source says it
-    units = (f"2015 ({UNIT})", f"2016({UNIT}) [r]", "2017")
+    units = (f"2015 ({HOMES_UNIT})", f"2016({HOMES_UNIT}) [r]", "2017")
     years = tuple(
         Column(header=header, cells=year.cells)
         for header, year in zip(units, YEARS, strict=True)
@@ -330,7 +330,7 @@ def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
     # As its figures would mean something else
-    other = f"2017 (thousand {UNIT})"
+    other = f"2017 (thousand {HOMES_UNIT})"
     years = (*YEARS[:2], Column(header=other, cells=YEARS[2].cells))
     data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
 
@@ -338,8 +338,8 @@ def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
         _built(tmp_path=tmp_path, data=data, declared=UNITS)
 
     assert (
-        f"the table's header has a period {other} in thousand {UNIT}, where the"
-        f" source says its figures are in {UNIT}"
+        f"the table's header has a period {other} in thousand {HOMES_UNIT}, where the"
+        f" source says its figures are in {HOMES_UNIT}"
     ) in str(raised.value)
 
 
