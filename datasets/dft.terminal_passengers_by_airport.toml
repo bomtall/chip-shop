@@ -26,9 +26,9 @@ period_columns = true
 
 # One key, all, as the sheet holds the series and each year's release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
-# built again whole. The movements and freight by airport and the traffic by
-# service and at summary reporting airports, on the workbook's other sheets,
-# are not read
+# built again whole. Each of the workbook's other sheets is read by a
+# declaration of its own, as AVI0102b is by
+# dft.air_transport_movements_by_airport
 [keys]
 kind = "static"
 values = ["all"]

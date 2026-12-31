@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<office:document-content xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.4">
+<office:body>
+<office:spreadsheet>
+<table:table table:name="Cover_Sheet">
+<table:table-column table:number-columns-repeated="16384"/>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Table CGN0503 - Synthetic monthly average speeds on local 'A' roads in England</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic data, invented for fryer's tests.</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Some cells refer to notes, which can be found on the notes worksheet.</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row table:number-rows-repeated="1048573"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>
+</table:table>
+<table:table table:name="CGN0503c">
+<table:table-column table:number-columns-repeated="16384"/>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Table CGN0503c - Synthetic average speed on local 'A' roads by Combined Authority in England [Notes 1, 2, 6]</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>This worksheet contains one table. Some cells refer to notes which can be found on the notes worksheet.</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Values are in mph (miles per hour). Shorthand values [x] represent unavailable data and [r] represent revised figures.</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16383"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Combined Authority</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2022 [Notes 6, 8]</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2023 [Note 8]</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2024</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>2025 [Note 10]</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16379"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic combined authority</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="40.399999999999999"><text:p>40.4</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="41.700000000000003"><text:p>41.7</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="39.299999999999997"><text:p>39.3</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="45.700000000000003"><text:p>45.7</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16379"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic city region</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="29.5"><text:p>29.5</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="29.100000000000001"><text:p>29.1</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="26.199999999999999"><text:p>26.2</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="27.199999999999999"><text:p>27.2</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16379"/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Synthetic fenland authority</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="53.100000000000001"><text:p>53.1</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="53.799999999999997"><text:p>53.8</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="52.299999999999997"><text:p>52.3</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="53.600000000000001"><text:p>53.6</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16379"/></table:table-row>
+<table:table-row table:number-rows-repeated="1048569"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>
+</table:table>
+</office:spreadsheet>
+</office:body>
+</office:document-content>

@@ -1,0 +1,61 @@
+name = "dft.air_transport_movements_by_service"
+description = "The number of air transport movements, landings and take-offs, at the United Kingdom's full reporting airports each year the table gives, 2015 to 2025 in its release of December 2026, in thousands, by service: international and domestic, each scheduled, non-scheduled and in all, the traffic of services not known to be either, and all of it, from the Department for Transport's aviation statistics, its table AVI0102a, of the Civil Aviation Authority's figures; one key holding the series as last published."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are collected by the Civil Aviation Authority."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+
+# The workbook's sheet AVI0102a holds the table under its title and seven lines
+# of notes, a row a service and a column a year, which each release adds one
+# to, so a release that adds a note moves the header and fails the build, to be
+# declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "avi0102"
+filename_suffix = ".ods"
+sheet = "AVI0102a"
+header = "A9"
+period_columns = true
+
+# One key, all, as the sheet holds the series and each year's release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. Each of the workbook's other sheets is read by a
+# declaration of its own, as AVI0102e is by dft.terminal_passengers_by_airport
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each service and year
+header_row = true
+primary_key = ["service", "period"]
+
+# The kind of traffic, kept in lower case, so a kind added fails the build:
+# international and domestic, including traffic to and from oil rigs, each
+# scheduled, non-scheduled and in all; unknown, of services not known to be one
+# or the other, as note 1 says; and all traffic
+[table.columns.service]
+dtype = "str"
+source_name = "Service"
+map = { "International Scheduled" = "international scheduled", "International Non-scheduled" = "international non-scheduled", "International Total" = "international total", "Domestic Scheduled" = "domestic scheduled", "Domestic Non-scheduled" = "domestic non-scheduled", "Domestic Total" = "domestic total", "Unknown [Note 1]" = "unknown", "All Traffic" = "all traffic" }
+
+# The calendar year, its notes left out, as 2015 [r] [Note 5], revised
+[table.columns.period]
+dtype = "i64"
+
+# Thousands of movements, as the sheet says, written to three decimal places, 0
+# for unknown traffic since 2018. Each is hashed to 15 significant digits,
+# every digit a double holds for certain, so it is kept as written. All traffic
+# has been up to about 2.23 million movements a year, in 2017, so a file of
+# movements, or of millions, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { maximum = [1_000, 10_000] }

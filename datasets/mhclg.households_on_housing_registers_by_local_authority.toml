@@ -27,8 +27,9 @@ period_columns = true
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
 # url, and the key is fetched and built again whole. The regions and England,
-# on the sheet Regional_Data, and the imputations listed on the sheet
-# Imputations, are not read
+# on the sheet Regional_Data, are read by
+# mhclg.households_on_housing_registers_by_region; the imputations listed on
+# the sheet Imputations are not read
 [keys]
 kind = "static"
 values = ["all"]
