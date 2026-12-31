@@ -16,30 +16,42 @@ if TYPE_CHECKING:
 # as is a cell of a column of periods that gives them, as Aug 2026 [r]
 NOTE_OPENS = "["
 NOTE_CLOSES = "]"
+# A period's header cell may give, between the period and any notes, one
+# more thing in round brackets: the unit its figures are in, as
+# 2016 (£ million), a footnote, as 2020(3), or a word, as 2025 (provisional),
+# which a release may write or not, so the period is read without it too, as a
+# cell of a column of periods is not, which no source writes so. Where the
+# source says the unit its figures are in, a header that gives another fails,
+# as its figures would mean something else; one that gives none is read in
+# the unit the source says
+UNIT_OPENS = "("
+UNIT_CLOSES = ")"
 # What holds a period's header cell, for a refusal to name
 HEADER_HOLDER = "the table's header"
 
 
-def period_rows(*, table: Table, raw: pl.LazyFrame) -> pl.LazyFrame:
+def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.LazyFrame:
     """Read a table of a column per period as a row for each id and period.
 
     The id columns are those the table declares, but its period and value,
     each found by any of its names, wherever it is in the header; every other
     header cell names a period, as its text reads less the notes in square
-    brackets after it, so a release that adds a period adds rows, and one
-    that adds a note to a period reads it as before, and neither needs a
-    change to the declaration. A row of the result holds a row's id columns,
-    the period, and the value in that period's cell, as text, for clean_table
-    to cast and to make the markers the value declares null. A cell left
-    empty is no value, so has no row, and a table with no value in any
-    period's cell, which would have no row at all, fails, as a header with no
-    rows does. An id column missing, or renamed, fails in clean_table, as any
-    declared column missing does; its header cell is read as a period until
-    then.
+    brackets after it and what stands in round brackets before them, so a
+    release that adds a period adds rows, and one that adds a note or a unit
+    to a period reads it as before, and neither needs a change to the
+    declaration; but where the source gives the unit its figures are in, unit,
+    a period headed in another fails. A row of the result holds a row's id
+    columns, the period, and the value in that period's cell, as text, for
+    clean_table to cast and to make the markers the value declares null. A
+    cell left empty is no value, so has no row, and a table with no value in
+    any period's cell, which would have no row at all, fails, as a header with
+    no rows does. An id column missing, or renamed, fails in clean_table, as
+    any declared column missing does; its header cell is read as a period
+    until then.
     """
     ids = id_headers(table=table)
     heading = raw.collect_schema().names()
-    periods = _periods(heading=heading, ids=ids)
+    periods = _periods(heading=heading, ids=ids, unit=unit)
     _refuse_no_value(raw=raw, headers=list(periods))
     return (
         raw.unpivot(
@@ -67,7 +79,9 @@ def id_headers(*, table: Table) -> frozenset[str]:
     )
 
 
-def _periods(*, heading: Sequence[str], ids: frozenset[str]) -> dict[str, str]:
+def _periods(
+    *, heading: Sequence[str], ids: frozenset[str], unit: str | None
+) -> dict[str, str]:
     # Each period's header cell, and the period it names
     headers = [name for name in heading if name not in ids]
     if not headers:
@@ -76,9 +90,7 @@ def _periods(*, heading: Sequence[str], ids: frozenset[str]) -> dict[str, str]:
             " id column the table declares"
         )
         raise CleanError(msg)
-    periods = {
-        header: period_of(text=header, holder=HEADER_HOLDER) for header in headers
-    }
+    periods = {header: _header_period(text=header, unit=unit) for header in headers}
     # A table already long, with a column of each, is no table of periods
     clashing = [
         f"{period}, headed {header}"
@@ -118,6 +130,38 @@ def period_of(*, text: str, holder: str) -> str:
     return period
 
 
+def _header_period(*, text: str, unit: str | None) -> str:
+    # Less its notes, which come last, then what stands in round brackets
+    # after the period: one pair, closed, at its end, so a bracket left open,
+    # or one within the period, is refused rather than read into it
+    period = period_of(text=text, holder=HEADER_HOLDER)
+    if UNIT_OPENS not in period and UNIT_CLOSES not in period:
+        return period
+    before, _, within = period.partition(UNIT_OPENS)
+    given = within.removesuffix(UNIT_CLOSES).strip()
+    paired = period.count(UNIT_OPENS) == 1 and period.count(UNIT_CLOSES) == 1
+    if not (paired and period.endswith(UNIT_CLOSES) and given):
+        msg = (
+            f"{HEADER_HOLDER} has a period {text} whose round brackets are not one"
+            " unit or footnote after it, closed, as 2016 (£ million) has"
+        )
+        raise CleanError(msg)
+    if not before.strip():
+        msg = (
+            f"{HEADER_HOLDER} has a period {text} of a unit or footnote alone, with"
+            " no period before it"
+        )
+        raise CleanError(msg)
+    if unit is not None and given != unit:
+        msg = (
+            f"{HEADER_HOLDER} has a period {text} in {given}, where the source"
+            f" says its figures are in {unit}: a release in another unit, whose"
+            " figures mean something else"
+        )
+        raise CleanError(msg)
+    return before.rstrip()
+
+
 def _is_note(*, rest: str) -> bool:
     # What follows a note's opening bracket: the note, its closing bracket,
     # then nothing but a space
@@ -127,8 +171,8 @@ def _is_note(*, rest: str) -> bool:
 
 def _refuse_repeated(*, periods: Mapping[str, str]) -> None:
     # Two header cells of one text 16.0's reader refuses, but two that differ
-    # by their notes alone, as 2015 and 2015 [r], name one period, which
-    # would have the values of both
+    # by their notes or units alone, as 2015 and 2015 [r] or 2015 (£ million),
+    # name one period, which would have the values of both
     headers: dict[str, list[str]] = {}
     for header, period in periods.items():
         headers.setdefault(period, []).append(header)
@@ -138,8 +182,8 @@ def _refuse_repeated(*, periods: Mapping[str, str]) -> None:
             f"{period} from {', '.join(headers[period])}" for period in repeated
         )
         msg = (
-            "the table's header names more than one period once their notes are"
-            f" left out: {each}"
+            "the table's header names more than one period once their notes or"
+            f" units are left out: {each}"
         )
         raise CleanError(msg)
 

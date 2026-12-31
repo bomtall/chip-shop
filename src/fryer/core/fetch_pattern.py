@@ -12,6 +12,7 @@ from fryer.core.sheet_layout import (
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    PERIOD_UNIT,
     REVISION_MARKS,
     VALUE,
     LayoutError,
@@ -22,6 +23,7 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_unit_of,
     revision_marks_of,
 )
 from fryer.core.wordpress_fields import (
@@ -238,6 +240,24 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " own name alone"
         )
         return [msg]
+    return (
+        _paired_param_problems(source=source, periods=periods)
+        or _period_cell_problems(source=source, table=table)
+        or _mark_problems(source=source, table=table)
+    )
+
+
+def _paired_param_problems(*, source: Source, periods: bool) -> list[str]:
+    # The params a source gives only beside another, or never beside it. A
+    # unit is given by the header cell of each period column, so a unit given
+    # for a table of no period columns is refused, not left unread
+    if not periods and PERIOD_UNIT in source.params:
+        msg = (
+            f"source.params: params.{PERIOD_UNIT} is the unit each period's header"
+            " cell gives after it, which a table of period columns alone has, so"
+            f" a source gives it only with params.{PERIOD_COLUMNS}"
+        )
+        return [msg]
     # Counted as the sheet's own rows, which period columns read as a row for
     # each period, so no table that needs both is read until one does
     if periods and KEYLESS_ROWS in source.params:
@@ -256,9 +276,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " among them, so a source gives one or the other"
         )
         return [msg]
-    return _period_cell_problems(source=source, table=table) or _mark_problems(
-        source=source, table=table
-    )
+    return []
 
 
 def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
@@ -334,6 +352,7 @@ def _layout_problems(*, source: Source) -> list[str]:
     try:
         layout_of(source=source)
         period_columns_of(source=source)
+        period_unit_of(source=source)
         period_cells_of(source=source)
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)

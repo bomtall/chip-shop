@@ -18,7 +18,7 @@ build_error = "conversion from `str` to `f64` failed in column 'value'"
 name = "a_year_headed_twice_once_with_a_note"
 key = "all"
 # 2023/24 headed 2024/25 [r], the year after it, revised
-build_error = "the table's header names more than one period once their notes are left out: 2024/25"
+build_error = "the table's header names more than one period once their notes or units are left out: 2024/25"
 
 # The built key
 

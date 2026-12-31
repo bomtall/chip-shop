@@ -25,14 +25,17 @@ from tests.clean.homes import (
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
     AFTER_SPREADSHEET,
+    AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
+    HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
     MARKED_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS_SPREADSHEET,
+    UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -45,6 +48,15 @@ if TYPE_CHECKING:
 
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
+UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
+# The homes' years, each headed with their unit, with no space before it, or
+# none, as a release may head them
+UNIT_YEARS = tuple(
+    Column(header=header, cells=year.cells)
+    for header, year in zip(
+        (f"2015 ({HOMES_UNIT})", f"2016({HOMES_UNIT}) [r]", "2017"), YEARS, strict=True
+    )
+)
 BUILT = pl.DataFrame(
     {
         "site": ["Fixtureland Museum", "Fixture-on-Sea Gallery", "Fixtureland Museum"],
@@ -325,6 +337,55 @@ def test_a_period_whose_header_gives_notes_is_built_without_them(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "declared",
+    [pytest.param(WIDE, id="no unit said"), pytest.param(UNITS, id="its unit said")],
+)
+def test_a_period_whose_header_gives_its_unit_is_built_without_it(
+    tmp_path: Path, form: WorkbookFormat, declared: Declaration
+) -> None:
+    # So its years are cast as declared, as a release that writes the unit, or
+    # not, builds as the one before it, whether or not the source says it
+    data = homes(form=form, columns=(CODES, NAMES, *UNIT_YEARS, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_a_footnote_is_built_without_it(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says no unit, whatever stands in round brackets after a
+    # period is left out, as a footnote is
+    noted = ("2015", "2016(3)", "2017 (provisional)")
+    years = tuple(
+        Column(header=header, cells=year.cells)
+        for header, year in zip(noted, YEARS, strict=True)
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As its figures would mean something else
+    other = f"2017 (thousand {HOMES_UNIT})"
+    years = (*YEARS[:2], Column(header=other, cells=YEARS[2].cells))
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert (
+        f"the table's header has a period {other} in thousand {HOMES_UNIT}, where the"
+        f" source says its figures are in {HOMES_UNIT}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_whitespace_at_the_ends_of_a_text_cell_is_left_out_of_a_table_of_periods(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -376,6 +437,27 @@ def test_the_columns_after_the_periods_are_left_out_where_its_source_says(
     data = homes(form=form, columns=(CODES, NAMES, *YEARS, *AFTER_YEARS, NOTES))
     declared = Declaration.model_validate(tomllib.loads(AFTER_SPREADSHEET))
 
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The percentage change's header gives (%) after it, which would fail as
+    # another unit than the source says were it read as a period, as it is
+    # where the source says no columns follow the years; left out first, the
+    # years, each headed in the unit or none, build as they would alone
+    data = homes(form=form, columns=(CODES, NAMES, *UNIT_YEARS, *AFTER_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(AFTER_UNIT_SPREADSHEET))
+    percentage = AFTER_YEARS[-1].header
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert f"the table's header has a period {percentage} in %, where" in str(
+        raised.value
+    )
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
 
 

@@ -75,12 +75,13 @@ map = { "All DCMS-sponsored museums" = "all dcms-sponsored museums", "Museum gro
 dtype = "str"
 source_name = "Notes"
 
-# The quarter, as each column is headed less its notes, with the quarter of
-# the financial year it is in, as January - March 2019 (Q4), and July -
-# September 2020 (Q2) [r] read as July - September 2020 (Q2). Text, as no
-# dtype reads a quarter written so, so no cast checks a header: a column a
-# release adds after the quarters is read as a quarter, failing only where a
-# cell is not a figure
+# The quarter, as each column is headed less its notes and the quarter of the
+# financial year it is in, which follows its months in round brackets, so
+# January - March 2019 (Q4) is read as January - March 2019, and July -
+# September 2020 (Q2) [r] as July - September 2020; its months and year name
+# it alone. Text, as no dtype reads a quarter written so, so no cast checks a
+# header: a column a release adds after the quarters is read as a quarter,
+# failing only where a cell is not a figure
 [table.columns.period]
 dtype = "str"
 

@@ -12,6 +12,7 @@ from fryer.core.sheet_layout import (
     KEYLESS_SUBTOTALS,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    PERIOD_UNIT,
     REVISION_MARKS,
     SHEET,
     TITLE,
@@ -57,26 +58,30 @@ class WantedTable(Wanted):
     # As Wanted, and how the build reads the file's table, which the fetch does
     # not: where it is, which a source of a workbook's table may not leave out;
     # whether its periods are columns, false when left out, as the build reads
-    # it; and how its sheet's title reads, how the line below its rows starts,
-    # which column's cells are periods, how many rows name no key and carry
-    # nothing, how many name no key and are subtotals and how each column after
-    # its periods starts, where the source says; and whether a comma parts its
-    # figures' thousands and a revision's mark may follow a figure, false when
-    # left out. Said once, for every pattern that finds its workbook by its name
+    # it; and the unit its periods' header cells give, how its sheet's title
+    # reads, how the line below its rows starts, which column's cells are
+    # periods, how many rows name no key and carry nothing, how many name no
+    # key and are subtotals and how each column after its periods starts,
+    # where the source says; and whether a comma parts its figures' thousands
+    # and a revision's mark may follow a figure, false when left out. Said
+    # once, for every pattern that finds its workbook by its name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
         " sheet and first header cell of its table, whether its periods are"
-        " columns, true or false, and how its sheet's title reads, how the line"
-        " below its rows starts, its column of periods written as people write"
-        " them, how many of its rows have an empty cell in their key and carry"
-        " nothing, how many have one and are subtotals of others and how each"
-        " column after its periods starts, if it says, and whether a comma parts"
-        " its figures' thousands and a revision's mark may follow a figure, true"
-        " or false"
+        " columns, true or false, and the unit its periods' header cells give,"
+        " how its sheet's title reads, how the line below its rows starts, its"
+        " column of periods written as people write them, how many of its rows"
+        " have an empty cell in their key and carry nothing, how many have one"
+        " and are subtotals of others and how each column after its periods"
+        " starts, if it says, and whether a comma parts its figures' thousands"
+        " and a revision's mark may follow a figure, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
     period_columns: bool = Field(alias=PERIOD_COLUMNS, default=False, strict=True)
+    period_unit: str | None = Field(
+        default=None, alias=PERIOD_UNIT, min_length=1, strict=True
+    )
     title: str | None = Field(default=None, alias=TITLE, min_length=1, strict=True)
     footer: str | None = Field(default=None, alias=FOOTER, min_length=1, strict=True)
     period_cells: str | None = Field(

@@ -15,6 +15,7 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_unit_of,
     revision_marks_of,
 )
 
@@ -31,11 +32,12 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # no key where its source counts them, each cell of a column of periods as
     # the period it names where its source says, as a row for each id and
     # period where its source says its periods are columns, less the columns
-    # after them where its source says how they start, each figure written as
-    # text read less the commas between its thousands and the revision's mark
-    # after it where its source says it may have them, less the rows that name
-    # no key and carry nothing where its source counts them, then cleaned as
-    # its columns declare. One module, as for a file of rows, so the code hash
+    # after them where its source says how they start, each period's header in
+    # the unit its source says, if it says, each figure written as text read
+    # less the commas between its thousands and the revision's mark after it
+    # where its source says it may have them, less the rows that name no key
+    # and carry nothing where its source counts them, then cleaned as its
+    # columns declare. One module, as for a file of rows, so the code hash
     # follows the reader as well as the cleaning
     read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
     period_columns = period_columns_of(source=raw.source)
@@ -51,7 +53,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
         starts = after_periods_of(source=raw.source)
         if starts is not None:
             read = after_periods(table=table, raw=read, starts=starts)
-        read = period_rows(table=table, raw=read)
+        read = period_rows(
+            table=table, raw=read, unit=period_unit_of(source=raw.source)
+        )
     commas = figure_commas_of(source=raw.source)
     marks = revision_marks_of(source=raw.source)
     if commas or marks:

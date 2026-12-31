@@ -58,7 +58,9 @@ def _rows(
     assert table is not None
     read = read_homes(tmp_path=tmp_path, form=form, columns=columns)
     return long_rows(
-        table=table, raw=after_periods(table=table, raw=read, starts=starts)
+        table=table,
+        raw=after_periods(table=table, raw=read, starts=starts),
+        unit=None,
     )
 
 

@@ -22,6 +22,7 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_unit_of,
     revision_marks_of,
 )
 from tests.core.declarations import AFTER, KEYLESS, SUBTOTALS
@@ -313,6 +314,45 @@ def test_a_title_that_does_not_start_with_how_the_title_starts_is_refused(
     assert (
         "params.title starts with how the sheet's title starts, before any ...,"
         f" which tells a sheet given another table from it, not with a gap: {title}"
+    ) in str(raised.value)
+
+
+def test_a_source_says_the_unit_its_figures_are_in() -> None:
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    said = _source(params={**params, "period_unit": "£ million"})
+    unsaid = _source(params=params)
+
+    assert period_unit_of(source=said) == "£ million"
+    # What stands in round brackets after a period left out whatever it is,
+    # when the source says none
+    assert period_unit_of(source=unsaid) is None
+
+
+@pytest.mark.parametrize("unit", ["", 1, False])
+def test_a_unit_that_is_no_text_is_refused(*, unit: str | int | bool) -> None:
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    source = _source(params={**params, "period_unit": unit})
+
+    with pytest.raises(LayoutError) as raised:
+        period_unit_of(source=source)
+
+    assert "params.period_unit is text: the unit the table's figures are in" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("unit", [" £ million", "£ million ", " "])
+def test_a_unit_with_a_space_at_either_end_is_refused(*, unit: str) -> None:
+    # As a header's unit is read without them, so it would match no header
+    params = {"sheet": "1", "header": "A3", "period_columns": True}
+    source = _source(params={**params, "period_unit": unit})
+
+    with pytest.raises(LayoutError) as raised:
+        period_unit_of(source=source)
+
+    assert (
+        "params.period_unit has no space at either end, as a unit a period's"
+        f" header gives is read without them: '{unit}'"
     ) in str(raised.value)
 
 

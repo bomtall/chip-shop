@@ -115,12 +115,14 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seventy_five_workbooks_a_govuk_page_attaches() -> None:
+def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
         "defra.bat_populations",
+        "defra.farm_holdings_by_region",
+        "defra.farmed_area_by_region",
         "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
@@ -358,6 +360,8 @@ FAKE_NAMED = {
     "dcms.museum_and_gallery_visits_monthly": ("museum", "museum_group"),
     "dcms.museum_and_gallery_visits_quarterly": ("museum", "museum_group"),
     "defra.agri_environment_area_by_action": ("action",),
+    "defra.farm_holdings_by_region": ("region",),
+    "defra.farmed_area_by_region": ("region",),
     "defra.wild_bird_populations": ("group",),
     "dft.air_freight_at_summary_airports": ("airport",),
     "dft.air_freight_by_airport": ("airport",),
@@ -418,7 +422,7 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f, 16.2j and 16.2k take up
+# 16.2f, 16.2i, 16.2j, 16.2k, 16.2l and 16.1k take up
 WIDE = [
     asset
     for asset in WORKBOOKS
@@ -897,11 +901,13 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_forty_three_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
+        "defra.farm_holdings_by_region",
+        "defra.farmed_area_by_region",
         "dft.air_freight_at_summary_airports",
         "dft.air_freight_by_airport",
         "dft.air_freight_by_service",

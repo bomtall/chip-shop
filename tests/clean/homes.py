@@ -100,6 +100,8 @@ def read_homes(
     return read_sheet_table(path=path, layout=LAYOUT)
 
 
-def long_rows(*, table: Table, raw: pl.LazyFrame) -> list[dict[str, str | None]]:
-    # Read as a row for each id and period, each a record
-    return period_rows(table=table, raw=raw).collect().to_dicts()
+def long_rows(
+    *, table: Table, raw: pl.LazyFrame, unit: str | None
+) -> list[dict[str, str | None]]:
+    # Read as a row for each id and period, each a record, in the unit given
+    return period_rows(table=table, raw=raw, unit=unit).collect().to_dicts()
