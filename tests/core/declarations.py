@@ -259,10 +259,18 @@ MARKED_SPREADSHEET = (
     )
     + MARKED_FLAG
 )
+# The day a date cell of a column of months gives, where it is not the
+# month's first, which params.period_cells adds beside a column of dates
+# read by a time_format
+DAY_COLUMN = """
+[table.columns.published_day]
+dtype = "date"
+"""
 # A table of a row a month on a sheet named by its number, known by how its
 # title reads, as the ONS publishes many: each recent month's cell gives a
 # note after it, as Aug 2026 [r], and June and July are written in full
-PERIOD_SPREADSHEET = """\
+PERIOD_SPREADSHEET = (
+    """\
 name = "example.prices"
 description = "Synthetic prices, a month a row, from a workbook."
 licence = "OGL-3.0"
@@ -299,6 +307,8 @@ dtype = "i64"
 source_name = "Fixtureland"
 nulls = ["[x]"]
 """
+    + DAY_COLUMN
+)
 PERIOD_MONTH = """\
 [table.columns.month]
 dtype = "date"
@@ -306,9 +316,10 @@ source_name = "Time period"
 time_format = "%b %Y"
 """
 # The same of a row a year, each year's cell giving notes after it too, as
-# 1994 [r] [Note 4]
+# 1994 [r] [Note 4], each a number, so of no published day
 YEARLY_SPREADSHEET = (
     PERIOD_SPREADSHEET.replace('period_cells = "month"', 'period_cells = "year"', 1)
+    .replace(DAY_COLUMN, "", 1)
     .replace(
         PERIOD_MONTH,
         '[table.columns.year]\ndtype = "i64"\nsource_name = "Year"\n',

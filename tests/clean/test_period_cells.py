@@ -7,6 +7,7 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.period_cells import period_cells
 from fryer.core.declaration import Declaration
+from fryer.core.sheet_layout import PUBLISHED_DAY
 from tests.core.declarations import (
     CAPITALS_SPREADSHEET,
     PERIOD_SPREADSHEET,
@@ -27,9 +28,9 @@ def _table(*, text: str) -> Table:
     return table
 
 
-def _read(
+def _frame(
     *, text: str, column: str, header: str, cells: Sequence[str | None]
-) -> list[str | None]:
+) -> pl.DataFrame:
     # A table as the reader gives it, its prices beside its periods
     raw = pl.LazyFrame(
         {header: list(cells), PRICES: ["1"] * len(cells)},
@@ -37,7 +38,15 @@ def _read(
     )
     read = period_cells(table=_table(text=text), raw=raw, column=column).collect()
     assert read[PRICES].to_list() == ["1"] * len(cells)
-    return read[header].to_list()
+    return read
+
+
+def _read(
+    *, text: str, column: str, header: str, cells: Sequence[str | None]
+) -> list[str | None]:
+    return _frame(text=text, column=column, header=header, cells=cells)[
+        header
+    ].to_list()
 
 
 def test_a_month_is_read_less_the_notes_after_it() -> None:
@@ -91,14 +100,22 @@ def test_a_year_is_read_less_the_notes_after_it() -> None:
 def test_a_month_written_as_a_date_is_written_as_its_time_format_writes_it() -> None:
     # As the reader writes a date cell, so a table that writes a month or two
     # as dates among months written as text reads by one time_format
-    read = _read(
+    read = _frame(
         text=PERIOD_SPREADSHEET,
         column="month",
         header="Time period",
-        cells=["Jun 2025", "2025-07-01", "2025-08-01", "Sep 2025 [r]"],
+        cells=["Jun 2025", "2025-07-01", "2025-08-01", "Sep 2025 [r]", None],
     )
 
-    assert read == ["Jun 2025", "Jul 2025", "Aug 2025", "Sep 2025"]
+    assert read["Time period"].to_list() == [
+        "Jun 2025",
+        "Jul 2025",
+        "Aug 2025",
+        "Sep 2025",
+        None,
+    ]
+    # Each the first day of its month, which the month gives, so none is kept
+    assert read[PUBLISHED_DAY].to_list() == [None] * 5
 
 
 def test_a_month_written_as_a_date_is_written_by_the_declared_time_format() -> None:
@@ -118,24 +135,36 @@ def test_a_month_written_as_a_date_is_written_by_the_declared_time_format() -> N
         pytest.param("2025-07-15", "Jul 2025", id="the middle of a month"),
         pytest.param("2025-07-31", "Jul 2025", id="the last day of a month"),
         pytest.param("2025-08-02", "Aug 2025", id="the second day of a month"),
+        pytest.param("2025-07-15 [r]", "Jul 2025", id="a day given a note"),
     ],
 )
-def test_a_date_that_is_not_the_first_day_of_its_month_fails_the_build(
+def test_a_date_on_another_day_than_its_months_first_is_read_as_its_month(
     cell: str, period: str
 ) -> None:
-    # It names a day, not the month it falls in
-    with pytest.raises(CleanError) as raised:
-        _read(
-            text=PERIOD_SPREADSHEET,
-            column="month",
-            header="Time period",
-            cells=["Jun 2025", cell],
-        )
+    # As the owners decided on 2026-12-31: the month it falls in, so its key
+    # is the month's, whatever day a release writes it as, and its day kept
+    # beside it as published, for a derived run to read
+    read = _frame(
+        text=PERIOD_SPREADSHEET,
+        column="month",
+        header="Time period",
+        cells=["Jun 2025", cell],
+    )
 
-    assert (
-        f"column Time period has a date {cell}, which is not the first day of the"
-        f" period it falls in, {period}"
-    ) in str(raised.value)
+    assert read["Time period"].to_list() == ["Jun 2025", period]
+    assert read[PUBLISHED_DAY].to_list() == [None, cell.removesuffix(" [r]")]
+
+
+def test_a_date_on_another_day_is_written_by_the_declared_time_format() -> None:
+    read = _frame(
+        text=CAPITALS_SPREADSHEET,
+        column="month",
+        header="Date",
+        cells=["2025 JUN", "2025-07-15"],
+    )
+
+    assert read["Date"].to_list() == ["2025 Jun", "2025 Jul"]
+    assert read[PUBLISHED_DAY].to_list() == [None, "2025-07-15"]
 
 
 def test_a_date_is_written_at_midnight_where_the_time_format_gives_a_time() -> None:
@@ -144,26 +173,28 @@ def test_a_date_is_written_at_midnight_where_the_time_format_gives_a_time() -> N
     assert old in PERIOD_SPREADSHEET
     text = PERIOD_SPREADSHEET.replace(old, 'time_format = "%Y-%m-%d %H:%M"\n', 1)
 
-    read = _read(text=text, column="month", header="Time period", cells=["2025-07-01"])
+    read = _frame(text=text, column="month", header="Time period", cells=["2025-07-01"])
 
-    assert read == ["2025-07-01 00:00"]
+    assert read["Time period"].to_list() == ["2025-07-01 00:00"]
+    assert read[PUBLISHED_DAY].to_list() == [None]
 
 
-def test_a_date_in_a_column_of_years_is_read_only_as_a_years_first_day() -> None:
-    # Written by %Y, 2025-07-01 would read back as 2025-01-01, another date
+def test_a_date_in_a_column_of_years_keeps_its_day_unless_the_years_first() -> None:
+    # Written by %Y, 2025-07-01 reads back as 2025-01-01, another date, so it
+    # is of the year 2025, and its day is kept
     old = 'time_format = "%b %Y"\n'
     assert old in PERIOD_SPREADSHEET
     text = PERIOD_SPREADSHEET.replace(old, 'time_format = "%Y"\n', 1)
 
-    read = _read(text=text, column="month", header="Time period", cells=["2025-01-01"])
-    with pytest.raises(CleanError) as raised:
-        _read(text=text, column="month", header="Time period", cells=["2025-07-01"])
+    read = _frame(
+        text=text,
+        column="month",
+        header="Time period",
+        cells=["2025-01-01", "2026-07-01"],
+    )
 
-    assert read == ["2025"]
-    assert (
-        "column Time period has a date 2025-07-01, which is not the first day of the"
-        " period it falls in, 2025"
-    ) in str(raised.value)
+    assert read["Time period"].to_list() == ["2025", "2026"]
+    assert read[PUBLISHED_DAY].to_list() == [None, "2026-07-01"]
 
 
 def test_a_date_in_a_column_of_datetimes_is_left_for_the_cast_to_refuse() -> None:
@@ -177,21 +208,23 @@ def test_a_date_in_a_column_of_datetimes_is_left_for_the_cast_to_refuse() -> Non
         1,
     )
 
-    read = _read(text=text, column="month", header="Time period", cells=["2025-07-01"])
+    read = _frame(text=text, column="month", header="Time period", cells=["2025-07-01"])
 
-    assert read == ["2025-07-01"]
+    assert read["Time period"].to_list() == ["2025-07-01"]
+    assert PUBLISHED_DAY not in read.columns
 
 
 def test_a_date_in_a_column_of_no_dates_is_left_for_the_cast_to_refuse() -> None:
     # A column of years is cast as integers, which a date is not
-    read = _read(
+    read = _frame(
         text=YEARLY_SPREADSHEET,
         column="year",
         header="Year",
         cells=["2024", "2025-01-01"],
     )
 
-    assert read == ["2024", "2025-01-01"]
+    assert read["Year"].to_list() == ["2024", "2025-01-01"]
+    assert PUBLISHED_DAY not in read.columns
 
 
 def test_a_date_in_a_column_of_iso_dates_is_left_as_its_cast_reads_it() -> None:
@@ -199,9 +232,11 @@ def test_a_date_in_a_column_of_iso_dates_is_left_as_its_cast_reads_it() -> None:
     assert old in PERIOD_SPREADSHEET
     text = PERIOD_SPREADSHEET.replace(old, "", 1)
 
-    read = _read(text=text, column="month", header="Time period", cells=["2025-07-15"])
+    read = _frame(text=text, column="month", header="Time period", cells=["2025-07-15"])
 
-    assert read == ["2025-07-15"]
+    # The day itself, so none is kept beside it
+    assert read["Time period"].to_list() == ["2025-07-15"]
+    assert PUBLISHED_DAY not in read.columns
 
 
 @pytest.mark.parametrize(
@@ -217,11 +252,12 @@ def test_a_date_in_a_column_of_iso_dates_is_left_as_its_cast_reads_it() -> None:
     ],
 )
 def test_any_other_text_is_left_for_the_cast_to_read_or_refuse(cell: str) -> None:
-    read = _read(
+    read = _frame(
         text=PERIOD_SPREADSHEET, column="month", header="Time period", cells=[cell]
     )
 
-    assert read == [cell.replace("June", "Jun")]
+    assert read["Time period"].to_list() == [cell.replace("June", "Jun")]
+    assert read[PUBLISHED_DAY].to_list() == [None]
 
 
 def test_a_column_of_periods_is_read_by_whichever_name_its_header_has() -> None:
@@ -232,6 +268,22 @@ def test_a_column_of_periods_is_read_by_whichever_name_its_header_has() -> None:
     read = _read(text=text, column="month", header="Month", cells=["June 2026 [r]"])
 
     assert read == ["Jun 2026"]
+
+
+def test_a_header_cell_of_the_name_of_the_column_of_days_fails_the_build() -> None:
+    # It would be read in place of the days the reader adds, and lost
+    raw = pl.LazyFrame(
+        {"Time period": ["Jul 2025"], PUBLISHED_DAY: ["2025-07-15"]},
+        schema={"Time period": pl.String, PUBLISHED_DAY: pl.String},
+    )
+
+    with pytest.raises(CleanError) as raised:
+        period_cells(table=_table(text=PERIOD_SPREADSHEET), raw=raw, column="month")
+
+    assert (
+        "the table's header has published_day, the name of the column"
+        " params.period_cells adds beside month"
+    ) in str(raised.value)
 
 
 def test_a_column_of_periods_the_header_lacks_is_left_for_the_cleaning() -> None:

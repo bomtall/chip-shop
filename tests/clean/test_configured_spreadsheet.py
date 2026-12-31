@@ -10,7 +10,7 @@ from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
-from fryer.core.sheet_layout import Cell, cell_at
+from fryer.core.sheet_layout import PUBLISHED_DAY, Cell, cell_at
 from tests.clean.homes import (
     AFTER_YEARS,
     CHANGE,
@@ -42,6 +42,7 @@ from tests.core.declarations import (
 from tests.core.workbooks import FORMATS, Sheet, Value, workbook
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from fryer.core.workbook import WorkbookFormat
@@ -147,6 +148,15 @@ def _periods(*, header: str, cells: tuple[Value, ...]) -> dict[str, Value]:
 def _prices(*, period: pl.Series) -> pl.DataFrame:
     return pl.DataFrame(
         [period, pl.Series("price", [1200, 1250, None, 1300], dtype=pl.Int64)]
+    )
+
+
+def _monthly_prices(
+    *, months: Sequence[date], days: Sequence[date | None]
+) -> pl.DataFrame:
+    # Beside the day each month's date cell gives where it is not the first
+    return _prices(period=pl.Series("month", months)).with_columns(
+        pl.Series(PUBLISHED_DAY, days, dtype=pl.Date)
     )
 
 
@@ -518,7 +528,7 @@ def test_a_month_whose_cell_gives_notes_is_built_without_them(
     )
 
     months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
-    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+    assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -540,31 +550,33 @@ def test_a_month_written_as_a_date_among_months_written_as_text_is_built_as_one(
     )
 
     months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
-    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+    assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_month_written_as_a_date_that_is_not_its_first_day_fails_the_build(
+def test_a_month_written_as_a_date_on_another_day_is_built_as_it_with_its_day(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # A day, which no month of a row a month names
+    # As the owners decided on 2026-12-31: the month the date falls in, so its
+    # key is the month's whatever day a release writes it as, and the day kept
+    # beside it as published, for a derived run to read
+    days = (date(2025, 7, 15), date(2025, 9, 30))
     cells = _periods(
-        header="Time period",
-        cells=("Jun 2025", date(2025, 7, 15), "Aug 2025", "Sep 2025"),
+        header="Time period", cells=("Jun 2025", days[0], "Aug 2025", days[1])
     )
     data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
 
-    with pytest.raises(CleanError) as raised:
-        _built(
-            tmp_path=tmp_path,
-            data=data,
-            declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
-        )
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+    )
 
-    assert (
-        "column Time period has a date 2025-07-15, which is not the first day of"
-        " the period it falls in, Jul 2025"
-    ) in str(raised.value)
+    months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
+    assert_frame_equal(
+        built,
+        _monthly_prices(months=months, days=[None, days[0], None, days[1]]),
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -608,7 +620,7 @@ def test_months_in_capitals_are_built_above_their_source_line(
     )
 
     months = [date(2025, 12, 1), *(date(2026, month, 1) for month in (1, 2, 3))]
-    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+    assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
 
 
 @pytest.mark.parametrize("form", FORMATS)

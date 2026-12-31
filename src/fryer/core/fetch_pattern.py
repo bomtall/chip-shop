@@ -1,7 +1,7 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import DiscoveredKeys, DType, PageListing
+from fryer.core.declaration import Column, DiscoveredKeys, DType, PageListing
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
@@ -13,6 +13,7 @@ from fryer.core.sheet_layout import (
     PERIOD_CELLS,
     PERIOD_COLUMNS,
     PERIOD_UNIT,
+    PUBLISHED_DAY,
     REVISION_MARKS,
     VALUE,
     LayoutError,
@@ -23,6 +24,7 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_cells_of,
     period_columns_of,
+    period_date_format,
     period_unit_of,
     revision_marks_of,
 )
@@ -299,6 +301,19 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
             f" params.{PERIOD_COLUMNS} adds once the sheet's own columns are read,"
             " so none of its cells would be read as a period; a period's header"
             " cell is read less its notes already"
+        )
+        return [msg]
+    # Beside a column of dates read by a time_format, the reader adds the day
+    # a date cell gives, under its own name, in ISO 8601 as it writes a date
+    # cell, so the table declares it so, and no header cell is read into it
+    dated = period_date_format(column=table.columns[column]) is not None
+    if dated and table.columns.get(PUBLISHED_DAY) != Column(dtype=DType.DATE):
+        msg = (
+            f"table: params.{PERIOD_CELLS} adds {PUBLISHED_DAY} beside {column}, a"
+            " column of dates read by a time_format, the day a date cell gives"
+            " where it is not the first day of the period it falls in, so the"
+            " table declares it, a date and nothing more, read by its own name"
+            " in ISO 8601, as the reader writes it"
         )
         return [msg]
     return []
