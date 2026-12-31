@@ -7,6 +7,7 @@ from fryer.core.sheet_layout import (
     ADDED,
     FIGURE_COMMAS,
     KEYLESS_ROWS,
+    KEYLESS_SUBTOTALS,
     MARKED_REVISED,
     PERIOD,
     PERIOD_CELLS,
@@ -18,6 +19,7 @@ from fryer.core.sheet_layout import (
     after_periods_of,
     figure_commas_of,
     keyless_rows_of,
+    keyless_subtotals_of,
     layout_of,
     period_cells_of,
     period_columns_of,
@@ -89,9 +91,9 @@ class FetchPattern(StrEnum):
 
 
 # The params the config-driven build of a workbook's table alone reads: how
-# many of its rows have no key and carry nothing, and how its figures are
-# written as text
-BUILT_PARAMS = (KEYLESS_ROWS, FIGURE_COMMAS, REVISION_MARKS)
+# many of its rows have no key and carry nothing, how many have no key and are
+# subtotals, and how its figures are written as text
+BUILT_PARAMS = (KEYLESS_ROWS, KEYLESS_SUBTOTALS, FIGURE_COMMAS, REVISION_MARKS)
 
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
@@ -238,8 +240,17 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " own name alone"
         )
         return [msg]
-    # Given by the header cell of each period column, so a unit given for a
-    # table of no period columns is refused, not left unread
+    return (
+        _paired_param_problems(source=source, periods=periods)
+        or _period_cell_problems(source=source, table=table)
+        or _mark_problems(source=source, table=table)
+    )
+
+
+def _paired_param_problems(*, source: Source, periods: bool) -> list[str]:
+    # The params a source gives only beside another, or never beside it. A
+    # unit is given by the header cell of each period column, so a unit given
+    # for a table of no period columns is refused, not left unread
     if not periods and PERIOD_UNIT in source.params:
         msg = (
             f"source.params: params.{PERIOD_UNIT} is the unit each period's header"
@@ -256,9 +267,16 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " period, so a source gives one or the other"
         )
         return [msg]
-    return _period_cell_problems(source=source, table=table) or _mark_problems(
-        source=source, table=table
-    )
+    # Every row with no key is passed over as a subtotal, so none is left for
+    # the count of those that carry nothing
+    if KEYLESS_ROWS in source.params and KEYLESS_SUBTOTALS in source.params:
+        msg = (
+            f"source.params: params.{KEYLESS_SUBTOTALS} passes over every row"
+            f" with an empty cell in its key, those params.{KEYLESS_ROWS} counts"
+            " among them, so a source gives one or the other"
+        )
+        return [msg]
+    return []
 
 
 def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
@@ -337,6 +355,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_unit_of(source=source)
         period_cells_of(source=source)
         keyless_rows_of(source=source)
+        keyless_subtotals_of(source=source)
         after_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)

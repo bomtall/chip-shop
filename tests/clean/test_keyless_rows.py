@@ -6,9 +6,14 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from fryer.clean.error import CleanError
-from fryer.clean.keyless_rows import keyless_rows
+from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
 from fryer.core.declaration import Declaration, Table
-from tests.core.declarations import KEYLESS, KEYLESS_SPREADSHEET
+from tests.core.declarations import (
+    KEYLESS,
+    KEYLESS_SPREADSHEET,
+    SUBTOTALS,
+    SUBTOTALS_SPREADSHEET,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -138,3 +143,102 @@ def test_a_table_of_no_figures_has_rows_that_carry_nothing() -> None:
         "Site": ["Fixtureland Museum"],
         "Notes": ["a"],
     }
+
+
+# The table of a column a year, its areas of each kind led by a row of their
+# subtotal with no code, as the reader gives it, before its periods are read
+# as rows
+WIDE = Declaration.model_validate(tomllib.loads(SUBTOTALS_SPREADSHEET)).table
+WIDE_HEADER = ("Area code", "Area name", "2015", "2016", "Notes")
+# A row of it, each cell its text or None
+WideRow = tuple[str | None, str | None, str | None, str | None, str | None]
+AREAS: list[WideRow] = [
+    ("E99000001", "Fixtureland", "1200", "[x]", "[note 1]"),
+    ("E99000002", "Fixture-on-Sea", "655", None, None),
+]
+# No code, each carrying its kind's sum, a marker or nothing
+SUBTOTAL_ROWS: list[WideRow] = [
+    (None, "Synthetic districts", "1855", "[x]", None),
+    (None, "Synthetic boroughs", None, None, None),
+]
+
+
+def _wide(*, rows: Sequence[WideRow]) -> pl.LazyFrame:
+    return pl.LazyFrame(
+        list(rows), schema=dict.fromkeys(WIDE_HEADER, pl.String), orient="row"
+    )
+
+
+def _subtotalled(*, rows: Sequence[WideRow], count: int) -> pl.DataFrame:
+    assert WIDE is not None
+    return keyless_subtotals(
+        table=WIDE, raw=_wide(rows=rows), count=count, period_columns=True
+    ).collect()
+
+
+def test_a_subtotal_with_no_key_is_passed_over_whatever_it_carries() -> None:
+    # Wherever it is among the rows, which keep their order, judged by the
+    # key's columns but the period, which the reader adds once they are read
+    rows = [SUBTOTAL_ROWS[0], AREAS[0], SUBTOTAL_ROWS[1], AREAS[1]]
+
+    assert_frame_equal(
+        _subtotalled(rows=rows, count=SUBTOTALS), _wide(rows=AREAS).collect()
+    )
+
+
+def test_an_empty_cell_in_any_column_of_a_key_of_the_sheet_names_a_subtotal() -> None:
+    # As a month left empty does, in a table of a row a month, whose key is
+    # the sheet's own columns
+    assert TABLE is not None
+    total = (None, "2024-01-01", "1200", None)
+    no_month = ("Fixtureland Museum", None, "2400", None)
+    raw = _raw(rows=[*KEPT, total, no_month])
+
+    read = keyless_subtotals(table=TABLE, raw=raw, count=2, period_columns=False)
+
+    assert_frame_equal(read.collect(), _raw(rows=KEPT).collect())
+
+
+# What the refusal of a count of subtotals that is not the source's says first
+MISCOUNTED_SUBTOTALS = (
+    f"params.keyless_subtotals is {SUBTOTALS}, the rows of the table that have an"
+    " empty cell in their key, each a subtotal of others, and"
+)
+
+
+def test_fewer_subtotals_than_the_source_counts_fail_the_build() -> None:
+    # As a release that gives one a code gives
+    with pytest.raises(CleanError) as raised:
+        _subtotalled(rows=[*AREAS, SUBTOTAL_ROWS[0]], count=SUBTOTALS)
+
+    message = str(raised.value)
+    assert (
+        f"{MISCOUNTED_SUBTOTALS} 1 does: a release that writes another such row,"
+        " gives one a key, or leaves a key empty"
+    ) in message
+    assert "past those counted" not in message
+
+
+def test_more_subtotals_than_the_source_counts_fail_the_build_naming_one() -> None:
+    # The first past those counted, by every cell of it the table declares, as
+    # its key's are empty, so it is found among many rows
+    rows = [*SUBTOTAL_ROWS, *AREAS, (None, "Fixture Vale", "40", "45", "[note 2]")]
+
+    with pytest.raises(CleanError) as raised:
+        _subtotalled(rows=rows, count=SUBTOTALS)
+
+    assert (
+        f"{MISCOUNTED_SUBTOTALS} 3 do: a release that writes another such row,"
+        " gives one a key, or leaves a key empty; the first past those counted has"
+        " Area code: empty; Area name: Fixture Vale; Notes: [note 2]"
+    ) in str(raised.value)
+
+
+def test_a_key_column_the_header_lacks_leaves_the_subtotals_for_the_cleaning() -> None:
+    # Which refuses it, as it does any declared column missing
+    raw = _wide(rows=[*AREAS, *SUBTOTAL_ROWS]).drop("Area code")
+    assert WIDE is not None
+
+    read = keyless_subtotals(table=WIDE, raw=raw, count=SUBTOTALS, period_columns=True)
+
+    assert_frame_equal(read.collect(), raw.collect())

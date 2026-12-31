@@ -25,6 +25,7 @@ from tests.clean.homes import (
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
     AFTER_SPREADSHEET,
+    AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
     HOMES_UNIT,
@@ -33,6 +34,7 @@ from tests.core.declarations import (
     MARKED_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
@@ -47,6 +49,14 @@ if TYPE_CHECKING:
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
+# The homes' years, each headed with their unit, with no space before it, or
+# none, as a release may head them
+UNIT_YEARS = tuple(
+    Column(header=header, cells=year.cells)
+    for header, year in zip(
+        (f"2015 ({HOMES_UNIT})", f"2016({HOMES_UNIT}) [r]", "2017"), YEARS, strict=True
+    )
+)
 BUILT = pl.DataFrame(
     {
         "site": ["Fixtureland Museum", "Fixture-on-Sea Gallery", "Fixtureland Museum"],
@@ -81,6 +91,18 @@ HOMES = pl.DataFrame(
         "period": pl.Int64,
         "value": pl.Int64,
     },
+)
+
+# Rows of the homes' subtotals with no code, as many as SUBTOTALS_SPREADSHEET
+# counts, one leading the first two areas and one the third, each one's cells
+# by column, a figure, a marker or nothing
+SUBTOTAL_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
+    (None, None),
+    ("Synthetic towns", "Synthetic villages"),
+    (1200, None),
+    (1250, "[c]"),
+    (1955, "[z]"),
+    (None, "[note 2]"),
 )
 
 # Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
@@ -324,12 +346,7 @@ def test_a_period_whose_header_gives_its_unit_is_built_without_it(
 ) -> None:
     # So its years are cast as declared, as a release that writes the unit, or
     # not, builds as the one before it, whether or not the source says it
-    units = (f"2015 ({HOMES_UNIT})", f"2016({HOMES_UNIT}) [r]", "2017")
-    years = tuple(
-        Column(header=header, cells=year.cells)
-        for header, year in zip(units, YEARS, strict=True)
-    )
-    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+    data = homes(form=form, columns=(CODES, NAMES, *UNIT_YEARS, NOTES))
 
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
 
@@ -420,6 +437,27 @@ def test_the_columns_after_the_periods_are_left_out_where_its_source_says(
     data = homes(form=form, columns=(CODES, NAMES, *YEARS, *AFTER_YEARS, NOTES))
     declared = Declaration.model_validate(tomllib.loads(AFTER_SPREADSHEET))
 
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The percentage change's header gives (%) after it, which would fail as
+    # another unit than the source says were it read as a period, as it is
+    # where the source says no columns follow the years; left out first, the
+    # years, each headed in the unit or none, build as they would alone
+    data = homes(form=form, columns=(CODES, NAMES, *UNIT_YEARS, *AFTER_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(AFTER_UNIT_SPREADSHEET))
+    percentage = AFTER_YEARS[-1].header
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert f"the table's header has a period {percentage} in %, where" in str(
+        raised.value
+    )
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
 
 
@@ -620,6 +658,29 @@ def test_a_source_that_counts_no_rows_with_no_key_reads_every_row_as_before(
 
     assert built.height == BUILT.height + KEYLESS
     assert built["site"].null_count() == KEYLESS
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As MHCLG's live table 122 leads its districts of each kind with their
+    # sum: each row with no code passed over, as many as the source counts,
+    # whatever it carries, so only the areas are read as a row for each period
+    led = tuple(
+        Column(
+            header=column.header,
+            cells=(first, *column.cells[:2], second, *column.cells[2:]),
+        )
+        for column, (first, second) in zip(COLUMNS, SUBTOTAL_CELLS, strict=True)
+    )
+    declared = Declaration.model_validate(tomllib.loads(SUBTOTALS_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, HOMES)
 
 
 @pytest.mark.parametrize("form", FORMATS)

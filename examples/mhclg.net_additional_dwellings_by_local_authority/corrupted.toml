@@ -1,0 +1,48 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less its four subtotals
+
+# The build
+
+[[variants]]
+name = "an_area_s_code_left_empty"
+key = "all"
+# The last district's code left empty, so a fifth row has no key, which
+# params.keyless_subtotals does not count, named by its cells
+build_error = "params.keyless_subtotals is 4, the rows of the table that have an empty cell in their key, each a subtotal of others, and 5 do: a release that writes another such row, gives one a key, or leaves a key empty; the first past those counted has Geography type: Non-metropolitan district; DCLG code: D9902; Former ONS code: 99DB; Current ONS code: empty; Authority data: Synthetic district merged 2023"
+
+[[variants]]
+name = "a_subtotal_given_a_code"
+key = "all"
+# The unitary authorities' subtotal given a code of its own, as a release
+# that coded it would, so the declaration is told
+build_error = "params.keyless_subtotals is 4, the rows of the table that have an empty cell in their key, each a subtotal of others, and 3 do: a release that writes another such row, gives one a key, or leaves a key empty"
+
+[[variants]]
+name = "a_kind_of_area_added"
+key = "all"
+# A combined authority, a kind of area the table has not had
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "a_recoded_district_given_its_old_code_again"
+key = "all"
+# The city's row since its recoding given the code of its row before, so the
+# two are one key
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_figure_in_thousands"
+key = "all"
+# Each figure in thousands of dwellings
+caught_by = [{ validator = "maximum", column_name = "value" }]

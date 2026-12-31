@@ -213,6 +213,15 @@ UNIT_SPREADSHEET = WIDE_SPREADSHEET.replace(
 # The unit the ONS heads each year of its foreign direct investment tables
 # with, as 2016 (£ million)
 POUNDS_MILLION = "£ million"
+# The same table, its areas of each kind led by a row of their subtotal,
+# which names no area, so has no code, as MHCLG's live table 122 leads its
+# districts of each kind, and how many of them its source counts
+SUBTOTALS = 2
+SUBTOTALS_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f"period_columns = true\nkeyless_subtotals = {SUBTOTALS}\n",
+    1,
+)
 # How each column after the same table's years starts, the change in the
 # latest year and its percentage, as tests.clean.homes lays them out before
 # its notes, each renamed by a release as the year moves on; and the table
@@ -220,6 +229,14 @@ POUNDS_MILLION = "£ million"
 AFTER = "Change; Percentage change"
 AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
     "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
+)
+# The same table, its source saying the unit its figures are in too, which
+# each year's header may give in round brackets, as the percentage change's
+# header gives its own, (%), after the years
+AFTER_UNIT_SPREADSHEET = AFTER_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
+    1,
 )
 
 # The visits, each figure written as text with a comma between its

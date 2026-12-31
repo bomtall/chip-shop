@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.clean.sheet_periods import period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
@@ -15,6 +16,7 @@ from fryer.core.sheet_layout import (
     FIGURE_COMMAS,
     HEADER,
     KEYLESS_ROWS,
+    KEYLESS_SUBTOTALS,
     MARKED_REVISED,
     PERIOD,
     REVISION_MARKS,
@@ -113,7 +115,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seventy_six_workbooks_a_govuk_page_attaches() -> None:
+def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -185,6 +187,7 @@ def test_the_seventy_six_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
         "mhclg.people_sleeping_rough_by_local_authority",
         "mhclg.planning_quality_county_decisions",
@@ -397,6 +400,7 @@ FAKE_NAMED = {
     ),
     "mhclg.households_on_housing_registers_by_region": ("region", "country"),
     "mhclg.long_term_vacant_dwellings_by_local_authority": ("area_name",),
+    "mhclg.net_additional_dwellings_by_local_authority": ("area_name",),
     "mhclg.people_sleeping_rough_by_local_authority": ("local_authority", "region"),
     "mhclg.vacant_dwellings_by_local_authority": ("area_name",),
 }
@@ -418,7 +422,7 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f, 16.2i, 16.2j, 16.2k and 16.1k take up
+# 16.2f, 16.2i, 16.2j, 16.2k, 16.2l and 16.1k take up
 WIDE = [
     asset
     for asset in WORKBOOKS
@@ -535,6 +539,81 @@ def test_the_port_freight_fixtures_rows_with_no_port_are_passed_over(
     assert read[port].null_count() == source.params[KEYLESS_ROWS]
     assert built.height == read.height - read[port].null_count()
     assert built["port"].null_count() == 0
+
+
+# MHCLG's net additional dwellings, whose fixture leads its districts of each
+# kind with a row of their subtotal, which has no code, and gives two
+# districts each on two rows of one name and kind, before and after their
+# recoding, as the real sheet does
+NET_ADDITIONS = "mhclg.net_additional_dwellings_by_local_authority"
+RECODED = ("geography_type", "area_name")
+RECODED_DISTRICTS = 2
+
+
+def test_the_net_additions_fixtures_subtotals_are_passed_over_and_summed_again(
+    tmp_path: Path,
+) -> None:
+    # As many as its source counts, each the sum of the districts of its kind,
+    # which a reader sums again from the rows built
+    source = declared_source(asset=NET_ADDITIONS)
+    table = declared_table(asset=NET_ADDITIONS)
+    names = table.source_names()
+    kinds = table.columns["geography_type"].map
+    assert kinds is not None
+    read = read_sheet_table(
+        path=served(raw=fixtures(asset=NET_ADDITIONS)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect()
+    subtotals = read.filter(pl.col(names["area_code"]).is_null())
+    built = every_key(asset=NET_ADDITIONS)
+    sums = {
+        (kind, period): value
+        for kind, period, value in built.group_by("geography_type", PERIOD)
+        .agg(pl.col(VALUE).sum())
+        .iter_rows()
+    }
+    periods = [name for name in read.columns if name not in names.values()]
+
+    assert subtotals.height == source.params[KEYLESS_SUBTOTALS]
+    assert built["area_code"].null_count() == 0
+    for row in subtotals.iter_rows(named=True):
+        kind = kinds[row[names["geography_type"]]]
+        for header in periods:
+            period = period_of(text=header, holder=NET_ADDITIONS)
+            assert float(row[header]) == pytest.approx(sums[kind, period]), header
+
+
+def test_the_net_additions_fixtures_recoded_districts_are_each_their_own_key() -> None:
+    # Each of the two on a row of its old code, with figures to a year, and one
+    # of its new code, with figures after it, each built under its own code
+    built = every_key(asset=NET_ADDITIONS)
+    held = built.filter(pl.col(VALUE).is_not_null())
+    spans = held.group_by(*RECODED, "area_code").agg(
+        first=pl.col(PERIOD).min(), last=pl.col(PERIOD).max()
+    )
+    recoded = spans.filter(pl.struct(*RECODED).is_duplicated())
+
+    assert recoded.select(RECODED).n_unique() == RECODED_DISTRICTS
+    for _, codes in recoded.group_by(*RECODED):
+        old, new = codes.sort("first").iter_rows(named=True)
+        assert old["last"] < new["first"]
+
+
+# Where the net additions' codes of no GSS code put 99: the department's own
+# after its letter, as A9901, and those before the GSS codes first, as 99AA,
+# where no real one has it
+NET_ADDITIONS_CODES = {"dclg_code": 1, "former_area_code": 0}
+
+
+@pytest.mark.parametrize(("column", "at"), NET_ADDITIONS_CODES.items())
+def test_no_other_code_of_the_net_additions_fixture_is_real(
+    column: str, at: int
+) -> None:
+    # Each empty for England, the counties and the like, and fake where given
+    codes = every_key(asset=NET_ADDITIONS)[column].drop_nulls()
+
+    assert not codes.is_empty()
+    assert all(each[at : at + len(FAKE_CODE)] == FAKE_CODE for each in codes)
 
 
 @pytest.mark.parametrize(("asset", "codes"), CODED.items())
@@ -822,7 +901,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_forty_four_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -865,6 +944,7 @@ def test_the_forty_four_wide_tables_a_govuk_page_attaches() -> None:
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
         "mhclg.people_sleeping_rough_by_local_authority",
         "mhclg.vacant_dwellings_by_local_authority",

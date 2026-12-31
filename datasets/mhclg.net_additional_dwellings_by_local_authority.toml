@@ -1,0 +1,104 @@
+name = "mhclg.net_additional_dwellings_by_local_authority"
+description = "The net additional dwellings in each local authority district of England each financial year since 2001-02, the change in its dwelling stock, new homes built, conversions, changes of use and other gains less demolitions, with England, its counties and metropolitan counties, and the districts since merged into unitary authorities for the years before, from the Ministry of Housing, Communities and Local Government's live tables on net supply of housing, its table 122, calibrated to the censuses of 2011 and 2021 to 2020-21 and provisional for the latest year; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures rest on local authorities' returns and on the Office for National Statistics's censuses of 2011 and 2021."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-net-supply-of-housing"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-net-supply-of-housing"
+
+# The workbook's sheet LT_122 holds the table under its title and three lines
+# of notes, a row an area and a column a financial year, which each release
+# adds one to, so a release that adds a line moves the header and fails the
+# build, to be declared again. Each kind of district is led by a row of its
+# subtotal, four in all, Unitary Authorities, London Boroughs, Metropolitan
+# Districts and Non-metropolitan Districts, which names no area, so has no
+# code: they are passed over and counted, so a release that writes another,
+# gives one a code, or leaves an area's code empty fails the build. Each is
+# the sum of the districts of its kind, as in every year of the sheet of
+# 2026-12-28 to within a billionth of a dwelling, so a reader sums it again
+# from the rows kept, by their geography_type
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_122"
+filename_suffix = ".ods"
+sheet = "LT_122"
+header = "A5"
+period_columns = true
+keyless_subtotals = 4
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The components of the
+# net supply, live table 120, are mhclg.net_housing_supply_by_component; the
+# sheet LT122_b, the same figures by combined authority, and the page's other
+# tables are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and year. An area
+# recoded is two rows of one name and kind, each with its own code, as
+# Barnsley and Sheffield are, E08000016 and E08000019 to 2024-25 and E08000038
+# and E08000039 since, each [x] in the other's years, so each is its own key
+header_row = true
+primary_key = ["area_code", "period"]
+
+# A kind of district, a county, a metropolitan county or England, kept in
+# lower case, so a kind added fails the build
+[table.columns.geography_type]
+dtype = "str"
+source_name = "Geography type"
+map = { "Country" = "country", "Unitary authority" = "unitary authority", "London borough" = "london borough", "Metropolitan district" = "metropolitan district", "Metropolitan county" = "metropolitan county", "Non-metropolitan district" = "non-metropolitan district", "County" = "county" }
+
+# The department's own code of a district, as F0114, kept as written, and
+# empty for England, the counties, the metropolitan counties and Barnsley's and
+# Sheffield's new rows; the Isles of Scilly's, Z0835, is on two rows, a
+# non-metropolitan district's to 2008-09 and a unitary authority's since
+[table.columns.dclg_code]
+dtype = "str"
+source_name = "DCLG code"
+
+# The district's code before the GSS codes, as 00HA, kept as written, and
+# empty for England, the counties, the metropolitan counties and the districts
+# formed or recoded since 2019
+[table.columns.former_area_code]
+dtype = "str"
+source_name = "Former ONS code"
+
+# The area's GSS code, as E06000022, a county's, a metropolitan county's, or
+# England's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Current ONS code"
+
+[table.columns.area_name]
+dtype = "str"
+source_name = "Authority data"
+
+# April to March, as each column is headed, 2001-02, its notes left out, as
+# 2024-25 [r] [note 18], revised, or 2004-05 [note 1], a year of which some
+# figures were imputed. Text, as no dtype reads a financial year
+[table.columns.period]
+dtype = "str"
+
+# Dwellings added, net, [x], the one marker of no figure the workbook's notes
+# give, for a year an area was not one, before it was formed or recoded, or
+# after it was merged into another or recoded. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written, as the years to 2020-21 are fractions, spread from the censuses.
+# Some are negative, where more were lost than gained, down to Doncaster's
+# -2,285.3 in 2003-04. England has had up to about 248,600 a year, in 2019-20,
+# so a file in thousands is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [100_000, 1_000_000] }
