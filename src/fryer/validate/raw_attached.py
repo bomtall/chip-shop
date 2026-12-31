@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.publications import file_fields
 from fryer.core.sheet_layout import layout_of
 from fryer.core.written_header import written_header
 from fryer.core.zip_members import members_of, positional_names
@@ -68,6 +69,20 @@ def _file(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidato
     return (
         RawNotHtml(),
         RawFieldCount(fields=len(table.source_names_in(key=key))),
+    )
+
+
+def _publication(
+    *, source: Source, key: Key, table: Table | None
+) -> tuple[RawValidator, ...]:
+    del source
+    if table is None:
+        return ()
+    # Read as http_file's is, a field for each declared column the key's file
+    # has, but for those the build adds from its key
+    return (
+        RawNotHtml(),
+        RawFieldCount(fields=len(file_fields(table=table, key=key))),
     )
 
 
@@ -152,4 +167,5 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     # The workbook a page attaches, read as http_spreadsheet's is
     FetchPattern.GOVUK_SPREADSHEET: _workbook,
     FetchPattern.UNQUOTED_HEADER_ZIP: _unquoted_header_zip,
+    FetchPattern.HTTP_PUBLICATIONS: _publication,
 }

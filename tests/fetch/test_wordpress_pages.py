@@ -1,15 +1,17 @@
 import json
+from datetime import UTC, datetime
 
 import pytest
 
 from fryer.core.declaration import PageListing
 from fryer.core.period import Step
+from fryer.core.wordpress_fields import lists_parents
 from fryer.fetch.errors import FetchError
 from fryer.fetch.wordpress_pages import (
     MOST_PAGES,
     children_asked,
     files_offered,
-    lists_parents,
+    named_files,
     pages_asked,
 )
 
@@ -269,6 +271,36 @@ def test_a_page_laid_out_otherwise_is_refused(page: object) -> None:
     )
 
 
+def test_a_page_is_read_with_when_it_was_published_where_the_answer_says() -> None:
+    dated = {**_page(NOVEMBER), "date_gmt": "2026-02-12T09:30:10"}
+    text = _answer(dated, _page(DECEMBER, link=f"{SITE}/sales-2025-26-december/"))
+
+    files = list(named_files(text=text, listing=LISTING, asked=PAGES))
+
+    assert [file.published for file in files] == [
+        datetime(2026, 2, 12, 9, 30, 10, tzinfo=UTC),
+        None,
+    ]
+
+
+@pytest.mark.parametrize(
+    "published",
+    ["12/02/2026 09:30", "2026-02-12T09:30:10+01:00", 1770888610],
+    ids=["not a time", "with a zone", "a number"],
+)
+def test_a_page_published_at_no_time_in_utc_is_refused(published: object) -> None:
+    # WordPress gives date_gmt in UTC with no zone, so anything else is a page
+    # laid out otherwise
+    text = _answer({**_page(NOVEMBER), "date_gmt": published})
+
+    with pytest.raises(FetchError) as raised:
+        _offered(text=text)
+
+    assert f"{PAGES} answered with a page whose date_gmt is not a time" in str(
+        raised.value
+    )
+
+
 def _quarters(*, url: str) -> PageListing:
     return PageListing(
         kind="wordpress_pages",
@@ -285,7 +317,7 @@ def _quarters(*, url: str) -> PageListing:
 QUARTERS = _quarters(url=f"{PAGES}&_fields=id")
 CHILDREN = (
     "https://www.example.org/wp-json/wp/v2/pages?parent=96,812"
-    "&_fields=link,content&per_page=100"
+    "&_fields=link,content,date_gmt&per_page=100"
 )
 
 
@@ -312,7 +344,8 @@ def test_the_parents_are_asked_for_as_any_pages_are() -> None:
 
 
 def test_the_children_of_every_parent_are_asked_for_at_once() -> None:
-    # Each with what the listing reads of it, in place of the parents' ids
+    # Each with what the listing reads of it, in place of the parents' ids,
+    # when it was published too, which tells a quarter's revisions apart
     text = json.dumps([{"id": 812}, {"id": 96}, {"id": 812}])
 
     assert children_asked(text=text, listing=QUARTERS) == CHILDREN

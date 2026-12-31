@@ -846,6 +846,83 @@ def test_a_listing_of_pages_needs_no_source_url(tmp_path: Path) -> None:
     assert declaration.keys.listing.start == "2025-11"
 
 
+# A column of the day each file was published as a revision of its month,
+# which a source of publications declares, and how its source names its fetch
+REVISED_ON = """
+[table.columns.revised_on]
+dtype = "date"
+source_name = "key_revised_on"
+"""
+
+
+# A listing of pages asked for some of their fields, with or without the day
+# each was published
+PARTLY = "pages?parent=7&_fields=link,content"
+DATED = f"{PARTLY},date_gmt"
+
+
+def _publications(*, text: str) -> str:
+    return text.replace('fetch = "http_file"', 'fetch = "http_publications"', 1)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["pages?parent=7", DATED, "pages?parent=7&_fields=id"],
+    ids=["every field", "its fields with its date", "its parents"],
+)
+def test_a_source_of_publications_loads_with_a_listing_of_pages(
+    tmp_path: Path, url: str
+) -> None:
+    # A listing of parents asks for their children's dates itself
+    pages = _pages(replace=("pages?parent=7", url))
+    text = _publications(text=pages) + REVISED_ON
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.fetch == "http_publications"
+    assert declaration.table is not None
+    assert declaration.table.columns["revised_on"].source_name == "key_revised_on"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _publications(text=MINIMAL) + REVISED_ON,
+            (
+                "keys: http_publications keys each revision by when the page"
+                " linking to it was published, so its keys are discovered by a"
+                " wordpress_pages listing"
+            ),
+        ),
+        (
+            _publications(text=_pages(replace=("pages?parent=7", PARTLY))) + REVISED_ON,
+            (
+                "keys.listing.url: http_publications keys each revision by when"
+                " the page linking to it was published, so the listing asks for"
+                " each page's date_gmt, which the url's _fields leaves out"
+            ),
+        ),
+        (
+            _publications(text=_pages()),
+            (
+                "table: http_publications keys each of a period's files apart, so"
+                " the table declares a column read from key_revised_on"
+            ),
+        ),
+    ],
+    ids=["keys of a range", "pages not asked when published", "no column revised"],
+)
+def test_a_source_of_publications_it_cannot_tell_apart_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     "name",
     [

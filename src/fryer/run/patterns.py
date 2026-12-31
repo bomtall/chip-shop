@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Protocol
 from fryer.clean.configured import build_configured
 from fryer.clean.configured_features import build_features
 from fryer.clean.configured_gho import build_gho
+from fryer.clean.configured_publications import build_publications
 from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.configured_time_series import build_time_series
 from fryer.clean.configured_ukhsa import build_ukhsa
@@ -137,5 +138,10 @@ PATTERNS: Mapping[FetchPattern, Pattern] = {
     # is checked as written and whose rows are read by position
     FetchPattern.UNQUOTED_HEADER_ZIP: Pattern(
         fetch=http_zip.fetch, probe=http_file.probe, build=build_unquoted_header
+    ),
+    # One file, fetched and asked after as for http_file, one publication of a
+    # period, read as http_file's is with what its key says of it
+    FetchPattern.HTTP_PUBLICATIONS: Pattern(
+        fetch=http_file.fetch, probe=http_file.probe, build=build_publications
     ),
 }
