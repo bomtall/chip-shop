@@ -1,0 +1,34 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods
+
+# The build
+
+[[variants]]
+name = "a_measure_added"
+key = "all"
+# Disabled passes per hundred disabled people, a measure the table has not had
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_figure_held_back_with_another_marker"
+key = "all"
+# [u], which the sheet does not say it writes, where [c], [x] and [z] are
+build_error = "conversion from `str` to `f64` failed in column 'value'"
+
+# The built key
+
+[[variants]]
+name = "every_pass_in_thousands"
+key = "all"
+# Each count of passes in thousands, rounded, the passes per hundred as they
+# were
+caught_by = [{ validator = "maximum", column_name = "value" }]

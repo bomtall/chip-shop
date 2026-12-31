@@ -1,0 +1,81 @@
+name = "dft.public_ev_charging_devices_per_100000_people_by_local_authority"
+description = "The number of publicly available electric vehicle charging devices, at all speeds, per 100,000 people, in each local authority of the United Kingdom at the start of each quarter since October 2019, with the United Kingdom, Great Britain, its countries, England's regions and its former metropolitan counties, each quarter's devices over the population of the latest mid-year estimate then used, from the Department for Transport's electric vehicle charging infrastructure statistics, official statistics in development, its table 2a of public EV charging devices; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are of the devices charge point operators report, collated by Zapmap, over the Office for National Statistics's population estimates."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own,
+# under a name with the quarter it counts to between its start and end, as
+# evci9001_2026-10_EV_charging_devices_UK.ods, so the file is found by its
+# name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/electric-vehicle-charging-infrastructure-statistics-data-tables-evci"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/electric-vehicle-charging-infrastructure-statistics-data-tables-evci"
+
+# The workbook's sheet 2a holds the table under its title and a line of notes,
+# a row an area and a column a quarter, which each release adds one to, so a
+# release that adds a note moves the header and fails the build, to be declared
+# again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "evci9001_"
+filename_suffix = "_EV_charging_devices_UK.ods"
+sheet = "2a"
+header = "A3"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer: the probe finds the new workbook by
+# its url, and the key is fetched and built again whole. The devices
+# themselves, on sheet 1a, are read by
+# dft.public_ev_charging_devices_by_local_authority; those of 50kW and over,
+# and each per 100,000 people, and by speed, location, rural or urban
+# classification and constituency, on the workbook's other sheets, are not
+# read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and quarter
+header_row = true
+primary_key = ["area_code", "period"]
+
+# The area's GSS code, its header's note 5 saying which population estimates
+# each quarter's rate rests on: a local authority's, as E06000047, or the
+# United Kingdom's, K02000001, Great Britain's, a country's, a region's or a
+# former metropolitan county's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Local authority / region code [Note 5]"
+
+# As written, an authority since merged into another saying so, as
+# Barrow-in-Furness (abolished April 2023)
+[table.columns.area_name]
+dtype = "str"
+source_name = "Local authority / region name"
+
+# The quarter's first day, at whose midnight the devices in operation were
+# counted, as note 1 says: each column headed by its month, as Oct-19, its
+# notes left out, as Jan-26 [Note 16], from which the rates rest on the
+# estimates of mid-2024, read as its first day, so a month spelt otherwise
+# fails the build
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "%b-%y"
+
+# Devices per 100,000 people, [x] for a quarter an authority was not one,
+# before it was formed or after it was merged into another, as in April 2021
+# and April 2023. Each is hashed to 15 significant digits, every digit a double
+# holds for certain, so it is kept as written. Hammersmith and Fulham has had
+# the most, up to about 1,444, in April and July 2025, so a file of the
+# devices themselves, or of devices per 1,000 people, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [500, 10_000] }

@@ -71,11 +71,23 @@ def _float(*, column: str) -> pl.Expr:
     )
 
 
+def read_date(*, text: pl.Expr, time_format: str) -> pl.Expr:
+    # Strict and exact, so text that is not wholly a date as the format writes
+    # one fails the build; its write back is checked apart
+    return text.str.to_date(format=time_format, strict=True, exact=True)
+
+
+def write_date(*, value: pl.Expr, time_format: str) -> pl.Expr:
+    # As its midnight, since polars writes no time of a date, so a format that
+    # gives a time writes 00:00
+    return value.cast(pl.Datetime("us")).dt.to_string(time_format)
+
+
 def _date(*, column: str, time_format: str) -> pl.Expr:
-    value = pl.col(column).str.to_date(format=time_format, strict=True, exact=True)
+    value = read_date(text=pl.col(column), time_format=time_format)
     # Written back at midnight, so a time in the text that is not midnight,
     # which a date has no room for, is refused rather than dropped
-    written = value.cast(pl.Datetime("us")).dt.to_string(time_format)
+    written = write_date(value=value, time_format=time_format)
     return _as_written(
         column=column, value=value, written=written, time_format=time_format
     )

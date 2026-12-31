@@ -28,10 +28,12 @@ period_columns = true
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
-# built again whole. The quarters since 2004, the other types of British
-# nationality and the refusals by reason, on the workbook's other sheets, are
-# not read, nor its other summary tables, whose years are followed by the year
-# ending in the latest quarter and the change in it, which a release renames
+# built again whole. The grants of other types of British nationality, on
+# sheet Cit_03, are read by
+# home_office.other_british_nationality_grants_by_year; the quarters since 2004
+# and the refusals by reason, on the workbook's other sheets, are not read, nor
+# its other summary tables, whose years are followed by the year ending in the
+# latest quarter and the change in it, which a release renames
 [keys]
 kind = "static"
 values = ["all"]

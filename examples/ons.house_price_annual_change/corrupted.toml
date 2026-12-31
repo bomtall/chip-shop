@@ -8,11 +8,12 @@
 # The build
 
 [[variants]]
-name = "a_month_written_as_a_date"
+name = "a_month_written_as_a_day_in_it"
 key = "all"
 # August 2023 written as an Excel date, as tables 3b and 5b write some of their
-# months, which no one time_format reads with the rest
-build_error = "conversion from `str` to `date` failed in column 'time_period'"
+# months, but of the month's fifteenth day, not its first, so of a day, not the
+# month it falls in
+build_error = "column Time period has a date 2023-08-15, which is not the first day of the period it falls in, Aug 2023"
 
 [[variants]]
 name = "the_sheets_numbered_otherwise"

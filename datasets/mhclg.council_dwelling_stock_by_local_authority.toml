@@ -1,0 +1,97 @@
+name = "mhclg.council_dwelling_stock_by_local_authority"
+description = "The number of dwellings each local authority of England owns, its council housing, at 31 March each year since 1979, at 1 April until 2018, each authority with the district of 2025 it lies in, its region and its country, from the Ministry of Housing, Communities and Local Government's live tables on dwelling stock, its table 116 by local authority; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are local authorities' returns."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-dwelling-stock-including-vacants"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-dwelling-stock-including-vacants"
+
+# The workbook's sheet Local_Authority_Data holds the table under its title and
+# two lines of notes, a row an authority and a column a year, which each year's
+# release adds one to, so a release that adds a note moves the header and fails
+# the build, to be declared again; laid out as live table 600's, which
+# mhclg.households_on_housing_registers_by_local_authority reads
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_116"
+filename_suffix = ".ods"
+sheet = "Local_Authority_Data"
+header = "A4"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The regions and England,
+# on the sheet Regional_Data, and the imputations listed on the sheet
+# Imputations, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each authority and year
+header_row = true
+primary_key = ["local_authority_code", "period"]
+
+# The authority whose stock it is, as note 3 says, by its code when it made its
+# return: one since merged into a unitary authority keeps its own row, and one
+# whose bounds changed a little takes its current code
+[table.columns.local_authority_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Local authority code"
+
+[table.columns.local_authority]
+dtype = "str"
+source_name = "Local authority"
+
+# The district of 2025 the authority lies in, by the ONS's names and codes of
+# that year, itself for one not merged since
+[table.columns.district_2025]
+dtype = "str"
+source_name = "LAD25NM"
+
+[table.columns.district_2025_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "LAD25CD"
+
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Region code"
+
+[table.columns.region]
+dtype = "str"
+source_name = "Region name"
+
+# England on every row
+[table.columns.country]
+dtype = "str"
+source_name = "Country"
+
+# The row's note, empty in every row now
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# The year at whose 31 March the dwellings are counted, at 1 April until 2018,
+# as note 4 says
+[table.columns.period]
+dtype = "i64"
+
+# Dwellings, [z] for a year an authority was not one, before it was formed or
+# after it was merged into another, and [x] where its figure is not available,
+# as the cover says; 0, or near it, once an authority has transferred its stock
+# away in a large scale transfer, as note 2 says. Birmingham's has been the
+# most, up to 137,980, in 1979, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]", "[z]"]
+bounds = { maximum = [50_000, 1_000_000] }

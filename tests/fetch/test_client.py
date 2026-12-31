@@ -1020,3 +1020,43 @@ def test_a_probe_answered_with_an_error_is_refused() -> None:
         _probe(routes=routes, hosts=(FILES,), obey_robots=False)
 
     assert f"{URL} answered 405" in str(raised.value)
+
+
+def _probe_if_present(*, routes: Routes) -> Probed | None:
+    with _client(routes=routes, sleep=sleeper()) as client:
+        return client.probe_if_present(
+            url=URL,
+            source=source(url=f"https://{FILES}/", hosts=(FILES,), obey_robots=False),
+        )
+
+
+def test_a_file_not_there_yet_is_none_to_a_probe_that_allows_it() -> None:
+    # Routes answer 404 for a place they do not hold
+    routes = Routes(replies={})
+
+    assert _probe_if_present(routes=routes) is None
+    assert [(seen.method, seen.at) for seen in routes.seen] == [("HEAD", URL)]
+
+
+def test_a_file_there_is_probed_as_a_probe_would() -> None:
+    said = Reply(status=200, headers={"content-type": CSV, "etag": '"v3"'})
+
+    probed = _probe_if_present(routes=Routes(replies={URL: [said]}))
+
+    assert probed == Probed(url=URL, etag='"v3"', last_modified=None, size=None)
+
+
+def test_an_error_but_not_found_is_refused_by_a_probe_that_allows_it() -> None:
+    # Forbidden is not a file still to come, so it is not read as one
+    routes = Routes(replies={URL: [Reply(status=403)]})
+
+    with pytest.raises(FetchError) as raised:
+        _probe_if_present(routes=routes)
+
+    assert f"{URL} answered 403" in str(raised.value)
+
+
+def test_a_fetch_reads_the_time_from_the_runs_clock() -> None:
+    sleep = sleeper()
+    with _client(routes=Routes(replies={}), sleep=sleep) as client:
+        assert client.clock is sleep.clock

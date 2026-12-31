@@ -26,10 +26,13 @@ period_columns = true
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
-# built again whole. The monthly speeds for England, and the speeds by
-# sub-national transport body, combined authority and road, on the workbook's
-# other sheets, and the page's other tables, of delays and of strategic roads,
-# are not read
+# built again whole. The speeds by sub-national transport body and by
+# combined authority, on sheets CGN0503b and CGN0503c, are read by
+# dft.local_a_road_speeds_by_transport_body and
+# dft.local_a_road_speeds_by_combined_authority; the monthly speeds for England
+# and those by road, on the workbook's other sheets, are not read, nor the
+# page's other tables, of delays and of strategic roads, but for CGN0404's
+# speeds by body and by road
 [keys]
 kind = "static"
 values = ["all"]

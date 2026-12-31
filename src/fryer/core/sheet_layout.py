@@ -58,6 +58,17 @@ KEYLESS_ROWS = "keyless_rows"
 # else ends them
 AFTER_PERIODS = "after_periods"
 STARTS_PARTED_BY = ";"
+# And, for a table whose figures are written as text, as people write them:
+# whether a comma parts the thousands of each figure, as 5,566, each column
+# the table declares a number outside its key read less them, so a table that
+# does not say so fails its cast where a comma appears, as before
+FIGURE_COMMAS = "figure_commas"
+# And, for a table of period columns, whether a period's cell may carry a
+# revision's mark after its figure, as 51,995 [r], which the owners decided on
+# 2026-12-31 is read as the figure, the mark kept, true or false, in a column
+# of this name the reader adds beside the value: one figure a row, so one flag
+REVISION_MARKS = "revision_marks"
+MARKED_REVISED = "marked_revised"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -173,14 +184,40 @@ def _first_row(*, source: Source, header: Cell) -> int:
 def period_columns_of(*, source: Source) -> bool:
     # False when not given, so a source that does not give it reads its table
     # as it is laid out, as every one did before
-    periods = source.params.get(PERIOD_COLUMNS, False)
-    if not isinstance(periods, bool):
-        msg = (
-            f"params.{PERIOD_COLUMNS} is true or false: whether each header cell"
-            " but the id columns the table declares is a period"
-        )
+    return _flag_of(
+        source=source,
+        name=PERIOD_COLUMNS,
+        says="whether each header cell but the id columns the table declares is a"
+        " period",
+    )
+
+
+def figure_commas_of(*, source: Source) -> bool:
+    # False when not given, so a figure is read as it is written, as before
+    return _flag_of(
+        source=source,
+        name=FIGURE_COMMAS,
+        says="whether a comma parts the thousands of each of the table's figures,"
+        " as 5,566",
+    )
+
+
+def revision_marks_of(*, source: Source) -> bool:
+    # False when not given, so a figure is read as it is written, as before
+    return _flag_of(
+        source=source,
+        name=REVISION_MARKS,
+        says="whether a period's cell may carry a revision's mark after its figure,"
+        " as 51,995 [r]",
+    )
+
+
+def _flag_of(*, source: Source, name: str, says: str) -> bool:
+    flag = source.params.get(name, False)
+    if not isinstance(flag, bool):
+        msg = f"params.{name} is true or false: {says}"
         raise LayoutError(msg)
-    return periods
+    return flag
 
 
 def period_cells_of(*, source: Source) -> str | None:

@@ -26,8 +26,10 @@ from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
     AFTER_SPREADSHEET,
     CAPITALS_SPREADSHEET,
+    COMMAS_SPREADSHEET,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    MARKED_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
     WIDE_SPREADSHEET,
@@ -82,6 +84,18 @@ HOMES = pl.DataFrame(
 # each carrying nothing, a count of 0 or none and no share
 NO_SITE: dict[str, Value] = {"B8": date(2024, 2, 1), "C8": 0, "B9": date(2024, 3, 1)}
 
+# The visits' counts and the homes' figures written as text, a comma between
+# their thousands, one of the homes marked revised, as GOV.UK's tables of
+# Defra's and DCMS's write some
+COMMAED: dict[str, Value] = {"C5": "1,200", "C7": "1,300"}
+TEXT_YEARS = (
+    Column(header=2015, cells=("1,200", "[x]", None)),
+    Column(header=2016, cells=("1,250 [r]", "..", "[c]")),
+    Column(header="2017", cells=("1,300", 655, "[z]")),
+)
+# Which of the homes' rows is marked so
+MARKED = [False, True, False, False, False, False, False, False]
+
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
 # Each site read to a code of its own, as a column a map reads is
@@ -97,7 +111,7 @@ TITLED: dict[str, Value] = {
 PRICES = (1200, 1250, "[x]", 1300)
 
 
-def _periods(*, header: str, cells: tuple[str, ...]) -> dict[str, Value]:
+def _periods(*, header: str, cells: tuple[Value, ...]) -> dict[str, Value]:
     rows: dict[str, Value] = {"A3": header, "B3": "Fixtureland"}
     for row, (period, price) in enumerate(zip(cells, PRICES, strict=True), start=4):
         rows[f"A{row}"] = period
@@ -413,6 +427,52 @@ def test_a_month_whose_cell_gives_notes_is_built_without_them(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_a_month_written_as_a_date_among_months_written_as_text_is_built_as_one(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the House Price Index's tables 3b and 5b write July and August 2025,
+    # each a date cell of the month's first day, read by the same time_format
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 1), date(2025, 8, 1), "Sep 2025 [r]"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
+    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_month_written_as_a_date_that_is_not_its_first_day_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # A day, which no month of a row a month names
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 15), "Aug 2025", "Sep 2025"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+        )
+
+    assert (
+        "column Time period has a date 2025-07-15, which is not the first day of"
+        " the period it falls in, Jul 2025"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_year_whose_cell_gives_notes_is_built_without_them(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -503,3 +563,65 @@ def test_a_source_that_counts_no_rows_with_no_key_reads_every_row_as_before(
 
     assert built.height == BUILT.height + KEYLESS
     assert built["site"].null_count() == KEYLESS
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_figures_written_with_commas_are_built_as_the_numbers_they_are(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says a comma parts their thousands
+    data = visits(form=form, cells={**CELLS, **COMMAED}, merged=())
+    declared = Declaration.model_validate(tomllib.loads(COMMAS_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), BUILT)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_revised_figures_are_built_beside_a_flag_of_their_mark(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # One flag a row, on the row of the period whose cell is marked
+    data = homes(form=form, columns=(CODES, NAMES, *TEXT_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(MARKED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        HOMES.with_columns(marked_revised=pl.Series(MARKED, dtype=pl.Boolean)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "data", "failed"),
+    [
+        pytest.param(
+            DECLARED,
+            visits(form=FORMATS[0], cells={**CELLS, **COMMAED}, merged=()),
+            "conversion from `str` to `i64` failed in column 'visits'",
+            id="commas",
+        ),
+        pytest.param(
+            WIDE,
+            homes(
+                form=FORMATS[0],
+                columns=(
+                    CODES,
+                    NAMES,
+                    YEARS[0],
+                    Column(header=2016, cells=("1250 [r]", "..", "[c]")),
+                    YEARS[2],
+                    NOTES,
+                ),
+            ),
+            "conversion from `str` to `i64` failed in column 'value'",
+            id="a mark",
+        ),
+    ],
+)
+def test_figures_written_as_text_fail_the_build_where_the_source_does_not_say(
+    tmp_path: Path, declared: Declaration, data: bytes, failed: str
+) -> None:
+    # As before, so a table that never writes them fails where one appears
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert failed in str(raised.value)

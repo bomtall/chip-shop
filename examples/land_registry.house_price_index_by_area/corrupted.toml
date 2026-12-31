@@ -1,0 +1,143 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "all"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_field_count" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "all"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_to_two_rows"
+key = "all"
+# The header and two whole rows, so only its size gives it away
+caught_by = [{ validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "all"
+# The last row stops after its tenth field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "all"
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_column_added_upstream"
+key = "all"
+# As a release that adds a column writes it, after the last, so every row has
+# one field more than is declared
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_column_under_another_name"
+key = "all"
+# AveragePrice headed Average_Price, so each row still has its 54 fields
+build_error = "AveragePrice not in the table, so cannot be renamed"
+
+[[variants]]
+name = "a_price_written_in_pounds_and_pence"
+key = "all"
+build_error = "conversion from `str` to `i64` failed in column 'average_price'"
+
+[[variants]]
+name = "a_month_written_as_iso"
+key = "all"
+# Synthetic Borough's July written 2026-07-01, not 01/07/2026
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
+[[variants]]
+name = "a_change_written_with_a_percent_sign"
+key = "all"
+build_error = "conversion from `str` to `f64` failed in column 'monthly_change'"
+
+# The built key
+
+[[variants]]
+name = "an_area_month_given_twice"
+key = "all"
+# Synthetic Borough's August given the month of its July
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "an_area_code_left_empty"
+key = "all"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "an_area_code_cut_short"
+key = "all"
+# A digit lost, so it is no GSS code
+caught_by = [{ validator = "text_format", column_name = "area_code" }]
+
+[[variants]]
+name = "a_month_missing"
+key = "all"
+# Every area's August left out
+caught_by = [{ validator = "no_date_gaps", column_name = "month" }]
+
+[[variants]]
+name = "a_price_below_nought"
+key = "all"
+caught_by = [
+    { validator = "value_range", column_name = "average_price" },
+    { validator = "minimum", column_name = "average_price" },
+]
+
+[[variants]]
+name = "every_average_price_in_thousands"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "average_price" },
+    { validator = "maximum", column_name = "average_price" },
+]
+
+[[variants]]
+name = "every_average_price_in_pence"
+key = "all"
+caught_by = [
+    { validator = "minimum", column_name = "average_price" },
+    { validator = "maximum", column_name = "average_price" },
+]
+
+[[variants]]
+name = "every_index_a_share_of_one"
+key = "all"
+# 100 written as 1, so the highest is near 1
+caught_by = [{ validator = "maximum", column_name = "price_index" }]
+
+[[variants]]
+name = "every_change_a_share_of_one"
+key = "all"
+# Each change over a month and over a year, 1.2 per cent written as 0.012
+caught_by = [
+    { validator = "maximum", column_name = "monthly_change" },
+    { validator = "maximum", column_name = "annual_change" },
+]
+
+[[variants]]
+name = "every_sale_in_thousands"
+key = "all"
+# Rounded to whole thousands, so the fewest are 0
+caught_by = [
+    { validator = "minimum", column_name = "sales_volume" },
+    { validator = "maximum", column_name = "sales_volume" },
+]

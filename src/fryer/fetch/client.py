@@ -106,6 +106,12 @@ class HttpClient:
             path.unlink(missing_ok=True)
             raise
 
+    @property
+    def clock(self) -> Clock:
+        # The run's, for a fetch that asks for a file named by the month it is
+        # asked in, so a test that freezes the run's clock freezes what it asks
+        return self._clock
+
     def probe(self, *, url: str, source: Source) -> Probed:
         # Paced, retried and kept to the declared hosts and robots.txt as a
         # download is, each redirect followed with HEAD too
@@ -115,22 +121,28 @@ class HttpClient:
             sleep=self._sleep,
         )
 
+    def probe_if_present(self, *, url: str, source: Source) -> Probed | None:
+        # As probe, for a file the source may not hold yet: None where it
+        # answers 404, and any other failure fails as a probe's does
+        return with_retries(
+            attempt=lambda: self._probe_if_present(url=url, source=source),
+            policy=self._policy,
+            sleep=self._sleep,
+        )
+
     def _probe(self, *, url: str, source: Source) -> Probed:
         with self._final(
             method=Method.HEAD, url=url, source=source, obey_robots=source.obey_robots
         ) as response:
-            if not response.is_success:
-                shown = recorded(url=str(response.url), asked=url)
-                msg = f"{shown} answered {response.status_code}"
-                raise FetchError(msg)
-            return Probed(
-                url=url,
-                etag=response.headers.get("etag"),
-                last_modified=headers.last_modified(
-                    value=response.headers.get("last-modified")
-                ),
-                size=headers.size(value=response.headers.get("content-length")),
-            )
+            return _probed(response=response, url=url)
+
+    def _probe_if_present(self, *, url: str, source: Source) -> Probed | None:
+        with self._final(
+            method=Method.HEAD, url=url, source=source, obey_robots=source.obey_robots
+        ) as response:
+            if response.status_code == httpx.codes.NOT_FOUND:
+                return None
+            return _probed(response=response, url=url)
 
     def _attempt(
         self,
@@ -253,6 +265,22 @@ class HttpClient:
             policy=self._policy,
             clock=self._clock,
         )
+
+
+def _probed(*, response: httpx.Response, url: str) -> Probed:
+    # What a HEAD of url said of its file, refused unless it was a 2xx
+    if not response.is_success:
+        shown = recorded(url=str(response.url), asked=url)
+        msg = f"{shown} answered {response.status_code}"
+        raise FetchError(msg)
+    return Probed(
+        url=url,
+        etag=response.headers.get("etag"),
+        last_modified=headers.last_modified(
+            value=response.headers.get("last-modified")
+        ),
+        size=headers.size(value=response.headers.get("content-length")),
+    )
 
 
 def _decoded(*, response: httpx.Response, url: str) -> Iterator[bytes]:

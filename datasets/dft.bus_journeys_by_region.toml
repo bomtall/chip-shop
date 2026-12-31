@@ -26,9 +26,12 @@ header = "A8"
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
-# url, and the key is fetched and built again whole. The journeys per head,
-# the concessionary journeys and the journeys by authority, on the workbook's
-# sheets BUS01b to BUS01h, and the page's other workbooks, are not read
+# url, and the key is fetched and built again whole. The journeys by
+# authority, all and on elderly and disabled passes, BUS01e and BUS01g, are
+# read by declarations of their own, as are the concessionary passes by
+# authority of the page's workbook bus08.ods, BUS08b; the journeys per head
+# and the concessionary journeys' other tables, on the workbook's sheets
+# BUS01b to BUS01h, and the page's other workbooks, are not read
 [keys]
 kind = "static"
 values = ["all"]

@@ -1,0 +1,80 @@
+name = "mhclg.affordable_homes_by_tenure_and_funding_stream"
+description = "The number of additional affordable homes completed in England each financial year since 1991-92, by tenure, social rent, London Affordable Rent, Affordable Rent, intermediate rent, shared ownership, other affordable home ownership and First Homes, unknown, and all of them, and within each tenure by the funding stream that provided it, as the Affordable Homes Programme 2021 to 2026, Section 106 agreements with no grant or part grant, Right to Buy receipts or other public funding, from the Ministry of Housing, Communities and Local Government's live tables on affordable housing supply, its table 1000C of completions by funding stream; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are from Homes England, the Greater London Authority, local authorities and delivery partners."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-affordable-housing-supply"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-affordable-housing-supply"
+
+# The workbook's sheet Live_Table_1000C holds the table under its title and two
+# lines of notes, a row a tenure's funding stream and a column a financial
+# year, which each year's release adds one to, so a release that adds a note
+# moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_1000"
+filename_suffix = ".ods"
+sheet = "Live_Table_1000C"
+header = "A4"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The completions by tenure
+# alone, on sheet Live_Table_1000, are read by
+# mhclg.affordable_homes_by_tenure; the starts, in all and by funding stream,
+# on the workbook's other sheets, and the page's tables by local authority, are
+# not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each tenure, funding stream and
+# year
+header_row = true
+primary_key = ["tenure", "funding_stream", "period"]
+
+# Kept in lower case, as mhclg.affordable_homes_by_tenure keeps it, so a tenure
+# added fails the build, to be declared
+[table.columns.tenure]
+dtype = "str"
+source_name = "Tenure"
+map = { "Social Rent" = "social rent", "London Affordable Rent" = "london affordable rent", "Affordable Rent" = "affordable rent", "Intermediate Rent" = "intermediate rent", "Shared Ownership" = "shared ownership", "Affordable Home Ownership" = "affordable home ownership", "First Homes" = "first homes", "Unknown Tenure" = "unknown tenure", "All affordable" = "all affordable" }
+
+# What provided the home, kept in lower case, so a stream added, as the Social
+# and Affordable Homes Programme 2026 to 2036 has been to the starts, fails the
+# build, to be declared: as the Affordable Homes Programme 2021 to 2026, other
+# grant and public funding, Right to Buy receipts, Section 106 agreements with
+# no grant or part grant, and other means, as note 11 says
+[table.columns.funding_stream]
+dtype = "str"
+source_name = "Funding stream"
+map = { "AHP 21-26" = "ahp 21-26", "Other Grant/Public Funding" = "other grant/public funding", "GLA Other" = "gla other", "HE Funded" = "he funded", "Local Authority other funding" = "local authority other funding", "Non-Registered Provider HE funded" = "non-registered provider he funded", "Private Registered Provider other funding" = "private registered provider other funding", "Non-registered provider Other funding" = "non-registered provider other funding", "Right to Buy recycled receipts" = "right to buy recycled receipts", "Affordable Homes Guarantees" = "affordable homes guarantees", "Private Finance Initiative" = "private finance initiative", "s106 nil grant" = "s106 nil grant", "s106 part grant (AHP 21-26)" = "s106 part grant (ahp 21-26)", "s106 part grant (Other)" = "s106 part grant (other)", "Other" = "other" }
+
+# The row's notes, as [note 4] [note 18] [note 24], empty for some
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# April to March, as each column is headed: 1991-92. Text, as no dtype reads a
+# financial year, as in mhclg.affordable_homes_by_tenure
+[table.columns.period]
+dtype = "str"
+
+# Homes completed, [z] for a year before a tenure was, as London Affordable
+# Rent before 2017-18, and 0 for a stream that provided none, as the Affordable
+# Homes Programme 2021 to 2026 before 2021-22. None is below 0, so a column of
+# changes with a fall among them is caught; the homes of every tenure from
+# other grant and public funding have been up to 74,530 a year, in 1995-96, all
+# of that year's, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[z]"]
+bounds = { minimum = [0, 1_000], maximum = [20_000, 1_000_000] }

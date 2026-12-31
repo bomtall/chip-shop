@@ -67,13 +67,16 @@ source_name = "Major Port"
 dtype = "str"
 
 # Thousands of units, as the sheet says, most written to three decimal places
-# and a few in full. Each is hashed to 15 significant digits, every digit a
-# double holds for certain, so it is kept as written. None is below 0, a port
-# that handles no units, as Boston, or a closed one, being 0, so a column of
-# changes with a fall among them is caught; the total has been up to about 6.9
-# million units a quarter, in 2016 Q3, so a file in units, or in millions, is
-# caught
+# and a few in full: z where none applies and LOW where a figure is below half
+# the smallest unit shown, as the sheet's shorthand says, though no cell writes
+# either now, as the owners settled on 2026-12-31. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written. None is below 0, a port that handles no units, as Boston, or a closed
+# one, being 0, so a column of changes with a fall among them is caught; the
+# total has been up to about 6.9 million units a quarter, in 2016 Q3, so a file
+# in units, or in millions, is caught
 [table.columns.value]
 dtype = "f64"
 digits = 15
+nulls = ["z", "LOW"]
 bounds = { minimum = [0, 100], maximum = [2_000, 100_000] }
