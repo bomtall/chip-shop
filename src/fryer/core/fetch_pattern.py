@@ -14,6 +14,7 @@ from fryer.core.sheet_layout import (
     REVISION_MARKS,
     VALUE,
     LayoutError,
+    after_periods_of,
     figure_commas_of,
     keyless_rows_of,
     layout_of,
@@ -324,6 +325,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_columns_of(source=source)
         period_cells_of(source=source)
         keyless_rows_of(source=source)
+        after_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)
     except LayoutError as error:

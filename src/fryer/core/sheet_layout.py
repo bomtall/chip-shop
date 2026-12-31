@@ -47,6 +47,17 @@ PERIOD_CELLS = "period_cells"
 # build of its own gives none, nor does a source of period columns, whose
 # rows are read as a row for each period
 KEYLESS_ROWS = "keyless_rows"
+# And, for a table of period columns whose last period is followed, with no
+# blank column between, by columns that are no period, as the change in the
+# latest year, which a release renames as the year moves on, how each of
+# those columns' header cells starts, each start parted from the next by a
+# semicolon, as Change in the latest year; Percentage change in the latest
+# year: every header cell but the id columns that starts so is left out, and
+# no other, so none is read as a period and, as no start fits a period, no
+# period is passed over. Read only where its periods are columns, as nothing
+# else ends them
+AFTER_PERIODS = "after_periods"
+STARTS_PARTED_BY = ";"
 # And, for a table whose figures are written as text, as people write them:
 # whether a comma parts the thousands of each figure, as 5,566, each column
 # the table declares a number outside its key read less them, so a table that
@@ -232,6 +243,35 @@ def keyless_rows_of(*, source: Source) -> int | None:
         )
         raise LayoutError(msg)
     return count
+
+
+def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
+    # None when not given, so every header cell but the id columns is a
+    # period, as before. Each start as one line, as a header cell is read, so
+    # a start is declared as the cell reads
+    text = _text_of(
+        source=source,
+        name=AFTER_PERIODS,
+        says="how each column after the periods starts, the starts parted by"
+        f" {STARTS_PARTED_BY}",
+    )
+    if text is None:
+        return None
+    starts = tuple(" ".join(start.split()) for start in text.split(STARTS_PARTED_BY))
+    if not all(starts):
+        msg = (
+            f"params.{AFTER_PERIODS} is how each column after the periods starts,"
+            f" the starts parted by {STARTS_PARTED_BY}, and none of them empty,"
+            f" which every header cell starts with: {text}"
+        )
+        raise LayoutError(msg)
+    if not period_columns_of(source=source):
+        msg = (
+            f"params.{AFTER_PERIODS} says where the periods of a table of period"
+            f" columns end, so is given only beside params.{PERIOD_COLUMNS} = true"
+        )
+        raise LayoutError(msg)
+    return starts
 
 
 def cell_at(*, reference: str) -> Cell:

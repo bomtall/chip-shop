@@ -202,6 +202,14 @@ dtype = "i64"
 dtype = "i64"
 nulls = ["[x]", "[c]", "[z]", ".."]
 """
+# How each column after the same table's years starts, the change in the
+# latest year and its percentage, as tests.clean.homes lays them out before
+# its notes, each renamed by a release as the year moves on; and the table
+# whose source says so
+AFTER = "Change; Percentage change"
+AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
+)
 
 # The visits, each figure written as text with a comma between its
 # thousands, as 1,200, where a figure is given so
