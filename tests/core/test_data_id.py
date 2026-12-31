@@ -88,6 +88,14 @@ def _sales(*, root: Path, text: str) -> str:
             'primary_key = ["id"]\nrepeats_keys = false\n',
         ),
         (
+            '[table.columns.price]\ndtype = "i64"\n',
+            '[table.columns.price]\ndtype = "i64"\nabsent_from = []\n',
+        ),
+        (
+            'kind = "event_date"\n',
+            'kind = "event_date"\ntime_format_in = {}\n',
+        ),
+        (
             'terms = "https://data.example.org/terms"\n',
             'terms = "https://data.example.org/terms"\nmax_shrink = 0.2\n',
         ),
@@ -125,6 +133,8 @@ def _sales(*, root: Path, text: str) -> str:
         "how far its raw file may shrink",
         "a default written out",
         "that its source repeats no key, written out",
+        "that no key's file lacks a column, written out",
+        "that no key's file writes a date otherwise, written out",
         "the order of fields",
         "how often it is fetched",
         "where its terms are",
@@ -180,6 +190,14 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
             'primary_key = ["id"]\n',
             'primary_key = ["id"]\nrepeats_keys = true\n',
         ),
+        (
+            '[table.columns.price]\ndtype = "i64"\n',
+            '[table.columns.price]\ndtype = "i64"\nabsent_from = ["2021"]\n',
+        ),
+        (
+            'kind = "event_date"\n',
+            'kind = "event_date"\ntime_format_in = { "2021" = "%d/%m/%Y" }\n',
+        ),
     ],
     ids=[
         "the url",
@@ -194,6 +212,8 @@ def test_what_cannot_change_a_key_keeps_the_config_hash(
         "the first key whose file has a column",
         "the last key whose file has a column",
         "that its source repeats keys",
+        "a key whose file lacks a column",
+        "how a key's file writes a date",
     ],
 )
 def test_what_can_change_a_key_changes_the_config_hash(
