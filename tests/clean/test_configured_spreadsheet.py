@@ -100,7 +100,7 @@ TITLED: dict[str, Value] = {
 PRICES = (1200, 1250, "[x]", 1300)
 
 
-def _periods(*, header: str, cells: tuple[str, ...]) -> dict[str, Value]:
+def _periods(*, header: str, cells: tuple[Value, ...]) -> dict[str, Value]:
     rows: dict[str, Value] = {"A3": header, "B3": "Fixtureland"}
     for row, (period, price) in enumerate(zip(cells, PRICES, strict=True), start=4):
         rows[f"A{row}"] = period
@@ -386,6 +386,52 @@ def test_a_month_whose_cell_gives_notes_is_built_without_them(
 
     months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
     assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_month_written_as_a_date_among_months_written_as_text_is_built_as_one(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the House Price Index's tables 3b and 5b write July and August 2025,
+    # each a date cell of the month's first day, read by the same time_format
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 1), date(2025, 8, 1), "Sep 2025 [r]"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
+    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_month_written_as_a_date_that_is_not_its_first_day_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # A day, which no month of a row a month names
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 15), "Aug 2025", "Sep 2025"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+        )
+
+    assert (
+        "column Time period has a date 2025-07-15, which is not the first day of"
+        " the period it falls in, Jul 2025"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)

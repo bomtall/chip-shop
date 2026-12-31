@@ -1,10 +1,9 @@
-import csv
-import io
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import DType
 from tests.examples.golden import (
+    as_written,
     build,
+    csv_rows,
     declared_table,
     every_key,
     fixtures,
@@ -23,25 +22,6 @@ FAKE_CODE = "ZZ"
 # The entity, the year and its code, then what the measures are divided by;
 # the measures follow, in alphabetical order
 LEADING = ["country", "year", "iso_code", "population", "gdp"]
-EMPTY = ""
-
-
-def _rows(*, path: Path) -> list[dict[str, str]]:
-    text = path.read_text(encoding="utf-8")
-    return list(csv.DictReader(io.StringIO(text, newline="")))
-
-
-def _read(*, text: str, dtype: DType) -> str | int | float | None:
-    # What a field is, written as the source writes it
-    if text == EMPTY:
-        return None
-    match dtype:
-        case DType.I64:
-            return int(text)
-        case DType.F64:
-            return float(text)
-        case _:
-            return text
 
 
 def test_the_fixture_has_no_real_rows() -> None:
@@ -71,11 +51,11 @@ def test_the_fixture_is_written_as_the_source_writes_it() -> None:
 def test_every_field_is_read_as_the_number_or_text_it_writes() -> None:
     # An empty field is null, and a float written with an exponent reads as
     # it would written in full
-    written = _rows(path=fixtures(asset=ASSET)[KEY])
+    written = csv_rows(path=fixtures(asset=ASSET)[KEY])
     built = every_key(asset=ASSET)
 
     for name, column in declared_table(asset=ASSET).columns.items():
-        expected = [_read(text=row[name], dtype=column.dtype) for row in written]
+        expected = [as_written(text=row[name], column=column) for row in written]
         assert built[name].to_list() == expected, name
 
 

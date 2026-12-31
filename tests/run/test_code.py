@@ -429,6 +429,29 @@ def test_a_govuk_attachment_is_hashed_by_its_own_fetch_and_the_file_reader() -> 
     )
 
 
+def test_the_newest_month_file_is_hashed_by_its_own_fetch_and_the_file_reader() -> None:
+    graph = load_graph(directory=DATASETS)
+    index = "land_registry.house_price_index_by_area"
+
+    hashes = code_hashes(
+        graph=graph, code=_code(source=SRC), assets=[f"raw.{index}", index, SALES]
+    )
+
+    # Found by asking after each month's file, then fetched as one file is
+    fetch = reached_code(root=SRC, entries=("fryer.fetch.newest_month_file",))
+    assert hashes.fetches[f"raw.{index}"] == fetch.code_hash
+    assert {
+        "fryer.fetch.client",
+        "fryer.fetch.named_file",
+        "fryer.core.period",
+    } <= set(fetch.modules)
+    # Read as any file of text is, so the pattern gave no build a new data id
+    assert hashes.tables[index].code_hash == hashes.tables[SALES].code_hash
+    assert hashes.tables[index].code_hash == (
+        reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
+    )
+
+
 def test_every_config_driven_build_reaches_the_numbering_of_repeated_keys() -> None:
     # So a change to how rows that repeat a key are numbered gives each such
     # table a new data id, whatever its pattern
@@ -445,6 +468,7 @@ def test_a_new_pattern_is_reached_by_no_build() -> None:
         "fryer.fetch.govuk_attachment",
         "fryer.fetch.ons_dataset",
         "fryer.fetch.govuk_spreadsheet",
+        "fryer.fetch.newest_month_file",
     }
     for build in (
         build_configured,
@@ -674,6 +698,7 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.sheet_cells",
         "fryer.clean.sheet_periods",
         "fryer.clean.unread_cells",
+        "fryer.core.days",
         "fryer.core.sheet_layout",
         "fryer.core.workbook",
     }
