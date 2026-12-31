@@ -12,10 +12,12 @@ from fryer.core.sheet_layout import (
     SheetLayout,
     cell_at,
     column_letters,
+    keyless_rows_of,
     layout_of,
     period_cells_of,
     period_columns_of,
 )
+from tests.core.declarations import KEYLESS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -274,3 +276,36 @@ def test_a_column_of_periods_named_by_no_text_is_refused(
         "params.period_cells is text: the name of the column the table declares"
         in str(raised.value)
     )
+
+
+def test_a_source_counts_the_rows_with_no_key_that_carry_nothing() -> None:
+    counted = _source(params={"sheet": "1", "header": "A3", "keyless_rows": KEYLESS})
+    uncounted = _source(params={"sheet": "1", "header": "A3"})
+
+    assert keyless_rows_of(source=counted) == KEYLESS
+    # Every row read, as before, when the source counts none
+    assert keyless_rows_of(source=uncounted) is None
+
+
+@pytest.mark.parametrize(
+    "count",
+    [
+        pytest.param(0, id="none"),
+        pytest.param(-1, id="fewer than none"),
+        pytest.param("2", id="text"),
+        pytest.param(2.0, id="a float"),
+        pytest.param(True, id="a flag"),
+    ],
+)
+def test_a_count_of_rows_with_no_key_that_is_no_whole_number_is_refused(
+    *, count: str | float | bool
+) -> None:
+    source = _source(params={"sheet": "1", "header": "A3", "keyless_rows": count})
+
+    with pytest.raises(LayoutError) as raised:
+        keyless_rows_of(source=source)
+
+    assert (
+        "params.keyless_rows is how many rows of the table have an empty cell in"
+        " their key and carry nothing, each passed over: a whole number, from 1"
+    ) in str(raised.value)

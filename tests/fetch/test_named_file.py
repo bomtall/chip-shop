@@ -7,6 +7,7 @@ from pydantic import Field
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
+from tests.core.declarations import KEYLESS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -110,15 +111,16 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.period_columns, params.title, params.footer and"
-        " params.period_cells, which may be left out"
+        "and no others but params.period_columns, params.title, params.footer,"
+        " params.period_cells and params.keyless_rows, which may be left out"
     ) in message
     assert "whether its periods are columns, true or false" in message
 
 
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
-    # Its sheet's title, the line below its rows and its column of periods,
-    # which the build reads and the fetch does not
+    # Its sheet's title, the line below its rows, its column of periods and
+    # its rows with no key that carry nothing, which the build reads and the
+    # fetch does not
     params = {
         **PARAMS,
         "sheet": "1",
@@ -126,6 +128,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "title": "Synthetic prices",
         "footer": "Source: ",
         "period_cells": "month",
+        "keyless_rows": KEYLESS,
     }
 
     wanted = wanted_of(
@@ -133,7 +136,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     )
 
     assert (wanted.title, wanted.footer) == ("Synthetic prices", "Source: ")
-    assert wanted.period_cells == "month"
+    assert (wanted.period_cells, wanted.keyless_rows) == ("month", KEYLESS)
 
 
 def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
@@ -181,8 +184,8 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.period_columns, params.title, params.footer and"
-            " params.period_cells, which may be left out: ",
+            " params.period_columns, params.title, params.footer,"
+            " params.period_cells and params.keyless_rows, which may be left out: ",
             id="a file's table",
         ),
     ],

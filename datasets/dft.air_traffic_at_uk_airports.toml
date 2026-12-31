@@ -1,0 +1,80 @@
+name = "dft.air_traffic_at_uk_airports"
+description = "Air traffic at the United Kingdom's airports each year since 1950, the Channel Islands' left out and, from 1990, the Isle of Man's: the air transport movements, each aircraft's landing or take-off, the terminal passengers, arriving or departing, both in thousands, and the freight set down and picked up, in thousands of tonnes, from the Department for Transport's aviation statistics, its table AVI0101, of the Civil Aviation Authority's data; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are of data the Civil Aviation Authority collects."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end,
+# which avi0102.ods and the page's other tables do not have
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/aviation-statistics-data-tables-avi"
+
+# The workbook's sheet AVI0101 holds the table under its title and six lines of
+# notes, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "avi0101"
+filename_suffix = ".ods"
+sheet = "AVI0101"
+header = "A8"
+# Some years' cells give notes after the year, each in square brackets, [r]
+# where the year's figures are revised since the last release, or a note's
+# number, as 1990 [Note 3] and 1994 [r] [Note 4]; each year is read less its
+# notes, so a release that marks a year revised builds as the one before it
+period_cells = "year"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The page's other 18
+# tables, AVI0102 to AVI0505, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header
+header_row = true
+primary_key = ["year"]
+
+# From 1950, which the series has always started in, to 2025, so a year
+# mistyped, or one whose cell runs a note's number into it, as 19903, is
+# caught
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+bounds = { minimum = [1950, 1950], maximum = [2025, 2100] }
+
+# In thousands, written as whole numbers to 1989 and to three decimal places
+# from 1990, when the figures start to come from the Civil Aviation
+# Authority's data of its full reporting airports alone. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written
+
+# Up to about 2,350 thousand movements a year, in 2007, so a file in single
+# movements, or in millions, is caught
+[table.columns.air_transport_movements_thousand]
+dtype = "f64"
+source_name = "Air transport movements: aircraft landings and take-offs (thousands)"
+digits = 15
+bounds = { maximum = [500, 10_000] }
+
+# Up to about 299,200 thousand passengers a year, in 2025, so a file in single
+# passengers, or in millions, is caught
+[table.columns.terminal_passengers_thousand]
+dtype = "f64"
+source_name = "Terminal passengers: arrivals and departures (thousands)"
+digits = 15
+bounds = { maximum = [50_000, 1_000_000] }
+
+# Mail and passengers' luggage left out. Up to about 2,660 thousand tonnes a
+# year, in 2025, so a file in tonnes, or in millions of tonnes, is caught
+[table.columns.freight_thousand_tonnes]
+dtype = "f64"
+source_name = "Freight handled: set down and picked up [Note 2] (thousand tonnes)"
+digits = 15
+bounds = { maximum = [500, 10_000] }

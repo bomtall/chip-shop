@@ -1,0 +1,38 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes or as a whole file, and judged as a
+# run judges a new download of the key: by the raw validators against the
+# fixture readers see now, then built, then by the validators the declaration
+# attaches. It is caught by exactly the checks it lists, or refused by the
+# build with the text given
+
+# The defects an ODS workbook shows its own way are shown once, on
+# dft.bus_journeys_by_region; these are this table's own
+
+# The build
+
+[[variants]]
+name = "a_note_left_open_after_a_year"
+key = "all"
+# 1994 [r [Note 4], its revision mark not closed, so no part of the year is
+# left out unseen
+build_error = "column Year has a period 1994 [r [Note 4] whose square brackets are not notes after it"
+
+# The built key
+
+[[variants]]
+name = "a_year_given_again_unmarked"
+key = "all"
+# 1994's row pasted below the table as 1994, which its notes left out make one
+# year with 1994 [r] [Note 4]
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_figure_in_units"
+key = "all"
+# Each figure in single movements, passengers and tonnes, though the header
+# says thousands
+caught_by = [
+    { validator = "maximum", column_name = "air_transport_movements_thousand" },
+    { validator = "maximum", column_name = "terminal_passengers_thousand" },
+    { validator = "maximum", column_name = "freight_thousand_tonnes" },
+]

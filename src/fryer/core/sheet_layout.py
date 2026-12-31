@@ -39,6 +39,14 @@ FOOTER = "footer"
 # square brackets after it, as Aug 2026 [r], as a period's header cell is, and
 # with a month's name, in capitals or in full, as JAN or June, as %b writes it
 PERIOD_CELLS = "period_cells"
+# And, for a table that holds rows whose key has an empty cell and that carry
+# nothing, each figure empty or 0, as rows a source writes for flows it has no
+# port for, how many it holds, each passed over, so a release that writes one
+# more, or fills one in, fails the build. Read by the config-driven build
+# alone, of the sheet's own rows, so a source of no table or of one with a
+# build of its own gives none, nor does a source of period columns, whose
+# rows are read as a row for each period
+KEYLESS_ROWS = "keyless_rows"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -171,6 +179,22 @@ def period_cells_of(*, source: Source) -> str | None:
         name=PERIOD_CELLS,
         says="the name of the column the table declares",
     )
+
+
+def keyless_rows_of(*, source: Source) -> int | None:
+    # None when not given, so every row is read, as before
+    if KEYLESS_ROWS not in source.params:
+        return None
+    count = source.params[KEYLESS_ROWS]
+    # True is no number, though Python takes it for 1
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        msg = (
+            f"params.{KEYLESS_ROWS} is how many rows of the table have an empty"
+            " cell in their key and carry nothing, each passed over: a whole"
+            " number, from 1"
+        )
+        raise LayoutError(msg)
+    return count
 
 
 def cell_at(*, reference: str) -> Cell:
