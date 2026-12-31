@@ -22,6 +22,8 @@ from fryer.core.declaration import (
 from fryer.core.load import DeclarationError, load_declaration
 from fryer.core.period import Step
 from tests.core.declarations import (
+    AFTER,
+    AFTER_SPREADSHEET,
     ARTICLE_PAGES,
     CAPITALS_SPREADSHEET,
     DATASETS,
@@ -1784,6 +1786,56 @@ def test_revision_marks_need_their_flag_declared_beside_the_value(
         " a period's cell marks its figure revised, so the table declares it, a"
         " bool read by its own name alone"
     ) in _problems(path=path)
+
+
+def test_a_table_that_says_how_the_columns_after_its_periods_start_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=AFTER_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["after_periods"] == AFTER
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.after_periods says where the periods of a table"
+            " of period columns end, so is given only beside params.period_columns"
+            " = true",
+            id="periods not columns",
+        ),
+        pytest.param(
+            f'after_periods = "{AFTER}"\n',
+            'after_periods = ["Change", "Percentage change"]\n',
+            "source.params.after_periods.str: Input should be a valid string",
+            id="a list, which no param is",
+        ),
+        pytest.param(
+            f'after_periods = "{AFTER}"\n',
+            'after_periods = "Change;"\n',
+            "source.params: params.after_periods is how each column after the"
+            " periods starts, the starts parted by ;, and none of them empty",
+            id="an empty start",
+        ),
+    ],
+)
+def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in AFTER_SPREADSHEET
+    text = AFTER_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
 
 
 NO_SHEET = 'sheet = "Table_1"\n'

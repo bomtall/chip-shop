@@ -34,9 +34,10 @@ keyless_subtotals = 4
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
-# url, and the key is fetched and built again whole. The sheet LT122_b, the
-# same figures by combined authority, and the page's other tables, as of the
-# components of the net supply, are not read
+# url, and the key is fetched and built again whole. The components of the
+# net supply, live table 120, are mhclg.net_housing_supply_by_component; the
+# sheet LT122_b, the same figures by combined authority, and the page's other
+# tables are not read
 [keys]
 kind = "static"
 values = ["all"]

@@ -1,0 +1,42 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "the_change_renamed"
+key = "all"
+# Difference 2024-25 to 2025-26 [r] [p], which no longer starts as declared,
+# so would be read as a period
+build_error = "params.after_periods says how each column after the table's periods starts, Change, and no header cell starts so"
+
+[[variants]]
+name = "a_column_after_the_change_before_the_notes"
+key = "all"
+# Difference since 2021-22, after the change, so neither read as a period nor
+# passed over
+build_error = "the table's header has Difference since 2021-22 after Change 2024-25 to 2025-26 [r] [p], the first column after its periods, and it starts as none of params.after_periods says a column after them does"
+
+# The built key
+
+[[variants]]
+name = "a_column_of_differences_before_the_change"
+key = "all"
+# Difference 2023-24 to 2024-25, before the change, read as a period, as the
+# years are text, so only its falls, below 0, are caught
+caught_by = [{ validator = "minimum", column_name = "value" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of dwellings, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]
