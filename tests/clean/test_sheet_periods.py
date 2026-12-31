@@ -1,4 +1,5 @@
 import tomllib
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -17,7 +18,11 @@ from tests.clean.homes import (
     long_rows,
     read_homes,
 )
-from tests.core.declarations import POUNDS_MILLION, WIDE_SPREADSHEET
+from tests.core.declarations import (
+    MARKED_SPREADSHEET,
+    POUNDS_MILLION,
+    WIDE_SPREADSHEET,
+)
 from tests.core.workbooks import FORMATS
 
 if TYPE_CHECKING:
@@ -26,6 +31,37 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Table
     from fryer.core.workbook import WorkbookFormat
+
+
+@dataclass(frozen=True, kw_only=True)
+class Headed:
+    # A period's header cell, the period it names, and whether it gives the
+    # revision's mark
+    header: str
+    period: str
+    marked: bool
+
+
+# The mark alone, among other notes, after a line break or a unit, or after
+# no space; and notes that are not the mark, in capitals, with a space in it,
+# or another
+HEADED = (
+    Headed(header="2015 [r]", period="2015", marked=True),
+    Headed(header="2016\n[p] [r] [Note 5]", period="2016", marked=True),
+    Headed(header="2017 (£ million)[r]", period="2017", marked=True),
+    Headed(header="2018 [R]", period="2018", marked=False),
+    Headed(header="2019 [r ]", period="2019", marked=False),
+    Headed(header="2020 [p]", period="2020", marked=False),
+    Headed(header="2021", period="2021", marked=False),
+)
+# Each a column of the homes' periods, one cell a figure, one a marker and one
+# empty
+HEADED_COLUMNS = (
+    CODES,
+    NAMES,
+    *(Column(header=each.header, cells=(1, "[x]", None)) for each in HEADED),
+    NOTES,
+)
 
 
 def _table(*, text: str) -> Table:
@@ -42,10 +78,12 @@ def _rows(
     table: Table,
     unit: str | None,
 ) -> list[dict[str, str | None]]:
+    # As a source that says its figures carry no revision's mark
     return long_rows(
         table=table,
         raw=read_homes(tmp_path=tmp_path, form=form, columns=columns),
         unit=unit,
+        marks=False,
     )
 
 
@@ -166,6 +204,47 @@ def test_a_period_is_named_less_its_footnote_where_the_source_says_no_unit(
         "2020",
         "2021",
         "2025",
+    ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_the_revision_mark_marks_each_of_its_rows(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source says its figures may carry the mark, so every figure
+    # of the period is marked, a marker's row too, as text for clean_table to
+    # cast; every other note is left out, as before
+    rows = long_rows(
+        table=_table(text=MARKED_SPREADSHEET),
+        raw=read_homes(tmp_path=tmp_path, form=form, columns=HEADED_COLUMNS),
+        unit=None,
+        marks=True,
+    )
+
+    assert len(rows) == 2 * len(HEADED)
+    assert all(list(row) == [*ROWS[0], "marked_revised"] for row in rows)
+    assert {(row["period"], row["marked_revised"]) for row in rows} == {
+        (each.period, str(each.marked).lower()) for each in HEADED
+    }
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_the_mark_is_read_as_before_without_marks(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the source does not say its figures may carry it, its mark is a
+    # note left out, as every other is, and the rows are as before
+    rows = _rows(
+        tmp_path=tmp_path,
+        form=form,
+        columns=HEADED_COLUMNS,
+        table=_table(text=WIDE_SPREADSHEET),
+        unit=None,
+    )
+
+    assert all(list(row) == list(ROWS[0]) for row in rows)
+    assert list(dict.fromkeys(row["period"] for row in rows)) == [
+        each.period for each in HEADED
     ]
 
 

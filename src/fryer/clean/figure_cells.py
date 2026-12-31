@@ -2,10 +2,10 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from fryer.clean.cast import BOOLEANS, DIGITS, NON_ZERO
+from fryer.clean.cast import DIGITS, NON_ZERO
 from fryer.clean.error import CleanError
 from fryer.clean.figures import figures_of, headers_of
-from fryer.clean.sheet_periods import NOTE_CLOSES, NOTE_OPENS
+from fryer.clean.sheet_periods import NOTE_CLOSES, NOTE_OPENS, REVISED, WRITTEN
 from fryer.core.frozen import FrozenModel
 from fryer.core.sheet_layout import MARKED_REVISED, PERIOD, VALUE
 
@@ -21,10 +21,7 @@ THOUSANDS = 3
 MINUS = "-"
 POINT = "."
 # A revision's mark, after its figure and one space, as 51,995 [r]
-REVISED = "[r]"
 MARK = f" {REVISED}"
-# How the reader writes a flag, as clean_table casts one
-WRITTEN = {flag: text for text, flag in BOOLEANS.items()}
 
 
 class Figure(FrozenModel):
@@ -51,12 +48,14 @@ def figure_cells(
     give a number the source did not write. Where marks is true, the table
     is of period columns, one figure a row, and the value's cell may carry
     the revision's mark after its figure, as 51,995 [r], which is read as the
-    figure, the reader adding a column beside it, true where the cell was
-    marked and false elsewhere; a cell whose square brackets are not that
-    mark once, after one space, as another mark or an empty one, fails the
-    build, as one with any mark does where marks is false. A text the column
-    declares a null is left for clean_table to make null, marked or not, and
-    any other text, as a figure with a letter in it, for its cast to refuse.
+    figure, and the flag period_rows gives beside it, true where the period's
+    header cell gives the mark, is made true where the cell does too, so it
+    is false only where neither is marked; a cell whose square brackets are
+    not that mark once, after one space, as another mark or an empty one,
+    fails the build, as one with any mark does where marks is false. A text
+    the column declares a null is left for clean_table to make null, marked
+    or not, and any other text, as a figure with a letter in it, for its cast
+    to refuse.
     """
     present = raw.collect_schema().names()
     figures = figures_of(table=table)
@@ -101,8 +100,13 @@ def _read(
     replaced = [_replaced(header=header, texts=figures, alias=header)]
     if not marks:
         return replaced
-    flags = {text: WRITTEN[cell.marked] for text, cell in cells.items()}
-    return [*replaced, _replaced(header=header, texts=flags, alias=MARKED_REVISED)]
+    # True where the cell is marked, and elsewhere as period_rows read its
+    # period's header cell
+    revised = {text: WRITTEN[True] for text, cell in cells.items() if cell.marked}
+    flag = pl.col(header).replace_strict(
+        revised, default=pl.col(MARKED_REVISED), return_dtype=pl.String
+    )
+    return [*replaced, flag.alias(MARKED_REVISED)]
 
 
 def _place(*, raw: pl.LazyFrame, header: str, text: str) -> str:

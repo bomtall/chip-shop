@@ -120,6 +120,10 @@ TEXT_YEARS = (
 )
 # Which of the homes' rows is marked so
 MARKED = [False, True, False, False, False, False, False, False]
+# The homes' last year headed as revised, and which rows are marked once it
+# is: each of that year's too, its marker's among them
+HEADED_YEARS = (*TEXT_YEARS[:2], Column(header="2017 [r]", cells=TEXT_YEARS[2].cells))
+HEADED_MARKED = [False, True, True, False, False, True, False, True]
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
@@ -706,6 +710,32 @@ def test_a_wide_tables_revised_figures_are_built_beside_a_flag_of_their_mark(
         _built(tmp_path=tmp_path, data=data, declared=declared),
         HOMES.with_columns(marked_revised=pl.Series(MARKED, dtype=pl.Boolean)),
     )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_period_headed_revised_is_built_with_each_figure_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As its header says the period is revised, beside the figure whose own
+    # cell says it is
+    data = homes(form=form, columns=(CODES, NAMES, *HEADED_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(MARKED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        HOMES.with_columns(marked_revised=pl.Series(HEADED_MARKED, dtype=pl.Boolean)),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_headed_revised_is_built_as_before_where_its_source_says_no_marks(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its mark a note left out, as every other is, and no flag added
+    years = (*YEARS[:2], Column(header="2017 [r]", cells=YEARS[2].cells))
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
 
 
 @pytest.mark.parametrize(

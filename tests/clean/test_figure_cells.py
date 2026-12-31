@@ -19,8 +19,11 @@ if TYPE_CHECKING:
 SITE = "Fixtureland, North Museum"
 VISITS = "Visits [note 1]"
 SHARE = "Share of total"
-# The homes once read as a row a period, each value as a test says
+# The homes once read as a row a period, each value as a test says, beside
+# whether its period's header cell gives the revision's mark, as period_rows
+# writes it: none but where a test says
 AREA = {"Area code": "E99000001", "Area name": "Fixtureland", "Notes": None}
+UNMARKED_HEADERS = ("false", "false")
 # What the refusal of each says
 COMMAS = "its commas do not each part the thousands of its figure"
 MARKS = "its square brackets are not the revision's mark, [r], once after"
@@ -47,14 +50,15 @@ def _visits(
     )
 
 
-def _homes(*, values: Sequence[str]) -> pl.LazyFrame:
+def _homes(*, values: Sequence[str], headed: Sequence[str]) -> pl.LazyFrame:
     return pl.LazyFrame(
         {
             **{name: [text] * len(values) for name, text in AREA.items()},
             "period": [str(2015 + at) for at in range(len(values))],
             "value": list(values),
+            "marked_revised": list(headed),
         },
-        schema=dict.fromkeys((*AREA, "period", "value"), pl.String),
+        schema=dict.fromkeys((*AREA, "period", "value", "marked_revised"), pl.String),
     )
 
 
@@ -69,10 +73,12 @@ def _commas(
     ).collect()
 
 
-def _marked(*, values: Sequence[str], commas: bool) -> pl.DataFrame:
+def _marked(
+    *, values: Sequence[str], commas: bool, headed: Sequence[str]
+) -> pl.DataFrame:
     return figure_cells(
         table=_table(text=MARKED_SPREADSHEET),
-        raw=_homes(values=values),
+        raw=_homes(values=values, headed=headed),
         commas=commas,
         marks=True,
     ).collect()
@@ -174,7 +180,7 @@ def test_a_figure_marked_revised_is_read_as_the_figure_beside_its_flag(
     # One flag a row, beside the value, for clean_table to cast, true where
     # the cell carried the mark; a null the value declares is left for
     # clean_table to make null, its flag kept
-    built = _marked(values=["1,300", written], commas=True)
+    built = _marked(values=["1,300", written], commas=True, headed=UNMARKED_HEADERS)
 
     assert built["value"].to_list() == ["1300", read]
     assert built["marked_revised"].to_list() == ["false", str(marked).lower()]
@@ -184,10 +190,34 @@ def test_a_figure_marked_revised_is_read_as_the_figure_beside_its_flag(
 def test_a_mark_is_read_apart_from_commas_not_declared() -> None:
     # Whose cast refuses the figure's comma, as a table that never writes one
     # fails where one appears
-    built = _marked(values=["51,995 [r]", "1200 [r]"], commas=False)
+    built = _marked(
+        values=["51,995 [r]", "1200 [r]"], commas=False, headed=UNMARKED_HEADERS
+    )
 
     assert built["value"].to_list() == ["51,995", "1200"]
     assert built["marked_revised"].to_list() == ["true", "true"]
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        pytest.param("51,995 [r]", "51995", id="revised"),
+        pytest.param("1,200", "1200", id="unmarked"),
+        pytest.param("[x]", "[x]", id="a null"),
+    ],
+)
+def test_a_figure_of_a_period_whose_header_is_marked_stays_marked(
+    written: str, read: str
+) -> None:
+    # Marked by its period's header, as period_rows read it, whether or not
+    # its own cell is marked too; the flag of a period whose header is not
+    # marked is its cell's
+    built = _marked(
+        values=["1,300", written, "655"], commas=True, headed=["false", "true", "false"]
+    )
+
+    assert built["value"].to_list() == ["1300", read, "655"]
+    assert built["marked_revised"].to_list() == ["false", "true", "false"]
 
 
 @pytest.mark.parametrize(
@@ -209,7 +239,7 @@ def test_square_brackets_that_are_not_the_mark_after_a_figure_fail_the_build(
     written: str,
 ) -> None:
     with pytest.raises(CleanError) as raised:
-        _marked(values=["1,300", written], commas=True)
+        _marked(values=["1,300", written], commas=True, headed=UNMARKED_HEADERS)
 
     # Named by its period too, by which its cell is found on the sheet
     assert f"column value has {written} in period 2016: {MARKS}" in str(raised.value)
