@@ -79,8 +79,9 @@ def test_the_rows_come_row_by_row_and_each_rows_periods_left_to_right(
     # Whichever engine collects them, on however many threads: the in-memory
     # engine unpivots a period at a time, and the streaming engine a morsel of
     # rows at a time, so more areas than a machine has threads, each morsel
-    # several rows, as a real table's are
-    codes = tuple(f"E99{number:06}" for number in range(1, MANY_AREAS + 1))
+    # several rows, as a real table's are. Numbered downward, so the sheet's
+    # order is not its keys' sorted order
+    codes = tuple(f"E99{number:06}" for number in range(MANY_AREAS, 0, -1))
     years = ("2015", "2016", "2017")
     columns = (
         Column(header=CODES.header, cells=codes),

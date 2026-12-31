@@ -59,10 +59,11 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
     periods = _periods(heading=heading, ids=ids, unit=unit)
     _refuse_no_value(raw=raw, headers=list(periods))
     places = {header: place for place, header in enumerate(periods)}
-    # Sorted, as the order of an unpivot's rows is not its documented one, a
-    # period at a time, but turns on the engine and its threads: so a number
-    # of repeated keys, and the first cell a refusal names, are each the
-    # sheet's own whatever the machine
+    # Sorted, as polars leaves the order of an unpivot's rows unspecified:
+    # its in-memory engine gives a period at a time, and its streaming
+    # engine, the default, a morsel of rows at a time, so the order turns on
+    # the threads. So a number of repeated keys, and the first cell a
+    # refusal names, are each the sheet's own whatever the machine
     return (
         raw.with_row_index(name=_ROW)
         .unpivot(
