@@ -3,20 +3,13 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.error import CleanError
+from fryer.clean.figures import figures_of, headers_of
 from fryer.clean.sheet_cells import number_text
-from fryer.core.declaration import DType
 from fryer.core.sheet_layout import KEYLESS_ROWS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
-
     from fryer.core.declaration import Table
 
-# The dtypes of a figure, which a row that carries nothing holds none of but
-# 0. Said here, not taken from fryer.core.vocabulary's NUMBER_DTYPES, as that
-# module is kept out of every build, so a validator's word changes no build's
-# code hash, and reading it here would bring it into every spreadsheet's
-FIGURES = frozenset({DType.I64, DType.F64})
 # A figure of zero, as the reader writes a number
 ZERO = number_text(value=0)
 
@@ -39,16 +32,8 @@ def keyless_rows(*, table: Table, raw: pl.LazyFrame, count: int) -> pl.LazyFrame
         # A key column the header lacks, which clean_table refuses, as it does
         # any declared column missing
         return raw
-    keys = _headers(read=read, names=table.primary_key, present=present)
-    figures = _headers(
-        read=read,
-        names=(
-            name
-            for name, column in table.columns.items()
-            if column.dtype in FIGURES and name not in table.primary_key
-        ),
-        present=present,
-    )
+    keys = headers_of(table=table, names=table.primary_key, present=present)
+    figures = headers_of(table=table, names=figures_of(table=table), present=present)
     unkeyed = pl.any_horizontal(pl.col(header).is_null() for header in keys)
     # Seeded, so a table of no figures has rows that carry nothing
     empty = pl.all_horizontal(
@@ -82,11 +67,3 @@ def _past_those_counted(*, rows: pl.LazyFrame, count: int) -> str:
         for header, text in past.row(0, named=True).items()
     )
     return f"; the first past those counted has {fields}"
-
-
-def _headers(
-    *, read: Mapping[str, tuple[str, ...]], names: Iterable[str], present: Sequence[str]
-) -> list[str]:
-    # The header each of these columns is read from, by whichever of its
-    # names the source has
-    return [header for name in names for header in read[name] if header in present]

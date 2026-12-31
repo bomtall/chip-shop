@@ -5,6 +5,7 @@ from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
+    FIGURE_COMMAS,
     KEYLESS_ROWS,
     MARKED_REVISED,
     PERIOD,
@@ -79,6 +80,11 @@ class FetchPattern(StrEnum):
     HTTP_PUBLICATIONS = auto()
 
 
+# The params the config-driven build of a workbook's table alone reads: how
+# many of its rows have no key and carry nothing, and how its figures are
+# written as text
+BUILT_PARAMS = (KEYLESS_ROWS, FIGURE_COMMAS, REVISION_MARKS)
+
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
 FEATURE_PATTERNS = frozenset({FetchPattern.ARCGIS_PAGED})
@@ -113,9 +119,9 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     problems = _publication_problems(declaration=declaration)
     if source is None or problems:
         return problems
-    return _uncounted_problems(
+    return _unread_problems(declaration=declaration, source=source) or _fitted_problems(
         declaration=declaration, source=source
-    ) or _fitted_problems(declaration=declaration, source=source)
+    )
 
 
 def _fitted_problems(*, declaration: Declaration, source: Source) -> list[str]:
@@ -144,22 +150,24 @@ def _fitted_problems(*, declaration: Declaration, source: Source) -> list[str]:
     return _unquoted_header_problems(source=source, table=table) if unquoted else []
 
 
-def _uncounted_problems(*, declaration: Declaration, source: Source) -> list[str]:
+def _unread_problems(*, declaration: Declaration, source: Source) -> list[str]:
     # Only the config-driven build of a workbook's table passes over its rows
-    # with no key, so a count no build reads is refused, not left unread
+    # with no key and reads its figures written as text, so a param of either
+    # that no build reads is refused, whatever it gives, not left unread
     read = (
         declaration.table is not None
         and declaration.build is None
         and source.fetch in SPREADSHEET_PATTERNS
     )
-    if read or KEYLESS_ROWS not in source.params:
+    if read:
         return []
-    msg = (
-        f"source.params: params.{KEYLESS_ROWS} is read by the config-driven build"
-        " of a workbook's table alone, so a source of no table, of one with a"
-        " build of its own, or of no workbook, gives none"
-    )
-    return [msg]
+    return [
+        f"source.params: params.{name} is read by the config-driven build of a"
+        " workbook's table alone, so a source of no table, of one with a build of"
+        " its own, or of no workbook, gives none"
+        for name in BUILT_PARAMS
+        if name in source.params
+    ]
 
 
 def _publication_problems(*, declaration: Declaration) -> list[str]:

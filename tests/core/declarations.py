@@ -210,16 +210,18 @@ COMMAS_SPREADSHEET = SPREADSHEET.replace(
 )
 # The homes, each period's figure written as text with commas, as 1,250, and
 # a figure revised marked so after it, as 1,250 [r], which is kept in a flag
-# beside the value
-MARKED_SPREADSHEET = WIDE_SPREADSHEET.replace(
-    "period_columns = true\n",
-    "period_columns = true\nfigure_commas = true\nrevision_marks = true\n",
-    1,
-) + (
-    """
+# the table declares beside the value
+MARKED_FLAG = """
 [table.columns.marked_revised]
 dtype = "bool"
 """
+MARKED_SPREADSHEET = (
+    WIDE_SPREADSHEET.replace(
+        "period_columns = true\n",
+        "period_columns = true\nfigure_commas = true\nrevision_marks = true\n",
+        1,
+    )
+    + MARKED_FLAG
 )
 # A table of a row a month on a sheet named by its number, known by how its
 # title reads, as the ONS publishes many: each recent month's cell gives a

@@ -88,9 +88,9 @@ dtype = "str"
 # marks a month a site was not operating, though none does now, as each is 0;
 # two are fractions, April to June 2026's totals of all and of National
 # Museums Liverpool. Each is hashed to 15 significant digits, every digit a
-# double holds for certain, so it is kept as written. They have been up to about 14.2 million a quarter, all of them,
-# in July to September 2019, so a file in thousands is caught. Declared as the
-# visits by month are
+# double holds for certain, so it is kept as written. They have been up to
+# about 14.2 million a quarter, all of them, in July to September 2019, so a
+# file in thousands is caught. Declared as the visits by month are
 [table.columns.value]
 dtype = "f64"
 digits = 15

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -7,6 +8,8 @@ from pydantic import ValidationError
 
 from fryer.core.declaration import Source
 from fryer.core.sheet_layout import (
+    FIGURE_COMMAS,
+    REVISION_MARKS,
     Cell,
     LayoutError,
     SheetLayout,
@@ -22,7 +25,7 @@ from fryer.core.sheet_layout import (
 from tests.core.declarations import KEYLESS
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 FETCH = {
     "fetch": "http_spreadsheet",
@@ -210,43 +213,59 @@ def test_whether_periods_are_columns_is_a_flag(periods: str | int) -> None:
     assert "params.period_columns is true or false" in str(raised.value)
 
 
-# How a source says its figures are written, and what each param is for
-WRITTEN = {
-    "figure_commas": (
-        figure_commas_of,
-        "whether a comma parts the thousands of each of the table's figures",
-    ),
-    "revision_marks": (
-        revision_marks_of,
-        "whether a period's cell may carry a revision's mark after its figure",
-    ),
-}
+@dataclass(frozen=True, kw_only=True)
+class Written:
+    # A param by which a source says how its figures are written, what reads
+    # it, and what its refusal says it is for
+    param: str
+    read: Callable[..., bool]
+    says: str
 
 
-@pytest.mark.parametrize("param", list(WRITTEN))
+WRITTEN = [
+    pytest.param(
+        Written(
+            param=FIGURE_COMMAS,
+            read=figure_commas_of,
+            says="whether a comma parts the thousands of each of the table's figures",
+        ),
+        id="commas",
+    ),
+    pytest.param(
+        Written(
+            param=REVISION_MARKS,
+            read=revision_marks_of,
+            says="whether a period's cell may carry a revision's mark after its figure",
+        ),
+        id="marks",
+    ),
+]
+
+
+@pytest.mark.parametrize("written", WRITTEN)
 @pytest.mark.parametrize("flag", [False, True])
 def test_a_source_says_whether_its_figures_are_written_so(
-    param: str, *, flag: bool
+    written: Written, *, flag: bool
 ) -> None:
-    read, _ = WRITTEN[param]
-    given = _source(params={"sheet": "2", "header": "A6", param: flag})
+    given = _source(params={"sheet": "2", "header": "A6", written.param: flag})
     # Read as written, as before, when the source does not say
     not_given = _source(params={"sheet": "2", "header": "A6"})
 
-    assert read(source=given) is flag
-    assert read(source=not_given) is False
+    assert written.read(source=given) is flag
+    assert written.read(source=not_given) is False
 
 
-@pytest.mark.parametrize("param", list(WRITTEN))
+@pytest.mark.parametrize("written", WRITTEN)
 @pytest.mark.parametrize("flag", ["true", 1])
-def test_how_figures_are_written_is_a_flag(param: str, flag: str | int) -> None:
-    read, says = WRITTEN[param]
-    source = _source(params={"sheet": "2", "header": "A6", param: flag})
+def test_how_figures_are_written_is_a_flag(written: Written, flag: str | int) -> None:
+    source = _source(params={"sheet": "2", "header": "A6", written.param: flag})
 
     with pytest.raises(LayoutError) as raised:
-        read(source=source)
+        written.read(source=source)
 
-    assert f"params.{param} is true or false: {says}" in str(raised.value)
+    assert f"params.{written.param} is true or false: {written.says}" in str(
+        raised.value
+    )
 
 
 def test_a_layout_gives_the_title_and_the_footer_its_source_names() -> None:

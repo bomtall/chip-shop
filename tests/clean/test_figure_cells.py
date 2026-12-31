@@ -22,8 +22,9 @@ SHARE = "Share of total"
 # The homes once read as a row a period, each value as a test says
 AREA = {"Area code": "E99000001", "Area name": "Fixtureland", "Notes": None}
 # What the refusal of each says
-COMMAS = "whose commas do not each part the thousands of its figure"
-MARKS = "whose square brackets are not the revision's mark, [r], once after"
+COMMAS = "its commas do not each part the thousands of its figure"
+MARKS = "its square brackets are not the revision's mark, [r], once after"
+UNMARKED = "it gives a mark in square brackets, which the table does not say"
 
 
 def _table(*, text: str) -> Table:
@@ -100,15 +101,14 @@ def test_each_figure_is_read_less_the_commas_parting_its_thousands(
     assert built[SHARE].to_list() == ["0.5", read]
 
 
-def test_a_column_of_the_key_or_of_text_is_read_as_written() -> None:
+def test_a_column_of_the_key_or_a_null_is_read_as_written() -> None:
     # A site's name with a comma in it is no figure
-    built = _commas(visits=["5,566", None], shares=["[x]", ".."])
+    built = _commas(visits=["5,566", "[x]", None], shares=["..", "0.5", None])
 
-    assert built["Site"].to_list() == [SITE, SITE]
-    assert built[VISITS].to_list() == ["5566", None]
-    # A null the column declares, and a marker it does not, for its cast to
-    # refuse, each left as written
-    assert built[SHARE].to_list() == ["[x]", ".."]
+    assert built["Site"].to_list() == [SITE] * 3
+    # A null each column declares, left for clean_table to make null
+    assert built[VISITS].to_list() == ["5566", "[x]", None]
+    assert built[SHARE].to_list() == ["..", "0.5", None]
 
 
 @pytest.mark.parametrize(
@@ -129,7 +129,6 @@ def test_a_column_of_the_key_or_of_text_is_read_as_written() -> None:
         pytest.param("1,72O", id="a letter for a digit"),
         pytest.param("5,566a", id="a letter after the figure"),
         pytest.param("+5,566", id="a plus"),
-        pytest.param("5,566 [r]", id="a mark not declared"),
     ],
 )
 def test_a_comma_that_does_not_part_thousands_fails_the_build(written: str) -> None:
@@ -137,14 +136,26 @@ def test_a_comma_that_does_not_part_thousands_fails_the_build(written: str) -> N
     with pytest.raises(CleanError) as raised:
         _commas(visits=["7", written], shares=[None, None])
 
-    assert f"column {VISITS} has {written}, {COMMAS}" in str(raised.value)
+    # Named by its column, as a table not of period columns is found so
+    assert f"column {VISITS} has {written}: {COMMAS}" in str(raised.value)
 
 
-def test_the_first_figure_refused_is_the_first_on_the_sheet() -> None:
+@pytest.mark.parametrize("written", ["5,566 [r]", "208 [r]", "[c]"])
+def test_a_mark_where_the_table_says_its_figures_carry_none_fails_the_build(
+    written: str,
+) -> None:
+    # As a mark, whether or not the figure has a comma to read
+    with pytest.raises(CleanError) as raised:
+        _commas(visits=["7", written], shares=[None, None])
+
+    assert f"column {VISITS} has {written}: {UNMARKED}" in str(raised.value)
+
+
+def test_the_first_figure_of_a_column_refused_is_its_first_on_the_sheet() -> None:
     with pytest.raises(CleanError) as raised:
         _commas(visits=["7", "55,66", "5,5660"], shares=[None, None, None])
 
-    assert "has 55,66," in str(raised.value)
+    assert "has 55,66:" in str(raised.value)
 
 
 @pytest.mark.parametrize(
@@ -200,4 +211,5 @@ def test_square_brackets_that_are_not_the_mark_after_a_figure_fail_the_build(
     with pytest.raises(CleanError) as raised:
         _marked(values=["1,300", written], commas=True)
 
-    assert f"column value has {written}, {MARKS}" in str(raised.value)
+    # Named by its period too, by which its cell is found on the sheet
+    assert f"column value has {written} in period 2016: {MARKS}" in str(raised.value)

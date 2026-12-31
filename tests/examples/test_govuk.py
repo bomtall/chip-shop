@@ -780,7 +780,8 @@ MUSEUM_VISITS = (
 )
 ACTIONS = "defra.agri_environment_area_by_action"
 # How the actions' fixture writes its largest figure, and the number it is
-LARGEST = ("1,004,592", 1_004_592)
+LARGEST_WRITTEN = "1,004,592"
+LARGEST = 1_004_592
 
 
 def test_quarterly_visits_are_declared_as_the_monthly_but_for_their_period() -> None:
@@ -826,8 +827,7 @@ def test_the_actions_fixture_writes_each_figure_as_text_as_its_sheet_does() -> N
     sheet = content.partition(
         f'table:name="{declared_source(asset=ACTIONS).params[SHEET]}"'
     )[2]
-    written, read = LARGEST
 
     assert 'office:value-type="float"' not in sheet
-    assert written in sheet
-    assert read in every_key(asset=ACTIONS)[VALUE].to_list()
+    assert LARGEST_WRITTEN in sheet
+    assert LARGEST in every_key(asset=ACTIONS)[VALUE].to_list()

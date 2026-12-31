@@ -17,19 +17,19 @@
 name = "another_mark_after_a_figure"
 key = "all"
 # 55,253 [p], a figure marked provisional, not revised
-build_error = "column value has 55,253 [p], whose square brackets are not the revision's mark, [r], once after its figure and a space"
+build_error = "column value has 55,253 [p] in period April - June 2026 (Q1): its square brackets are not the revision's mark, [r], once after its figure and a space"
 
 [[variants]]
 name = "an_empty_mark_after_a_figure"
 key = "all"
 # 61,995 [], its mark left empty
-build_error = "column value has 61,995 [], whose square brackets are not the revision's mark, [r], once after its figure and a space"
+build_error = "column value has 61,995 [] in period January - March 2026 (Q4): its square brackets are not the revision's mark, [r], once after its figure and a space"
 
 [[variants]]
 name = "a_comma_misplaced_in_a_marked_figure"
 key = "all"
 # 6,1995 [r], where 61,995 [r] was
-build_error = "column value has 6,1995 [r], whose commas do not each part the thousands of its figure"
+build_error = "column value has 6,1995 [r] in period January - March 2026 (Q4): its commas do not each part the thousands of its figure"
 
 # The built key
 
