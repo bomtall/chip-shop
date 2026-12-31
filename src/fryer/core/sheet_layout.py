@@ -51,10 +51,11 @@ KEYLESS_ROWS = "keyless_rows"
 # blank column between, by columns that are no period, as the change in the
 # latest year, which a release renames as the year moves on, how each of
 # those columns' header cells starts, each start parted from the next by a
-# semicolon, as Year ending; Change in the latest year: every header cell but
-# the id columns that starts so is left out, and no other, so none is read as
-# a period and no period is passed over. Read only where its periods are
-# columns, as nothing else ends them
+# semicolon, as Change in the latest year; Percentage change in the latest
+# year: every header cell but the id columns that starts so is left out, and
+# no other, so none is read as a period and, as no start fits a period, no
+# period is passed over. Read only where its periods are columns, as nothing
+# else ends them
 AFTER_PERIODS = "after_periods"
 STARTS_PARTED_BY = ";"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,

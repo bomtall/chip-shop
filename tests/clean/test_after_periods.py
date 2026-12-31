@@ -5,23 +5,20 @@ import pytest
 
 from fryer.clean.after_periods import after_periods
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_periods import period_rows
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import Declaration
-from fryer.core.sheet_layout import SheetLayout, after_periods_of
+from fryer.core.sheet_layout import after_periods_of
 from tests.clean.homes import (
     AFTER_YEARS,
     CHANGE,
     CODES,
-    HEADER,
     NAMES,
     NOTES,
     PERCENTAGE,
     ROWS,
-    SHEET,
     YEARS,
     Column,
-    homes,
+    long_rows,
+    read_homes,
 )
 from tests.core.declarations import AFTER, AFTER_SPREADSHEET
 from tests.core.workbooks import FORMATS
@@ -59,15 +56,10 @@ def _rows(
 ) -> list[dict[str, str | None]]:
     table = DECLARED.table
     assert table is not None
-    path = tmp_path / f"book.{form}"
-    path.write_bytes(homes(form=form, columns=columns))
-    layout = SheetLayout(
-        sheet=SHEET, title=None, header=HEADER, first_row=HEADER.row + 1, footer=None
+    read = read_homes(tmp_path=tmp_path, form=form, columns=columns)
+    return long_rows(
+        table=table, raw=after_periods(table=table, raw=read, starts=starts)
     )
-    read = after_periods(
-        table=table, raw=read_sheet_table(path=path, layout=layout), starts=starts
-    )
-    return period_rows(table=table, raw=read).collect().to_dicts()
 
 
 def test_the_starts_are_those_the_source_declares() -> None:

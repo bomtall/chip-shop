@@ -371,6 +371,9 @@ ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
 ]
 SUMMARIES = [asset for asset in ENDED if asset.startswith("home_office.")]
+# How a December release could head its latest calendar year, which a
+# summary table's starts must not leave out
+DECEMBER = "Year ending December 2026"
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [
@@ -766,8 +769,8 @@ def test_the_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
 def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
     tmp_path: Path, asset: str
 ) -> None:
-    # Each start a header cell's, so the example reads each column it leaves
-    # out, as the real sheet gives it
+    # So the example leaves out columns, as the real sheet gives them; a
+    # release need not give each start, as each quarter names its own month
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source)
     assert starts is not None
@@ -776,15 +779,15 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
         layout=layout_of(source=source),
     ).collect_schema()
 
-    for start in starts:
-        assert any(name.startswith(start) for name in header), start
+    assert any(name.startswith(starts) for name in header)
 
 
 def test_each_home_office_summary_table_ends_its_years_alike() -> None:
     # Each a calendar year, followed by the years ending in the latest
     # quarter and the change between them, a copy in each declaration, as a
     # declaration cannot leave its params to another; so a change to one is
-    # made to the others
+    # made to the others. No start fits a year ending in December, which is a
+    # calendar year, so one headed so is read as a period, not left out
     sources = [declared_source(asset=asset) for asset in SUMMARIES]
     tables = [declared_table(asset=asset) for asset in SUMMARIES]
 
@@ -794,6 +797,9 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
     ]
+    starts = after_periods_of(source=sources[0])
+    assert starts is not None
+    assert not any(DECEMBER.startswith(start) for start in starts)
     for source, table in zip(sources, tables, strict=True):
         assert source.params[AFTER_PERIODS] == sources[0].params[AFTER_PERIODS]
         assert table.columns[PERIOD] == tables[0].columns[PERIOD]

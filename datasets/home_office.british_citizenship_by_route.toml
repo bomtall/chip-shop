@@ -30,8 +30,10 @@ period_columns = true
 # between them and its percentage, which each quarter renames, and which
 # December's release, whose latest year is a calendar year, may give without
 # the years ending in it; each is left out, and a column after them that
-# starts otherwise fails the build
-after_periods = "Year ending; Change in the latest year; Percentage change in the latest year"
+# starts otherwise fails the build. Each quarter's month is named, March,
+# June and September, so a year ending in December, which would be a calendar
+# year, is read as a period, and fails as a year, rather than left out
+after_periods = "Year ending March; Year ending June; Year ending September; Change in the latest year; Percentage change in the latest year"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
