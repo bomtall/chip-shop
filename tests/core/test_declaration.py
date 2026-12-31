@@ -1902,6 +1902,19 @@ def test_a_key_named_needs_no_step_as_it_is_matched_as_written(
             id="a key column",
         ),
         pytest.param(
+            'dtype = "str"\nabsent_from',
+            'dtype = "geometry"\nabsent_from',
+            "so code cannot have a first_key, last_key or absent_from",
+            id="a shape",
+        ),
+        pytest.param(
+            'dtype = "str"\nabsent_from',
+            'dtype = "date"\nkind = "event_date"\nabsent_from',
+            "table.columns.code.kind: a column of kind event_date is never null,"
+            " so it cannot be absent from some keys",
+            id="a kind never null",
+        ),
+        pytest.param(
             'dtype = "date"\ntime_format_in',
             'dtype = "str"\ntime_format_in',
             "time_format_in says how a date or datetime is written, so dtype must"

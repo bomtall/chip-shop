@@ -703,9 +703,10 @@ def test_the_vte_fixture_holds_no_real_provider() -> None:
     built = every_key(asset=VTE)
 
     assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
-    # The ICB's name is null in the files of January 2025, which give none
-    for name in ("org_name", "icb_name", "region"):
-        assert all(FAKE_NAME in each for each in built[name].drop_nulls()), name
+    for name in ("org_name", "region"):
+        assert all(FAKE_NAME in each for each in built[name]), name
+    # Null in the files of January 2025, which give none
+    assert all(FAKE_NAME in each for each in built["icb_name"].drop_nulls())
 
 
 def test_each_vte_key_holds_the_months_of_its_quarter() -> None:
