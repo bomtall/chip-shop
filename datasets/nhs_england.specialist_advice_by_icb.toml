@@ -134,7 +134,10 @@ bounds = { minimum = [0, 100], maximum = [5000, 250000] }
 # the old file then reaches as far as the upload before did, about 100 days
 # before it, so it holds every month the key held and adds none. It fails at
 # the next upload, as the page uploads every file again each month at a new
-# url, the old ICB workbook among them
+# url, the old ICB workbook among them, but only while it does: an old file
+# left at its url would not be fetched again, nor judged but when a change
+# of code rebuilds it, so the series would stop gaining months with nothing
+# failing until then
 [[table.validators]]
 name = "freshness"
 params = { column = "activity_month", limit = "P120D" }
