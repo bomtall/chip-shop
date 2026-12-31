@@ -5,11 +5,13 @@ from fryer.core.declaration import DiscoveredKeys, PageListing
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
+    KEYLESS_ROWS,
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
     VALUE,
     LayoutError,
+    keyless_rows_of,
     layout_of,
     period_cells_of,
     period_columns_of,
@@ -102,11 +104,18 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # The config-driven build reads a shape from each feature a feature pattern
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
-    source, table = declaration.source, declaration.table
+    source = declaration.source
     # A source of publications that could not tell them apart is refused first
     problems = _publication_problems(declaration=declaration)
     if source is None or problems:
         return problems
+    return _uncounted_problems(
+        declaration=declaration, source=source
+    ) or _fitted_problems(declaration=declaration, source=source)
+
+
+def _fitted_problems(*, declaration: Declaration, source: Source) -> list[str]:
+    table = declaration.table
     if table is None or declaration.build is not None:
         # No table is read, but a fetch that reads the layout still needs it
         fetched = SPREADSHEET_PATTERNS.get(source.fetch) == LayoutReader.FETCH
@@ -129,6 +138,24 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
         return _spreadsheet_problems(source=source, table=table)
     unquoted = source.fetch == FetchPattern.UNQUOTED_HEADER_ZIP
     return _unquoted_header_problems(source=source, table=table) if unquoted else []
+
+
+def _uncounted_problems(*, declaration: Declaration, source: Source) -> list[str]:
+    # Only the config-driven build of a workbook's table passes over its rows
+    # with no key, so a count no build reads is refused, not left unread
+    read = (
+        declaration.table is not None
+        and declaration.build is None
+        and source.fetch in SPREADSHEET_PATTERNS
+    )
+    if read or KEYLESS_ROWS not in source.params:
+        return []
+    msg = (
+        f"source.params: params.{KEYLESS_ROWS} is read by the config-driven build"
+        " of a workbook's table alone, so a source of no table, of one with a"
+        " build of its own, or of no workbook, gives none"
+    )
+    return [msg]
 
 
 def _publication_problems(*, declaration: Declaration) -> list[str]:
@@ -191,6 +218,15 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
             " own name alone"
         )
         return [msg]
+    # Counted as the sheet's own rows, which period columns read as a row for
+    # each period, so no table that needs both is read until one does
+    if periods and KEYLESS_ROWS in source.params:
+        msg = (
+            f"source.params: params.{KEYLESS_ROWS} counts the sheet's own rows,"
+            f" which params.{PERIOD_COLUMNS} reads as a row for each id and"
+            " period, so a source gives one or the other"
+        )
+        return [msg]
     return _period_cell_problems(source=source, table=table)
 
 
@@ -237,6 +273,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         layout_of(source=source)
         period_columns_of(source=source)
         period_cells_of(source=source)
+        keyless_rows_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

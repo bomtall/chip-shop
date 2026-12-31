@@ -1,0 +1,71 @@
+name = "dft.local_a_road_speeds_by_local_authority"
+description = "The average speed of traffic on local 'A' roads in each local authority of England each year since 2019, in miles per hour, flow-weighted across all days and hours from the travel times of a sample of cars and light vans, with England, its regions, counties, former metropolitan counties and Inner and Outer London, from the Department for Transport's road congestion and travel time statistics, accredited official statistics, its table CGN0503d; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/average-speed-delay-and-reliability-of-travel-times-cgn"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/average-speed-delay-and-reliability-of-travel-times-cgn"
+
+# The workbook's sheet CGN0503d holds the table under its title and two lines
+# of notes, a row an area and a column a year, which each year's release adds
+# one to, so a release that adds a note moves the header and fails the build,
+# to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "cgn0503"
+filename_suffix = ".ods"
+sheet = "CGN0503d"
+header = "A4"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The monthly speeds for England, and the speeds by
+# sub-national transport body, combined authority and road, on the workbook's
+# other sheets, and the page's other tables, of delays and of strategic roads,
+# are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and year
+header_row = true
+primary_key = ["area_code", "period"]
+
+# As written, a region marked so, as North East (Region), a former metropolitan
+# county as Tyne and Wear (Met County), and an authority whose bounds have
+# changed marked with note 9, as Northamptonshire  [Note 9]
+[table.columns.area_name]
+dtype = "str"
+source_name = "Country/Region/Local Authority"
+
+# The area's GSS code, as E06000047, a county's, as E10000006, or England's, a
+# region's, a former metropolitan county's or Inner or Outer London's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "ONS area code"
+
+# The calendar year, its notes left out, as 2022 [Notes 6, 8], of the years the
+# pandemic's restrictions and 2019's flow weights touch, and 2025 [Note 10],
+# from which a change of sample breaks the series
+[table.columns.period]
+dtype = "i64"
+
+# Miles per hour, to one place, [x] where there is no figure, as for an
+# authority before it was formed or after it was abolished, and for the Isles
+# of Scilly every year. Each is hashed to 15 significant digits, every digit a
+# double holds for certain, so it is kept as written. Rutland's has been the
+# fastest, up to 40.2 mph, in 2023, so a file in kilometres an hour is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[x]"]
+bounds = { maximum = [30, 60] }
