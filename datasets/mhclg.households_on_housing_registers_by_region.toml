@@ -1,0 +1,75 @@
+name = "mhclg.households_on_housing_registers_by_region"
+description = "The number of households on the housing registers of local authorities, their waiting lists for social housing, in each region of England and in England at 31 March each year since 1987, at 1 April until 2018, from the Ministry of Housing, Communities and Local Government's live tables on rents, lettings and tenancies, its table 600 by region; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are local authorities' returns."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-rents-lettings-and-tenancies"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-rents-lettings-and-tenancies"
+
+# The workbook's sheet Regional_Data holds the table under its title and two
+# lines of notes, a row a region and a column a year, which each year's release
+# adds one to, so a release that adds a note moves the header and fails the
+# build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_600"
+filename_suffix = ".ods"
+sheet = "Regional_Data"
+header = "A4"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The authorities, on the
+# sheet Local_Authority_Data, are read by
+# mhclg.households_on_housing_registers_by_local_authority
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each region and year
+header_row = true
+primary_key = ["area_code", "period"]
+
+# A region's GSS code, as E12000001, or England's
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Area code"
+
+# England on every row
+[table.columns.country]
+dtype = "str"
+source_name = "Country"
+
+# The row's note, as [note 5] for the West Midlands, whose Telford and Wrekin
+# has kept no register since 2021, and empty for the rest
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# The region's name, or England for England's row
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+# The year at whose 31 March the households are counted, at 1 April until 2018,
+# as note 3 says
+[table.columns.period]
+dtype = "i64"
+
+# Households, [x] where a figure is not available and [z] where none applies,
+# as the cover says, though every region's every year is given now. England's
+# registers have held up to 1,851,884, in 2012, so a file in thousands is
+# caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]", "[z]"]
+bounds = { maximum = [1_000_000, 10_000_000] }

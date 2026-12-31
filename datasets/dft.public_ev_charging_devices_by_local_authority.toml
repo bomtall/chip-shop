@@ -28,10 +28,12 @@ period_columns = true
 
 # One key, all, as the sheet holds the whole series and each quarter's release
 # replaces it with one a quarter longer: the probe finds the new workbook by
-# its url, and the key is fetched and built again whole. The devices of 50kW
-# and over, each per 100,000 people, and by speed, location, rural or urban
-# classification and constituency, on the workbook's other sheets, are not
-# read, nor the page's tables of chargers from January 2025, as
+# its url, and the key is fetched and built again whole. The devices per
+# 100,000 people, on sheet 2a, are read by
+# dft.public_ev_charging_devices_per_100000_people_by_local_authority; those of
+# 50kW and over, and each per 100,000 people, and by speed, location, rural or
+# urban classification and constituency, on the workbook's other sheets, are
+# not read, nor the page's tables of chargers from January 2025, as
 # dft.public_ev_chargers_by_region reads by region
 [keys]
 kind = "static"

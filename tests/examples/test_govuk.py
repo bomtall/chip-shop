@@ -27,7 +27,7 @@ from fryer.core.sheet_layout import (
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
-from fryer.fetch.named_file import FILENAME_SUFFIX
+from fryer.fetch.named_file import FILENAME_PREFIX, FILENAME_SUFFIX
 from tests.clean.visits import MEDIA_TYPES
 from tests.examples.golden import (
     ASSETS,
@@ -111,7 +111,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_forty_eight_workbooks_a_govuk_page_attaches() -> None:
+def test_the_sixty_nine_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -130,16 +130,32 @@ def test_the_forty_eight_workbooks_a_govuk_page_attaches() -> None:
         "desnz.non_domestic_fuel_prices_quarterly",
         "desnz.petroleum_product_prices_monthly",
         "desnz.power_producer_fuel_prices_quarterly",
+        "dft.air_freight_at_summary_airports",
+        "dft.air_freight_by_airport",
+        "dft.air_freight_by_service",
         "dft.air_traffic_at_uk_airports",
+        "dft.air_transport_movements_at_summary_airports",
+        "dft.air_transport_movements_by_airport",
+        "dft.air_transport_movements_by_service",
         "dft.bus_journeys_by_local_authority",
         "dft.bus_journeys_by_region",
         "dft.concessionary_bus_journeys_by_local_authority",
+        "dft.concessionary_travel_passes_by_authority",
+        "dft.local_a_road_speeds_by_combined_authority",
         "dft.local_a_road_speeds_by_local_authority",
+        "dft.local_a_road_speeds_by_transport_body",
         "dft.local_bus_fares_index_quarterly",
         "dft.port_freight_by_port_route_and_cargo",
         "dft.public_ev_chargers_by_region",
         "dft.public_ev_charging_devices_by_local_authority",
+        "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
+        "dft.road_goods_lifted_by_commodity",
+        "dft.road_goods_moved_by_commodity",
+        "dft.strategic_road_speeds_by_road",
+        "dft.strategic_road_speeds_by_transport_body",
+        "dft.terminal_passengers_at_summary_airports",
         "dft.terminal_passengers_by_airport",
+        "dft.terminal_passengers_by_service",
         "home_office.actions_against_sponsors",
         "home_office.asylum_claims",
         "home_office.asylum_claims_by_prior_route",
@@ -147,8 +163,11 @@ def test_the_forty_eight_workbooks_a_govuk_page_attaches() -> None:
         "home_office.british_citizenship_by_year",
         "home_office.citizenship_applications",
         "home_office.citizenship_grants",
+        "home_office.other_british_nationality_grants_by_year",
         "home_office.sponsor_licence_applications",
         "mhclg.affordable_homes_by_tenure",
+        "mhclg.affordable_homes_by_tenure_and_funding_stream",
+        "mhclg.council_dwelling_stock_by_local_authority",
         "mhclg.council_tax_receipts_by_year",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.dwellings_started_and_completed_by_quarter",
@@ -156,7 +175,9 @@ def test_the_forty_eight_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.fire_incidents_by_nation",
         "mhclg.fire_response_times",
         "mhclg.households_on_housing_registers_by_local_authority",
+        "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.people_sleeping_rough_by_local_authority",
         "mhclg.planning_quality_county_decisions",
         "mhclg.planning_quality_major_decisions",
         "mhclg.planning_quality_non_major_decisions",
@@ -330,13 +351,32 @@ FAKE_NAMED = {
     "defra.farm_holdings_by_region": ("region",),
     "defra.farmed_area_by_region": ("region",),
     "defra.wild_bird_populations": ("group",),
+    "dft.air_freight_at_summary_airports": ("airport",),
+    "dft.air_freight_by_airport": ("airport",),
+    "dft.air_transport_movements_at_summary_airports": ("airport",),
+    "dft.air_transport_movements_by_airport": ("airport",),
     "dft.bus_journeys_by_local_authority": ("area_name",),
     "dft.concessionary_bus_journeys_by_local_authority": ("area_name",),
+    "dft.concessionary_travel_passes_by_authority": ("region", "authority"),
+    "dft.local_a_road_speeds_by_combined_authority": ("combined_authority",),
     "dft.local_a_road_speeds_by_local_authority": ("area_name",),
+    "dft.local_a_road_speeds_by_transport_body": ("transport_body",),
     "dft.port_freight_by_port_route_and_cargo": ("port",),
     "dft.public_ev_chargers_by_region": ("area_name",),
     "dft.public_ev_charging_devices_by_local_authority": ("area_name",),
+    "dft.public_ev_charging_devices_per_100000_people_by_local_authority": (
+        "area_name",
+    ),
+    "dft.strategic_road_speeds_by_road": ("road",),
+    "dft.strategic_road_speeds_by_transport_body": ("transport_body",),
+    "dft.terminal_passengers_at_summary_airports": ("airport",),
     "dft.terminal_passengers_by_airport": ("airport",),
+    "mhclg.council_dwelling_stock_by_local_authority": (
+        "local_authority",
+        "district_2025",
+        "region",
+        "country",
+    ),
     "mhclg.dwelling_stock_by_local_authority": ("area_name",),
     "mhclg.households_on_housing_registers_by_local_authority": (
         "local_authority",
@@ -344,7 +384,9 @@ FAKE_NAMED = {
         "region",
         "country",
     ),
+    "mhclg.households_on_housing_registers_by_region": ("region", "country"),
     "mhclg.long_term_vacant_dwellings_by_local_authority": ("area_name",),
+    "mhclg.people_sleeping_rough_by_local_authority": ("local_authority", "region"),
     "mhclg.vacant_dwellings_by_local_authority": ("area_name",),
 }
 # The port freight's table, whose routes are each a region and a country, and
@@ -365,7 +407,7 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f, 16.2k and 16.1k take up
+# 16.2f, 16.2j, 16.2k and 16.1k take up
 WIDE = [
     asset
     for asset in WORKBOOKS
@@ -436,10 +478,12 @@ def test_each_workbook_is_named_and_served_as_its_fixture_is_written(
 def test_nothing_a_workbook_fixture_names_is_real(
     asset: str, columns: tuple[str, ...]
 ) -> None:
+    # Where a place is named, as a total of the rough sleeping names no authority
     built = every_key(asset=asset)
 
     for column in columns:
-        assert all(each.startswith(FAKE_NAME) for each in built[column]), column
+        named = built[column].drop_nulls()
+        assert all(each.startswith(FAKE_NAME) for each in named), column
 
 
 def test_no_route_of_the_port_freight_fixture_is_real() -> None:
@@ -473,10 +517,12 @@ def test_the_port_freight_fixtures_rows_with_no_port_are_passed_over(
 def test_no_area_code_of_a_workbook_fixture_is_real(
     asset: str, codes: list[str]
 ) -> None:
+    # Where a place is coded, as the rest of England outside London is not
     built = every_key(asset=asset)
 
     for name in codes:
-        assert all(each[1:3] == FAKE_CODE for each in built[name]), name
+        coded = built[name].drop_nulls()
+        assert all(each[1:3] == FAKE_CODE for each in coded), name
 
 
 def test_each_home_office_table_keys_by_its_quarter_first_declared_alike() -> None:
@@ -711,26 +757,61 @@ WIDE_PAIRS = [
         "mhclg.vacant_dwellings_by_local_authority",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
     ),
+    # AVI0102's traffic by service, by airport and at summary reporting
+    # airports, each of movements, passengers and freight
+    ("dft.air_transport_movements_by_service", "dft.terminal_passengers_by_service"),
+    ("dft.air_transport_movements_by_service", "dft.air_freight_by_service"),
+    ("dft.terminal_passengers_by_airport", "dft.air_transport_movements_by_airport"),
+    ("dft.terminal_passengers_by_airport", "dft.air_freight_by_airport"),
+    (
+        "dft.air_transport_movements_at_summary_airports",
+        "dft.terminal_passengers_at_summary_airports",
+    ),
+    (
+        "dft.air_transport_movements_at_summary_airports",
+        "dft.air_freight_at_summary_airports",
+    ),
 ]
 
 
-def test_the_sixteen_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_thirty_seven_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
         "defra.farm_holdings_by_region",
         "defra.farmed_area_by_region",
+        "dft.air_freight_at_summary_airports",
+        "dft.air_freight_by_airport",
+        "dft.air_freight_by_service",
+        "dft.air_transport_movements_at_summary_airports",
+        "dft.air_transport_movements_by_airport",
+        "dft.air_transport_movements_by_service",
         "dft.bus_journeys_by_local_authority",
         "dft.concessionary_bus_journeys_by_local_authority",
+        "dft.concessionary_travel_passes_by_authority",
+        "dft.local_a_road_speeds_by_combined_authority",
         "dft.local_a_road_speeds_by_local_authority",
+        "dft.local_a_road_speeds_by_transport_body",
         "dft.public_ev_charging_devices_by_local_authority",
+        "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
+        "dft.road_goods_lifted_by_commodity",
+        "dft.road_goods_moved_by_commodity",
+        "dft.strategic_road_speeds_by_road",
+        "dft.strategic_road_speeds_by_transport_body",
+        "dft.terminal_passengers_at_summary_airports",
         "dft.terminal_passengers_by_airport",
+        "dft.terminal_passengers_by_service",
         "home_office.british_citizenship_by_year",
+        "home_office.other_british_nationality_grants_by_year",
         "mhclg.affordable_homes_by_tenure",
+        "mhclg.affordable_homes_by_tenure_and_funding_stream",
+        "mhclg.council_dwelling_stock_by_local_authority",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.households_on_housing_registers_by_local_authority",
+        "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.people_sleeping_rough_by_local_authority",
         "mhclg.vacant_dwellings_by_local_authority",
     ]
 
@@ -750,18 +831,10 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
     assert list(table.columns)[-len(added) :] == added
 
 
-@pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
-def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
-    first: str, second: str
-) -> None:
+def _alike_but_for_bounds(*, first: str, second: str) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the other
     tables = [declared_table(asset=asset) for asset in (first, second)]
-    sources = [declared_source(asset=asset) for asset in (first, second)]
-    rest = [
-        {param: value for param, value in source.params.items() if param != SHEET}
-        for source in sources
-    ]
 
     assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
         exclude={"columns"}
@@ -771,11 +844,112 @@ def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
         assert column.model_dump(exclude={"bounds"}) == tables[1].columns[
             name
         ].model_dump(exclude={"bounds"}), name
+
+
+def _params_but(*, asset: str, param: str) -> dict[str, str | int | float | bool]:
+    params = declared_source(asset=asset).params
+    return {name: value for name, value in params.items() if name != param}
+
+
+@pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
+def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
+    first: str, second: str
+) -> None:
+    sources = [declared_source(asset=asset) for asset in (first, second)]
+
+    _alike_but_for_bounds(first=first, second=second)
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
     )
     assert sources[0].params[SHEET] != sources[1].params[SHEET]
-    assert rest[0] == rest[1]
+    assert _params_but(asset=first, param=SHEET) == _params_but(
+        asset=second, param=SHEET
+    )
+
+
+# The tables of two workbooks, each on a page of its own, laid out alike, so
+# declared alike but for their figures
+WORKBOOK_PAIRS = [
+    (
+        "mhclg.households_on_housing_registers_by_local_authority",
+        "mhclg.council_dwelling_stock_by_local_authority",
+    ),
+]
+
+
+@pytest.mark.parametrize(("first", "second"), WORKBOOK_PAIRS)
+def test_two_workbooks_laid_out_alike_are_declared_alike_but_for_their_bounds(
+    first: str, second: str
+) -> None:
+    sources = [declared_source(asset=asset) for asset in (first, second)]
+
+    _alike_but_for_bounds(first=first, second=second)
+    assert sources[0].url != sources[1].url
+    assert sources[0].params[FILENAME_PREFIX] != sources[1].params[FILENAME_PREFIX]
+    assert _params_but(asset=first, param=FILENAME_PREFIX) == _params_but(
+        asset=second, param=FILENAME_PREFIX
+    )
+
+
+# Live table 1000's completions by tenure, and by tenure and funding stream
+AFFORDABLE_HOMES = (
+    "mhclg.affordable_homes_by_tenure",
+    "mhclg.affordable_homes_by_tenure_and_funding_stream",
+)
+
+
+def test_both_affordable_homes_tables_declare_a_tenure_year_and_count_alike() -> None:
+    # A copy in each declaration, so a tenure added to one is added to the other
+    by_tenure, by_stream = (
+        declared_table(asset=asset).columns for asset in AFFORDABLE_HOMES
+    )
+
+    for name in ("tenure", PERIOD, VALUE):
+        assert by_tenure[name] == by_stream[name], name
+
+
+# RFS0104's goods lifted and goods moved, whose shorthand differs by the mark
+# of a figure below 1, which the goods lifted alone write
+ROAD_GOODS = (
+    "dft.road_goods_lifted_by_commodity",
+    "dft.road_goods_moved_by_commodity",
+)
+BELOW_ONE = "[low]"
+
+
+def test_the_road_goods_are_declared_alike_but_for_bounds_and_figures_below_1() -> None:
+    lifted, moved = (declared_table(asset=asset).columns for asset in ROAD_GOODS)
+    unlike = {"bounds", "nulls"}
+
+    assert list(lifted) == list(moved)
+    for name, column in lifted.items():
+        assert column.model_dump(exclude=unlike) == moved[name].model_dump(
+            exclude=unlike
+        ), name
+    assert BELOW_ONE not in moved[VALUE].nulls
+    assert set(lifted[VALUE].nulls) == {*moved[VALUE].nulls, BELOW_ONE}
+
+
+# The rough sleeping snapshot, whose totals give [z] for an authority's code
+ROUGH_SLEEPING = "mhclg.people_sleeping_rough_by_local_authority"
+NOT_APPLICABLE = "[z]"
+
+
+def test_the_rough_sleeping_totals_are_told_apart_by_their_region() -> None:
+    # England's, London's, the rest of England's and each region's, each
+    # keeping [z] as its code, as the key holds it, and named by its region,
+    # as no other total of its year is; and each authority by its own code
+    built = every_key(asset=ROUGH_SLEEPING)
+    total = pl.col("local_authority_code") == NOT_APPLICABLE
+    totals = built.filter(total)
+    authorities = built.filter(~total)
+
+    assert totals["local_authority"].null_count() == totals.height
+    assert totals.select("region", PERIOD).is_unique().all()
+    assert totals.height > totals[PERIOD].n_unique()
+    assert authorities["local_authority"].null_count() == 0
+    codes = authorities["local_authority_code"]
+    assert all(each[1:3] == FAKE_CODE for each in codes)
 
 
 # DCMS's visits by month and by quarter, two sheets of one workbook, and
