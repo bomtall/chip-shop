@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from pydantic import Field
 
-from fryer.core.period import Step, key_of, period_on
+from fryer.core.period import KeyFormatError, Step, first_day, key_of, period_on
 from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, wanted_of
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 # the clock's the newest file may be named for, as a source publishes a
 # month's figures some weeks after it ends. A file named for none of them
 # fails, so a source that stops, or names its file anew, is not read from an
-# older file without a word
+# older file without a word, and nor is one older than the key's last fetch
 MONTHS_BACK = "months_back"
 
 
@@ -63,13 +63,24 @@ def _newest(
     # Each month's file in the folder at the source's url asked after with a
     # HEAD, from the clock's month back, until one is there. A month not yet
     # published answers 404; any other answer that is no file fails the probe,
-    # as a HEAD of any file does
+    # as a HEAD of any file does. No month before the one the key was last
+    # fetched for is asked: its file answering 404 too fails, as a file
+    # withdrawn is not followed back to the release before it
     now = period_on(step=Step.MONTH, day=client.clock.now().date())
     months = [
         key_of(step=Step.MONTH, period=now - back)
         for back in range(wanted.months_back + 1)
     ]
+    last = _fetched_month(located=located, wanted=wanted)
     for month in months:
+        if last is not None and month < last:
+            msg = (
+                f"{located.url} holds no file named {wanted.prefix}<month>"
+                f"{wanted.suffix} for any month from {months[0]} back to {last},"
+                f" the month of {located.fetched}, which the key was last fetched"
+                " from: no older file is taken for the newest"
+            )
+            raise FetchError(msg)
         url = f"{located.url}{wanted.prefix}{month}{wanted.suffix}"
         probed = client.probe_if_present(url=url, source=source)
         if probed is not None:
@@ -79,3 +90,20 @@ def _newest(
         f" for any month from {months[0]} back to {months[-1]}: each answered 404"
     )
     raise FetchError(msg)
+
+
+def _fetched_month(*, located: Located, wanted: WantedMonth) -> str | None:
+    # The month of the file the key was last fetched from, written as a month's
+    # key is, which sorts as the months do; None for a key never fetched, or
+    # last fetched from a file this source does not name so, as before its
+    # declaration moved it
+    start = f"{located.url}{wanted.prefix}"
+    fetched = located.fetched
+    if fetched is None or not fetched.startswith(start):
+        return None
+    month = fetched.removeprefix(start).removesuffix(wanted.suffix)
+    try:
+        first_day(step=Step.MONTH, key=month)
+    except KeyFormatError:
+        return None
+    return month

@@ -76,8 +76,11 @@ def test_a_source_with_a_url_has_each_key_at_it_whatever_was_listed() -> None:
         source=source, keys=LINKS, key="2026-11", listed=LISTED, fetched=FETCHED
     )
 
+    # Where it was last fetched from goes with it, for a pattern to compare
     assert located == Located(
-        key="2026-11", url="https://www.example.org/files/2026-11.zip"
+        key="2026-11",
+        url="https://www.example.org/files/2026-11.zip",
+        fetched=FETCHED,
     )
 
 
@@ -115,7 +118,7 @@ def test_a_listed_file_is_where_it_was_listed_last(
         fetched=fetched,
     )
 
-    assert located == Located(key="2026-11", url=url)
+    assert located == Located(key="2026-11", url=url, fetched=fetched)
 
 
 @pytest.mark.parametrize(

@@ -1,15 +1,13 @@
-import csv
-import io
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
 
-from fryer.core.declaration import DType
 from tests.examples.golden import (
+    as_written,
     build,
     collected,
+    csv_rows,
     declared_table,
     every_key,
     fixtures,
@@ -18,10 +16,7 @@ from tests.examples.golden import (
 from tests.examples.test_govuk import FAKE_CODE, FAKE_NAME
 
 if TYPE_CHECKING:
-    from datetime import date
     from pathlib import Path
-
-    from fryer.core.declaration import Column
 
 ASSET = "land_registry.price_paid"
 # No postcode area is ZZ, so no fixture row can be someone's address
@@ -86,29 +81,6 @@ def test_a_download_cut_off_between_fields_fails_the_build(tmp_path: Path) -> No
 
 INDEX = "land_registry.house_price_index_by_area"
 KEY_ALL = "all"
-EMPTY = ""
-
-
-def _index_rows() -> list[dict[str, str]]:
-    text = fixtures(asset=INDEX)[KEY_ALL].read_text(encoding="ascii")
-    return list(csv.DictReader(io.StringIO(text, newline="")))
-
-
-def _read(*, text: str, column: Column) -> str | int | float | date | None:
-    # What a field is, written as the source writes it
-    if text == EMPTY:
-        return None
-    match column.dtype:
-        case DType.I64:
-            return int(text)
-        case DType.F64:
-            return float(text)
-        case DType.DATE if column.time_format is not None:
-            written = datetime.strptime(text, column.time_format).replace(tzinfo=UTC)
-            return written.date()
-        case _:
-            # Text is read without spaces around it
-            return text.strip()
 
 
 def test_no_area_of_the_index_fixture_is_real() -> None:
@@ -124,7 +96,7 @@ def test_the_index_fixture_is_written_as_the_full_file_is() -> None:
     raw = fixtures(asset=INDEX)[KEY_ALL].read_bytes()
     text = raw.decode("ascii")
     header = text.partition("\n")[0].split(",")
-    rows = _index_rows()
+    rows = csv_rows(path=fixtures(asset=INDEX)[KEY_ALL])
     order = [(row["RegionName"], row["Date"][6:], row["Date"][3:5]) for row in rows]
 
     assert header == list(declared_table(asset=INDEX).source_names().values())
@@ -138,13 +110,15 @@ def test_every_field_of_the_index_is_read_as_it_is_written() -> None:
     # An empty field is null, the one name written with a space after it is
     # read without it, as the source's King's Lynn and West Norfolk is, and a
     # month is its first day
-    written = _index_rows()
+    written = csv_rows(path=fixtures(asset=INDEX)[KEY_ALL])
     built = every_key(asset=INDEX)
     table = declared_table(asset=INDEX)
     sources = table.source_names()
 
     for name, column in table.columns.items():
-        expected = [_read(text=row[sources[name]], column=column) for row in written]
+        expected = [
+            as_written(text=row[sources[name]], column=column) for row in written
+        ]
         assert built[name].to_list() == expected, name
     assert any(row["RegionName"].endswith(" ") for row in written)
 

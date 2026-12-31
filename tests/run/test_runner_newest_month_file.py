@@ -203,3 +203,39 @@ def test_a_release_late_by_a_month_fails_the_fetch_and_keeps_what_is_held(
     assert [at for _, at in _asked(routes=routes)] == asked * 2
     store = DiskStore(location=tmp_path / "space")
     assert store.resolve(asset=INDEX)[KEY] == read_golden(asset=INDEX).content[KEY]
+
+
+def test_a_file_withdrawn_fails_the_run_and_readers_keep_it(tmp_path: Path) -> None:
+    # September's, then October's, then October's answers 404, as a file
+    # withdrawn would: September's, still held, is not taken for the newest,
+    # so readers are not put back on the release before October's
+    sleep = sleeper()
+    _run(tmp_path=tmp_path, routes=_first(), sleep=sleep)
+    sleep.clock.advance(by=RELEASED)
+    _run(
+        tmp_path=tmp_path,
+        routes=_routes(url=OCTOBER, added=True, etag=SECOND),
+        sleep=sleep,
+    )
+    store = DiskStore(location=tmp_path / "space")
+    seen = store.resolve(asset=INDEX)[KEY]
+    # October's, a month longer than September's
+    assert seen != read_golden(asset=INDEX).content[KEY]
+    sleep.clock.advance(by=timedelta(days=1))
+    routes = _first()
+
+    again = _run(tmp_path=tmp_path, routes=routes, sleep=sleep)
+
+    assert again.run.outcome == RunOutcome.FAILED
+    (failed,) = [result for result in again.results if isinstance(result, Failed)]
+    assert (failed.asset, failed.key) == (RAW, KEY)
+    assert f"the month of {OCTOBER}, which the key was last fetched from" in (
+        failed.error
+    )
+    # December back to October, by the probe and by the fetch it sends for;
+    # September's is never asked after
+    assert (
+        _asked(routes=routes)
+        == [("HEAD", DECEMBER), ("HEAD", NOVEMBER), ("HEAD", OCTOBER)] * 2
+    )
+    assert store.resolve(asset=INDEX)[KEY] == seen
