@@ -41,9 +41,13 @@ values = ["all"]
 header_row = true
 primary_key = ["year"]
 
+# From 1950, which the series has always started in, to 2025, so a year
+# mistyped, or one whose cell runs a note's number into it, as 19903, is
+# caught
 [table.columns.year]
 dtype = "i64"
 source_name = "Year"
+bounds = { minimum = [1950, 1950], maximum = [2025, 2100] }
 
 # In thousands, written as whole numbers to 1989 and to three decimal places
 # from 1990, when the figures start to come from the Civil Aviation

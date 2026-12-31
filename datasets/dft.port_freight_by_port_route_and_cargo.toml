@@ -121,15 +121,21 @@ source_name = "Tonnage (thousands)"
 digits = 15
 bounds = { maximum = [2_000, 200_000] }
 
+# Up to about 1,331 thousand units loaded a row, of 2017, so a file in units,
+# or in millions, is caught
 [table.columns.loaded_units_thousand]
 dtype = "f64"
 source_name = "Loaded Units (thousands) [Note 1]"
 digits = 15
+bounds = { maximum = [200, 20_000] }
 
+# Up to about 476 thousand units empty a row, of 2025, so a file in units, or
+# in millions, is caught
 [table.columns.empty_units_thousand]
 dtype = "f64"
 source_name = "Empty Units (thousands) [Note 1]"
 digits = 15
+bounds = { maximum = [50, 5_000] }
 
 # Up to about 1,483 thousand units a row, so a file in units, or in millions,
 # is caught

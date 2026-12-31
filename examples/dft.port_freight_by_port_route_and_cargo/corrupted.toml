@@ -14,15 +14,15 @@
 name = "a_third_row_with_no_port_carrying_nothing"
 key = "all"
 # Another row of passenger cars with no port and every figure 0, of 2007,
-# which params.keyless_rows does not count
-build_error = "params.keyless_rows is 2, the rows of the table that have an empty cell in their key and carry nothing, each figure empty or 0, and 3 do"
+# which params.keyless_rows does not count, named by its key's cells
+build_error = "params.keyless_rows is 2, the rows of the table that have an empty cell in their key and carry nothing, each figure empty or 0, and 3 do: a release that writes another such row, or fills one in; the first past those counted has Year [Note 3], [Note 4], [Note 6]: 2007; Major Port: empty; Port of Load/Unload Country [Note 2]: Synthetic region - Small Flows; Direction: Inwards; Cargo Category: 52"
 
 [[variants]]
 name = "a_row_with_no_port_filled_in"
 key = "all"
 # The route unspecified's row of 2002 given its port, as a release that finds
 # it would, so the declaration is told
-build_error = "params.keyless_rows is 2, the rows of the table that have an empty cell in their key and carry nothing, each figure empty or 0, and 1 do"
+build_error = "params.keyless_rows is 2, the rows of the table that have an empty cell in their key and carry nothing, each figure empty or 0, and 1 does"
 
 [[variants]]
 name = "a_direction_added"

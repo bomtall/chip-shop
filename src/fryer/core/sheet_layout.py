@@ -42,7 +42,10 @@ PERIOD_CELLS = "period_cells"
 # And, for a table that holds rows whose key has an empty cell and that carry
 # nothing, each figure empty or 0, as rows a source writes for flows it has no
 # port for, how many it holds, each passed over, so a release that writes one
-# more, or fills one in, fails the build
+# more, or fills one in, fails the build. Read by the config-driven build
+# alone, of the sheet's own rows, so a source of no table or of one with a
+# build of its own gives none, nor does a source of period columns, whose
+# rows are read as a row for each period
 KEYLESS_ROWS = "keyless_rows"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1

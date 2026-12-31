@@ -1474,6 +1474,57 @@ def test_a_count_of_rows_with_no_key_of_no_whole_number_is_refused(
     ) in _problems(path=path)
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(
+            'attribution = "Synthetic"\n',
+            'attribution = "Synthetic"\nbuild = "fryer.derive.visits:built"\n',
+            id="a build of its own",
+        ),
+        pytest.param(
+            'fetch = "http_spreadsheet"\n', 'fetch = "http_file"\n', id="no workbook"
+        ),
+        pytest.param(
+            KEYLESS_SPREADSHEET[KEYLESS_SPREADSHEET.index("[table]") :],
+            "",
+            id="no table",
+        ),
+    ],
+)
+def test_a_count_of_rows_with_no_key_that_no_build_reads_is_refused(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    # Only the config-driven build of a workbook's table counts them, so a
+    # count would otherwise be left unread, and every row kept unseen
+    assert old in KEYLESS_SPREADSHEET
+    text = KEYLESS_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        "source.params: params.keyless_rows is read by the config-driven build of a"
+        " workbook's table alone, so a source of no table, of one with a build of"
+        " its own, or of no workbook, gives none"
+    ) in _problems(path=path)
+
+
+def test_a_count_of_rows_with_no_key_beside_period_columns_is_refused(
+    tmp_path: Path,
+) -> None:
+    # Which read each of the sheet's rows as a row for each period, so the
+    # count would not be of the sheet's rows
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f"{old}keyless_rows = {KEYLESS}\n", 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.keyless_rows counts the sheet's own rows, which"
+        " params.period_columns reads as a row for each id and period, so a source"
+        " gives one or the other"
+    ) in _problems(path=path)
+
+
 @pytest.mark.parametrize("column", ["period", "value"])
 def test_a_column_of_periods_that_period_columns_adds_is_refused(
     tmp_path: Path, column: str

@@ -72,23 +72,39 @@ def test_a_row_with_no_key_that_carries_a_figure_is_kept(row: Row) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("rows", "found"),
-    [
-        pytest.param([*KEPT, NOTHING[0]], 1, id="one filled in"),
-        pytest.param([*KEPT, *NOTHING, (None, None, None, None)], 3, id="one more"),
-    ],
+# What the refusal of a count that is not the source's says first
+MISCOUNTED = (
+    f"params.keyless_rows is {KEYLESS}, the rows of the table that have an empty"
+    " cell in their key and carry nothing, each figure empty or 0, and"
 )
-def test_more_or_fewer_such_rows_than_the_source_counts_fail_the_build(
-    rows: list[Row], found: int
-) -> None:
+
+
+def test_fewer_such_rows_than_the_source_counts_fail_the_build() -> None:
+    # As a release that fills one in gives
+    with pytest.raises(CleanError) as raised:
+        _read(rows=[*KEPT, NOTHING[0]], count=KEYLESS)
+
+    message = str(raised.value)
+    assert f"{MISCOUNTED} 1 does: a release that writes another" in message
+    assert "past those counted" not in message
+
+
+def test_more_such_rows_than_the_source_counts_fail_the_build_naming_one() -> None:
+    # The first past those counted, by its key's cells, so it is found among
+    # many rows
+    rows = [
+        *KEPT,
+        *NOTHING,
+        (None, "2024-05-01", "0", None),
+        ("Fixtureland Museum", None, None, None),
+    ]
+
     with pytest.raises(CleanError) as raised:
         _read(rows=rows, count=KEYLESS)
 
     assert (
-        f"params.keyless_rows is {KEYLESS}, the rows of the table that have an empty"
-        " cell in their key and carry nothing, each figure empty or 0, and"
-        f" {found} do"
+        f"{MISCOUNTED} 4 do: a release that writes another such row, or fills one"
+        " in; the first past those counted has Site: empty; Month: 2024-05-01"
     ) in str(raised.value)
 
 

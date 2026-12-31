@@ -12,7 +12,10 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Table
 
-# The dtypes of a figure, which a row that carries nothing holds none of but 0
+# The dtypes of a figure, which a row that carries nothing holds none of but
+# 0. Said here, not taken from fryer.core.vocabulary's NUMBER_DTYPES, as that
+# module is kept out of every build, so a validator's word changes no build's
+# code hash, and reading it here would bring it into every spreadsheet's
 FIGURES = frozenset({DType.I64, DType.F64})
 # A figure of zero, as the reader writes a number
 ZERO = number_text(value=0)
@@ -55,14 +58,30 @@ def keyless_rows(*, table: Table, raw: pl.LazyFrame, count: int) -> pl.LazyFrame
     keyless = unkeyed & empty
     found = raw.select(keyless.sum()).collect().item()
     if found != count:
+        verb = "does" if found == 1 else "do"
         msg = (
             f"params.{KEYLESS_ROWS} is {count}, the rows of the table that have an"
             " empty cell in their key and carry nothing, each figure empty or"
-            f" {ZERO}, and {found} do: a release that writes another such row, or"
-            " fills one in"
+            f" {ZERO}, and {found} {verb}: a release that writes another such row,"
+            " or fills one in"
+            f"{_past_those_counted(rows=raw.filter(keyless).select(keys), count=count)}"
         )
         raise CleanError(msg)
     return raw.filter(~keyless)
+
+
+def _past_those_counted(*, rows: pl.LazyFrame, count: int) -> str:
+    # The first such row past those the source counts, in the sheet's order,
+    # by its key's cells, so it is found among many; none where there are
+    # fewer than it counts
+    past = rows.slice(count, 1).collect()
+    if past.is_empty():
+        return ""
+    fields = "; ".join(
+        f"{header}: {'empty' if text is None else text}"
+        for header, text in past.row(0, named=True).items()
+    )
+    return f"; the first past those counted has {fields}"
 
 
 def _headers(
