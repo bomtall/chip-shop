@@ -1,0 +1,70 @@
+name = "mhclg.affordable_homes_by_tenure"
+description = "The number of additional affordable homes completed in England each financial year since 1991-92, by tenure, social rent, London Affordable Rent, Affordable Rent, intermediate rent, shared ownership, other affordable home ownership and First Homes, unknown, and all of them, from the Ministry of Housing, Communities and Local Government's live tables on affordable housing supply, its table 1000 of completions; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are from Homes England, the Greater London Authority, local authorities and delivery partners."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-affordable-housing-supply"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-affordable-housing-supply"
+
+# The workbook's sheet Live_Table_1000 holds the table under its title and two
+# lines of notes, a row a tenure and a column a financial year, which each
+# year's release adds one to, so a release that adds a note moves the header
+# and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Live_Table_1000"
+filename_suffix = ".ods"
+sheet = "Live_Table_1000"
+header = "A4"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The starts, and both by
+# funding stream, on the workbook's other sheets, and the page's tables by
+# local authority, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each tenure and year
+header_row = true
+primary_key = ["tenure", "period"]
+
+# Kept in lower case, so a tenure added, as First Homes was in 2021-22, fails
+# the build, to be declared
+[table.columns.tenure]
+dtype = "str"
+source_name = "Tenure"
+map = { "Social Rent" = "social rent", "London Affordable Rent" = "london affordable rent", "Affordable Rent" = "affordable rent", "Intermediate Rent" = "intermediate rent", "Shared Ownership" = "shared ownership", "Affordable Home Ownership" = "affordable home ownership", "First Homes" = "first homes", "Unknown Tenure" = "unknown tenure", "All affordable" = "all affordable" }
+
+# The tenure's notes, as [note 4] [note 17], empty for most
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# April to March, as each column is headed: 1991-92. Text, as no dtype reads a
+# financial year, so no cast checks a header: a column a release adds after the
+# years, as live table 120's Change 2024-25 to 2025-26 [r] [p], is read as a
+# period, so fails the build only where a cell is not a whole number, or is
+# caught by the value's minimum where a figure falls, as a variant shows. One
+# of rises alone is read unseen, which is left for the owners, as 16.1g left
+# its text periods
+[table.columns.period]
+dtype = "str"
+
+# Homes completed, [z] for a year before a tenure was, as London Affordable
+# Rent before 2017-18. None is below 0, Unknown Tenure's being 0 in 29 of the
+# 35 years, so a column of changes with a fall among them is caught; England
+# has had up to 74,530 a year, in 1995-96, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[z]"]
+bounds = { minimum = [0, 1_000], maximum = [20_000, 1_000_000] }
