@@ -4,11 +4,13 @@ from pydantic import Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
 from fryer.core.sheet_layout import (
+    FIGURE_COMMAS,
     FOOTER,
     HEADER,
     KEYLESS_ROWS,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    REVISION_MARKS,
     SHEET,
     TITLE,
 )
@@ -55,15 +57,17 @@ class WantedTable(Wanted):
     # whether its periods are columns, false when left out, as the build reads
     # it; and how its sheet's title reads, how the line below its rows starts,
     # which column's cells are periods and how many rows name no key and carry
-    # nothing, where the source says. Said once, for every pattern that finds
-    # its workbook by its name
+    # nothing, where the source says; and whether a comma parts its figures'
+    # thousands and a revision's mark may follow a figure, false when left out.
+    # Said once, for every pattern that finds its workbook by its name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
         " sheet and first header cell of its table, whether its periods are"
         " columns, true or false, and how its sheet's title reads, how the line"
         " below its rows starts, its column of periods written as people write"
         " them and how many of its rows have an empty cell in their key and carry"
-        " nothing, if it says"
+        " nothing, if it says, and whether a comma parts its figures' thousands"
+        " and a revision's mark may follow a figure, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
@@ -76,6 +80,8 @@ class WantedTable(Wanted):
     keyless_rows: int | None = Field(
         default=None, alias=KEYLESS_ROWS, ge=1, strict=True
     )
+    figure_commas: bool = Field(alias=FIGURE_COMMAS, default=False, strict=True)
+    revision_marks: bool = Field(alias=REVISION_MARKS, default=False, strict=True)
 
 
 def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:

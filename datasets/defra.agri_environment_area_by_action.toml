@@ -1,0 +1,64 @@
+name = "defra.agri_environment_area_by_action"
+description = "The area of land in England under each action of the agri-environment schemes that the Department for Environment, Food & Rural Affairs counts as positive for biodiversity, each year since 2023, in hectares, as its England biodiversity indicators give them, the area of land in agri-environment schemes, worksheet 2; a parcel may be under more than one action, so the areas do not add up to the land in the schemes; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its areas are from the department's Farming Directorate."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/env09-england-biodiversity-indicators"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/env09-england-biodiversity-indicators"
+
+# The workbook's sheet 2 holds the table under its title and four lines of
+# notes, a row an action and a column a year, so a release that adds a note
+# moves the header and fails the build, to be declared again. Each figure is
+# written as text, a comma between its thousands, as 5,566, which is read as
+# the number; a comma anywhere else fails the build
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Agri-Env_England"
+filename_suffix = ".ods"
+sheet = "2"
+header = "A6"
+period_columns = true
+figure_commas = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The area under the
+# schemes in all, on sheet 1, and under the schemes before them, from 1987 to
+# 2022, on sheet 3, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each action and year
+header_row = true
+primary_key = ["action", "period"]
+
+# The action as written, as Create beetle banks, so one renamed starts a series
+# of its own, and no check fails
+[table.columns.action]
+dtype = "str"
+source_name = "Action"
+
+# The year, as each column is headed, 2023
+[table.columns.period]
+dtype = "i64"
+
+# Hectares, though the sheet does not say: its areas are of a size with sheet
+# 1's, which gives them beside England's agricultural land, about 9.3 million
+# hectares. [x] for unavailable and [z] for not applicable, as the sheet says
+# it writes them, though no figure is so now. None is below 0, and an action
+# is 0 in a year it was not taken up, as 12 of the 102 figures are; the
+# largest has been 757,813, of very low inputs on permanent grassland in 2025,
+# and none can exceed England's agricultural land, so a file in thousands, or
+# in square metres, is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]", "[z]"]
+bounds = { minimum = [0, 1_000], maximum = [100_000, 10_000_000] }
