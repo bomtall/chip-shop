@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.error import CleanError
+from fryer.clean.figures import figures_of, headers_of
 from fryer.clean.sheet_cells import number_text
-from fryer.core.declaration import DType
 from fryer.core.frozen import FrozenModel
 from fryer.core.sheet_layout import ADDED, KEYLESS_ROWS, KEYLESS_SUBTOTALS
 
@@ -13,11 +13,6 @@ if TYPE_CHECKING:
 
     from fryer.core.declaration import Table
 
-# The dtypes of a figure, which a row that carries nothing holds none of but
-# 0. Said here, not taken from fryer.core.vocabulary's NUMBER_DTYPES, as that
-# module is kept out of every build, so a validator's word changes no build's
-# code hash, and reading it here would bring it into every spreadsheet's
-FIGURES = frozenset({DType.I64, DType.F64})
 # A figure of zero, as the reader writes a number
 ZERO = number_text(value=0)
 
@@ -48,16 +43,8 @@ def keyless_rows(*, table: Table, raw: pl.LazyFrame, count: int) -> pl.LazyFrame
     read = table.read_names()
     if _lacks_key(read=read, names=table.primary_key, present=present):
         return raw
-    keys = _headers(read=read, names=table.primary_key, present=present)
-    figures = _headers(
-        read=read,
-        names=(
-            name
-            for name, column in table.columns.items()
-            if column.dtype in FIGURES and name not in table.primary_key
-        ),
-        present=present,
-    )
+    keys = headers_of(table=table, names=table.primary_key, present=present)
+    figures = headers_of(table=table, names=figures_of(table=table), present=present)
     unkeyed = pl.any_horizontal(pl.col(header).is_null() for header in keys)
     # Seeded, so a table of no figures has rows that carry nothing
     empty = pl.all_horizontal(
@@ -100,7 +87,7 @@ def keyless_subtotals(
     own = [name for name in table.primary_key if not (period_columns and name in ADDED)]
     if _lacks_key(read=read, names=own, present=present):
         return raw
-    keys = _headers(read=read, names=own, present=present)
+    keys = headers_of(table=table, names=own, present=present)
     # Seeded, so a key of no column of the sheet's own, as a period's alone,
     # names no row
     unkeyed = pl.any_horizontal(
@@ -117,7 +104,7 @@ def keyless_subtotals(
         ),
         # By each of its cells the table declares, as every cell of its key
         # may be empty
-        named=_headers(read=read, names=table.columns, present=present),
+        named=headers_of(table=table, names=table.columns, present=present),
     )
 
 
@@ -162,11 +149,3 @@ def _past_those_counted(*, rows: pl.LazyFrame, count: int) -> str:
         for header, text in past.row(0, named=True).items()
     )
     return f"; the first past those counted has {fields}"
-
-
-def _headers(
-    *, read: Mapping[str, tuple[str, ...]], names: Iterable[str], present: Sequence[str]
-) -> list[str]:
-    # The header each of these columns is read from, by whichever of its
-    # names the source has
-    return [header for name in names for header in read[name] if header in present]

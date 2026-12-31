@@ -1,22 +1,27 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
-from fryer.core.declaration import DiscoveredKeys, PageListing
+from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.sheet_layout import (
     ADDED,
+    FIGURE_COMMAS,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
+    MARKED_REVISED,
     PERIOD,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    REVISION_MARKS,
     VALUE,
     LayoutError,
+    figure_commas_of,
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
     period_cells_of,
     period_columns_of,
+    revision_marks_of,
 )
 from fryer.core.wordpress_fields import (
     FIELDS_FIELD,
@@ -75,7 +80,17 @@ class FetchPattern(StrEnum):
     # its own, which the build adds to each row, so every file is kept and a
     # revision is a new key rather than a listing that fails
     HTTP_PUBLICATIONS = auto()
+    # One file of text named for the month its figures run to, the newest
+    # the source holds, found by asking after each month's name back from the
+    # clock's, as no page lists it at a url that lasts, and read as
+    # http_file's is
+    NEWEST_MONTH_FILE = auto()
 
+
+# The params the config-driven build of a workbook's table alone reads: how
+# many of its rows have no key and carry nothing, how many have no key and are
+# subtotals, and how its figures are written as text
+BUILT_PARAMS = (KEYLESS_ROWS, KEYLESS_SUBTOTALS, FIGURE_COMMAS, REVISION_MARKS)
 
 # The patterns that fetch features, a shape and its properties each, so the
 # config-driven build of their tables reads a shape into a geometry column
@@ -100,9 +115,6 @@ SPREADSHEET_PATTERNS: Mapping[FetchPattern, LayoutReader] = {
     FetchPattern.ONS_DATASET: LayoutReader.FETCH,
     FetchPattern.GOVUK_SPREADSHEET: LayoutReader.FETCH,
 }
-# The counts of rows with no key that the config-driven build of a workbook's
-# table passes over
-COUNTED = (KEYLESS_ROWS, KEYLESS_SUBTOTALS)
 
 
 def pattern_problems(*, declaration: Declaration) -> list[str]:
@@ -114,9 +126,9 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     problems = _publication_problems(declaration=declaration)
     if source is None or problems:
         return problems
-    return _uncounted_problems(
+    return _unread_problems(declaration=declaration, source=source) or _fitted_problems(
         declaration=declaration, source=source
-    ) or _fitted_problems(declaration=declaration, source=source)
+    )
 
 
 def _fitted_problems(*, declaration: Declaration, source: Source) -> list[str]:
@@ -145,9 +157,10 @@ def _fitted_problems(*, declaration: Declaration, source: Source) -> list[str]:
     return _unquoted_header_problems(source=source, table=table) if unquoted else []
 
 
-def _uncounted_problems(*, declaration: Declaration, source: Source) -> list[str]:
+def _unread_problems(*, declaration: Declaration, source: Source) -> list[str]:
     # Only the config-driven build of a workbook's table passes over its rows
-    # with no key, so a count no build reads is refused, not left unread
+    # with no key and reads its figures written as text, so a param of either
+    # that no build reads is refused, whatever it gives, not left unread
     read = (
         declaration.table is not None
         and declaration.build is None
@@ -156,12 +169,10 @@ def _uncounted_problems(*, declaration: Declaration, source: Source) -> list[str
     if read:
         return []
     return [
-        (
-            f"source.params: params.{name} is read by the config-driven build of a"
-            " workbook's table alone, so a source of no table, of one with a build"
-            " of its own, or of no workbook, gives none"
-        )
-        for name in COUNTED
+        f"source.params: params.{name} is read by the config-driven build of a"
+        " workbook's table alone, so a source of no table, of one with a build of"
+        " its own, or of no workbook, gives none"
+        for name in BUILT_PARAMS
         if name in source.params
     ]
 
@@ -237,14 +248,16 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         return [msg]
     # Every row with no key is passed over as a subtotal, so none is left for
     # the count of those that carry nothing
-    if all(name in source.params for name in COUNTED):
+    if KEYLESS_ROWS in source.params and KEYLESS_SUBTOTALS in source.params:
         msg = (
             f"source.params: params.{KEYLESS_SUBTOTALS} passes over every row"
             f" with an empty cell in its key, those params.{KEYLESS_ROWS} counts"
             " among them, so a source gives one or the other"
         )
         return [msg]
-    return _period_cell_problems(source=source, table=table)
+    return _period_cell_problems(source=source, table=table) or _mark_problems(
+        source=source, table=table
+    )
 
 
 def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
@@ -272,6 +285,37 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _mark_problems(*, source: Source, table: Table) -> list[str]:
+    # A revision's mark is kept beside the figure it marks, which a table of
+    # period columns holds one of a row, so one flag a row tells each figure's
+    # mark; a table of several figures a row gives none. The reader adds the
+    # flag under its own name, so the table declares it, and no header cell
+    # is read into it
+    if not revision_marks_of(source=source):
+        return []
+    if not period_columns_of(source=source):
+        msg = (
+            f"source.params: params.{REVISION_MARKS} keeps a revision's mark beside"
+            f" the {VALUE} a table of period columns reads each period's cell into,"
+            " one figure a row, so a source gives it only with"
+            f" params.{PERIOD_COLUMNS}"
+        )
+        return [msg]
+    flag = table.columns.get(MARKED_REVISED)
+    if (
+        flag is None
+        or flag.dtype != DType.BOOL
+        or table.read_names()[MARKED_REVISED] != (MARKED_REVISED,)
+    ):
+        msg = (
+            f"table: params.{REVISION_MARKS} adds {MARKED_REVISED} beside"
+            f" {VALUE}, true where a period's cell marks its figure revised, so the"
+            " table declares it, a bool read by its own name alone"
+        )
+        return [msg]
+    return []
+
+
 def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
     # Its build checks the header row its members have, and reads an empty
     # field left unquoted as the null it is
@@ -292,6 +336,8 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_cells_of(source=source)
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)
+        figure_commas_of(source=source)
+        revision_marks_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

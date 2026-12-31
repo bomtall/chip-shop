@@ -30,8 +30,10 @@ period_cells = "year"
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
-# url, and the key is fetched and built again whole. The page's other 18
-# tables, AVI0102 to AVI0505, are not read
+# url, and the key is fetched and built again whole. Of the page's other 18
+# tables, AVI0102's sheets are each read by a declaration of its own, as
+# AVI0102e is by dft.terminal_passengers_by_airport, and AVI0103 to AVI0505
+# are not read
 [keys]
 kind = "static"
 values = ["all"]

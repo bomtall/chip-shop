@@ -168,4 +168,6 @@ RAW_CHECKS: Mapping[FetchPattern, RawChecks] = {
     FetchPattern.GOVUK_SPREADSHEET: _workbook,
     FetchPattern.UNQUOTED_HEADER_ZIP: _unquoted_header_zip,
     FetchPattern.HTTP_PUBLICATIONS: _publication,
+    # The newest month's file, read as http_file's is
+    FetchPattern.NEWEST_MONTH_FILE: _file,
 }

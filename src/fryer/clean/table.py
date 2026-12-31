@@ -44,7 +44,7 @@ def clean_rows(*, table: Table, raw: pl.LazyFrame, key: Key) -> pl.LazyFrame:
     )
     # In declared order, so the table does not depend on the order of the source
     return nulled.select(
-        _clean_column(name=name, column=column)
+        _clean_column(name=name, column=column, key=key)
         for name, column in table.columns.items()
     )
 
@@ -108,9 +108,11 @@ def _read_as(*, column: Column) -> type[pl.DataType]:
     return pl.Binary if column.dtype == DType.GEOMETRY else pl.String
 
 
-def _clean_column(*, name: str, column: Column) -> pl.Expr:
+def _clean_column(*, name: str, column: Column, key: Key) -> pl.Expr:
     if column.dtype == DType.GEOMETRY:
         return pl.col(name)
     if column.map is not None:
         return map_codes(column=name, codes=column.map)
-    return cast_text(column=name, dtype=column.dtype, time_format=column.time_format)
+    return cast_text(
+        column=name, dtype=column.dtype, time_format=column.time_format_of(key=key)
+    )

@@ -4,12 +4,14 @@ from pydantic import Field, ValidationError
 
 from fryer.core.frozen import FrozenModel
 from fryer.core.sheet_layout import (
+    FIGURE_COMMAS,
     FOOTER,
     HEADER,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     PERIOD_CELLS,
     PERIOD_COLUMNS,
+    REVISION_MARKS,
     SHEET,
     TITLE,
 )
@@ -57,14 +59,18 @@ class WantedTable(Wanted):
     # it; and how its sheet's title reads, how the line below its rows starts,
     # which column's cells are periods, how many rows name no key and carry
     # nothing and how many name no key and are subtotals, where the source
-    # says. Said once, for every pattern that finds its workbook by its name
+    # says; and whether a comma parts its figures' thousands and a revision's
+    # mark may follow a figure, false when left out. Said once, for every
+    # pattern that finds its workbook by its name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
         " sheet and first header cell of its table, whether its periods are"
         " columns, true or false, and how its sheet's title reads, how the line"
         " below its rows starts, its column of periods written as people write"
         " them, how many of its rows have an empty cell in their key and carry"
-        " nothing and how many have one and are subtotals of others, if it says"
+        " nothing and how many have one and are subtotals of others, if it says,"
+        " and whether a comma parts its figures' thousands and a revision's mark"
+        " may follow a figure, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
@@ -80,6 +86,8 @@ class WantedTable(Wanted):
     keyless_subtotals: int | None = Field(
         default=None, alias=KEYLESS_SUBTOTALS, ge=1, strict=True
     )
+    figure_commas: bool = Field(alias=FIGURE_COMMAS, default=False, strict=True)
+    revision_marks: bool = Field(alias=REVISION_MARKS, default=False, strict=True)
 
 
 def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
@@ -89,13 +97,17 @@ def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:
         return model.model_validate(source.params)
     except ValidationError as error:
         fields = model.model_fields.values()
-        needed = [f"params.{each.alias}" for each in fields if each.is_required()]
+        required = [each for each in fields if each.is_required()]
+        needed = [f"params.{each.alias}" for each in required]
         optional = [f"params.{each.alias}" for each in fields if not each.is_required()]
+        # Each text, unless the model needs a number too, which its SAYS names
+        texts = all(each.annotation is str for each in required)
+        kind = ", each text," if texts else ","
         may = (
             f" but {_listed(names=optional)}, which may be left out" if optional else ""
         )
         msg = (
-            f"{source.fetch} needs {_listed(names=needed)}, each text, and no"
+            f"{source.fetch} needs {_listed(names=needed)}{kind} and no"
             f" others{may}: {model.SAYS}: {error}"
         )
         raise FetchError(msg) from error

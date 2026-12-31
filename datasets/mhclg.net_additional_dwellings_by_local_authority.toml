@@ -88,13 +88,14 @@ source_name = "Authority data"
 [table.columns.period]
 dtype = "str"
 
-# Dwellings added, net, [x] for a year an area was not one, before it was
-# formed or recoded, or after it was merged into another or recoded. Each is
-# hashed to 15 significant digits, every digit a double holds for certain, so
-# it is kept as written, as the years to 2020-21 are fractions, spread from
-# the censuses. Some are negative, where more were lost than gained, down to
-# Doncaster's -2,285.3 in 2003-04. England has had up to about 248,600 a year,
-# in 2019-20, so a file in thousands is caught
+# Dwellings added, net, [x], the one marker of no figure the workbook's notes
+# give, for a year an area was not one, before it was formed or recoded, or
+# after it was merged into another or recoded. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written, as the years to 2020-21 are fractions, spread from the censuses.
+# Some are negative, where more were lost than gained, down to Doncaster's
+# -2,285.3 in 2003-04. England has had up to about 248,600 a year, in 2019-20,
+# so a file in thousands is caught
 [table.columns.value]
 dtype = "f64"
 digits = 15

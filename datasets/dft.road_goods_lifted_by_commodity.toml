@@ -1,0 +1,69 @@
+name = "dft.road_goods_lifted_by_commodity"
+description = "The weight of goods lifted, carried within the United Kingdom by heavy goods vehicles registered in Great Britain, each year since 2022, in millions of tonnes, by commodity, each of the twenty in all and by the groups within it, and all of them, from the Department for Transport's domestic road freight statistics, accredited official statistics, its table RFS0104, of its domestic road haulage survey; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/domestic-road-freight-activity-rfs01"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/domestic-road-freight-activity-rfs01"
+
+# The workbook's sheet RFS0104_GoodsLifted holds the table under its title and
+# five lines of notes, a row a commodity's group and a column a year, which
+# each year's release adds one to, so a release that adds a note moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "rfs0104"
+filename_suffix = ".ods"
+sheet = "RFS0104_GoodsLifted"
+header = "A7"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it: the probe finds the new workbook by its url, and the key is
+# fetched and built again whole. The goods moved, on sheet RFS0104_GoodsMoved,
+# are read by dft.road_goods_moved_by_commodity, and the page's other tables
+# are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each commodity's group and year
+header_row = true
+primary_key = ["commodity", "commodity_group", "period"]
+
+# As written, each of the twenty commodities, as Agricultural products, and All
+# commodities. Names are part of the key, so a commodity or group renamed is a
+# new one from that release, its series split
+[table.columns.commodity]
+dtype = "str"
+source_name = "Commodity"
+
+# As written, the commodity in all, as All agricultural products, which its
+# groups may not sum to, as note 4 says, then its groups, as Cereals, and
+# Unspecified; or the commodity itself where it has no groups, as Other goods
+# not elsewhere classified
+[table.columns.commodity_group]
+dtype = "str"
+source_name = "Commodity group"
+
+# The calendar year
+[table.columns.period]
+dtype = "i64"
+
+# Millions of tonnes, as note 1 defines them, rounded to whole numbers: [u]
+# where a figure is held back as unreliable, from too small a sample, [x] where
+# there is no coverage or no data, as for every Unspecified group, and [low]
+# where it is below 1, as the sheet's shorthand says. All commodities have been
+# up to 1,640 million tonnes a year, in 2022, so a file in thousands of tonnes,
+# or in billions, is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[low]", "[u]", "[x]"]
+bounds = { maximum = [1_000, 10_000] }

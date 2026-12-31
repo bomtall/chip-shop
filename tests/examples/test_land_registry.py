@@ -4,12 +4,16 @@ import polars as pl
 import pytest
 
 from tests.examples.golden import (
+    as_written,
     build,
     collected,
+    csv_rows,
+    declared_table,
     every_key,
     fixtures,
     read_golden,
 )
+from tests.examples.test_govuk import FAKE_CODE, FAKE_NAME
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,3 +77,62 @@ def test_a_download_cut_off_between_fields_fails_the_build(tmp_path: Path) -> No
         build(asset=ASSET, key="2024", raw=cut, location=tmp_path / "store")
 
     assert "a row has fewer than the 16 fields declared" in str(raised.value)
+
+
+INDEX = "land_registry.house_price_index_by_area"
+KEY_ALL = "all"
+
+
+def test_no_area_of_the_index_fixture_is_real() -> None:
+    built = every_key(asset=INDEX)
+
+    assert all(name.startswith(FAKE_NAME) for name in built["area_name"])
+    assert all(code[1:3] == FAKE_CODE for code in built["area_code"])
+
+
+def test_the_index_fixture_is_written_as_the_full_file_is() -> None:
+    # Headed in the declared order, LF line endings, no field quoted, ASCII,
+    # and a row for each area and month, by the area's name and then the month
+    raw = fixtures(asset=INDEX)[KEY_ALL].read_bytes()
+    text = raw.decode("ascii")
+    header = text.partition("\n")[0].split(",")
+    rows = csv_rows(path=fixtures(asset=INDEX)[KEY_ALL])
+    order = [(row["RegionName"], row["Date"][6:], row["Date"][3:5]) for row in rows]
+
+    assert header == list(declared_table(asset=INDEX).source_names().values())
+    assert text.endswith("\n")
+    assert "\r" not in text
+    assert '"' not in text
+    assert order == sorted(order)
+
+
+def test_every_field_of_the_index_is_read_as_it_is_written() -> None:
+    # An empty field is null, the one name written with a space after it is
+    # read without it, as the source's King's Lynn and West Norfolk is, and a
+    # month is its first day
+    written = csv_rows(path=fixtures(asset=INDEX)[KEY_ALL])
+    built = every_key(asset=INDEX)
+    table = declared_table(asset=INDEX)
+    sources = table.source_names()
+
+    for name, column in table.columns.items():
+        expected = [
+            as_written(text=row[sources[name]], column=column) for row in written
+        ]
+        assert built[name].to_list() == expected, name
+    assert any(row["RegionName"].endswith(" ") for row in written)
+
+
+def test_a_change_to_one_value_of_the_index_changes_its_hash(tmp_path: Path) -> None:
+    raw = fixtures(asset=INDEX)[KEY_ALL]
+    # Nothing is quoted, so a field is what lies between two commas
+    header, first, *rest = raw.read_text(encoding="ascii").split("\n")
+    fields = first.split(",")
+    at = header.split(",").index("AveragePrice")
+    fields[at] = str(int(fields[at]) + 1)
+    changed = tmp_path / raw.name
+    changed.write_text("\n".join([header, ",".join(fields), *rest]), encoding="ascii")
+
+    content = build(asset=INDEX, key=KEY_ALL, raw=changed, location=tmp_path / "store")
+
+    assert content != read_golden(asset=INDEX).content[KEY_ALL]

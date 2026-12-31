@@ -1,0 +1,355 @@
+name = "land_registry.house_price_index_by_area"
+description = "The UK House Price Index of every area it covers, each month: the average price of a home sold, in pounds, its index, January 2023 being 100, and its change over a month and over a year, each seasonally adjusted too for the UK, Great Britain, its countries and England's regions, and the homes sold; and the same by kind of home, by cash and mortgage buyers, by first-time buyers and former owner occupiers, and for new builds and homes resold. For the UK, Great Britain, England and Wales, each country, England's regions, counties and metropolitan counties, Inner and Outer London, and every local authority of the UK: since April 1968 for the UK, its countries and five of England's regions, a back series derived from the ONS's older index, since April 1992 for three more regions, since 1995 for England's and Wales's other areas, 2004 for Scotland's authorities and 2005 for Northern Ireland's, from HM Land Registry's UK HPI full file, of HM Land Registry's, Registers of Scotland's and HMRC's data; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains HM Land Registry data © Crown copyright and database right 2020. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "newest_month_file"
+# The folder of HM Land Registry's bucket that each month's full file is put
+# in, named for the month its figures run to, UK-HPI-full-file-2026-10.csv,
+# beside every month's before it, each the whole series as revised then. A
+# GOV.UK page of each month links its file, but no page that lasts does, so
+# the newest is found by asking after each month's name, from the clock's
+# month back. Not the host of the price paid data's files, which is the
+# bucket's S3 website endpoint over plain http
+url = "https://publicdata.landregistry.gov.uk/market-trend-data/house-price-index-data/"
+hosts = ["publicdata.landregistry.gov.uk"]
+terms = "https://www.gov.uk/government/publications/about-the-uk-house-price-index/about-the-uk-house-price-index#republishing-data"
+
+[source.params]
+media_type = "text/csv"
+filename_prefix = "UK-HPI-full-file-"
+filename_suffix = ".csv"
+# A month's figures are published in the middle of the month after next, as
+# October 2026's on 16 December 2026, so the newest file is named for the
+# month two before the clock's from its release day and three before it until
+# then. A release a month late finds none of the four months asked and fails
+# the probe, rather than keeping the file before it without a word
+months_back = 3
+
+# One key, all, as each month's file holds the whole series, every month of
+# every area as last revised, and the newest replaces it: the probe finds it
+# at a new url, so the key is fetched and built again whole, and each month's
+# file is a version the key held, in its history. A key a month would hold
+# the whole series once a month over, about 35 MB more each time
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# The file names its columns in its first row, leaves a value it does not
+# have empty, quotes nothing and writes no text beyond ASCII, a row for each
+# area and month, by the area's name and then the month
+header_row = true
+# An area by its GSS code, which a release that recodes it gives the whole of
+# its series under: the ONS's tables gave Barnsley and Sheffield E08000016
+# and E08000019 in February 2025 and E08000038 and E08000039 by February
+# 2026, and the file of October 2026 gives each since 1995 under its new code
+# alone. So a key is never an area's two codes, and each code is one name in
+# a file, a name one code
+primary_key = ["month", "area_code"]
+# Every month from the first to the last, of the UK's series at least
+suites = ["monthly_series"]
+
+# The month, written as its first day, 01/10/2026, and kept so
+[table.columns.month]
+dtype = "date"
+kind = "event_date"
+source_name = "Date"
+time_format = "%d/%m/%Y"
+
+# The area's name, read without spaces around it, as all text is, so King's
+# Lynn and West Norfolk, written with a space after it, is read without
+[table.columns.area_name]
+dtype = "str"
+source_name = "RegionName"
+
+# Its GSS code: K02, K03 and K04 for the UK, Great Britain and England and
+# Wales, E92, W92, S92 and N92 for the countries, E12 for England's regions,
+# E10 and E11 for its counties and metropolitan counties, E13 for Inner and
+# Outer London, and E06 to E09, W06, S12 and N09 for the local authorities,
+# 360 of the 405 areas
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "AreaCode"
+
+# The average price of a home sold, of every kind, rounded to the pound and
+# given for every area and month. It has run from 2,553 pounds, Yorkshire and
+# the Humber's in April 1968, to 1,656,986, Kensington and Chelsea's in
+# September 2022, so a file in thousands, or in pence, is caught
+[table.columns.average_price]
+dtype = "i64"
+kind = "money_gbp"
+source_name = "AveragePrice"
+bounds = { minimum = [1_000, 200_000], maximum = [500_000, 10_000_000] }
+
+# The index, January 2023 being 100 in every area, to one decimal place, each
+# hashed to 15 significant digits, every digit a double holds for certain, as
+# every index and change here is, so it is kept as written. It has run from
+# 0.8, London's in April 1968, to 153.1, Aberdeen's in September 2014, so a
+# file of shares of one, or of changes in per cent, is caught
+[table.columns.price_index]
+dtype = "f64"
+source_name = "Index"
+digits = 15
+bounds = { minimum = [0.1, 100], maximum = [100, 1_000] }
+
+# Seasonally adjusted, for England's regions, England, Wales, and England
+# and Wales since 1995, Great Britain and Scotland since 2004 and the UK since
+# 2005; for no smaller area, nor Northern Ireland
+[table.columns.price_index_seasonally_adjusted]
+dtype = "f64"
+source_name = "IndexSA"
+digits = 15
+
+# The change in the index over a month and over a year, in per cent, empty
+# in an area's first month and first year. Over a month it has run from
+# -30.3, the City of London's in February 2001, to 35.3, Na h-Eileanan Siar's
+# in May 2004, and over a year from -35.8 to 98.4, so a file of shares of
+# one, or of the index, is caught
+[table.columns.monthly_change]
+dtype = "f64"
+source_name = "1m%Change"
+digits = 15
+bounds = { minimum = [-100, 0], maximum = [1, 100] }
+
+[table.columns.annual_change]
+dtype = "f64"
+source_name = "12m%Change"
+digits = 15
+bounds = { minimum = [-100, 0], maximum = [1, 500] }
+
+# Seasonally adjusted, for the areas the adjusted index is given for
+[table.columns.average_price_seasonally_adjusted]
+dtype = "i64"
+source_name = "AveragePriceSA"
+
+# The homes sold, empty in the latest two months, as their sales are still
+# being registered. From 2, the City of London's in November 2008, to
+# 183,609, the UK's in June 2021, so a file in thousands is caught
+[table.columns.sales_volume]
+dtype = "i64"
+source_name = "SalesVolume"
+bounds = { minimum = [1, 1_000], maximum = [10_000, 10_000_000] }
+
+# By kind of home, detached, semi-detached, terraced and a flat or
+# maisonette: the average price, the index and its changes, as for every
+# home. Empty for Northern Ireland's authorities, and in the City of London
+# for a kind of house too few of are sold there
+
+[table.columns.detached_price]
+dtype = "i64"
+source_name = "DetachedPrice"
+
+[table.columns.detached_index]
+dtype = "f64"
+source_name = "DetachedIndex"
+digits = 15
+
+[table.columns.detached_monthly_change]
+dtype = "f64"
+source_name = "Detached1m%Change"
+digits = 15
+
+[table.columns.detached_annual_change]
+dtype = "f64"
+source_name = "Detached12m%Change"
+digits = 15
+
+[table.columns.semi_detached_price]
+dtype = "i64"
+source_name = "SemiDetachedPrice"
+
+[table.columns.semi_detached_index]
+dtype = "f64"
+source_name = "SemiDetachedIndex"
+digits = 15
+
+[table.columns.semi_detached_monthly_change]
+dtype = "f64"
+source_name = "SemiDetached1m%Change"
+digits = 15
+
+[table.columns.semi_detached_annual_change]
+dtype = "f64"
+source_name = "SemiDetached12m%Change"
+digits = 15
+
+[table.columns.terraced_price]
+dtype = "i64"
+source_name = "TerracedPrice"
+
+[table.columns.terraced_index]
+dtype = "f64"
+source_name = "TerracedIndex"
+digits = 15
+
+[table.columns.terraced_monthly_change]
+dtype = "f64"
+source_name = "Terraced1m%Change"
+digits = 15
+
+[table.columns.terraced_annual_change]
+dtype = "f64"
+source_name = "Terraced12m%Change"
+digits = 15
+
+[table.columns.flat_price]
+dtype = "i64"
+source_name = "FlatPrice"
+
+[table.columns.flat_index]
+dtype = "f64"
+source_name = "FlatIndex"
+digits = 15
+
+[table.columns.flat_monthly_change]
+dtype = "f64"
+source_name = "Flat1m%Change"
+digits = 15
+
+[table.columns.flat_annual_change]
+dtype = "f64"
+source_name = "Flat12m%Change"
+digits = 15
+
+# By buyer, cash or mortgage, and first-time buyer or former owner occupier:
+# the average price, the index and its changes, and for cash and mortgage
+# buyers the homes sold. Since January 2012 for Great Britain's areas, and
+# 2011 for Scotland's first-time buyers and former owner occupiers; none for
+# the UK or Northern Ireland
+
+[table.columns.cash_price]
+dtype = "i64"
+source_name = "CashPrice"
+
+[table.columns.cash_index]
+dtype = "f64"
+source_name = "CashIndex"
+digits = 15
+
+[table.columns.cash_monthly_change]
+dtype = "f64"
+source_name = "Cash1m%Change"
+digits = 15
+
+[table.columns.cash_annual_change]
+dtype = "f64"
+source_name = "Cash12m%Change"
+digits = 15
+
+[table.columns.cash_sales_volume]
+dtype = "i64"
+source_name = "CashSalesVolume"
+
+[table.columns.mortgage_price]
+dtype = "i64"
+source_name = "MortgagePrice"
+
+[table.columns.mortgage_index]
+dtype = "f64"
+source_name = "MortgageIndex"
+digits = 15
+
+[table.columns.mortgage_monthly_change]
+dtype = "f64"
+source_name = "Mortgage1m%Change"
+digits = 15
+
+[table.columns.mortgage_annual_change]
+dtype = "f64"
+source_name = "Mortgage12m%Change"
+digits = 15
+
+[table.columns.mortgage_sales_volume]
+dtype = "i64"
+source_name = "MortgageSalesVolume"
+
+[table.columns.first_time_buyer_price]
+dtype = "i64"
+source_name = "FTBPrice"
+
+[table.columns.first_time_buyer_index]
+dtype = "f64"
+source_name = "FTBIndex"
+digits = 15
+
+[table.columns.first_time_buyer_monthly_change]
+dtype = "f64"
+source_name = "FTB1m%Change"
+digits = 15
+
+[table.columns.first_time_buyer_annual_change]
+dtype = "f64"
+source_name = "FTB12m%Change"
+digits = 15
+
+[table.columns.former_owner_occupier_price]
+dtype = "i64"
+source_name = "FOOPrice"
+
+[table.columns.former_owner_occupier_index]
+dtype = "f64"
+source_name = "FOOIndex"
+digits = 15
+
+[table.columns.former_owner_occupier_monthly_change]
+dtype = "f64"
+source_name = "FOO1m%Change"
+digits = 15
+
+[table.columns.former_owner_occupier_annual_change]
+dtype = "f64"
+source_name = "FOO12m%Change"
+digits = 15
+
+# New builds and homes resold, as for every home, with the homes sold, for
+# every area but Northern Ireland's authorities. Each empty in the latest two
+# months, as too few sales of new builds are registered yet
+
+[table.columns.new_build_price]
+dtype = "i64"
+source_name = "NewPrice"
+
+[table.columns.new_build_index]
+dtype = "f64"
+source_name = "NewIndex"
+digits = 15
+
+[table.columns.new_build_monthly_change]
+dtype = "f64"
+source_name = "New1m%Change"
+digits = 15
+
+[table.columns.new_build_annual_change]
+dtype = "f64"
+source_name = "New12m%Change"
+digits = 15
+
+[table.columns.new_build_sales_volume]
+dtype = "i64"
+source_name = "NewSalesVolume"
+
+[table.columns.resold_price]
+dtype = "i64"
+source_name = "OldPrice"
+
+[table.columns.resold_index]
+dtype = "f64"
+source_name = "OldIndex"
+digits = 15
+
+[table.columns.resold_monthly_change]
+dtype = "f64"
+source_name = "Old1m%Change"
+digits = 15
+
+[table.columns.resold_annual_change]
+dtype = "f64"
+source_name = "Old12m%Change"
+digits = 15
+
+[table.columns.resold_sales_volume]
+dtype = "i64"
+source_name = "OldSalesVolume"

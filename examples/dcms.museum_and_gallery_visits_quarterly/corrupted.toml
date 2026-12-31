@@ -1,0 +1,40 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region, and those of the visits by month on
+# dcms.museum_and_gallery_visits_monthly; these are this table's own, its
+# revised figures written as text with their mark after them
+
+# The build
+
+[[variants]]
+name = "another_mark_after_a_figure"
+key = "all"
+# 55,253 [p], a figure marked provisional, not revised
+build_error = "column value has 55,253 [p] in period April - June 2026 (Q1): its square brackets are not the revision's mark, [r], once after its figure and a space"
+
+[[variants]]
+name = "an_empty_mark_after_a_figure"
+key = "all"
+# 61,995 [], its mark left empty
+build_error = "column value has 61,995 [] in period January - March 2026 (Q4): its square brackets are not the revision's mark, [r], once after its figure and a space"
+
+[[variants]]
+name = "a_comma_misplaced_in_a_marked_figure"
+key = "all"
+# 6,1995 [r], where 61,995 [r] was
+build_error = "column value has 6,1995 [r] in period January - March 2026 (Q4): its commas do not each part the thousands of its figure"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of visits, a revised one among them
+caught_by = [{ validator = "maximum", column_name = "value" }]

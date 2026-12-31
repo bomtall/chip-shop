@@ -51,6 +51,12 @@ key = "2026-Q3"
 # 01/08/2026 for the first day of August 2026
 build_error = "conversion from `str` to `date` failed in column 'month'"
 
+[[variants]]
+name = "a_revision_of_august_2025_with_a_month_written_as_iso"
+key = "2025-Q1-revised-2025-08-14"
+# 2025-02-01 among months written as 01/01/2025
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
 # The table
 
 [[variants]]

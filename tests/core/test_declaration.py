@@ -31,6 +31,8 @@ from tests.core.declarations import (
     GOVUK_SPREADSHEET,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    MARKED_FLAG,
+    MARKED_SPREADSHEET,
     MINIMAL,
     NEWEST,
     PERIOD_SPREADSHEET,
@@ -1556,6 +1558,16 @@ def test_a_count_of_rows_with_no_key_of_no_whole_number_is_refused(
 
 
 @pytest.mark.parametrize(
+    ("given", "param"),
+    [
+        pytest.param(f"keyless_rows = {KEYLESS}", "keyless_rows", id="a count"),
+        pytest.param("figure_commas = true", "figure_commas", id="commas"),
+        pytest.param("revision_marks = true", "revision_marks", id="marks"),
+        # Refused unread, before it would be checked as true or false
+        pytest.param('figure_commas = "yes"', "figure_commas", id="no flag"),
+    ],
+)
+@pytest.mark.parametrize(
     ("old", "new"),
     [
         pytest.param(
@@ -1566,24 +1578,24 @@ def test_a_count_of_rows_with_no_key_of_no_whole_number_is_refused(
         pytest.param(
             'fetch = "http_spreadsheet"\n', 'fetch = "http_file"\n', id="no workbook"
         ),
-        pytest.param(
-            KEYLESS_SPREADSHEET[KEYLESS_SPREADSHEET.index("[table]") :],
-            "",
-            id="no table",
-        ),
+        pytest.param(SPREADSHEET[SPREADSHEET.index("[table]") :], "", id="no table"),
     ],
 )
-def test_a_count_of_rows_with_no_key_that_no_build_reads_is_refused(
-    tmp_path: Path, old: str, new: str
+def test_a_param_only_the_config_driven_build_reads_is_refused_where_none_does(
+    tmp_path: Path, given: str, param: str, old: str, new: str
 ) -> None:
-    # Only the config-driven build of a workbook's table counts them, so a
-    # count would otherwise be left unread, and every row kept unseen
-    assert old in KEYLESS_SPREADSHEET
-    text = KEYLESS_SPREADSHEET.replace(old, new, 1)
+    # Only the config-driven build of a workbook's table counts rows with no
+    # key and reads figures written as text, so a param of either would
+    # otherwise be left unread, and every row, comma and mark kept unseen
+    header = 'header = "A4"\n'
+    assert header in SPREADSHEET
+    assert old in SPREADSHEET
+    given_so = SPREADSHEET.replace(header, f"{header}{given}\n", 1)
+    text = given_so.replace(old, new, 1)
     path = write_declaration(directory=tmp_path, name="example.visits", text=text)
 
     assert (
-        "source.params: params.keyless_rows is read by the config-driven build of a"
+        f"source.params: params.{param} is read by the config-driven build of a"
         " workbook's table alone, so a source of no table, of one with a build of"
         " its own, or of no workbook, gives none"
     ) in _problems(path=path)
@@ -1697,6 +1709,81 @@ def test_an_id_column_of_periods_of_a_table_of_period_columns_loads(
 
     assert declaration.source is not None
     assert declaration.source.params["period_cells"] == "notes"
+
+
+def test_a_table_whose_figures_are_written_as_text_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=MARKED_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["figure_commas"] is True
+    assert declaration.source.params["revision_marks"] is True
+
+
+@pytest.mark.parametrize("param", ["figure_commas", "revision_marks"])
+def test_how_figures_are_written_is_refused_unless_a_flag(
+    tmp_path: Path, param: str
+) -> None:
+    # As it loads, before anything is fetched
+    old = f"{param} = true\n"
+    assert old in MARKED_SPREADSHEET
+    text = MARKED_SPREADSHEET.replace(old, f'{param} = "yes"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert f"source.params: params.{param} is true or false" in _problems(path=path)
+
+
+def test_revision_marks_of_a_table_not_of_period_columns_are_refused(
+    tmp_path: Path,
+) -> None:
+    # Whose rows may hold several figures, which one flag could not tell apart
+    old = 'header = "A4"\n'
+    assert old in SPREADSHEET
+    text = SPREADSHEET.replace(old, f"{old}revision_marks = true\n", 1) + MARKED_FLAG
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        "source.params: params.revision_marks keeps a revision's mark beside the"
+        " value a table of period columns reads each period's cell into, one figure"
+        " a row, so a source gives it only with params.period_columns"
+    ) in _problems(path=path)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(MARKED_FLAG, "", id="not declared"),
+        pytest.param(
+            MARKED_FLAG, MARKED_FLAG.replace('"bool"', '"str"'), id="not a bool"
+        ),
+        pytest.param(
+            MARKED_FLAG,
+            f'{MARKED_FLAG}source_name = "Revised"\n',
+            id="read from a header cell",
+        ),
+        pytest.param(
+            MARKED_FLAG,
+            f'{MARKED_FLAG}also_named = ["Revised"]\n',
+            id="read from either",
+        ),
+    ],
+)
+def test_revision_marks_need_their_flag_declared_beside_the_value(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    # The reader adds it under its own name, so no header cell is read into it
+    assert old in MARKED_SPREADSHEET
+    text = MARKED_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "table: params.revision_marks adds marked_revised beside value, true where"
+        " a period's cell marks its figure revised, so the table declares it, a"
+        " bool read by its own name alone"
+    ) in _problems(path=path)
 
 
 NO_SHEET = 'sheet = "Table_1"\n'
@@ -1887,7 +1974,7 @@ def test_a_column_says_the_keys_whose_files_have_it(tmp_path: Path) -> None:
         pytest.param(
             'attribution = "Synthetic"',
             'attribution = "Synthetic"\nbuild = "fryer.derive.sales:by_code"',
-            "a table with a build of its own gives neither: code",
+            "a table with a build of its own gives none of them: code",
             id="a build of its own",
         ),
     ],
@@ -1896,6 +1983,112 @@ def test_a_column_absent_from_some_keys_is_refused_where_it_cannot_be(
     tmp_path: Path, old: str, new: str, expected: str
 ) -> None:
     text = MINIMAL + ADDED_IN_2022
+    assert old in text
+    path = write_declaration(
+        directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)
+    )
+
+    assert expected in _problems(path=path)
+
+
+# A column a republished year's file lacks, and a day it writes otherwise,
+# though its key sorts between keys whose files are laid out alike
+REPUBLISHED = (
+    '\n[table.columns.code]\ndtype = "str"\nabsent_from = ["2021-revised"]\n'
+    '\n[table.columns.sold]\ndtype = "date"\n'
+    'time_format_in = { "2021-revised" = "%d/%m/%Y" }\n'
+)
+
+
+def test_a_column_says_the_keys_whose_files_lack_it_or_write_it_otherwise(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.sales", text=MINIMAL + REPUBLISHED
+        )
+    )
+
+    table = declaration.table
+    assert table is not None
+    assert table.ranged() == ["code"]
+    assert list(table.source_names_in(key="2021-revised")) == ["id", "sold"]
+    assert list(table.source_names_in(key="2022")) == ["id", "code", "sold"]
+    sold = table.columns["sold"]
+    assert sold.time_format_of(key="2021-revised") == "%d/%m/%Y"
+    assert sold.time_format_of(key="2022") is None
+
+
+def test_a_key_named_needs_no_step_as_it_is_matched_as_written(
+    tmp_path: Path,
+) -> None:
+    text = (MINIMAL + REPUBLISHED).replace(
+        'kind = "range"\nstep = "year"\nstart = "2020"',
+        'kind = "static"\nvalues = ["2021", "2021-revised"]',
+        1,
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.sales", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.ranged() == ["code"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            '["2021-revised"]',
+            '["2021-revised", "2021-revised"]',
+            "absent_from lists a key more than once",
+            id="a key twice",
+        ),
+        pytest.param(
+            'primary_key = ["id"]',
+            'primary_key = ["id", "code"]',
+            "so code cannot have a first_key, last_key or absent_from",
+            id="a key column",
+        ),
+        pytest.param(
+            'dtype = "str"\nabsent_from',
+            'dtype = "geometry"\nabsent_from',
+            "so code cannot have a first_key, last_key or absent_from",
+            id="a shape",
+        ),
+        pytest.param(
+            'dtype = "str"\nabsent_from',
+            'dtype = "date"\nkind = "event_date"\nabsent_from',
+            "table.columns.code.kind: a column of kind event_date is never null,"
+            " so it cannot be absent from some keys",
+            id="a kind never null",
+        ),
+        pytest.param(
+            'dtype = "date"\ntime_format_in',
+            'dtype = "str"\ntime_format_in',
+            "time_format_in says how a date or datetime is written, so dtype must"
+            " be date or datetime, not str",
+            id="a format of text",
+        ),
+        pytest.param(
+            '= "%d/%m/%Y" }',
+            '= "" }',
+            "String should have at least 1 character",
+            id="an empty format",
+        ),
+        pytest.param(
+            'attribution = "Synthetic"',
+            'attribution = "Synthetic"\nbuild = "fryer.derive.sales:by_code"',
+            "a table with a build of its own gives none of them: code, sold",
+            id="a build of its own",
+        ),
+    ],
+)
+def test_a_key_named_is_refused_where_it_cannot_be(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    text = MINIMAL + REPUBLISHED
     assert old in text
     path = write_declaration(
         directory=tmp_path, name="example.sales", text=text.replace(old, new, 1)

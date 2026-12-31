@@ -1,0 +1,85 @@
+name = "mhclg.people_sleeping_rough_by_local_authority"
+description = "The estimated number of people sleeping rough on a single night each autumn since 2010, on a date each local authority chooses between 1 October and 30 November, in each local authority district of England, with England, London, the rest of England and each region, from the Ministry of Housing, Communities and Local Government's annual rough sleeping snapshot, its table 1; one key holding the whole series as last published."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its estimates are local authorities' with their partners', verified by Homeless Link."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each year's snapshot is uploaded at a url of its own, under a
+# name of its autumn, as Rough_sleeping_snapshot_in_England__autumn_2025.ods,
+# in the place of the last, so the file is found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/tables-on-rough-sleeping"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/tables-on-rough-sleeping"
+
+# The workbook's sheet Table_1_Total holds the table under its title and three
+# lines of links and notes, a row an area and a column an autumn, which each
+# year's snapshot adds one to, so a release that adds a note moves the header
+# and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Rough_sleeping_snapshot_in_England"
+filename_suffix = ".ods"
+sheet = "Table_1_Total"
+header = "A5"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each year's snapshot
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The people by gender,
+# nationality and age, the approach and the agencies consulted, and the rates
+# per 100,000 people, on the workbook's other sheets, and the page's other
+# workbooks, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and year. England's,
+# London's, the rest of England's and each region's rows, which give [z] for
+# the code of a local authority, are told apart by the region's name, which an
+# authority's row gives too
+header_row = true
+primary_key = ["local_authority_code", "region", "period"]
+
+# The local authority's GSS code, as E07000223, or [z] for the totals, kept as
+# written, as it is in the key; so it is not checked as a GSS code, as [z]
+# would fail
+[table.columns.local_authority_code]
+dtype = "str"
+source_name = "Local Authority Code"
+
+# The authority's name, [z] for the totals
+[table.columns.local_authority]
+dtype = "str"
+source_name = "Local Authority Name"
+nulls = ["[z]"]
+
+# The region's GSS code, as E12000001, or England's, and [z] for the rest of
+# England, outside London, which has none
+[table.columns.region_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "Region Code"
+nulls = ["[z]"]
+
+# The region's name, as written: an authority's region, or a total's own, as
+# England, London or Rest of England
+[table.columns.region]
+dtype = "str"
+source_name = "Region Name"
+
+# The year of the autumn the snapshot was taken in
+[table.columns.period]
+dtype = "i64"
+
+# People, [n] for a year before an authority was formed, in a reorganisation,
+# [x] where a figure is not available and [z] where none applies, as the
+# sheet's shorthand says, though every area's every year is given now.
+# England's have been the most, up to 4,793, in 2025, so a file in thousands is
+# caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[n]", "[x]", "[z]"]
+bounds = { maximum = [2_000, 50_000] }

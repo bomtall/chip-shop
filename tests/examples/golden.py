@@ -1,3 +1,5 @@
+import csv
+import io
 import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -6,12 +8,15 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from fryer.clean.cast import ISO_DATE
+from fryer.clean.written import EMPTY
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
     RAW_PREFIX,
     AssetName,
     Declaration,
     DiscoveredKeys,
+    DType,
     Key,
     ListedKeys,
     Source,
@@ -31,7 +36,9 @@ from tests.examples.zipped import served
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
+    from datetime import date
 
+    from fryer.core.declaration import Column
     from fryer.core.ids import ContentHash
 
 REPO = Path(__file__).parents[2]
@@ -233,6 +240,30 @@ def built(*, asset: str, key: Key, location: Path) -> ContentHash:
             asset=asset, key=key, raw=fixtures(asset=asset)[key], location=location
         )
     return derive(asset=asset, key=key, location=location)
+
+
+def csv_rows(*, path: Path) -> list[dict[str, str]]:
+    # A fixture of CSV with a header row, each row by the header's names
+    text = path.read_text(encoding="utf-8")
+    return list(csv.DictReader(io.StringIO(text, newline="")))
+
+
+def as_written(*, text: str, column: Column) -> str | int | float | date | None:
+    # What a field of CSV builds to, as the source writes it: an empty one is
+    # null, a number its value, a date as its time format reads it, and text
+    # itself without the spaces around it
+    if text == EMPTY:
+        return None
+    match column.dtype:
+        case DType.I64:
+            return int(text)
+        case DType.F64:
+            return float(text)
+        case DType.DATE:
+            written = ISO_DATE if column.time_format is None else column.time_format
+            return datetime.strptime(text, written).replace(tzinfo=UTC).date()
+        case _:
+            return text.strip()
 
 
 def every_key(*, asset: str) -> pl.DataFrame:

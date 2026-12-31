@@ -1,0 +1,62 @@
+name = "home_office.other_british_nationality_grants_by_year"
+description = "Grants of types of British nationality other than British citizenship by naturalisation or registration each year since 2000: British overseas territories citizenship until 2018, and British citizenship in the United Kingdom to residents of Hong Kong under the British Nationality (Hong Kong) Act 1997, from the Home Office's immigration system statistics, its citizenship summary table Cit_03; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# citizenship-summary-sep-2026-tables.ods, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Cit_03 holds the table under its title and four lines of
+# links and notes, a row a type of nationality and a column a year, which May's
+# release adds one to, so a release that adds a line moves the header and fails
+# the build, to be declared again; laid out as Cit_02, which
+# home_office.british_citizenship_by_year reads
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "citizenship-summary-"
+filename_suffix = ".ods"
+sheet = "Cit_03"
+header = "A6"
+period_columns = true
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each type and year
+header_row = true
+primary_key = ["measure", "period"]
+
+# The type of nationality granted, its header cell Year, as the years are the
+# columns, kept in lower case, so a type added fails the build: British
+# overseas territories citizenship, as note 12 says, and British citizenship to
+# residents of Hong Kong, as note 13 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "British overseas territories citizenship (BOTC)" = "british overseas territories citizenship (botc)", "British citizenship grants in the UK to Hong Kong residents" = "british citizenship grants in the uk to hong kong residents" }
+
+# The calendar year
+[table.columns.period]
+dtype = "i64"
+
+# People, : for a year a type is not available, as overseas territories
+# citizenship from 2019, which the Home Office's case systems no longer give,
+# as note 12 says. The grants of overseas territories citizenship have been up
+# to 2,727 a year, in 2012, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = [":"]
+bounds = { maximum = [1_000, 100_000] }
