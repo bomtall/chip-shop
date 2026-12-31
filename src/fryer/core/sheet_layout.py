@@ -6,6 +6,8 @@ from pydantic import Field, model_validator
 from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fryer.core.declaration import Source
 
 # The parameters a pattern that reads a workbook's table reads: the name of
@@ -89,13 +91,13 @@ MARKED_REVISED = "marked_revised"
 # And, for a sheet whose rows are read by more than one declaration, each its
 # own, as one whose column of figures gives counts on some rows and a rate on
 # others, each row's told by a label, as BUS08b's measures are: the column
-# the table declares whose cell gives the label, and the labels of the rows
-# another declaration reads, each parted from the next by a semicolon, as
-# Older passes per hundred eligible older people (Number) [note 4]. Each row
-# that gives one is passed over, and no other, so a row of a label a release
-# adds is read, for the column's map to refuse. Read by the config-driven
-# build alone, of the sheet's own rows, before any is read as a row for each
-# period
+# the table declares whose cell gives the label, which maps the labels the
+# table reads, and the labels of the rows another declaration reads, each
+# parted from the next by a semicolon, as Older passes per hundred eligible
+# older people (Number) [note 4]. Each row that gives one is passed over, and
+# no other, so a row of a label a release adds is read, for the column's map
+# to refuse. Read by the config-driven build alone, of the sheet's own rows,
+# before any is read as a row for each period
 ROWS_ELSEWHERE = "rows_elsewhere"
 ROWS_ELSEWHERE_BY = "rows_elsewhere_by"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
@@ -378,6 +380,12 @@ def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
         )
         raise LayoutError(msg)
     return RowsElsewhere(column=column, labels=labels)
+
+
+def parted(*, texts: Sequence[str]) -> str:
+    # Several texts of a param, as a message names them, each parted from the
+    # next as the param parts them
+    return f"{PARTED_BY} ".join(texts)
 
 
 def cell_at(*, reference: str) -> Cell:

@@ -1127,6 +1127,22 @@ SPLIT_SHEETS = [
 ]
 
 
+# Every dataset that passes over rows another declaration reads, of any
+# pattern, as every dataset has an example
+PASSING_OVER = [
+    asset
+    for asset in ASSETS
+    if (source := declaration(asset=asset).source) is not None
+    and ROWS_ELSEWHERE in source.params
+]
+
+
+def test_every_table_that_passes_over_rows_is_of_a_split_sheet() -> None:
+    # So each is held to the table that reads the rows it passes over, a
+    # table added among them too
+    assert sorted(asset for pair in SPLIT_SHEETS for asset in pair) == PASSING_OVER
+
+
 @pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
 def test_each_table_of_a_sheet_passes_over_the_rows_the_other_reads(
     first: str, second: str

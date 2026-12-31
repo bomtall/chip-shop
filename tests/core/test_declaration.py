@@ -30,6 +30,7 @@ from tests.core.declarations import (
     DERIVED,
     DISCOVERED,
     ELSEWHERE,
+    ELSEWHERE_MAP,
     ELSEWHERE_SPREADSHEET,
     FEED_ITEMS,
     GOVUK_SPREADSHEET,
@@ -1898,6 +1899,8 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
 def test_a_table_that_says_which_rows_another_declaration_reads_loads(
     tmp_path: Path,
 ) -> None:
+    # As each of two declarations of one sheet maps the labels it reads, and
+    # passes over those the other maps
     declaration = load_declaration(
         path=write_declaration(
             directory=tmp_path, name="example.homes", text=ELSEWHERE_SPREADSHEET
@@ -1908,11 +1911,11 @@ def test_a_table_that_says_which_rows_another_declaration_reads_loads(
     assert declaration.source.params["rows_elsewhere"] == ELSEWHERE
 
 
-# The area's name as a fixed set of labels, which a map reads, the first of
-# which the source says another declaration reads
+# The area's map, reading one of the areas the source says another
+# declaration reads
 MAPPED_AREA = (
-    'source_name = "Area name"\n',
-    'source_name = "Area name"\nmap = { "Fixture Vale" = "fixture vale" }\n',
+    ELSEWHERE_MAP,
+    'map = { "Fixtureland" = "Fixtureland", "Fixture Vale" = "Fixture Vale" }\n',
 )
 
 
@@ -1942,6 +1945,14 @@ MAPPED_AREA = (
             id="a label the map reads",
         ),
         pytest.param(
+            ELSEWHERE_MAP,
+            "",
+            "source.params: params.rows_elsewhere_by names area_name, which has no"
+            " map of the labels the table reads, so a row of a label a release adds"
+            " would be read unseen rather than fail the build",
+            id="a column of no map",
+        ),
+        pytest.param(
             'rows_elsewhere_by = "area_name"\n',
             "",
             "source.params: params.rows_elsewhere and params.rows_elsewhere_by are"
@@ -1969,23 +1980,25 @@ def test_the_rows_another_declaration_reads_are_checked_as_they_load(
     assert expected in _problems(path=path)
 
 
-def test_a_label_another_declaration_reads_beside_a_map_of_others_loads(
+def test_the_flag_of_a_revisions_mark_tells_no_rows_another_declaration_reads(
     tmp_path: Path,
 ) -> None:
-    # As each of two declarations of one sheet maps the labels it reads, and
-    # passes over those the other maps
-    text = ELSEWHERE_SPREADSHEET.replace(
-        MAPPED_AREA[0],
-        'source_name = "Area name"\nmap = { "Fixtureland" = "fixtureland" }\n',
+    # As the reader adds it once the sheet's own rows are read, as it does the
+    # period and the value
+    old = "revision_marks = true\n"
+    assert old in MARKED_SPREADSHEET
+    text = MARKED_SPREADSHEET.replace(
+        old,
+        f'{old}rows_elsewhere_by = "marked_revised"\nrows_elsewhere = "true"\n',
         1,
     )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
-    declaration = load_declaration(
-        path=write_declaration(directory=tmp_path, name="example.homes", text=text)
-    )
-
-    assert declaration.table is not None
-    assert declaration.table.columns["area_name"].map == {"Fixtureland": "fixtureland"}
+    assert (
+        "source.params: params.rows_elsewhere_by names marked_revised, which"
+        " params.revision_marks adds once the sheet's own rows are read, so it"
+        " tells none of them"
+    ) in _problems(path=path)
 
 
 NO_SHEET = 'sheet = "Table_1"\n'

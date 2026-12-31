@@ -4,7 +4,7 @@ import polars as pl
 
 from fryer.clean.error import CleanError
 from fryer.clean.figures import headers_of
-from fryer.core.sheet_layout import PARTED_BY, ROWS_ELSEWHERE
+from fryer.core.sheet_layout import ROWS_ELSEWHERE, parted
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Table
@@ -21,11 +21,12 @@ def rows_elsewhere(
     by a declaration of each unit, so each table's figures are in one. A row
     whose cell of the declared column gives one of the labels is passed over,
     and no other: a row of a label neither declaration names, as a measure a
-    release adds, is read, for the column's map to refuse, and one whose cell
-    is empty is read, for the validators to hold back its key. Each label
-    names a row at least, so a label declared wrong, or one a release drops
-    or renames, fails the build rather than passing over nothing. The sheet's
-    own rows are judged, before any is read as a row for each period.
+    release adds, is read, for the column's map of the labels its table reads
+    to refuse, and one whose cell is empty is read, for the validators to
+    hold back its key. Each label names a row at least, so a label declared
+    wrong, or one a release drops or renames, fails the build rather than
+    passing over nothing. The sheet's own rows are judged, before any is read
+    as a row for each period.
     """
     headers = headers_of(
         table=table, names=[elsewhere.column], present=raw.collect_schema().names()
@@ -38,7 +39,7 @@ def rows_elsewhere(
     missing = [label for label in elsewhere.labels if label not in given]
     if missing:
         msg = (
-            f"params.{ROWS_ELSEWHERE} names {f'{PARTED_BY} '.join(missing)}, which"
+            f"params.{ROWS_ELSEWHERE} names {parted(texts=missing)}, which"
             f" no row of the table gives in {elsewhere.column}: a label declared"
             " wrong, or one a release dropped or renamed"
         )
