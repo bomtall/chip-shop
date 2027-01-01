@@ -4,6 +4,7 @@ import pytest
 
 from fryer.core.declaration import PageListing
 from fryer.core.period import Step
+from fryer.core.revision_dating import RevisionDating
 from fryer.fetch.errors import FetchError
 from fryer.fetch.wordpress_publications import publications_offered
 
@@ -51,7 +52,11 @@ def _revised(*, quarter: int, file: str, published: str | None) -> dict[str, obj
 
 def _offered(*pages: object) -> dict[str, str]:
     return publications_offered(
-        text=json.dumps(list(pages)), listing=LISTING, step=Step.QUARTER, asked=CHILDREN
+        text=json.dumps(list(pages)),
+        listing=LISTING,
+        step=Step.QUARTER,
+        asked=CHILDREN,
+        dated_by=RevisionDating.PAGE,
     )
 
 
@@ -284,3 +289,116 @@ def test_a_quarter_with_no_file_is_refused_not_left_out() -> None:
 def test_pages_that_link_to_no_file_offer_nothing() -> None:
     # discover refuses it, as it refuses a page that links to nothing
     assert _offered() == {}
+
+
+# How a year's page heads each quarter's files, where a source dates a
+# revision by its heading, as NHS England's pages of 2016-17 do
+HEADED_Q1 = (
+    "Quarter 1 2025/26 Data (April, May, June 2025; released 11 September 2025;"
+    " originally revised 5th December 2025)"
+)
+HEADED_Q2 = (
+    "Quarter 2 2025/26 Data (July, August, September 2025; released 11 December"
+    " 2025, originally revised 23 May 2026</strong><strong>)"
+)
+REVISED_LINK = "-Revised (CSV, 48KB)"
+
+
+def _linked(*, quarter: int, file: str, says: str) -> str:
+    return f'<a href="{FILES}/{file}">Assessments 2025-26: Quarter {quarter}{says}</a>'
+
+
+def _year_page(*parts: tuple[str, list[str]]) -> dict[str, object]:
+    # A year's page, each quarter's links under its heading, asked for no
+    # day it was published
+    html = "".join(
+        f"<h4><strong>{heading}</strong></h4><p>{'<br />'.join(links)}</p>"
+        for heading, links in parts
+    )
+    return {"link": f"{SITE}/2025-26/", "content": {"rendered": html}}
+
+
+def _quarter_headed(*, quarter: int, heading: str) -> tuple[str, list[str]]:
+    # A quarter's revision and first file under its heading
+    return (
+        heading,
+        [
+            _linked(quarter=quarter, file=f"q{quarter}-revised.csv", says=REVISED_LINK),
+            _linked(quarter=quarter, file=f"q{quarter}.csv", says=FIRST),
+        ],
+    )
+
+
+def _offered_by_heading(*pages: object) -> dict[str, str]:
+    return publications_offered(
+        text=json.dumps(list(pages)),
+        listing=LISTING,
+        step=Step.QUARTER,
+        asked=CHILDREN,
+        dated_by=RevisionDating.HEADING,
+    )
+
+
+def _refusal_by_heading(*pages: object) -> str:
+    with pytest.raises(FetchError) as raised:
+        _offered_by_heading(*pages)
+    return str(raised.value)
+
+
+def test_a_revision_is_dated_by_the_day_its_heading_says() -> None:
+    # Its day of the month as an ordinal or not, at the end of the heading's
+    # brackets or not, and no page asked when it was published
+    found = _offered_by_heading(
+        _year_page(
+            _quarter_headed(quarter=1, heading=HEADED_Q1),
+            _quarter_headed(quarter=2, heading=HEADED_Q2),
+        )
+    )
+
+    assert found == {
+        "2025-Q2": f"{FILES}/q1.csv",
+        "2025-Q2-revised-2025-12-05": f"{FILES}/q1-revised.csv",
+        "2025-Q3": f"{FILES}/q2.csv",
+        "2025-Q3-revised-2026-05-23": f"{FILES}/q2-revised.csv",
+    }
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Quarter 1 2025/26 Data (April, May, June 2025; released 11 September 2025)",
+        "Quarter 1 2025/26 Data (April, May, June 2025; originally revised)",
+        "Quarter 1 2025/26 Data (originally revised 31 June 2025)",
+        (
+            "Quarter 1 2025/26 Data (originally revised 1 May 2025, and then revised"
+            " 4th December 2025)"
+        ),
+    ],
+    ids=["no revision", "no day", "a day that is none", "two days"],
+)
+def test_a_revision_whose_heading_does_not_say_once_when_is_refused(
+    heading: str,
+) -> None:
+    problem = _refusal_by_heading(
+        _year_page(_quarter_headed(quarter=1, heading=heading))
+    )
+
+    assert (
+        f"{CHILDREN} answered with a page linking to a revision,"
+        f" {FILES}/q1-revised.csv, under a heading that does not say once the day"
+        f" it was revised, which dates it: {heading!r}"
+    ) in problem
+
+
+def test_a_revision_linked_under_headings_of_two_days_is_refused() -> None:
+    # Which day it is of is not for a run to guess
+    heading, links = _quarter_headed(quarter=1, heading=HEADED_Q1)
+    again = _linked(quarter=1, file="q1-revised.csv", says=REVISED_LINK)
+
+    problem = _refusal_by_heading(_year_page((heading, links), (HEADED_Q2, [again])))
+
+    assert (
+        f"{PAGES} links to one revision, {FILES}/q1-revised.csv, under headings"
+        " that say it was revised on 2025-12-05 and 2026-05-23, so which day it"
+        " is of is not for a run to guess"
+    ) in problem

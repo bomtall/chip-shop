@@ -46,10 +46,11 @@ class _Page:
 @dataclass(frozen=True, kw_only=True)
 class LinkedFile:
     # A file a link goes to, the period its text names and what the text says
-    # after it, and when the page linking to it was published, where the
-    # answer says
+    # after it, the heading it is linked under, and when the page linking to
+    # it was published, where the answer says
     period: int
     after: str
+    heading: str
     url: str
     published: datetime | None
 
@@ -59,10 +60,11 @@ class NamedFile:
     # A file a link goes to, the day its text names, the first of its period
     # or one day alike for every link of a name of no period, what the text
     # says after what its name reads, such as the file's type and size or
-    # that it is revised, and when the page linking to it was published,
-    # where the answer says
+    # that it is revised, the heading it is linked under, and when the page
+    # linking to it was published, where the answer says
     day: date
     after: str
+    heading: str
     url: str
     published: datetime | None
 
@@ -157,6 +159,7 @@ def linked(
             yield LinkedFile(
                 period=period,
                 after=file.after,
+                heading=file.heading,
                 url=file.url,
                 published=file.published,
             )
@@ -182,6 +185,7 @@ def named_files(
                 yield NamedFile(
                     day=named.day,
                     after=named.after,
+                    heading=link.heading,
                     url=url,
                     published=page.published,
                 )
