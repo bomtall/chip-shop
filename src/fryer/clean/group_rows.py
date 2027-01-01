@@ -5,7 +5,7 @@ import polars as pl
 
 from fryer.clean.error import CleanError
 from fryer.clean.figures import headers_of
-from fryer.core.sheet_layout import GROUP_NAME, GROUP_ROWS, parted
+from fryer.core.sheet_layout import GROUP_MEMBERS, GROUP_NAME, GROUP_ROWS, parted
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -38,11 +38,14 @@ def group_rows(*, table: Table, raw: pl.LazyFrame, groups: GroupRows) -> pl.Lazy
     declared wrong, or a group row a release drops or renames, fails; the
     first row is a group row, so no row is of no group; the group rows come
     in the order of their labels, so one a release moves fails; and each
-    gives its group a name. A group row a release adds, of a label the
-    source does not name, is read as a row of the group above it, for the
-    map of the column that tells the group rows to refuse. The sheet's own
-    rows are judged, before any is passed over or read as a row for each
-    period, and keep their order.
+    gives its group a name. Where the source names the labels of the rows
+    each group row leads, each row that leads none gives one its group
+    holds, so a row a release moves to another group, or adds, fails rather
+    than being read with that group unseen; where it does not, a group row a
+    release adds, of a label the source does not name, is read as a row of
+    the group above it, for the map of the column that tells the group rows
+    to refuse. The sheet's own rows are judged, before any is passed over or
+    read as a row for each period, and keep their order.
     """
     present = raw.collect_schema().names()
     # A header cell of the name the reader gives the column it adds would be
@@ -92,6 +95,7 @@ def _refuse_unmatched(
         )
         raise CleanError(msg)
     _refuse_out_of_order(groups=groups, told=told)
+    _refuse_misplaced(groups=groups, told=told)
     unnamed = [
         label
         for label, name in zip(told, named, strict=True)
@@ -104,6 +108,26 @@ def _refuse_unmatched(
             " would be read with no group"
         )
         raise CleanError(msg)
+
+
+def _refuse_misplaced(*, groups: GroupRows, told: Sequence[str | None]) -> None:
+    # Each row that leads no group gives a label of the rows the group row
+    # above it leads, where the source names them; the first row leads a
+    # group, as is judged before
+    if groups.members is None:
+        return
+    group = ""
+    for label in told:
+        if label is not None and label in groups.labels:
+            group = label
+        elif label not in groups.members.get(group, ()):
+            msg = (
+                f"the row that gives {label or 'nothing'} in {groups.column} is"
+                f" read with the group row {group}, whose rows params.{GROUP_MEMBERS}"
+                " gives no such label: a row a release moved to another group, or"
+                " added"
+            )
+            raise CleanError(msg)
 
 
 def _refuse_out_of_order(*, groups: GroupRows, told: Sequence[str | None]) -> None:

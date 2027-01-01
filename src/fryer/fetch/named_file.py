@@ -7,6 +7,7 @@ from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     FIGURE_COMMAS,
     FOOTER,
+    GROUP_MEMBERS,
     GROUP_NAMED_BY,
     GROUP_ROWS,
     GROUP_ROWS_BY,
@@ -72,10 +73,11 @@ class WantedTable(Wanted):
     # subtotals, how each column after its periods starts, which rows another
     # declaration reads, by the labels a column gives, how a period of a second
     # kind is headed, and which rows lead a group of the rows below them, by
-    # the labels a column gives, and which column names each group, where the
-    # source says; and whether a comma parts its figures' thousands and a
-    # revision's mark may follow a figure, false when left out. Said once, for
-    # every pattern that finds its workbook by its name
+    # the labels a column gives, which column names each group and which rows
+    # each leads, where the source says; and whether a comma parts its
+    # figures' thousands and a revision's mark may follow a figure, false when
+    # left out. Said once, for every pattern that finds its workbook by its
+    # name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
         " sheet and first header cell of its table, whether the row below its"
@@ -88,9 +90,9 @@ class WantedTable(Wanted):
         " starts, the labels of the rows another declaration reads and the"
         " column that gives them, how a period of a second kind is headed, and"
         " the labels of the rows that lead a group, the column that gives them"
-        " and the column that names each group, if it says, and whether a comma"
-        " parts its figures' thousands and a revision's mark may follow a"
-        " figure, true or false"
+        " and the column that names each group, and the rows each leads, if it"
+        " says, and whether a comma parts its figures' thousands and a"
+        " revision's mark may follow a figure, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
@@ -132,6 +134,9 @@ class WantedTable(Wanted):
     )
     group_named_by: str | None = Field(
         default=None, alias=GROUP_NAMED_BY, min_length=1, strict=True
+    )
+    group_members: str | None = Field(
+        default=None, alias=GROUP_MEMBERS, min_length=1, strict=True
     )
 
 

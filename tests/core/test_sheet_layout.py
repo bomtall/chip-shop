@@ -37,6 +37,7 @@ from tests.core.declarations import (
     ELSEWHERE,
     GROUPS,
     KEYLESS,
+    MEMBERS,
     MONTHS,
     SUBTOTALS,
 )
@@ -850,6 +851,7 @@ def test_a_source_says_which_rows_lead_a_group() -> None:
         column="area_name",
         labels=("Fixture Region", "Other Region"),
         named_by="area_code",
+        members=None,
     )
     # No row leads a group, as before, when the source says none
     assert group_rows_of(source=unsaid) is None
@@ -939,6 +941,104 @@ def test_an_empty_label_of_a_group_row_is_refused(labels: str) -> None:
     assert (
         "params.group_rows is the labels of the group rows, in the order the"
         f" groups come, parted by ;, and none of them empty: {labels}"
+    ) in str(raised.value)
+
+
+def test_a_source_names_the_rows_each_group_row_leads() -> None:
+    # Each label less the spaces at its ends, as a text cell is read
+    source = _source(params={**GROUP_PARAMS, "group_members": MEMBERS})
+
+    groups = group_rows_of(source=source)
+
+    assert groups is not None
+    assert groups.members == {
+        "Fixture Region": ("Fixtureland", "Fixture-on-Sea"),
+        "Other Region": ("Fixture Vale",),
+    }
+
+
+def test_the_rows_each_group_row_leads_are_named_only_beside_the_group_rows() -> None:
+    # As they are the rows of groups no param names
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=_source(params={**WIDE, "group_members": MEMBERS}))
+
+    assert (
+        "params.group_members names the rows each group row leads, so is given"
+        " only with params.group_rows, params.group_rows_by and"
+        " params.group_named_by"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("members", "part"),
+    [
+        pytest.param(
+            "Fixture Region Fixtureland", "Fixture Region Fixtureland", id="no colon"
+        ),
+        pytest.param(
+            "New Region: Fixtureland", "New Region: Fixtureland", id="no group row"
+        ),
+        pytest.param(
+            "Fixture Region: Fixtureland |",
+            "Fixture Region: Fixtureland |",
+            id="an empty row",
+        ),
+        pytest.param("Other Region:", "Other Region:", id="no rows"),
+    ],
+)
+def test_rows_of_a_group_row_named_otherwise_are_refused(
+    members: str, part: str
+) -> None:
+    source = _source(params={**GROUP_PARAMS, "group_members": members})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_members is each group row's label, then : and the labels of"
+        " the rows it leads, parted by |, each group parted from the next by ;,"
+        " each group a group row params.group_rows names, and none of the labels"
+        f" empty: {part}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        pytest.param(
+            "Other Region: Fixture Vale; Other Region: Fixtureland", id="a group twice"
+        ),
+        pytest.param("Other Region: Fixture Vale | Fixture Vale", id="a row twice"),
+    ],
+)
+def test_rows_of_a_group_row_given_more_than_once_are_refused(members: str) -> None:
+    # As which rows the group leads is left unsaid
+    source = _source(params={**GROUP_PARAMS, "group_members": members})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_members gives the rows Other Region leads more than once,"
+        " or one of them twice"
+    ) in str(raised.value)
+
+
+def test_a_group_row_among_the_rows_another_leads_is_refused() -> None:
+    # As a row of its label leads a group of its own
+    source = _source(
+        params={
+            **GROUP_PARAMS,
+            "group_members": "Fixture Region: Fixtureland | Other Region",
+        }
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_members gives Other Region among the rows Fixture Region"
+        " leads, a group row's label, which leads a group of its own"
     ) in str(raised.value)
 
 

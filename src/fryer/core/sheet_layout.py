@@ -155,6 +155,22 @@ GROUP_ROWS = "group_rows"
 GROUP_ROWS_BY = "group_rows_by"
 GROUP_NAMED_BY = "group_named_by"
 GROUP_NAME = "group_name"
+# And, where the source says, the labels of the rows each group row leads, in
+# the column that tells the group rows: each group row's label, a colon, then
+# the labels of its rows, each parted from the next by a bar, as Refugee: Main
+# applicant | Dependant, each group parted from the next by a semicolon, a
+# group row it does not name leading no row but its own. A row read with a
+# group whose labels do not give its own fails the build, so a row a release
+# moves to another group is not read with it unseen
+GROUP_MEMBERS = "group_members"
+MEMBERS_AFTER = ":"
+MEMBERS_PARTED_BY = "|"
+# What params.group_members is, as a refusal says
+MEMBERS_SAY = (
+    f"each group row's label, then {MEMBERS_AFTER} and the labels of the rows it"
+    f" leads, parted by {MEMBERS_PARTED_BY}, each group parted from the next by"
+    f" {PARTED_BY}"
+)
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -250,10 +266,15 @@ class GroupRows(FrozenModel):
     # the config-driven build reads each row with: those whose cell of the
     # column the table declares of this name gives one of these labels, each
     # as the sheet writes them, the groups coming in their order, each group
-    # named by its row's cell of the column the table declares of that name
+    # named by its row's cell of the column the table declares of that name;
+    # and, where the source names them, the labels of the rows each group row
+    # leads, by its label, one it does not name leading none, or None where
+    # it names none, so a row is read with the group above it whatever its
+    # label
     column: str = Field(min_length=1)
     labels: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
     named_by: str = Field(min_length=1)
+    members: dict[str, tuple[Annotated[str, Field(min_length=1)], ...]] | None
 
 
 def layout_of(*, source: Source) -> SheetLayout:
@@ -538,7 +559,15 @@ def group_rows_of(*, source: Source) -> GroupRows | None:
         says="the name of the column the table declares whose cell of a group row"
         " names its group",
     )
+    members = text_of(source=source, name=GROUP_MEMBERS, says=MEMBERS_SAY)
     if column is None and labels is None and named_by is None:
+        if members is not None:
+            msg = (
+                f"params.{GROUP_MEMBERS} names the rows each group row leads, so"
+                f" is given only with params.{GROUP_ROWS}, params.{GROUP_ROWS_BY}"
+                f" and params.{GROUP_NAMED_BY}"
+            )
+            raise LayoutError(msg)
         return None
     if column is None or labels is None or named_by is None:
         msg = (
@@ -558,7 +587,44 @@ def group_rows_of(*, source: Source) -> GroupRows | None:
             " come"
         )
         raise LayoutError(msg)
-    return GroupRows(column=column, labels=labels, named_by=named_by)
+    return GroupRows(
+        column=column,
+        labels=labels,
+        named_by=named_by,
+        members=None if members is None else _members_of(text=members, labels=labels),
+    )
+
+
+def _members_of(*, text: str, labels: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+    # Each group row's label, then the labels of the rows it leads, each less
+    # the spaces at its ends, as a text cell is read
+    members: dict[str, tuple[str, ...]] = {}
+    for part in text.split(PARTED_BY):
+        group, after, rows = part.partition(MEMBERS_AFTER)
+        led = tuple(row.strip() for row in rows.split(MEMBERS_PARTED_BY))
+        if not after or group.strip() not in labels or not all(led):
+            msg = (
+                f"params.{GROUP_MEMBERS} is {MEMBERS_SAY}, each group a group row"
+                f" params.{GROUP_ROWS} names, and none of the labels empty: {part}"
+            )
+            raise LayoutError(msg)
+        named = group.strip()
+        if named in members or len(set(led)) != len(led):
+            msg = (
+                f"params.{GROUP_MEMBERS} gives the rows {named} leads more than"
+                f" once, or one of them twice: {part}"
+            )
+            raise LayoutError(msg)
+        leading = sorted(set(led) & set(labels))
+        if leading:
+            msg = (
+                f"params.{GROUP_MEMBERS} gives {parted(texts=leading)} among the"
+                f" rows {named} leads, a group row's label, which leads a group of"
+                " its own"
+            )
+            raise LayoutError(msg)
+        members[named] = led
+    return members
 
 
 def _labels_of(*, source: Source, name: str, says: str) -> tuple[str, ...] | None:

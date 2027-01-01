@@ -1,0 +1,41 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each group, measure and year, less the columns after them
+
+# The build
+
+[[variants]]
+name = "the_grants_after_violence_under_the_total_of_both"
+key = "all"
+# The men's and the women's grants after domestic violence after the total
+# of both, so read with it, which leads no row but its own
+build_error = "the row that gives Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave) in measure is read with the group row Total Spouse/Partner, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
+name = "a_year_ending_added"
+key = "all"
+# The two years ending in the latest quarter after the calendar years, as the
+# sheet does not give them, read as calendar years
+build_error = "conversion from `str` to `i64` failed in column 'period'"
+
+[[variants]]
+name = "the_groups_in_another_order"
+key = "all"
+# The women's total and their grants after domestic violence before the men's
+build_error = "the table's group rows give Total Male Spouse/Partner (Family Category of Leave) after Total Female Spouse/Partner (Family Category of Leave), where params.group_rows gives them in the order Total Male Spouse/Partner (Family Category of Leave); Total Female Spouse/Partner (Family Category of Leave); Total Spouse/Partner: a group row a release moved, or added out of place"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]

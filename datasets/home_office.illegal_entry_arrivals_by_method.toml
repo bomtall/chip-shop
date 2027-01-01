@@ -43,7 +43,8 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
 # built again whole. The small boat arrivals by nationality are
-# home_office.small_boat_arrivals_by_nationality, from IER_02b
+# home_office.small_boat_arrivals_by_nationality, from IER_02b, and by age and
+# sex home_office.small_boat_arrivals_by_age_and_sex, from IER_02c
 [keys]
 kind = "static"
 values = ["all"]
