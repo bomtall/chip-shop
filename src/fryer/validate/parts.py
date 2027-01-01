@@ -31,7 +31,9 @@ class PartsWithinWhole(Validator):
     by: ColumnNames
     parts: Written
     whole: Written
-    tolerance: float = Field(ge=0)
+    # 0 where a declaration gives none, the exact check every declaration
+    # before the tolerance meant, so each of them loads and checks as it did
+    tolerance: float = Field(default=0, ge=0)
 
     @override
     def check(self, *, subject: Subject) -> Check:

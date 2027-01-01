@@ -24,7 +24,6 @@ PARAMS: dict[str, object] = {
     "by": ("year",),
     "parts": ("grouping=false",),
     "whole": ("code=QW",),
-    "tolerance": 0,
 }
 EXPECTED = (
     "no year whose total of population where grouping=false is above that where"
@@ -86,6 +85,24 @@ def test_the_check_says_any_value_of_a_column_and_every_column_it_is_given() -> 
         " is above that where code=QW by more than 0"
     ) in checked.expected
     assert checked.passed
+
+
+def test_a_check_declared_with_no_tolerance_loads_and_checks_exactly() -> None:
+    # As every declaration of it before the tolerance was: parts a hundredth
+    # of a person above their whole in the second year are caught
+    validator = load_validator(name=ValidatorName.PARTS_WITHIN_WHOLE, params=PARAMS)
+    assert isinstance(validator, PartsWithinWhole)
+    above = PLACES.with_columns(
+        population=pl.when(pl.col("code") == "QA")
+        .then(pl.col("population") + 0.01)
+        .otherwise(pl.col("population"))
+    )
+
+    checked = validator.check(subject=subject_of(data=above))
+
+    assert validator.tolerance == 0
+    assert (checked.passed, checked.measured) == (False, "1")
+    assert "is above that where code=QW by more than 0" in checked.expected
 
 
 def test_a_year_without_its_whole_is_not_judged() -> None:
