@@ -3,6 +3,11 @@ from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.part_years import LAST_QUARTER, PART_YEAR, PART_YEAR_COLUMNS
+from fryer.core.passed_revisions import (
+    REVISIONS_PASSED_OVER,
+    PassedRevisionsError,
+    revisions_passed_over_of,
+)
 from fryer.core.period_marks import MARK_COLUMNS, declared_marks
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.revision_dating import (
@@ -12,6 +17,8 @@ from fryer.core.revision_dating import (
     revision_dating_of,
 )
 from fryer.core.sections import (
+    MARK,
+    MARKS,
     PERCENTAGES,
     SECTION_COLUMNS,
     SECTIONS,
@@ -165,11 +172,12 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source = declaration.source
-    # A source of publications that could not date or tell them apart is
-    # refused first, then one whose file in sections would not be read as it
-    # says
+    # A source of publications that could not date, pass over or tell them
+    # apart is refused first, then one whose file in sections would not be
+    # read as it says
     problems = (
         _revision_dating_problems(declaration=declaration)
+        or _passed_revisions_problems(declaration=declaration)
         or _publication_problems(declaration=declaration)
         or _sections_problems(declaration=declaration)
     )
@@ -242,6 +250,26 @@ def _revision_dating_problems(*, declaration: Declaration) -> list[str]:
     try:
         revision_dating_of(source=source)
     except RevisionDatingError as error:
+        return [f"source.params: {error}"]
+    return []
+
+
+def _passed_revisions_problems(*, declaration: Declaration) -> list[str]:
+    # Which revisions a listing passes over is said of a source of
+    # publications alone, each by a revision's key
+    source = declaration.source
+    if source is None or REVISIONS_PASSED_OVER not in source.params:
+        return []
+    pattern = FetchPattern.HTTP_PUBLICATIONS
+    if source.fetch != pattern:
+        msg = (
+            f"source.params: params.{REVISIONS_PASSED_OVER} names revisions"
+            f" {pattern} would key, so a source of another pattern gives none"
+        )
+        return [msg]
+    try:
+        revisions_passed_over_of(source=source)
+    except PassedRevisionsError as error:
         return [f"source.params: {error}"]
     return []
 
@@ -337,6 +365,43 @@ def _sectioned_table_problems(*, sections: Sections, table: Table) -> list[str]:
         msg = (
             f"source.params: params.{PERCENTAGES} names {', '.join(unread)}, which"
             " the table does not declare an f64, as a percentage is read"
+        )
+        return [msg]
+    return _marked_table_problems(sections=sections, table=table)
+
+
+def _marked_table_problems(*, sections: Sections, table: Table) -> list[str]:
+    # A group's mark is read into a column of text where the source gives
+    # marks, and a mark is not a figure's null too, which would read the text
+    # two ways; a table of no marks reads no column of them
+    marked = [name for name, read in table.read_names().items() if read == (MARK,)]
+    if not sections.marks:
+        if marked:
+            msg = (
+                f"table: {', '.join(marked)} is read from {MARK}, which the reader"
+                f" adds where params.{MARKS} says what a group may give in place"
+                " of its figures, and the source gives none"
+            )
+            return [msg]
+        return []
+    if [table.columns[name].dtype for name in marked] != [DType.STR]:
+        msg = (
+            f"table: params.{MARKS} reads each group's mark into {MARK}, so the"
+            " table declares one column of text read from it by its name alone"
+        )
+        return [msg]
+    nulled = sorted(
+        {
+            mark
+            for column in table.columns.values()
+            for mark in sections.marks
+            if mark in column.nulls
+        }
+    )
+    if nulled:
+        msg = (
+            f"source.params: params.{MARKS} names {', '.join(nulled)}, which a"
+            " column reads as null too, so the text would be read two ways"
         )
         return [msg]
     return []
