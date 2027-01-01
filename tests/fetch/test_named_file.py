@@ -12,6 +12,7 @@ from tests.core.declarations import (
     ELSEWHERE,
     GROUPS,
     KEYLESS,
+    MEMBERS,
     MONTHS,
     SUBTOTALS,
 )
@@ -131,8 +132,8 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
         " params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
         " params.rows_elsewhere, params.rows_elsewhere_by, params.month_periods,"
-        " params.group_rows, params.group_rows_by and params.group_named_by,"
-        " which may be left out"
+        " params.group_rows, params.group_rows_by, params.group_named_by and"
+        " params.group_members, which may be left out"
     ) in message
     assert "whether its periods are columns, true or false" in message
 
@@ -141,8 +142,9 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     # Its sheet's title, the line below its rows, its column of periods, its
     # rows with no key that carry nothing, its subtotals with no key, how
     # each column after its periods starts, which of its rows another
-    # declaration reads, how a period of a second kind is headed and which of
-    # its rows lead a group, which the build reads and the fetch does not
+    # declaration reads, how a period of a second kind is headed, which of its
+    # rows lead a group and which rows each leads, which the build reads and
+    # the fetch does not
     params = {
         **PARAMS,
         "sheet": "1",
@@ -159,6 +161,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "group_rows_by": "area_name",
         "group_rows": GROUPS,
         "group_named_by": "area_code",
+        "group_members": MEMBERS,
     }
 
     wanted = wanted_of(
@@ -178,6 +181,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "area_name",
         "area_code",
     )
+    assert wanted.group_members == MEMBERS
 
 
 def test_a_source_may_say_its_figures_are_written_as_text() -> None:
@@ -265,8 +269,8 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             " params.figure_commas, params.revision_marks,"
             " params.after_periods, params.rows_elsewhere,"
             " params.rows_elsewhere_by, params.month_periods, params.group_rows,"
-            " params.group_rows_by and params.group_named_by, which may be left"
-            " out: ",
+            " params.group_rows_by, params.group_named_by and"
+            " params.group_members, which may be left out: ",
             id="a file's table",
         ),
     ],

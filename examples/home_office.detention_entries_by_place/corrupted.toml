@@ -13,12 +13,19 @@
 # The build
 
 [[variants]]
+name = "a_place_under_another_kind"
+key = "all"
+# The first removal centre after the short-term holding facilities, so read
+# with them, which lead no row of its label, where none clashes with it
+build_error = "the row that gives Brook House in place is read with the group row Short-term holding facility (STHF), whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
 name = "a_kind_of_place_added"
 key = "all"
 # Residential holding rooms, a kind of place the sheet has not had, after the
-# pre-departure accommodation, so read as theirs, and its label refused by the
-# place's map
-build_error = "incomplete mapping specified for `replace_strict`"
+# pre-departure accommodation, so read with it, which leads no row of its
+# label
+build_error = "the row that gives Residential holding room (RHR) in place is read with the group row Pre-departure accommodation (PDA), whose rows params.group_members gives no such label: a row a release moved to another group, or added"
 
 # The built key
 

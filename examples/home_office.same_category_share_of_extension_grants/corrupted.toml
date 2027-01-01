@@ -8,9 +8,10 @@
 # The defects every GOV.UK workbook could have are shown once, on
 # desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
 # own way on dft.bus_journeys_by_region; these are this table's own, read as a
-# row for each year, less the columns after them, from the one sheet it and
-# home_office.extension_grants_by_previous_category read, so one fixture,
-# whose counts are passed over here
+# row for each year, less the columns after them, from the one sheet it,
+# home_office.extension_grants_by_previous_category and
+# home_office.same_category_extension_grants read, so one fixture, whose
+# counts are passed over here
 
 # The build
 
@@ -18,9 +19,9 @@
 name = "the_share_under_another_group"
 key = "all"
 # The extensions in the same category as before and their share above the
-# extensions in all, so read with the other extensions, which the group's map
-# refuses, where no other row of its label clashes with it
-build_error = "incomplete mapping specified for `replace_strict`"
+# extensions in all, so read with the other extensions, which lead no row of
+# their labels, where no other row of either label clashes with them
+build_error = "the row that gives Of which are the same as previous category of leave group in measure is read with the group row Total other extensions, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
 
 # The built key
 

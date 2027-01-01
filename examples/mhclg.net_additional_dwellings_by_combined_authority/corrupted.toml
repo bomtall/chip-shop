@@ -35,6 +35,20 @@ build_error = "the group row that gives Combined authority in geography_type giv
 # The built key
 
 [[variants]]
+name = "a_combined_authority_s_districts_above_it"
+key = "all"
+# The second combined authority's districts above its row, so read with the
+# first, whose districts then add up to more than its own figure
+caught_by = [{ validator = "parts_within_whole", column_name = "value" }]
+
+[[variants]]
+name = "a_district_under_another_combined_authority"
+key = "all"
+# The second combined authority's first district above its row, so read
+# with the first, whose figures are as they were
+caught_by = [{ validator = "parts_within_whole", column_name = "value" }]
+
+[[variants]]
 name = "an_area_s_code_left_empty"
 key = "all"
 # The last district's code left empty, as no row of the sheet has, so its

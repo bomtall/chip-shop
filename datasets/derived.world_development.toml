@@ -92,7 +92,7 @@ params = { column = "population", base = "world_bank.population", base_column = 
 # and Not classified
 [[table.validators]]
 name = "parts_within_whole"
-params = { column = "population", by = ["year"], parts = ["grouping=false"], whole = ["economy_code=1W"] }
+params = { column = "population", by = ["year"], parts = ["grouping=false"], whole = ["economy_code=1W"], tolerance = 0 }
 
 # The UN's own figure, which the World Bank's comes from, though its World is
 # its own weighted mean of its economies: 73.48 years on the real data, so

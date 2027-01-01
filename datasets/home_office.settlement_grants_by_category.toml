@@ -47,11 +47,17 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 # are given by no other row, and the refugees' and work's, the sums of their
 # applicant types, and the grants in all, the sum of the categories', are kept
 # as a row no other declaration reads is. A group row dropped, renamed or
-# moved, or a row above the first, fails the build, and a category a release
-# adds fails the measure's map
+# moved, or a row above the first, fails the build
 group_rows_by = "measure"
 group_rows = "Family; Other; Refugee; Work; Total Grants of settlement; Total Refusals"
 group_named_by = "measure"
+# Each group row leads the rows params.group_members names and no other,
+# Family, Other, the grants in all and the refusals none, so a row a release
+# moves to a group that leads no row of its label, as an applicant type put
+# above its category's total would be read with the category above, or a row it
+# adds, fails the build; one moved to a group that has one already clashes with
+# it
+group_members = "Refugee: Main applicant | Dependant; Work: Main applicant | Dependant"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and

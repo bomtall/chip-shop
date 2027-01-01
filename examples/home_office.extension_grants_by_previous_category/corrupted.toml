@@ -9,9 +9,10 @@
 # desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
 # own way on dft.bus_journeys_by_region; these are this table's own, read as a
 # row for each category, previous category and year, less the columns after
-# them, from the one sheet it and
+# them, from the one sheet it, home_office.same_category_extension_grants and
 # home_office.same_category_share_of_extension_grants read, so one fixture,
-# whose share is passed over here
+# whose extensions in the same category as before and their share are passed
+# over here
 
 # The build
 

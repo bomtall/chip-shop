@@ -48,11 +48,16 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 # groups of their own row alone. Each group row is kept, each kind's total the
 # sum of its places and the total of every place the sum of the kinds', each
 # kept as a row no other declaration reads is. A group row dropped, renamed or
-# moved, or a row above the first, fails the build, and a kind of place a
-# release adds fails the place's map
+# moved, or a row above the first, fails the build
 group_rows_by = "place"
 group_rows = "Immigration removal centre (IRC); Short-term holding facility (STHF); Pre-departure accommodation (PDA); HM Prisons; Total entering detention"
 group_named_by = "place"
+# Each kind of place leads its own places, as params.group_members names them,
+# Colnbrook and Yarl's Wood each led by both the removal centres and the
+# short-term holding facilities, and HM Prisons and the total lead none, so a
+# place a release moves to another kind, or under HM Prisons or the total, or a
+# row it adds, fails the build
+group_members = "Immigration removal centre (IRC): Brook House | Campsfield House | Colnbrook | Derwentside | Dover | Dungavel | Harmondsworth | Haslar | Lindholme | Morton Hall | Oakington | The Verne | Tinsley House | Yarl's Wood; Short-term holding facility (STHF): Colnbrook | Dover harbour | Larne House | Manchester | Pennine House | Swinderby | Yarl's Wood; Pre-departure accommodation (PDA): Cedars | Gatwick"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and

@@ -16,8 +16,10 @@ from fryer.validate.validator import (
 
 # A whole and its parts held in one key, as the World and its economies are:
 # in each group of the key, as each year, the parts' total of a column is
-# never above the whole's, so a row counted as a part that is a whole of its
-# own, as a region taken for a country, is held
+# never above the whole's by more than the tolerance given, so a row counted
+# as a part that is a whole of its own, as a region taken for a country, is
+# held; none for wholes of whole numbers, and a little for those of
+# fractions, whose sums differ from their whole in the last bits of a double
 
 Written = Annotated[Conditions, Field(min_length=1)]
 
@@ -29,6 +31,7 @@ class PartsWithinWhole(Validator):
     by: ColumnNames
     parts: Written
     whole: Written
+    tolerance: float = Field(ge=0)
 
     @override
     def check(self, *, subject: Subject) -> Check:
@@ -41,7 +44,7 @@ class PartsWithinWhole(Validator):
             expected=(
                 f"no {', '.join(self.by)} whose total of {self.column} where"
                 f" {_written(conditions=self.parts)} is above that where"
-                f" {_written(conditions=self.whole)}"
+                f" {_written(conditions=self.whole)} by more than {self.tolerance:g}"
             ),
         )
 
@@ -67,7 +70,9 @@ class PartsWithinWhole(Validator):
                 wholes=whole.count(),
             )
             .filter(pl.col("wholes") > 0)
-            .select(pl.len(), (pl.col("parts") > pl.col("whole")).sum())
+            .select(
+                pl.len(), (pl.col("parts") > pl.col("whole") + self.tolerance).sum()
+            )
             .collect(engine="streaming")
             .row(0)
         )

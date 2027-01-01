@@ -29,13 +29,17 @@ header = "A5"
 period_columns = true
 # Which combined authority a district is in the sheet gives only by the row it
 # follows, so each row is read with the combined authority at or above it, as
-# the owners approved on 2027-01-01, told by its kind and named by its code,
-# the one kind of row that leads each group, so a district is read with its
-# combined authority's code and a combined authority with its own. Each
+# the owners approved for batch G on 2027-01-01, in answer to the first
+# question of 16.2q's pull request, #179, told by its kind and named by its
+# code, the one kind of row that leads each group, so a district is read with
+# its combined authority's code and a combined authority with its own. Each
 # combined authority's row is kept, as an area of its own. A row above the
-# first combined authority, or one whose code is empty, fails the build; a
-# district a release moves under another combined authority is read with it,
-# as the sheet then says it is in it
+# first combined authority, or one whose code is empty, fails the build. Which
+# districts each leads is not declared, as it is what the sheet is read for: a
+# district a release moves under another combined authority, the authorities'
+# figures summed again, is read with it, as the sheet then says it is in it,
+# and a layout that moves rows with no such change is caught by the check of
+# each combined authority's sum below
 group_rows_by = "geography_type"
 group_rows = "Combined authority"
 group_named_by = "area_code"
@@ -123,3 +127,14 @@ dtype = "bool"
 
 [table.columns.marked_provisional]
 dtype = "bool"
+
+# Each combined authority's figures are the sum of its districts', as the sheet
+# gives them to within a billionth of a dwelling in every year, so in each year
+# the districts read with one add up to no more than its own figure and a
+# thousandth: a release that put a combined authority's districts above its
+# row, so read with the combined authority before, or moved a district under
+# another with the authorities' figures as they were, fails, in any year the
+# rows moved add up to more than a thousandth
+[[table.validators]]
+name = "parts_within_whole"
+params = { column = "value", by = ["group_name", "period"], parts = ["geography_type=Metropolitan district", "geography_type=Unitary authority", "geography_type=Non-metropolitan district"], whole = ["geography_type=Combined authority"], tolerance = 0.001 }

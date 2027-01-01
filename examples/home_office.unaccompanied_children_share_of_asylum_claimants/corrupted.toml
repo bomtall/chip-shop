@@ -17,16 +17,16 @@
 [[variants]]
 name = "the_share_renamed"
 key = "all"
-# UASC as a share of all claimants, a row the table has not had, which neither
-# table reads nor passes over
-build_error = "incomplete mapping specified for `replace_strict`"
+# UASC as a share of all claimants, a row the table has not had, which the
+# children's group leads no row of
+build_error = "the row that gives UASC as a share of all claimants in measure is read with the group row Unaccompanied asylum-seeking children (UASC), whose rows params.group_members gives no such label: a row a release moved to another group, or added"
 
 [[variants]]
 name = "the_share_under_another_group"
 key = "all"
-# The share below every person's bands, so read with their group, which the
-# group's map refuses, where no other row of its label clashes with it
-build_error = "incomplete mapping specified for `replace_strict`"
+# The share below every person's bands, so read with their group, which leads
+# no row of its label, where no other row of its label clashes with it
+build_error = "the row that gives UASC as a % of all claimants in measure is read with the group row Total people, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
 
 [[variants]]
 name = "the_groups_in_another_order"

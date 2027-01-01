@@ -277,6 +277,10 @@ ELSEWHERE_SPREADSHEET = WIDE_SPREADSHEET.replace(
 # row a release adds fails the build; and the table whose source says so,
 # which declares the group's name
 GROUPS = "Fixture Region; Other Region"
+# And the rows each region leads, as a source that names them gives them: the
+# first region's two areas and the second's one, the spaces beside a colon, a
+# bar or a semicolon no part of a label
+MEMBERS = "Fixture Region: Fixtureland | Fixture-on-Sea ; Other Region:Fixture Vale"
 GROUPED_MAP = (
     'map = { "Fixture Region" = "Fixture Region", "Fixtureland" = "Fixtureland",'
     ' "Fixture-on-Sea" = "Fixture-on-Sea", "Other Region" = "Other Region",'

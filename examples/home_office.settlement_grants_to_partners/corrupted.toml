@@ -13,6 +13,13 @@
 # The build
 
 [[variants]]
+name = "the_grants_after_violence_under_the_total_of_both"
+key = "all"
+# The men's and the women's grants after domestic violence after the total
+# of both, so read with it, which leads no row but its own
+build_error = "the row that gives Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave) in measure is read with the group row Total Spouse/Partner, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
 name = "a_year_ending_added"
 key = "all"
 # The two years ending in the latest quarter after the calendar years, as the

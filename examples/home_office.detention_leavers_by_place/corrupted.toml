@@ -13,6 +13,13 @@
 # The build
 
 [[variants]]
+name = "the_departure_accommodation_upside_down"
+key = "all"
+# The pre-departure accommodation's places above its own row, so read with
+# the short-term holding facilities, which lead no row of their labels
+build_error = "the row that gives Cedars in place is read with the group row Short-term holding facility (STHF), whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
 name = "a_group_row_dropped"
 key = "all"
 # The short-term holding facilities' row left out, whose places would be read

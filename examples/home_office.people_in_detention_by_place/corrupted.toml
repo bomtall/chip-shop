@@ -13,6 +13,13 @@
 # The build
 
 [[variants]]
+name = "a_place_under_hm_prisons"
+key = "all"
+# The last pre-departure accommodation after HM Prisons, so read with them,
+# which lead no row but their own
+build_error = "the row that gives Gatwick in place is read with the group row HM Prisons, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
 name = "a_december_release_naming_two_decembers_again"
 key = "all"
 # 31 Dec 2017 to 31 Dec 2026, then 31 Dec 2025 and 31 Dec 2026 again, as

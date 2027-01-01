@@ -45,9 +45,8 @@ build_error = "the table's first row gives 13 and under in measure, which is non
 name = "a_group_added"
 key = "all"
 # Dependants, a group the source does not name, its row and bands after the
-# unaccompanied children's, so read as theirs, and its label refused by the
-# measure's map
-build_error = "incomplete mapping specified for `replace_strict`"
+# unaccompanied children's, so read with them, who lead no row of its label
+build_error = "the row that gives Dependants in measure is read with the group row Unaccompanied asylum-seeking children (UASC), whose rows params.group_members gives no such label: a row a release moved to another group, or added"
 
 # The built key
 

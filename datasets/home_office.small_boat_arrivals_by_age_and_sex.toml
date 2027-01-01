@@ -42,11 +42,15 @@ month_periods = "Year ending %B %Y"
 # group row is kept: the total of those not recorded yet is given by no other
 # row, and the age groups', the sums of their sexes, and the total, the sum of
 # the groups', are kept as a row no other declaration reads is. A group row
-# dropped, renamed or moved, or a row above the first, fails the build, and an
-# age group a release adds fails the measure's map
+# dropped, renamed or moved, or a row above the first, fails the build
 group_rows_by = "measure"
 group_rows = "17 and under; 18 to 24; 25 to 39; 40 and over; Not currently recorded; Total"
 group_named_by = "measure"
+# Each age group leads Male, Female and Unknown, as params.group_members names
+# them, and those not recorded yet and the total lead none, so a row a release
+# moves under either, or a row it adds, fails the build; a sex moved to another
+# age group clashes with its own
+group_members = "17 and under: Male | Female | Unknown; 18 to 24: Male | Female | Unknown; 25 to 39: Male | Female | Unknown; 40 and over: Male | Female | Unknown"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and

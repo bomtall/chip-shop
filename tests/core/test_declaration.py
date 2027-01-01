@@ -45,6 +45,7 @@ from tests.core.declarations import (
     KEYLESS_SPREADSHEET,
     MARKED_FLAG,
     MARKED_SPREADSHEET,
+    MEMBERS,
     MINIMAL,
     MONTHS,
     MONTHS_SPREADSHEET,
@@ -2437,6 +2438,20 @@ def test_a_table_that_says_which_rows_lead_a_group_loads(tmp_path: Path) -> None
     assert declaration.source.params["group_rows"] == GROUPS
 
 
+def test_a_table_that_names_the_rows_each_group_row_leads_loads(
+    tmp_path: Path,
+) -> None:
+    # As a table of people by age names the bands each group of people has
+    old = 'group_named_by = "area_code"\n'
+    text = GROUPED_SPREADSHEET.replace(old, f'{old}group_members = "{MEMBERS}"\n', 1)
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.homes", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["group_members"] == MEMBERS
+
+
 GROUP_DECLARED = (
     "table: params.group_rows reads each row with the name of the group row at"
     " or above it, adding group_name, so the table declares it, a str read by"
@@ -2521,6 +2536,22 @@ GROUP_DECLARED = (
             "source.params: params.group_rows, params.group_rows_by and"
             " params.group_named_by are given together",
             id="no column names them",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "area_code"\n'
+            'group_members = "Fixture Region: Fixtureland | Fixture Town"\n',
+            "source.params: params.group_members gives Fixture Town, which the map"
+            " of area_name does not read, nor another declaration, so no row of it"
+            " would build",
+            id="a row the map does not read",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "area_code"\ngroup_members = "Fixtureland"\n',
+            "source.params: params.group_members is each group row's label, then :"
+            " and the labels of the rows it leads",
+            id="rows of no group row",
         ),
         pytest.param(
             'fetch = "http_spreadsheet"\n',

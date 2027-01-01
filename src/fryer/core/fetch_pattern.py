@@ -19,6 +19,7 @@ from fryer.core.sections import (
 from fryer.core.sheet_layout import (
     ADDED,
     FIGURE_COMMAS,
+    GROUP_MEMBERS,
     GROUP_NAME,
     GROUP_NAMED_BY,
     GROUP_ROWS,
@@ -132,6 +133,7 @@ BUILT_PARAMS = (
     GROUP_ROWS,
     GROUP_ROWS_BY,
     GROUP_NAMED_BY,
+    GROUP_MEMBERS,
 )
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -610,12 +612,30 @@ def _group_problems(*, source: Source, table: Table) -> list[str]:
     ]
     if problems:
         return problems
-    if table.columns[groups.column].map is None:
+    codes = table.columns[groups.column].map
+    if codes is None:
         msg = (
             f"source.params: params.{GROUP_ROWS_BY} names {groups.column}, which"
             " has no map of the labels the table reads, so a group row a release"
             " adds would be read unseen as a row of the group above it rather"
             " than fail the build"
+        )
+        return [msg]
+    # A row a group leads is one the table reads, or one another declaration
+    # reads, which the table passes over by its label
+    elsewhere = rows_elsewhere_of(source=source)
+    passed = (
+        set(elsewhere.labels)
+        if elsewhere is not None and elsewhere.column == groups.column
+        else set()
+    )
+    led = {label for rows in (groups.members or {}).values() for label in rows}
+    unread = sorted(led - set(codes) - passed)
+    if unread:
+        msg = (
+            f"source.params: params.{GROUP_MEMBERS} gives {parted(texts=unread)},"
+            f" which the map of {groups.column} does not read, nor another"
+            " declaration, so no row of it would build"
         )
         return [msg]
     return []

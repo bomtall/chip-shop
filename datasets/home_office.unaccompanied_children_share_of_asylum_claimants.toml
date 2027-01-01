@@ -47,6 +47,12 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 group_rows_by = "measure"
 group_rows = "Total people; Main applicants; Unaccompanied asylum-seeking children (UASC)"
 group_named_by = "measure"
+# Each group row leads the age bands, and the children's the share of every
+# person claiming too, as params.group_members names them, so a row a release
+# moves to a group that leads no row of its label, or adds, fails the build; a
+# band moved to a group that has one already clashes with it, as a variant
+# shows
+group_members = "Total people: 13 and under | 14 to 15 | 16 to 17 | 18 and over; Main applicants: 13 and under | 14 to 15 | 16 to 17 | 18 and over; Unaccompanied asylum-seeking children (UASC): 13 and under | 14 to 15 | 16 to 17 | 18 and over | UASC as a % of all claimants"
 # The counts, every row of the sheet but the last, are read by
 # home_office.asylum_claimants_by_age, as each table's figures are in one unit
 rows_elsewhere_by = "measure"

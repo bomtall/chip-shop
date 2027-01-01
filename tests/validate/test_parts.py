@@ -24,9 +24,11 @@ PARAMS: dict[str, object] = {
     "by": ("year",),
     "parts": ("grouping=false",),
     "whole": ("code=QW",),
+    "tolerance": 0,
 }
 EXPECTED = (
-    "no year whose total of population where grouping=false is above that where code=QW"
+    "no year whose total of population where grouping=false is above that where"
+    " code=QW by more than 0"
 )
 
 
@@ -52,6 +54,24 @@ def test_a_whole_counted_as_a_part_is_caught_in_each_year_it_tips_over() -> None
     checked = _checked(data=taken)
 
     assert (checked.passed, checked.measured) == (False, "2")
+
+
+@pytest.mark.parametrize(("tolerance", "passed"), [(1, True), (0.25, False)])
+def test_parts_above_their_whole_pass_by_no_more_than_the_tolerance(
+    *, tolerance: float, passed: bool
+) -> None:
+    # As a whole of fractions differs from the sum of its parts in the last
+    # bits of a double: here the parts are half a person above it in the
+    # second year
+    above = PLACES.with_columns(
+        population=pl.when(pl.col("code") == "QA")
+        .then(pl.col("population") + 0.5)
+        .otherwise(pl.col("population"))
+    )
+
+    checked = _checked(data=above, tolerance=tolerance)
+
+    assert checked.passed is passed
 
 
 def test_a_year_without_its_whole_is_not_judged() -> None:

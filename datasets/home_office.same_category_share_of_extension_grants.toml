@@ -1,5 +1,5 @@
 name = "home_office.same_category_share_of_extension_grants"
-description = "The share of the extensions of stay granted in the United Kingdom to main applicants each year since 2011 that are in the same category of leave, work, study, family or other, as they held before, a fraction, from the Home Office's immigration system statistics, its extensions summary table Exe_02, whose extensions are home_office.extension_grants_by_previous_category; one key holding the calendar years, each as last revised, the change between the latest two left out."
+description = "The share of the extensions of stay granted in the United Kingdom to main applicants each year since 2011 that are in the same category of leave, work, study, family or other, as they held before, a fraction, from the Home Office's immigration system statistics, its extensions summary table Exe_02, whose extensions are home_office.extension_grants_by_previous_category and home_office.same_category_extension_grants; one key holding the calendar years, each as last revised, the change between the latest two left out."
 licence = "OGL-3.0"
 attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
 
@@ -43,16 +43,27 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 # its previous categories, into the category, as note 11 says, and the
 # extensions in all the sum of the categories', each kept as a row no other
 # declaration reads is. A group row dropped, renamed or moved, or a row above
-# the first, fails the build, and a category a release adds fails the measure's
-# map
+# the first, fails the build
 group_rows_by = "measure"
 group_rows = "Total work extensions; Total study extensions; Total family extensions [Note 11, Note 17]; Total family & private life extensions [Note 11, Note 17]; Total other extensions; Total extensions granted"
 group_named_by = "measure"
+# Each category's extensions in all lead its five previous categories, and the
+# extensions in all lead those in the same category as before and their share,
+# as params.group_members names them, so a row a release moves to a group that
+# leads no row of its label, as the count or the share above the extensions in
+# all would be read with the other extensions, or a row it adds, fails the
+# build; a previous category moved to another category clashes with its own
+group_members = "Total work extensions: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total study extensions: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total family extensions [Note 11, Note 17]: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total family & private life extensions [Note 11, Note 17]: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total other extensions: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total extensions granted: Of which are the same as previous category of leave group | Of which are the same as previous category of leave group (%)"
 # Its figures are counts on every row but the last, the share of the extensions
 # in the same category of leave as before, so, as the owners decided on
-# 2026-12-31 that a table's figures be in one unit, the counts' rows are passed
-# over here, by their measure as the sheet writes it, and read by
-# home_office.extension_grants_by_previous_category
+# 2026-12-31 that a table's figures be in one unit, the share is read by a
+# table of its own; and the count of those extensions, the one row of its label
+# on the sheet, led by the extensions in all, is read by a table of its own
+# too, whose group's map pins it to them, so it fails the build if a release
+# moves it, as the share's does. The counts' rows are passed over here, by
+# their measure as the sheet writes it, and read by
+# home_office.extension_grants_by_previous_category and
+# home_office.same_category_extension_grants
 rows_elsewhere_by = "measure"
 rows_elsewhere = "Total work extensions; Previous category of leave group - Work; Previous category of leave group - Study; Previous category of leave group - Family; Previous category of leave group - Other; Previous category of leave group - Unknown; Total study extensions; Total family extensions [Note 11, Note 17]; Total family & private life extensions [Note 11, Note 17]; Total other extensions; Total extensions granted; Of which are the same as previous category of leave group"
 

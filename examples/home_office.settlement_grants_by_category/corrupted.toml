@@ -14,6 +14,13 @@
 # The build
 
 [[variants]]
+name = "the_applicant_types_above_their_totals"
+key = "all"
+# Each category's applicant types above its total, so the refugees' read
+# with Other and work's with the refugees, where no key is held twice
+build_error = "the row that gives Main applicant in measure is read with the group row Other, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
 name = "a_group_row_dropped"
 key = "all"
 # Work's row left out, whose applicant types would be read as the refugees'
@@ -23,8 +30,8 @@ build_error = "params.group_rows names Work, which no row of the table gives in 
 name = "a_category_added"
 key = "all"
 # Study, a category the sheet has not had, its row and applicant types after
-# work's, so read as work's, and its label refused by the measure's map
-build_error = "incomplete mapping specified for `replace_strict`"
+# work's, so read with work's, which leads no row of its label
+build_error = "the row that gives Study in measure is read with the group row Work, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
 
 # The built key
 

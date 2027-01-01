@@ -41,11 +41,15 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 # group of its own row alone. Each group row is kept, as no other rows sum to
 # the men's or the women's, and the total of both, their sum, is kept as a row
 # no other declaration reads is. A group row dropped, renamed or moved, or a
-# row above the first, fails the build, and a group a release adds fails the
-# measure's map
+# row above the first, fails the build
 group_rows_by = "measure"
 group_rows = "Total Male Spouse/Partner (Family Category of Leave); Total Female Spouse/Partner (Family Category of Leave); Total Spouse/Partner"
 group_named_by = "measure"
+# Each sex's total leads its grants after domestic violence, as
+# params.group_members names them, and the total of both none, so a row a
+# release moves under the total of both, or a row it adds, fails the build; one
+# moved under the other sex's total clashes with its own
+group_members = "Total Male Spouse/Partner (Family Category of Leave): Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave); Total Female Spouse/Partner (Family Category of Leave): Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave)"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
