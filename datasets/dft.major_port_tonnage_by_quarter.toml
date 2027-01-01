@@ -36,8 +36,10 @@ after_periods = "Percentage change; Four quarter total"
 # replaces it with one a quarter longer: the probe finds the new workbook by
 # its url, and the key is fetched and built again whole. The units handled are
 # dft.major_port_units_by_quarter, from the sheet Units_(Both_Directions); the
-# tonnage and units inwards and outwards apart, on the workbook's other four
-# sheets, are not read
+# tonnage inwards and outwards apart, each port's two summing to its tonnage
+# here, dft.major_port_tonnage_inwards_by_quarter and
+# dft.major_port_tonnage_outwards_by_quarter, from the sheets
+# Tonnage_(Inwards) and Tonnage_(Outwards)
 [keys]
 kind = "static"
 values = ["all"]
