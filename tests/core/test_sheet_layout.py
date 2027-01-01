@@ -11,6 +11,7 @@ from fryer.core.sheet_layout import (
     FIGURE_COMMAS,
     REVISION_MARKS,
     Cell,
+    GroupRows,
     LayoutError,
     MonthPeriods,
     MonthWritten,
@@ -20,6 +21,7 @@ from fryer.core.sheet_layout import (
     cell_at,
     column_letters,
     figure_commas_of,
+    group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
@@ -30,7 +32,14 @@ from fryer.core.sheet_layout import (
     revision_marks_of,
     rows_elsewhere_of,
 )
-from tests.core.declarations import AFTER, ELSEWHERE, KEYLESS, MONTHS, SUBTOTALS
+from tests.core.declarations import (
+    AFTER,
+    ELSEWHERE,
+    GROUPS,
+    KEYLESS,
+    MONTHS,
+    SUBTOTALS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -740,4 +749,133 @@ def test_a_heading_of_a_second_kind_of_periods_that_are_not_columns_is_refused(
         "params.month_periods says how a table of period columns heads its"
         " periods of a second kind, so is given only beside params.period_columns"
         " = true"
+    ) in str(raised.value)
+
+
+# A table whose rows come in groups, each led by a row of its own, told by
+# its area's name and named by its area's code, as a source that says so
+# gives
+GROUP_PARAMS = {
+    **WIDE,
+    "group_rows_by": "area_name",
+    "group_rows": GROUPS,
+    "group_named_by": "area_code",
+}
+
+
+def test_a_source_says_which_rows_lead_a_group() -> None:
+    said = _source(params=GROUP_PARAMS)
+    unsaid = _source(params=WIDE)
+
+    assert group_rows_of(source=said) == GroupRows(
+        column="area_name",
+        labels=("Fixture Region", "Other Region"),
+        named_by="area_code",
+    )
+    # No row leads a group, as before, when the source says none
+    assert group_rows_of(source=unsaid) is None
+
+
+def test_each_group_rows_label_is_read_less_the_spaces_at_its_ends() -> None:
+    # As a text cell is read, so the spaces beside a semicolon are no part of
+    # it, but those within it are
+    source = _source(
+        params={**GROUP_PARAMS, "group_rows": " Fixture  Region ;Other Region"}
+    )
+
+    groups = group_rows_of(source=source)
+
+    assert groups is not None
+    assert groups.labels == ("Fixture  Region", "Other Region")
+
+
+@pytest.mark.parametrize("left_out", ["group_rows", "group_rows_by", "group_named_by"])
+def test_the_rows_that_lead_a_group_are_given_by_all_three_params(
+    left_out: str,
+) -> None:
+    # The labels mean nothing without the column that gives them, nor either
+    # without the column that names each group
+    params = {name: value for name, value in GROUP_PARAMS.items() if name != left_out}
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=_source(params=params))
+
+    assert (
+        "params.group_rows, params.group_rows_by and params.group_named_by are"
+        " given together: the labels of the group rows, the column the table"
+        " declares that gives them, and the column whose cell of a group row"
+        " names its group"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "says"),
+    [
+        pytest.param(
+            "group_rows",
+            "the labels of the group rows, in the order the groups come, parted by ;",
+            id="the labels",
+        ),
+        pytest.param(
+            "group_rows_by",
+            "the name of the column the table declares whose label tells each"
+            " group row",
+            id="the column that tells them",
+        ),
+        pytest.param(
+            "group_named_by",
+            "the name of the column the table declares whose cell of a group row"
+            " names its group",
+            id="the column that names each group",
+        ),
+    ],
+)
+@pytest.mark.parametrize("given", ["", 1, True])
+def test_rows_that_lead_a_group_given_by_no_text_are_refused(
+    *, name: str, says: str, given: str | int | bool
+) -> None:
+    source = _source(params={**GROUP_PARAMS, name: given})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert f"params.{name} is text: {says}" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        pytest.param("Fixture Region;", id="last"),
+        pytest.param("; Fixture Region", id="first"),
+        pytest.param("Fixture Region;  ;Other Region", id="spaces alone"),
+    ],
+)
+def test_an_empty_label_of_a_group_row_is_refused(labels: str) -> None:
+    # Which no row gives, its empty cell being none
+    source = _source(params={**GROUP_PARAMS, "group_rows": labels})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_rows is the labels of the group rows, in the order the"
+        f" groups come, parted by ;, and none of them empty: {labels}"
+    ) in str(raised.value)
+
+
+def test_a_label_of_a_group_row_given_twice_is_refused() -> None:
+    # As the order of the groups it would lead is left unsaid
+    source = _source(
+        params={
+            **GROUP_PARAMS,
+            "group_rows": "Other Region; Fixture Region; Other Region",
+        }
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_rows gives Other Region more than once, where it gives the"
+        " labels of the group rows in the order the groups come"
     ) in str(raised.value)

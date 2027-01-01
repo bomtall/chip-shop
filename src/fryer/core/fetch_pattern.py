@@ -18,6 +18,10 @@ from fryer.core.sections import (
 from fryer.core.sheet_layout import (
     ADDED,
     FIGURE_COMMAS,
+    GROUP_NAME,
+    GROUP_NAMED_BY,
+    GROUP_ROWS,
+    GROUP_ROWS_BY,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     MARKED_REVISED,
@@ -36,6 +40,7 @@ from fryer.core.sheet_layout import (
     LayoutError,
     after_periods_of,
     figure_commas_of,
+    group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
@@ -114,8 +119,8 @@ class FetchPattern(StrEnum):
 
 # The params the config-driven build of a workbook's table alone reads: how
 # many of its rows have no key and carry nothing, how many have no key and are
-# subtotals, how its figures are written as text, and which of its rows
-# another declaration reads
+# subtotals, how its figures are written as text, which of its rows another
+# declaration reads, and which lead a group of the rows below them
 BUILT_PARAMS = (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
@@ -123,6 +128,9 @@ BUILT_PARAMS = (
     REVISION_MARKS,
     ROWS_ELSEWHERE,
     ROWS_ELSEWHERE_BY,
+    GROUP_ROWS,
+    GROUP_ROWS_BY,
+    GROUP_NAMED_BY,
 )
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -361,6 +369,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         or _mark_problems(source=source, table=table)
         or _month_problems(source=source, table=table)
         or _elsewhere_problems(source=source, table=table)
+        or _group_problems(source=source, table=table)
     )
 
 
@@ -405,18 +414,13 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
     column = period_cells_of(source=source)
     if column is None:
         return []
-    if column not in table.columns:
-        msg = (
-            f"source.params: params.{PERIOD_CELLS} names {column}, which the table"
-            " does not declare"
-        )
-        return [msg]
-    adding = _adding_param(source=source, column=column)
-    if adding is not None:
-        added = _added_by(param=PERIOD_CELLS, column=column, adding=adding)
-        msg = f"{added}, so none of its cells would be read as a period"
-        return [msg]
-    return []
+    return _sheet_column_problems(
+        source=source,
+        table=table,
+        param=PERIOD_CELLS,
+        column=column,
+        why="so none of its cells would be read as a period",
+    )
 
 
 def _mark_problems(*, source: Source, table: Table) -> list[str]:
@@ -485,8 +489,9 @@ def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     # The rows another declaration reads are told by a column the table
     # declares and the sheet holds: a table of period columns gains its
     # period and value, the flag of a revision's mark and the month and kind
-    # of a period of a second kind where it reads them, once the sheet's own
-    # rows are read, so none of them tells one.
+    # of a period of a second kind where it reads them, and a table of group
+    # rows the name of each row's group, once the sheet's own rows are read,
+    # so none of them tells one.
     # The column maps the labels the table reads, so a row of a label a
     # release adds, which neither declaration names, fails the build rather
     # than being read unseen; and a label its map reads is this table's, so
@@ -494,28 +499,24 @@ def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     elsewhere = rows_elsewhere_of(source=source)
     if elsewhere is None:
         return []
-    column = table.columns.get(elsewhere.column)
-    if column is None:
-        msg = (
-            f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
-            " which the table does not declare"
-        )
-        return [msg]
-    adding = _adding_param(source=source, column=elsewhere.column)
-    if adding is not None:
-        added = _added_by(
-            param=ROWS_ELSEWHERE_BY, column=elsewhere.column, adding=adding
-        )
-        msg = f"{added}, so it tells none of them"
-        return [msg]
-    if column.map is None:
+    problems = _sheet_column_problems(
+        source=source,
+        table=table,
+        param=ROWS_ELSEWHERE_BY,
+        column=elsewhere.column,
+        why="so it tells none of them",
+    )
+    if problems:
+        return problems
+    codes = table.columns[elsewhere.column].map
+    if codes is None:
         msg = (
             f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
             " which has no map of the labels the table reads, so a row of a label"
             " a release adds would be read unseen rather than fail the build"
         )
         return [msg]
-    mapped = [label for label in elsewhere.labels if label in column.map]
+    mapped = [label for label in elsewhere.labels if label in codes]
     if mapped:
         msg = (
             f"source.params: params.{ROWS_ELSEWHERE} names {parted(texts=mapped)},"
@@ -523,6 +524,72 @@ def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
             " table's, not another declaration's"
         )
         return [msg]
+    return []
+
+
+def _group_problems(*, source: Source, table: Table) -> list[str]:
+    # Each row is read with the name of the group row at or above it, which
+    # the reader adds under its own name, so the table declares it, text read
+    # by that name alone, so no header cell is read into it. The group rows
+    # are told, and their groups named, by columns the table declares and the
+    # sheet holds, so by none a reader adds; and the column that tells them
+    # maps the labels the table reads, so a group row a release adds, which
+    # the source does not name, fails the build rather than being read unseen
+    # as a row of the group above it
+    groups = group_rows_of(source=source)
+    if groups is None:
+        return []
+    name = table.columns.get(GROUP_NAME)
+    if (
+        name is None
+        or name.dtype != DType.STR
+        or table.read_names()[GROUP_NAME] != (GROUP_NAME,)
+    ):
+        msg = (
+            f"table: params.{GROUP_ROWS} reads each row with the name of the group"
+            f" row at or above it, adding {GROUP_NAME}, so the table declares it,"
+            " a str read by its own name alone"
+        )
+        return [msg]
+    problems = [
+        problem
+        for param, column, why in (
+            (GROUP_ROWS_BY, groups.column, "so it tells none of the group rows"),
+            (GROUP_NAMED_BY, groups.named_by, "so it names none of their groups"),
+        )
+        for problem in _sheet_column_problems(
+            source=source, table=table, param=param, column=column, why=why
+        )
+    ]
+    if problems:
+        return problems
+    if table.columns[groups.column].map is None:
+        msg = (
+            f"source.params: params.{GROUP_ROWS_BY} names {groups.column}, which"
+            " has no map of the labels the table reads, so a group row a release"
+            " adds would be read unseen as a row of the group above it rather"
+            " than fail the build"
+        )
+        return [msg]
+    return []
+
+
+def _sheet_column_problems(
+    *, source: Source, table: Table, param: str, column: str, why: str
+) -> list[str]:
+    # A column a param names that is read from the sheet's own rows is one the
+    # table declares, and none a reader adds once they are read; why says what
+    # would come of one that is
+    if column not in table.columns:
+        msg = (
+            f"source.params: params.{param} names {column}, which the table does"
+            " not declare"
+        )
+        return [msg]
+    adding = _adding_param(source=source, column=column)
+    if adding is not None:
+        added = _added_by(param=param, column=column, adding=adding)
+        return [f"{added}, {why}"]
     return []
 
 
@@ -535,6 +602,8 @@ def _adding_param(*, source: Source, column: str) -> str | None:
         return REVISION_MARKS
     if month_periods_of(source=source) is not None and column in MONTH_ADDED:
         return MONTH_PERIODS
+    if group_rows_of(source=source) is not None and column == GROUP_NAME:
+        return GROUP_ROWS
     return None
 
 
@@ -572,6 +641,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         figure_commas_of(source=source)
         revision_marks_of(source=source)
         rows_elsewhere_of(source=source)
+        group_rows_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

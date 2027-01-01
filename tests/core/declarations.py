@@ -269,6 +269,32 @@ ELSEWHERE_SPREADSHEET = WIDE_SPREADSHEET.replace(
 ).replace(
     'source_name = "Area name"\n', f'source_name = "Area name"\n{ELSEWHERE_MAP}', 1
 )
+# The same table, its areas in groups, each led by a row of its own, as a
+# table of districts puts each combined authority's row before its
+# districts: each group row told by its area's name, the regions' in the
+# order they come, and its group named by its area's code, which each row is
+# read with; the map of the area's name, a group row's among them, so a group
+# row a release adds fails the build; and the table whose source says so,
+# which declares the group's name
+GROUPS = "Fixture Region; Other Region"
+GROUPED_MAP = (
+    'map = { "Fixture Region" = "Fixture Region", "Fixtureland" = "Fixtureland",'
+    ' "Fixture-on-Sea" = "Fixture-on-Sea", "Other Region" = "Other Region",'
+    ' "Fixture Vale" = "Fixture Vale" }\n'
+)
+GROUP_COLUMN = '[table.columns.group_name]\ndtype = "str"\n\n'
+GROUPED_SPREADSHEET = (
+    WIDE_SPREADSHEET.replace(
+        "period_columns = true\n",
+        f'period_columns = true\ngroup_rows_by = "area_name"\ngroup_rows = "{GROUPS}"\n'
+        'group_named_by = "area_code"\n',
+        1,
+    )
+    .replace(
+        'source_name = "Area name"\n', f'source_name = "Area name"\n{GROUPED_MAP}', 1
+    )
+    .replace("[table.columns.notes]\n", f"{GROUP_COLUMN}[table.columns.notes]\n", 1)
+)
 # The same table, its source saying the unit its figures are in too, which
 # each year's header may give in round brackets, as the percentage change's
 # header gives its own, (%), after the years
