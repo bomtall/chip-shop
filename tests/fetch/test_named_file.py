@@ -119,6 +119,18 @@ def test_a_table_of_period_columns_is_read_beside_where_the_table_is() -> None:
     assert wanted.period_unit == "£ million"
 
 
+def test_a_row_of_units_is_read_beside_where_the_table_is() -> None:
+    # Which the build reads, to name each column by its unit too, and the
+    # fetch passes over
+    params = {**PARAMS, "sheet": "Table 1", "header": "A4", "units_row": True}
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (wanted.sheet, wanted.units_row) == ("Table 1", True)
+
+
 def test_period_columns_that_are_no_flag_are_refused() -> None:
     params = {**PARAMS, "sheet": "Table_1", "header": "A5", "period_columns": "true"}
 
@@ -127,15 +139,15 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.period_columns, params.period_unit,"
-        " params.title, params.footer, params.period_cells, params.keyless_rows,"
-        " params.keyless_subtotals,"
+        "and no others but params.units_row, params.period_columns,"
+        " params.period_unit, params.title, params.footer, params.period_cells,"
+        " params.keyless_rows, params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
         " params.rows_elsewhere, params.rows_elsewhere_by, params.month_periods,"
         " params.group_rows, params.group_rows_by, params.group_named_by and"
         " params.group_members, which may be left out"
     ) in message
-    assert "whether its periods are columns, true or false" in message
+    assert "whether its periods are columns, each true or false" in message
 
 
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
@@ -263,7 +275,8 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.period_columns, params.period_unit, params.title,"
+            " params.units_row, params.period_columns, params.period_unit,"
+            " params.title,"
             " params.footer, params.period_cells, params.keyless_rows,"
             " params.keyless_subtotals,"
             " params.figure_commas, params.revision_marks,"

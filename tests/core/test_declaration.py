@@ -1562,6 +1562,12 @@ def test_a_table_on_a_sheet_loads(tmp_path: Path) -> None:
             id="a first row that passes no row over",
         ),
         pytest.param(
+            'header = "A4"\n',
+            'header = "A4"\nunits_row = "(£)"\n',
+            "source.params: params.units_row is true or false",
+            id="a row of units that is no flag",
+        ),
+        pytest.param(
             "header_row = true\n",
             "",
             "table: http_spreadsheet reads a table by the names in its header",
@@ -1604,6 +1610,18 @@ def test_a_table_whose_totals_a_blank_row_parts_from_its_rows_loads(
 
     assert declaration.source is not None
     assert declaration.source.params["first_row"] == FIRST_ROW
+
+
+def test_a_table_headed_over_a_row_of_units_loads(tmp_path: Path) -> None:
+    header = 'header = "A4"\n'
+    text = SPREADSHEET.replace(header, f"{header}units_row = true\n", 1)
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["units_row"] is True
 
 
 def test_a_table_of_period_columns_loads(tmp_path: Path) -> None:

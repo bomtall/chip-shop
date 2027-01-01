@@ -6,7 +6,7 @@ import pytest
 
 from fryer.ui.conditions import Condition, Operator, filtered
 from fryer.ui.dashboard import NO_VALUE
-from fryer.ui.relation import connected, fetched, relation_of
+from fryer.ui.relation import connected, counted, fetched, relation_of
 from fryer.ui.rows import (
     PAGE,
     SAMPLED,
@@ -16,7 +16,7 @@ from fryer.ui.rows import (
     order_of,
     page_of,
     page_picker,
-    pages_of,
+    pages_in,
     rows_page,
     rows_table,
     set_page,
@@ -306,7 +306,9 @@ def test_the_pages_are_counted_at_least_one(tmp_path: Path) -> None:
         ],
     )
 
-    assert [pages_of(relation=each, size=2) for each in (relation, nothing)] == [4, 1]
+    assert [
+        pages_in(rows=counted(relation=each), size=2) for each in (relation, nothing)
+    ] == [4, 1]
 
 
 @pytest.mark.parametrize(

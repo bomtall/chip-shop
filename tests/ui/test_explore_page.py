@@ -262,6 +262,27 @@ def test_each_control_starts_at_what_the_address_asked(explorable: Explorable) -
     assert EITHER in read(drawn=mo.Html(filters["new.equals"].text))
 
 
+def test_an_asked_value_named_like_either_leaves_either_to_clear_it(
+    explorable: Explorable,
+) -> None:
+    query = Query({ASSET: [SALES]})
+    opened = _opened(explorable=explorable, query=query)
+    truth = Filter(column="new", operator=Operator.EQUALS, choices=TRUTHS)
+    opened = replace(
+        opened,
+        explored=replace(opened.explored, filters=(*opened.explored.filters, truth)),
+        controlled={**opened.controlled, truth.name: (EITHER,)},
+    )
+
+    filters = filter_controls(opened=opened, params=query)
+
+    assert filters is not None
+    control = filters["new.equals"]
+    assert isinstance(control, mo.ui.dropdown)
+    assert control.value == EITHER
+    assert control.options[EITHER] == ""
+
+
 def test_a_change_to_the_filters_is_written_back_from_the_first_page() -> None:
     query = Query({"price.from": ["1"], "street.contains": ["x"], PAGE: ["3"]})
 
