@@ -373,8 +373,13 @@ def test_a_revision_is_dated_by_the_day_its_heading_says() -> None:
             "Quarter 1 2025/26 Data (originally revised 1 May 2025, and then revised"
             " 4th December 2025)"
         ),
+        # As NHS England heads 2014-15's third quarter
+        (
+            "Quarter 3 2014/15 Data (October, November, December 2014; originally"
+            " revised 1 May 2015, and then 4th December 2015)"
+        ),
     ],
-    ids=["no revision", "no day", "a day that is none", "two days"],
+    ids=["no revision", "no day", "a day that is none", "revised twice", "two days"],
 )
 def test_a_revision_whose_heading_does_not_say_once_when_is_refused(
     heading: str,
@@ -401,4 +406,25 @@ def test_a_revision_linked_under_headings_of_two_days_is_refused() -> None:
         f"{PAGES} links to one revision, {FILES}/q1-revised.csv, under headings"
         " that say it was revised on 2025-12-05 and 2026-05-23, so which day it"
         " is of is not for a run to guess"
+    ) in problem
+
+
+def test_a_heading_over_revisions_of_two_quarters_is_refused() -> None:
+    # As when a quarter's heading is written as no heading, so its revision
+    # falls under the last quarter's and would take its day
+    q1_heading, q1_links = _quarter_headed(quarter=1, heading=HEADED_Q1)
+    _, q2_links = _quarter_headed(quarter=2, heading=HEADED_Q2)
+    page = _year_page((q1_heading, q1_links))
+    content = page["content"]
+    assert isinstance(content, dict)
+    unheaded = f"<p><strong>{HEADED_Q2}</strong></p><p>{'<br />'.join(q2_links)}</p>"
+
+    problem = _refusal_by_heading(
+        {**page, "content": {"rendered": content["rendered"] + unheaded}}
+    )
+
+    assert (
+        f"{PAGES} links to revisions of 2025-Q2 and 2025-Q3 under one heading,"
+        f" {HEADED_Q1!r}, which dates the revisions of one period alone, so which"
+        " day each is of is not for a run to guess"
     ) in problem

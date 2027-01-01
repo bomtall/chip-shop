@@ -75,7 +75,8 @@ source_name = "section"
 # independent providers and five for a site, some with a space at either end,
 # and as written: one trust's carries a * in the first file of 2015-16's
 # third quarter, whose note says its data are of doubtful quality after a
-# change of its IT system, and not in the quarter's revision
+# change of its IT system, as RWW*, which matches the trust's code in no other
+# file, that quarter's revision among them, where it is RWW
 [table.columns.org_code]
 dtype = "str"
 source_name = "Org Code"

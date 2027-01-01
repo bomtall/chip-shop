@@ -16,6 +16,7 @@ from fryer.fetch.wordpress_pages import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import date
 
     from fryer.core.declaration import Key, PageListing
@@ -28,9 +29,9 @@ if TYPE_CHECKING:
 # (April, May, June 2016; released 5 September 2016; originally revised 23 May
 # 2017)
 REVISED = "revised"
-# How a heading writes that day, after the word revised: the day of the month,
-# which may end as an ordinal, as 5th, then the month's name and the year,
-# which may end the heading's brackets or a clause, as 2017) or 2015;
+# How a heading writes that day, after the word revised and last in it: the
+# day of the month, which may end as an ordinal, as 5th, then the month's name
+# and the year, which may close the heading's brackets, as 2017)
 REVISED_DAY = "%d %B %Y"
 DAY_WORDS = 3
 ORDINALS = ("st", "nd", "rd", "th")
@@ -74,11 +75,13 @@ def publications_offered(
     one, a revision linked where it is dated by different days, which would
     date it by either, a file linked as two keys, and a revision's page that
     does not say when it was published, or its heading when it was revised,
-    fail it too. Every period from the start to the newest must have a first
-    file.
+    fail it too, as does a heading over revisions of more than one period,
+    which would date each by the one day. Every period from the start to the
+    newest must have a first file.
     """
     firsts: dict[int, str] = {}
     revisions: dict[str, _Revision] = {}
+    headed: dict[str, set[int]] = {}
     for file in linked(text=text, listing=listing, step=step, asked=asked):
         if REVISED not in file.after.casefold():
             refuse_doubles(found=firsts, file=file, listing=listing, step=step)
@@ -95,6 +98,9 @@ def publications_offered(
             seen=seen, revision=revision, listing=listing, dated_by=dated_by
         )
         revisions[file.url] = seen
+        headed.setdefault(file.heading, set()).add(file.period)
+    if dated_by == RevisionDating.HEADING:
+        _refuse_headings_of_many(headed=headed, listing=listing, step=step)
     _refuse_unrevisable(firsts=firsts, revisions=revisions, listing=listing, step=step)
     refuse_gaps(periods=firsts.keys(), listing=listing, step=step)
     offered = {key_of(step=step, period=period): url for period, url in firsts.items()}
@@ -150,18 +156,37 @@ def _revised_on(*, file: LinkedFile, asked: str) -> date:
 
 
 def _day_revised(*, heading: str) -> date | None:
-    # The day after the word revised, said once, so a heading that says two
-    # is not read as either
+    # The day after the word revised, said once and nothing after it but the
+    # marks that close the heading, so a heading that says another day, as
+    # originally revised 1 May 2015, and then 4th December 2015, is not read
+    # as either
     _, revised, after = heading.casefold().partition(REVISED)
-    words = after.split()[:DAY_WORDS]
-    if not revised or REVISED in after or len(words) < DAY_WORDS:
+    words = after.rstrip().rstrip(CLOSING).split()
+    if not revised or len(words) != DAY_WORDS:
         return None
     first, month, year = words
     for ordinal in ORDINALS:
         first = first.removesuffix(ordinal)
-    return released_on(
-        name=f"{first} {month} {year.rstrip(CLOSING)}", names=(REVISED_DAY,)
-    )
+    return released_on(name=f"{first} {month} {year}", names=(REVISED_DAY,))
+
+
+def _refuse_headings_of_many(
+    *, headed: Mapping[str, set[int]], listing: PageListing, step: Step
+) -> None:
+    # A heading dates the revisions of its own period, so one over revisions
+    # of two, as when the next period's heading is written as no heading and
+    # its revision falls under this one, is not taken to date either
+    for heading, periods in headed.items():
+        if len(periods) > 1:
+            keys = " and ".join(
+                key_of(step=step, period=each) for each in sorted(periods)
+            )
+            msg = (
+                f"{listing.url} links to revisions of {keys} under one heading,"
+                f" {heading!r}, which dates the revisions of one period alone,"
+                " so which day each is of is not for a run to guess"
+            )
+            raise FetchError(msg)
 
 
 def _refuse_two_days(
