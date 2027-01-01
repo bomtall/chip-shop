@@ -9,6 +9,7 @@ from fryer.core.declaration import (
 )
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.keys import ALL_KEY
+from fryer.core.passed_revisions import revisions_passed_over_of
 from fryer.core.period import KeyFormatError, first_day
 from fryer.core.revision_dating import revision_dating_of
 from fryer.core.wordpress_fields import lists_parents
@@ -18,7 +19,7 @@ from fryer.fetch.located import key_url
 from fryer.fetch.read_page import page_text
 from fryer.fetch.wordpress_newest import newest_file
 from fryer.fetch.wordpress_pages import children_asked, files_offered, pages_asked
-from fryer.fetch.wordpress_publications import publications_offered
+from fryer.fetch.wordpress_publications import Revisions, publications_offered
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -96,14 +97,18 @@ def offered(
         return found
     if isinstance(listing, PageListing):
         # A source whose pattern keys each publication of a period has every
-        # file of one listed, not one alone, each revision dated as it says
+        # file of one listed, not one alone, each revision dated as it says,
+        # but for those it passes over
         if source.fetch == FetchPattern.HTTP_PUBLICATIONS:
             found = publications_offered(
                 text=text,
                 listing=listing,
                 step=keys.step,
                 asked=asked,
-                dated_by=revision_dating_of(source=source),
+                revisions=Revisions(
+                    dated_by=revision_dating_of(source=source),
+                    passed_over=revisions_passed_over_of(source=source),
+                ),
             )
         else:
             found = files_offered(
