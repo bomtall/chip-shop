@@ -15,6 +15,5 @@
 [[variants]]
 name = "every_rate_as_a_percentage"
 key = "all"
-# Each rate written as a percentage, as 36 for 0.36, as its header's (%)
-# invites
+# Each rate written as a percentage, as 36 for 0.36
 caught_by = [{ validator = "maximum", column_name = "value" }]

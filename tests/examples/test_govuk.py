@@ -956,8 +956,8 @@ def test_each_rate_gives_no_number_after_its_periods(
     after = [name for name in read.columns if name.startswith(tuple(starts))]
     rows = read.filter(pl.col(label).is_in(list(codes))).select(after).rows()
 
-    assert rows
-    assert set(rows) == {("z", "z")}
+    # One row a rate, as its labels' map names them
+    assert rows == [("z", "z")] * len(codes)
 
 
 @pytest.mark.parametrize("asset", FIGURED_AFTER)
