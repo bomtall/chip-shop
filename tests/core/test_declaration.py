@@ -43,6 +43,7 @@ from tests.core.declarations import (
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    LAST_QUARTER,
     MARKED_FLAG,
     MARKED_SPREADSHEET,
     MEMBERS,
@@ -50,6 +51,8 @@ from tests.core.declarations import (
     MONTHS,
     MONTHS_SPREADSHEET,
     NEWEST,
+    PART_YEAR_FLAG,
+    PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
     SPREADSHEET,
@@ -2523,6 +2526,104 @@ def test_a_column_of_periods_named_as_the_column_of_a_mark_is_refused(
         " params.period_cells adds once the sheet's own rows are read, so none of"
         " its cells would be read as a period"
     ) in _problems(path=path)
+
+
+def test_a_table_that_keeps_its_part_years_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=PART_YEARS_SPREADSHEET
+        )
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["part_year"].dtype == "bool"
+    assert declaration.table.columns["last_quarter"].dtype == "i64"
+
+
+PART_YEARS_DECLARED = (
+    "table: params.period_columns reads a period whose header says it covers part"
+    " of its year only, as 2026 (Q1 - Q3 only), as its year, adding part_year,"
+    " true where it does, and last_quarter, the last quarter it covers, where the"
+    " table declares either, so the table declares both, a bool and an i64, each"
+    " read by its own name alone, and keys by neither, as a part year is the"
+    " period it names"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(LAST_QUARTER, "", id="no last quarter"),
+        pytest.param(PART_YEAR_FLAG, "", id="no flag"),
+        pytest.param(
+            PART_YEAR_FLAG, PART_YEAR_FLAG.replace('"bool"', '"str"'), id="not a bool"
+        ),
+        pytest.param(
+            LAST_QUARTER,
+            LAST_QUARTER.replace('"i64"', '"str"'),
+            id="the quarter as text",
+        ),
+        pytest.param(
+            PART_YEAR_FLAG,
+            f'{PART_YEAR_FLAG}source_name = "Part year"\n',
+            id="the flag read from a header cell",
+        ),
+        pytest.param(
+            LAST_QUARTER,
+            f'{LAST_QUARTER}also_named = ["Quarter"]\n',
+            id="the quarter read from either",
+        ),
+        pytest.param(
+            'primary_key = ["area_code", "period"]',
+            'primary_key = ["area_code", "part_year", "period"]',
+            id="keyed by the flag",
+        ),
+    ],
+)
+def test_the_columns_of_a_part_year_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    # The reader of the table's period columns adds both under their own
+    # names, so no header cell is read into either
+    assert old in PART_YEARS_SPREADSHEET
+    text = PART_YEARS_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert PART_YEARS_DECLARED in _problems(path=path)
+
+
+@pytest.mark.parametrize("column", ["part_year", "last_quarter"])
+def test_the_columns_of_a_part_year_tell_no_rows_another_declaration_reads(
+    tmp_path: Path, column: str
+) -> None:
+    # As the reader adds them once the sheet's own rows are read, as it does
+    # the period and the value
+    old = "period_columns = true\n"
+    text = PART_YEARS_SPREADSHEET.replace(
+        old, f'{old}rows_elsewhere_by = "{column}"\nrows_elsewhere = "true"\n', 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        f"source.params: params.rows_elsewhere_by names {column}, which"
+        " params.period_columns adds once the sheet's own rows are read, so it"
+        " tells none of them"
+    ) in _problems(path=path)
+
+
+def test_a_table_of_no_period_columns_reads_a_part_year_column_from_its_sheet(
+    tmp_path: Path,
+) -> None:
+    # From its sheet, as any column, as no reader adds it there
+    text = SPREADSHEET + PART_YEAR_FLAG.replace(
+        '"bool"', '"str"\nsource_name = "Part year"'
+    )
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["part_year"].source_name == "Part year"
 
 
 def test_a_table_that_says_how_a_period_of_a_second_kind_is_headed_loads(

@@ -707,12 +707,14 @@ SPREADSHEET_READERS = frozenset(
 )
 # The modules the build of a spreadsheet shares with that of publications,
 # which reads a file in sections: how a figure written as text is read, and
-# what it reads of a period's name, a note's brackets and a period's marks
+# what it reads of a period's name, a note's brackets, a period's marks and a
+# part year
 FIGURE_READERS = frozenset(
     {
         "fryer.clean.figure_cells",
         "fryer.clean.figures",
         "fryer.clean.sheet_periods",
+        "fryer.core.part_years",
         "fryer.core.period_marks",
         "fryer.core.sheet_layout",
     }
