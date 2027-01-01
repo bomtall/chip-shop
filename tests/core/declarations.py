@@ -332,6 +332,19 @@ PROVISIONAL_FLAG = """
 dtype = "bool"
 """
 FLAGGED_SPREADSHEET = WIDE_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
+# The columns a part year is kept in, whether a period's header says it covers
+# part of its year only, as 2026 (Q1 - Q3 only), and the last quarter it
+# covers; and the homes, each period's part year kept, as a table that
+# declares both
+PART_YEAR_FLAG = """
+[table.columns.part_year]
+dtype = "bool"
+"""
+LAST_QUARTER = """
+[table.columns.last_quarter]
+dtype = "i64"
+"""
+PART_YEARS_SPREADSHEET = WIDE_SPREADSHEET + PART_YEAR_FLAG + LAST_QUARTER
 # The day a date cell of a column of months gives, where it is not the
 # month's first, which params.period_cells adds beside a column of dates
 # read by a time_format

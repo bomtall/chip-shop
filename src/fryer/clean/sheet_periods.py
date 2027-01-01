@@ -4,6 +4,15 @@ import polars as pl
 
 from fryer.clean.cast import BOOLEANS
 from fryer.clean.error import CleanError
+from fryer.core.frozen import FrozenModel
+from fryer.core.part_years import (
+    LAST_QUARTER,
+    PART_YEAR,
+    PART_YEAR_COLUMNS,
+    QUARTER_NAMES,
+    QUARTERS_COVERED,
+    keeps_part_years,
+)
 from fryer.core.period_marks import MARK_COLUMNS, declared_marks
 from fryer.core.sheet_layout import PERIOD, PERIOD_ADDED, VALUE
 
@@ -30,7 +39,9 @@ WRITTEN = {flag: text for text, flag in BOOLEANS.items()}
 # cell of a column of periods is not, which no source writes so. Where the
 # source says the unit its figures are in, a header that gives another fails,
 # as its figures would mean something else; one that gives none is read in
-# the unit the source says
+# the unit the source says. Where the table keeps part years, what says which
+# quarters of its year a period covers, as 2026 (Q1 - Q3 only), is kept for
+# each of its figures, and is no unit
 UNIT_OPENS = "("
 UNIT_CLOSES = ")"
 # What holds a period's header cell, for a refusal to name
@@ -39,6 +50,14 @@ HEADER_HOLDER = "the table's header"
 # starts with a space, which no header cell, read as one line less the spaces
 # at its ends, can, so it clashes with none
 _ROW = " row"
+
+
+class HeaderPeriod(FrozenModel):
+    # A period's header cell as the reader reads it: the period it names, and
+    # the last quarter of its year it covers, where the header says it covers
+    # part of its year only and the table keeps part years
+    period: str
+    last_quarter: int | None
 
 
 def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.LazyFrame:
@@ -67,20 +86,31 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
     period is marked, and false elsewhere, as text for clean_table to cast;
     figure_cells makes marked_revised true too where the value's own cell
     gives the mark. Every other note is left out, as in a table that declares
-    neither.
+    neither. Where the table keeps part years, declaring part_year, a row
+    holds it too, and last_quarter: true, and the last quarter the year
+    covers, where its period's header says in round brackets which quarters
+    of its year it covers, as 2026 (Q1 - Q3 only) does, and false and null
+    elsewhere, as text for clean_table to cast. Round brackets that name a
+    quarter first but say otherwise fail, so a part year reworded is not read
+    as a whole one; what else stands there is read as in a table that does
+    not keep part years.
     """
     ids = id_headers(table=table)
     heading = raw.collect_schema().names()
-    periods = _periods(heading=heading, ids=ids, unit=unit)
+    part_years = keeps_part_years(table=table)
+    periods = _periods(heading=heading, ids=ids, unit=unit, part_years=part_years)
     _refuse_no_value(raw=raw, headers=list(periods))
     places = {header: place for place, header in enumerate(periods)}
     # Each read from the period's header cell, before it is named its period
     read = [
-        pl.col(PERIOD).replace_strict(periods),
+        pl.col(PERIOD).replace_strict(
+            {header: each.period for header, each in periods.items()}
+        ),
         *(
             marked_column(column=PERIOD, texts=periods, mark=mark)
             for mark in declared_marks(table=table)
         ),
+        *(_part_year_columns(periods=periods) if part_years else ()),
     ]
     # Sorted, as polars leaves the order of an unpivot's rows unspecified:
     # its in-memory engine gives a period at a time, and its streaming
@@ -106,21 +136,28 @@ def id_headers(*, table: Table) -> frozenset[str]:
     """Each header cell an id column may be read from, by any of its names.
 
     Every column the table declares but the period and value the reader adds,
-    the month and kind of a period of a second kind it adds beside them, and
-    the columns of a period's marks, so a table of period columns reads every
-    other header cell as a period.
+    the month and kind of a period of a second kind it adds beside them, the
+    columns of a period's marks, and whether a period covers part of its year
+    only and its last quarter, so a table of period columns reads every other
+    header cell as a period.
     """
     return frozenset(
         each
         for name, names in table.read_names().items()
-        if name not in PERIOD_ADDED and name not in MARK_COLUMNS
+        if name not in PERIOD_ADDED
+        and name not in MARK_COLUMNS
+        and name not in PART_YEAR_COLUMNS
         for each in names
     )
 
 
 def _periods(
-    *, heading: Sequence[str], ids: frozenset[str], unit: str | None
-) -> dict[str, str]:
+    *,
+    heading: Sequence[str],
+    ids: frozenset[str],
+    unit: str | None,
+    part_years: bool,
+) -> dict[str, HeaderPeriod]:
     # Each period's header cell, and the period it names
     headers = [name for name in heading if name not in ids]
     if not headers:
@@ -129,12 +166,15 @@ def _periods(
             " id column the table declares"
         )
         raise CleanError(msg)
-    periods = {header: _header_period(text=header, unit=unit) for header in headers}
+    periods = {
+        header: _header_period(text=header, unit=unit, part_years=part_years)
+        for header in headers
+    }
     # A table already long, with a column of each, is no table of periods
     clashing = [
-        f"{period}, headed {header}"
-        for header, period in periods.items()
-        if period in PERIOD_ADDED
+        f"{each.period}, headed {header}"
+        for header, each in periods.items()
+        if each.period in PERIOD_ADDED
     ]
     if clashing:
         msg = (
@@ -142,7 +182,7 @@ def _periods(
             f" it adds: {'; '.join(clashing)}"
         )
         raise CleanError(msg)
-    _refuse_repeated(periods=periods)
+    _refuse_repeated(periods={header: each.period for header, each in periods.items()})
     return periods
 
 
@@ -195,13 +235,38 @@ def marked_column(*, column: str, texts: Iterable[str], mark: PeriodMark) -> pl.
     )
 
 
-def _header_period(*, text: str, unit: str | None) -> str:
+def _part_year_columns(*, periods: Mapping[str, HeaderPeriod]) -> list[pl.Expr]:
+    # Read from each period's header cell, as text for clean_table to cast:
+    # whether it covers part of its year only, as the reader writes a flag,
+    # and the last quarter it covers, null for a whole year
+    header = pl.col(PERIOD)
+    return [
+        header.replace_strict(
+            {
+                text: WRITTEN[each.last_quarter is not None]
+                for text, each in periods.items()
+            },
+            return_dtype=pl.String,
+        ).alias(PART_YEAR),
+        header.replace_strict(
+            {
+                text: None if each.last_quarter is None else str(each.last_quarter)
+                for text, each in periods.items()
+            },
+            return_dtype=pl.String,
+        ).alias(LAST_QUARTER),
+    ]
+
+
+def _header_period(*, text: str, unit: str | None, part_years: bool) -> HeaderPeriod:
     # Less its notes, which come last, then what stands in round brackets
     # after the period: one pair, closed, at its end, so a bracket left open,
-    # or one within the period, is refused rather than read into it
+    # or one within the period, is refused rather than read into it. Where
+    # the table keeps part years, the quarters its year covers are kept, and
+    # are no unit
     period = period_of(text=text, holder=HEADER_HOLDER)
     if UNIT_OPENS not in period and UNIT_CLOSES not in period:
-        return period
+        return HeaderPeriod(period=period, last_quarter=None)
     before, _, within = period.partition(UNIT_OPENS)
     given = within.removesuffix(UNIT_CLOSES).strip()
     paired = period.count(UNIT_OPENS) == 1 and period.count(UNIT_CLOSES) == 1
@@ -217,14 +282,32 @@ def _header_period(*, text: str, unit: str | None) -> str:
             " no period before it"
         )
         raise CleanError(msg)
-    if unit is not None and given != unit:
+    last = _last_quarter(text=text, given=given) if part_years else None
+    if last is None and unit is not None and given != unit:
         msg = (
             f"{HEADER_HOLDER} has a period {text} in {given}, where the source"
             f" says its figures are in {unit}: a release in another unit, whose"
             " figures mean something else"
         )
         raise CleanError(msg)
-    return before.rstrip()
+    return HeaderPeriod(period=before.rstrip(), last_quarter=last)
+
+
+def _last_quarter(*, text: str, given: str) -> int | None:
+    # The last quarter a period's header says its year covers, by what stands
+    # in its round brackets, given; None where that says nothing of quarters,
+    # as a unit or a footnote, read as before. What names a quarter first but
+    # says otherwise fails, so a part year reworded is not read as a whole one
+    last = QUARTERS_COVERED.get(given)
+    if last is None and given.upper().startswith(QUARTER_NAMES):
+        msg = (
+            f"{HEADER_HOLDER} has a period {text} whose round brackets name a"
+            " quarter, but not as a part year's header says the quarters its year"
+            f" covers, as {', '.join(QUARTERS_COVERED)}: a part year reworded,"
+            " which would be read as a whole one"
+        )
+        raise CleanError(msg)
+    return last
 
 
 def _is_note(*, rest: str) -> bool:

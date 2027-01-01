@@ -1,0 +1,110 @@
+name = "home_office.ukraine_visa_schemes_by_year"
+description = "The Ukraine visa schemes each year since they opened in 2022: the applications, out of the country for the family and sponsorship schemes' visas and in it for their extensions and the permission extension scheme, the grants of each, and the arrivals, from the Home Office's immigration system statistics, its safe and legal routes summary table Ukr_01; one key holding the calendar years, the latest flagged while it is part of its year only, and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# safe-legal-routes-summary-tables-sep-2026.ods, so the file is found by its
+# name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Ukr_01 holds the table under its title and five lines
+# of links, its shorthand and its sources, a row a measure and a column a
+# calendar year, so a release that adds a line moves the header and fails the
+# build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "safe-legal-routes-summary-tables-"
+filename_suffix = ".ods"
+sheet = "Ukr_01"
+header = "A7"
+period_columns = true
+# The latest calendar year is headed as the part of it its figures cover,
+# 2026 (Q1 - Q3 only), until December's release gives it whole, and is read as
+# the year it names, as the owners decided on 2027-01-01, its figures flagged
+# as a part year, below. The last year is followed, with no blank column
+# between, by the two years ending in the latest quarter, as Year ending
+# September 2026, each the four quarters to it, which no calendar year sums,
+# so each is read, as the owners decided on 2026-12-31: as a period of a
+# second kind, its year, with its month beside it, keyed apart from the
+# calendar year of that year, as a year ending in December, which December's
+# release could give, is. One headed otherwise is read as a calendar year, and
+# fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The schemes by quarter to September 2025,
+# home_office.ukraine_visa_schemes_by_quarter, are read from the Ukraine visa
+# schemes' own workbook, frozen then; its Ukr_02, of the people arrived by age
+# and sex at the latest quarter's end, is not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each measure, kind of year and
+# year
+header_row = true
+primary_key = ["measure", "month_named", "period"]
+
+# What the row counts, its header cell Year, as the years are the columns,
+# kept as published, so a measure added fails the build, a scheme's written
+# in capitals or not as the sheet writes it: the applications, the grants,
+# each by the date of the grant, as note 1 says, and of each those out of the
+# country, for the family and sponsorship schemes' visas, as note 19 says,
+# and in it, for their extensions and the permission extension scheme, as
+# note 4 says, whose applications are its decisions, grants and refusals; and
+# the arrivals, the first after each grant, as note 21 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "Total applications" = "Total applications", "Out-of-country visa applications" = "Out-of-country visa applications", "Of which are Ukraine Family Scheme applications" = "Of which are Ukraine Family Scheme applications", "Of which are Ukraine Sponsorship Scheme applications" = "Of which are Ukraine Sponsorship Scheme applications", "In-country extension applications" = "In-country extension applications", "Of which are Ukraine Extension Scheme decisions (grants and refusals)" = "Of which are Ukraine Extension Scheme decisions (grants and refusals)", "Of which are Ukraine Family Scheme extension decisions (grants and refusals)" = "Of which are Ukraine Family Scheme extension decisions (grants and refusals)", "Of which are Ukraine Permission Extension scheme decisions (grants and refusals)" = "Of which are Ukraine Permission Extension scheme decisions (grants and refusals)", "Total grants" = "Total grants", "Out-of-country visa grants" = "Out-of-country visa grants", "Of which are Ukraine Family Scheme grants" = "Of which are Ukraine Family Scheme grants", "Of which are Ukraine Sponsorship Scheme grants" = "Of which are Ukraine Sponsorship Scheme grants", "In-country extension grants" = "In-country extension grants", "Of which are Ukraine Extension Scheme grants" = "Of which are Ukraine Extension Scheme grants", "Of which are Ukraine Family Scheme Extension grants" = "Of which are Ukraine Family Scheme Extension grants", "Of which are Ukraine Permission Extension Scheme grants" = "Of which are Ukraine Permission Extension Scheme grants", "Total arrivals" = "Total arrivals", "Of which are Ukraine Family Scheme arrivals" = "Of which are Ukraine Family Scheme arrivals", "Of which are Ukraine Sponsorship Scheme arrivals" = "Of which are Ukraine Sponsorship Scheme arrivals" }
+
+# The calendar year of the application, grant or arrival, or the year a year
+# ending in the latest quarter ends in; 2022 from March, when the schemes
+# opened, as note 19 says
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# Applications, grants or people arriving, the arrivals rounded to the nearest
+# 100, as note 20 says: z where a figure does not apply, as the permission
+# extension scheme's before it opened in 2025, and : where it is not
+# available, as the sheet's shorthand says. The applications have been up to
+# about 278,800, in 2022, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z", ":"]
+bounds = { maximum = [50_000, 5_000_000] }
+
+# Whether the year's header says its figures cover part of it only, as the
+# latest calendar year's does until December's release, 2026 (Q1 - Q3 only);
+# false for a whole year and a year ending in the latest quarter
+[table.columns.part_year]
+dtype = "bool"
+
+# The last quarter of its year a part year covers, as its header says, 3 for
+# Q1 - Q3; null for a whole year
+[table.columns.last_quarter]
+dtype = "i64"
