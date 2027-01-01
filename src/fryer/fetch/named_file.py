@@ -15,6 +15,8 @@ from fryer.core.sheet_layout import (
     PERIOD_COLUMNS,
     PERIOD_UNIT,
     REVISION_MARKS,
+    ROWS_ELSEWHERE,
+    ROWS_ELSEWHERE_BY,
     SHEET,
     TITLE,
 )
@@ -62,9 +64,10 @@ class WantedTable(Wanted):
     # it; and the unit its periods' header cells give, how its sheet's title
     # reads, how the line below its rows starts, which column's cells are
     # periods, how many rows name no key and carry nothing, how many name no
-    # key and are subtotals, how each column after its periods starts and how
-    # a period of a second kind is headed, where the source says; and whether
-    # a comma parts its figures' thousands and a revision's mark may follow a
+    # key and are subtotals, how each column after its periods starts, which
+    # rows another declaration reads, by the labels a column gives, and how a
+    # period of a second kind is headed, where the source says; and whether a
+    # comma parts its figures' thousands and a revision's mark may follow a
     # figure, false when left out. Said once, for every pattern that finds its
     # workbook by its name
     SAYS: ClassVar[str] = (
@@ -74,10 +77,11 @@ class WantedTable(Wanted):
         " how its sheet's title reads, how the line below its rows starts, its"
         " column of periods written as people write them, how many of its rows"
         " have an empty cell in their key and carry nothing, how many have one"
-        " and are subtotals of others, how each column after its periods starts"
-        " and how a period of a second kind is headed, if it says, and whether a"
-        " comma parts its figures' thousands and a revision's mark may follow a"
-        " figure, true or false"
+        " and are subtotals of others, how each column after its periods"
+        " starts, the labels of the rows another declaration reads and the"
+        " column that gives them, and how a period of a second kind is headed,"
+        " if it says, and whether a comma parts its figures' thousands and a"
+        " revision's mark may follow a figure, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
@@ -100,6 +104,12 @@ class WantedTable(Wanted):
     revision_marks: bool = Field(alias=REVISION_MARKS, default=False, strict=True)
     after_periods: str | None = Field(
         default=None, alias=AFTER_PERIODS, min_length=1, strict=True
+    )
+    rows_elsewhere: str | None = Field(
+        default=None, alias=ROWS_ELSEWHERE, min_length=1, strict=True
+    )
+    rows_elsewhere_by: str | None = Field(
+        default=None, alias=ROWS_ELSEWHERE_BY, min_length=1, strict=True
     )
     month_periods: str | None = Field(
         default=None, alias=MONTH_PERIODS, min_length=1, strict=True

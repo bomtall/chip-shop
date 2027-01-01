@@ -7,7 +7,7 @@ from pydantic import Field
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
-from tests.core.declarations import AFTER, KEYLESS, MONTHS, SUBTOTALS
+from tests.core.declarations import AFTER, ELSEWHERE, KEYLESS, MONTHS, SUBTOTALS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -122,7 +122,8 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
         "and no others but params.period_columns, params.period_unit,"
         " params.title, params.footer, params.period_cells, params.keyless_rows,"
         " params.keyless_subtotals,"
-        " params.figure_commas, params.revision_marks, params.after_periods and"
+        " params.figure_commas, params.revision_marks, params.after_periods,"
+        " params.rows_elsewhere, params.rows_elsewhere_by and"
         " params.month_periods, which may be left out"
     ) in message
     assert "whether its periods are columns, true or false" in message
@@ -130,9 +131,10 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
     # Its sheet's title, the line below its rows, its column of periods, its
-    # rows with no key that carry nothing, its subtotals with no key, how each
-    # column after its periods starts and how a period of a second kind is
-    # headed, which the build reads and the fetch does not
+    # rows with no key that carry nothing, its subtotals with no key, how
+    # each column after its periods starts, which of its rows another
+    # declaration reads and how a period of a second kind is headed, which the
+    # build reads and the fetch does not
     params = {
         **PARAMS,
         "sheet": "1",
@@ -143,6 +145,8 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "keyless_rows": KEYLESS,
         "keyless_subtotals": SUBTOTALS,
         "after_periods": AFTER,
+        "rows_elsewhere_by": "area_name",
+        "rows_elsewhere": ELSEWHERE,
         "month_periods": MONTHS,
     }
 
@@ -154,6 +158,10 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     assert (wanted.period_cells, wanted.keyless_rows) == ("month", KEYLESS)
     assert wanted.keyless_subtotals == SUBTOTALS
     assert (wanted.after_periods, wanted.month_periods) == (AFTER, MONTHS)
+    assert (wanted.rows_elsewhere, wanted.rows_elsewhere_by) == (
+        ELSEWHERE,
+        "area_name",
+    )
 
 
 def test_a_source_may_say_its_figures_are_written_as_text() -> None:
@@ -239,8 +247,9 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             " params.footer, params.period_cells, params.keyless_rows,"
             " params.keyless_subtotals,"
             " params.figure_commas, params.revision_marks,"
-            " params.after_periods and params.month_periods, which may be left"
-            " out: ",
+            " params.after_periods, params.rows_elsewhere,"
+            " params.rows_elsewhere_by and params.month_periods, which may be"
+            " left out: ",
             id="a file's table",
         ),
     ],

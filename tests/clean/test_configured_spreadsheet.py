@@ -8,6 +8,7 @@ from polars.testing import assert_frame_equal
 
 from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.error import CleanError
+from fryer.clean.period_cells import PUBLISHED_DAY
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
@@ -30,6 +31,8 @@ from tests.core.declarations import (
     AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
+    DAY_COLUMN,
+    ELSEWHERE_SPREADSHEET,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
@@ -163,11 +166,24 @@ TEXT_YEARS = (
 )
 # Which of the homes' rows is marked so
 MARKED = [False, True, False, False, False, False, False, False]
+# The homes' last year headed as revised, and which rows are marked once it
+# is: each of that year's too, its marker's among them
+HEADED_YEARS = (*TEXT_YEARS[:2], Column(header="2017 [r]", cells=TEXT_YEARS[2].cells))
+HEADED_MARKED = [False, True, True, False, False, True, False, True]
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
 # Each site read to a code of its own, as a column a map reads is
 SITES = {"Fixtureland Museum": "museum", "Fixture-on-Sea Gallery": "gallery"}
+
+# Why a table of a column of dates read by a time_format whose days it does
+# not declare as the reader writes them fails its build
+UNDECLARED_DAY = (
+    "params.period_cells adds published_day beside month, a column of dates read"
+    " by a time_format, the day a date cell gives where it is not the first day"
+    ' of the period it falls in, so the table declares it as dtype = "date" and'
+    " nothing else, read by its own name in ISO 8601, as the reader writes it"
+)
 
 # A sheet named by its number, titled with notes after its title, of a row a
 # period, each period's cell as a test says
@@ -190,6 +206,15 @@ def _periods(*, header: str, cells: tuple[Value, ...]) -> dict[str, Value]:
 def _prices(*, period: pl.Series) -> pl.DataFrame:
     return pl.DataFrame(
         [period, pl.Series("price", [1200, 1250, None, 1300], dtype=pl.Int64)]
+    )
+
+
+def _monthly_prices(
+    *, months: Sequence[date], days: Sequence[date | None]
+) -> pl.DataFrame:
+    # Beside the day each month's date cell gives where it is not the first
+    return _prices(period=pl.Series("month", months)).with_columns(
+        pl.Series(PUBLISHED_DAY, days, dtype=pl.Date)
     )
 
 
@@ -605,7 +630,7 @@ def test_a_month_whose_cell_gives_notes_is_built_without_them(
     )
 
     months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
-    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+    assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -627,17 +652,54 @@ def test_a_month_written_as_a_date_among_months_written_as_text_is_built_as_one(
     )
 
     months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
-    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+    assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_month_written_as_a_date_that_is_not_its_first_day_fails_the_build(
+def test_a_month_written_as_a_date_on_another_day_is_built_as_it_with_its_day(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # A day, which no month of a row a month names
+    # As the owners decided on 2026-12-31: the month the date falls in, so its
+    # key is the month's whatever day a release writes it as, and the day kept
+    # beside it as published, for a derived run to read
+    days = (date(2025, 7, 15), date(2025, 9, 30))
     cells = _periods(
-        header="Time period",
-        cells=("Jun 2025", date(2025, 7, 15), "Aug 2025", "Sep 2025"),
+        header="Time period", cells=("Jun 2025", days[0], "Aug 2025", days[1])
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2025, month, 1) for month in (6, 7, 8, 9)]
+    assert_frame_equal(
+        built,
+        _monthly_prices(months=months, days=[None, days[0], None, days[1]]),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "cell",
+    [
+        pytest.param("Jul 2025", id="a month in words"),
+        pytest.param(date(2025, 7, 1), id="a month's first day"),
+        pytest.param(date(2025, 7, 15), id="another day"),
+    ],
+)
+def test_a_table_of_dated_periods_that_does_not_declare_their_days_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cell: Value
+) -> None:
+    # On every build, a day or none, as the reader adds the column each time,
+    # so a table that leaves it out fails its first build, not the first
+    # release that writes a day
+    assert DAY_COLUMN in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(DAY_COLUMN, "", 1)
+    cells = _periods(
+        header="Time period", cells=("Jun 2025", cell, "Aug 2025", "Sep 2025")
     )
     data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
 
@@ -645,13 +707,47 @@ def test_a_month_written_as_a_date_that_is_not_its_first_day_fails_the_build(
         _built(
             tmp_path=tmp_path,
             data=data,
-            declared=Declaration.model_validate(tomllib.loads(PERIOD_SPREADSHEET)),
+            declared=Declaration.model_validate(tomllib.loads(text)),
         )
 
-    assert (
-        "column Time period has a date 2025-07-15, which is not the first day of"
-        " the period it falls in, Jul 2025"
-    ) in str(raised.value)
+    assert UNDECLARED_DAY in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "declared",
+    [
+        pytest.param(f'{DAY_COLUMN}time_format = "%d %b %Y"\n', id="not in ISO 8601"),
+        pytest.param(
+            DAY_COLUMN.replace('"date"', '"datetime"'), id="a column of datetimes"
+        ),
+        pytest.param(DAY_COLUMN.replace('"date"', '"str"'), id="a column of text"),
+        pytest.param(f'{DAY_COLUMN}source_name = "Day"\n', id="from a header cell"),
+        pytest.param(f'{DAY_COLUMN}nulls = ["[x]"]\n', id="given nulls"),
+    ],
+)
+def test_a_table_that_declares_the_days_otherwise_than_written_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, declared: str
+) -> None:
+    # On every build, as one that leaves them out does, though no cell gives a
+    # day, so the table fails its first build, not the first release that
+    # writes a day, which only then its cast or its other name would refuse
+    assert DAY_COLUMN in PERIOD_SPREADSHEET
+    text = PERIOD_SPREADSHEET.replace(DAY_COLUMN, declared, 1)
+    cells = _periods(
+        header="Time period",
+        cells=("Jun 2025", date(2025, 7, 1), "Aug 2025", "Sep 2025"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(text)),
+        )
+
+    assert UNDECLARED_DAY in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -695,7 +791,7 @@ def test_months_in_capitals_are_built_above_their_source_line(
     )
 
     months = [date(2025, 12, 1), *(date(2026, month, 1) for month in (1, 2, 3))]
-    assert_frame_equal(built, _prices(period=pl.Series("month", months)))
+    assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -762,6 +858,21 @@ def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
     )
 
     assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_rows_another_declaration_reads_are_passed_over_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As BUS08b's rows of a rate are, by their label, which another
+    # declaration reads, so only the rest are read as a row for each period
+    declared = Declaration.model_validate(tomllib.loads(ELSEWHERE_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=COLUMNS), declared=declared
+    )
+
+    assert_frame_equal(built, HOMES.filter(pl.col("area_name") == "Fixtureland"))
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -836,6 +947,32 @@ def test_a_wide_tables_revised_figures_are_built_beside_a_flag_of_their_mark(
         _built(tmp_path=tmp_path, data=data, declared=declared),
         HOMES.with_columns(marked_revised=pl.Series(MARKED, dtype=pl.Boolean)),
     )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_period_headed_revised_is_built_with_each_figure_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As its header says the period is revised, beside the figure whose own
+    # cell says it is
+    data = homes(form=form, columns=(CODES, NAMES, *HEADED_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(MARKED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        HOMES.with_columns(marked_revised=pl.Series(HEADED_MARKED, dtype=pl.Boolean)),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_headed_revised_is_built_as_before_where_its_source_says_no_marks(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its mark a note left out, as every other is, and no flag added
+    years = (*YEARS[:2], Column(header="2017 [r]", cells=YEARS[2].cells))
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
 
 
 @pytest.mark.parametrize(

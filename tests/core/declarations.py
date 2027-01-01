@@ -254,6 +254,21 @@ MONTHS_SPREADSHEET = (
         1,
     )
 )
+# The same table, but that another declaration reads two of its areas' rows,
+# each told by the area's name, as a sheet of figures in two units is read, a
+# declaration a unit; the map of the area it reads, its name kept as written,
+# so an area a release adds, which neither declaration names, fails the
+# build; and the table whose source passes them over
+ELSEWHERE = "Fixture Vale; Fixture-on-Sea"
+ELSEWHERE_MAP = 'map = { "Fixtureland" = "Fixtureland" }\n'
+ELSEWHERE_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    'period_columns = true\nrows_elsewhere_by = "area_name"\n'
+    f'rows_elsewhere = "{ELSEWHERE}"\n',
+    1,
+).replace(
+    'source_name = "Area name"\n', f'source_name = "Area name"\n{ELSEWHERE_MAP}', 1
+)
 # The same table, its source saying the unit its figures are in too, which
 # each year's header may give in round brackets, as the percentage change's
 # header gives its own, (%), after the years
@@ -283,10 +298,18 @@ MARKED_SPREADSHEET = (
     )
     + MARKED_FLAG
 )
+# The day a date cell of a column of months gives, where it is not the
+# month's first, which params.period_cells adds beside a column of dates
+# read by a time_format
+DAY_COLUMN = """
+[table.columns.published_day]
+dtype = "date"
+"""
 # A table of a row a month on a sheet named by its number, known by how its
 # title reads, as the ONS publishes many: each recent month's cell gives a
 # note after it, as Aug 2026 [r], and June and July are written in full
-PERIOD_SPREADSHEET = """\
+PERIOD_SPREADSHEET = (
+    """\
 name = "example.prices"
 description = "Synthetic prices, a month a row, from a workbook."
 licence = "OGL-3.0"
@@ -323,6 +346,8 @@ dtype = "i64"
 source_name = "Fixtureland"
 nulls = ["[x]"]
 """
+    + DAY_COLUMN
+)
 PERIOD_MONTH = """\
 [table.columns.month]
 dtype = "date"
@@ -330,9 +355,10 @@ source_name = "Time period"
 time_format = "%b %Y"
 """
 # The same of a row a year, each year's cell giving notes after it too, as
-# 1994 [r] [Note 4]
+# 1994 [r] [Note 4], each a number, so of no published day
 YEARLY_SPREADSHEET = (
     PERIOD_SPREADSHEET.replace('period_cells = "month"', 'period_cells = "year"', 1)
+    .replace(DAY_COLUMN, "", 1)
     .replace(
         PERIOD_MONTH,
         '[table.columns.year]\ndtype = "i64"\nsource_name = "Year"\n',

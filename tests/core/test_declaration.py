@@ -29,6 +29,9 @@ from tests.core.declarations import (
     DATASETS,
     DERIVED,
     DISCOVERED,
+    ELSEWHERE,
+    ELSEWHERE_MAP,
+    ELSEWHERE_SPREADSHEET,
     FEED_ITEMS,
     GOVUK_SPREADSHEET,
     HOMES_UNIT,
@@ -1895,6 +1898,111 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
     assert expected in _problems(path=path)
 
 
+def test_a_table_that_says_which_rows_another_declaration_reads_loads(
+    tmp_path: Path,
+) -> None:
+    # As each of two declarations of one sheet maps the labels it reads, and
+    # passes over those the other maps
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=ELSEWHERE_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["rows_elsewhere"] == ELSEWHERE
+
+
+# The area's map, reading one of the areas the source says another
+# declaration reads
+MAPPED_AREA = (
+    ELSEWHERE_MAP,
+    'map = { "Fixtureland" = "Fixtureland", "Fixture Vale" = "Fixture Vale" }\n',
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            'rows_elsewhere_by = "area_name"\n',
+            'rows_elsewhere_by = "area"\n',
+            "source.params: params.rows_elsewhere_by names area, which the table"
+            " does not declare",
+            id="a column not declared",
+        ),
+        pytest.param(
+            'rows_elsewhere_by = "area_name"\n',
+            'rows_elsewhere_by = "period"\n',
+            "source.params: params.rows_elsewhere_by names period, which"
+            " params.period_columns adds once the sheet's own rows are read, so it"
+            " tells none of them",
+            id="a column the reader adds",
+        ),
+        pytest.param(
+            *MAPPED_AREA,
+            "source.params: params.rows_elsewhere names Fixture Vale, which the map"
+            " of area_name reads, so its rows are this table's, not another"
+            " declaration's",
+            id="a label the map reads",
+        ),
+        pytest.param(
+            ELSEWHERE_MAP,
+            "",
+            "source.params: params.rows_elsewhere_by names area_name, which has no"
+            " map of the labels the table reads, so a row of a label a release adds"
+            " would be read unseen rather than fail the build",
+            id="a column of no map",
+        ),
+        pytest.param(
+            'rows_elsewhere_by = "area_name"\n',
+            "",
+            "source.params: params.rows_elsewhere and params.rows_elsewhere_by are"
+            " given together",
+            id="labels without their column",
+        ),
+        pytest.param(
+            'fetch = "http_spreadsheet"\n',
+            'fetch = "http_file"\n',
+            "source.params: params.rows_elsewhere is read by the config-driven build"
+            " of a workbook's table alone, so a source of no table, of one with a"
+            " build of its own, or of no workbook, gives none",
+            id="no build reads them",
+        ),
+    ],
+)
+def test_the_rows_another_declaration_reads_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in ELSEWHERE_SPREADSHEET
+    text = ELSEWHERE_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_the_flag_of_a_revisions_mark_tells_no_rows_another_declaration_reads(
+    tmp_path: Path,
+) -> None:
+    # As the reader adds it once the sheet's own rows are read, as it does the
+    # period and the value
+    old = "revision_marks = true\n"
+    assert old in MARKED_SPREADSHEET
+    text = MARKED_SPREADSHEET.replace(
+        old,
+        f'{old}rows_elsewhere_by = "marked_revised"\nrows_elsewhere = "true"\n',
+        1,
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.rows_elsewhere_by names marked_revised, which"
+        " params.revision_marks adds once the sheet's own rows are read, so it"
+        " tells none of them"
+    ) in _problems(path=path)
+
+
 def test_a_table_that_says_how_a_period_of_a_second_kind_is_headed_loads(
     tmp_path: Path,
 ) -> None:
@@ -1976,6 +2084,26 @@ def test_a_heading_of_a_second_kind_and_its_columns_are_checked_as_they_load(
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)
+
+
+@pytest.mark.parametrize("column", ["period_month", "month_named"])
+def test_the_month_of_a_period_of_a_second_kind_tells_no_rows_elsewhere(
+    tmp_path: Path, column: str
+) -> None:
+    # As the reader adds it, and whether a period is of that kind, once the
+    # sheet's own rows are read, as it does the period and the value
+    old = f'month_periods = "{MONTHS}"\n'
+    assert old in MONTHS_SPREADSHEET
+    text = MONTHS_SPREADSHEET.replace(
+        old, f'{old}rows_elsewhere_by = "{column}"\nrows_elsewhere = "true"\n', 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        f"source.params: params.rows_elsewhere_by names {column}, which"
+        " params.month_periods adds once the sheet's own rows are read, so it"
+        " tells none of them"
+    ) in _problems(path=path)
 
 
 NO_SHEET = 'sheet = "Table_1"\n'

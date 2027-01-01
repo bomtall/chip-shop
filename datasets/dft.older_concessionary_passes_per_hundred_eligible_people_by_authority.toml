@@ -1,0 +1,114 @@
+name = "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority"
+description = "The concessionary bus passes held by older people in England per hundred people old enough for one, the eligible older population approximated by the state pension age, in each travel concession authority, the county, unitary or combined authority or London that runs the scheme, each year ending March since 2015, from the Department for Transport's bus statistics, its table BUS08b of its concessionary travel survey, whose counts of passes are dft.concessionary_travel_passes_by_authority; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its passes are as travel concession authorities report them."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end:
+# bus08. and ods, as the page attaches bus08_policy.ods beside bus08.ods, which
+# bus08 and .ods would match too
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/bus-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/bus-statistics-data-tables"
+
+# The workbook's sheet BUS08b, which
+# dft.concessionary_travel_passes_by_authority reads too, holds the table
+# under its title and seven lines of notes, a row an authority's measure and a
+# column a year ending March, which each release adds one to, then a column of
+# the years revised, so a release that adds a note moves the header and fails
+# the build, to be declared again. Its figures are counts of passes on three
+# measures' rows and a rate on the fourth's, so, as the owners decided on
+# 2026-12-31 that a table's figures be in one unit, the counts' rows are
+# passed over here, by their measure as the sheet writes it, and read there
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "bus08."
+filename_suffix = "ods"
+sheet = "BUS08b"
+header = "A9"
+period_columns = true
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Older and disabled concessionary travel passes (Number); Older concessionary travel passes (Number); Disabled concessionary travel passes (Number)"
+
+# One key, all, as the sheet holds the whole series and each year's release
+# replaces it with one a year longer: the probe finds the new workbook by its
+# url, and the key is fetched and built again whole. The passes and journeys by
+# kind of area, the journeys by authority and the spending, on the workbook's
+# other sheets, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each authority, measure and
+# year, as the counts are, though it holds one measure
+header_row = true
+primary_key = ["authority_code", "measure", "period"]
+
+# The authority's GSS code: a county's, as E10000006, a unitary authority's, a
+# former metropolitan county's, as E11000001, a combined authority's, as
+# E47000006, or London's, E12000007
+[table.columns.authority_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "TCA Code"
+
+# The region the authority lies in, as written
+[table.columns.region]
+dtype = "str"
+source_name = "TCA Region"
+
+# As written, a combined authority marked so, as Tees Valley CA, the header
+# naming the notes on particular authorities
+[table.columns.authority]
+dtype = "str"
+source_name = "Travel Concession Authority (TCA) [note 27] [note 30] [note 31] [note 34] [note 35] [note 36]"
+
+# Whether the authority ran the scheme in the latest year, kept in lower case:
+# one since replaced, as Darlington by Tees Valley CA from the year ending
+# March 2022, is inactive, its later years [z]
+[table.columns.status]
+dtype = "str"
+source_name = "TCA Status in latest year"
+map = { "Active" = "active", "Inactive" = "inactive" }
+
+# What the row gives, kept in lower case, so a measure added fails the build,
+# as it is neither read nor passed over: the older people's passes per hundred
+# people old enough for one, the eligible older population approximated by
+# the state pension age, as note 4 says, its unit given as (Number), as the
+# counts' are
+[table.columns.measure]
+dtype = "str"
+source_name = "Metric (units)"
+map = { "Older passes per hundred eligible older people (Number) [note 4]" = "older passes per hundred eligible older people" }
+
+# The years whose figures this release revised, as [r] 2023, 2024, 2025, or [z]
+# for none, each row's own, as an authority's rate may be revised in a year
+# its counts are not
+[table.columns.revised]
+dtype = "str"
+source_name = "Revised"
+nulls = ["[z]"]
+
+# The year ending March, as each column is headed: 2015 for April 2014 to March
+# 2015
+[table.columns.period]
+dtype = "i64"
+
+# Passes per hundred people old enough for one, from about 29 to about 152, in
+# Luton, as the passes counted include some no longer used, as note 2 says, so
+# a rate may pass 100: [z] for a year an authority did not run the scheme, [x]
+# where a figure is not available, as Dorset County Council's before the year
+# ending March 2020, and [c] where it is confidential, as the sheet's shorthand
+# says, though none is now. Each is hashed to 15 significant digits, every
+# digit a double holds for certain, so the fractions are kept as written. The
+# most in each year has passed 100, Nottingham's 111.5 in the year ending March
+# 2015 the least of them, so a rate per person, or per thousand, is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[c]", "[x]", "[z]"]
+bounds = { maximum = [100, 1_000] }

@@ -1,0 +1,103 @@
+name = "ons.outward_direct_investment_positions_by_area_country_and_component"
+description = "The value of UK companies' direct investment abroad at the end of each year for the last four, in pounds million, by the continent, area and main country it is in, with the totals of the world, the OECD and central and eastern Europe, and by component as the ONS lists them: their share of their foreign companies' share capital and reserves, and the net amounts due to them on inter-company and on branch head-office accounts; with the total, from the ONS's foreign direct investment involving UK companies, outward, its table 3.2 of international investment positions, on the directional basis; one key holding the four years the latest release gives."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to the file of its one edition, current,
+# replaced each year under the name the last two releases have kept,
+# publicationtablesoutward.xlsx, which is found by how it starts and ends, so a
+# release that names it anew fails the fetch, naming the files offered
+url = "https://www.ons.gov.uk/businessindustryandtrade/business/businessinnovation/datasets/foreigndirectinvestmentinvolvingukcompaniesoutwardtables"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/businessindustryandtrade/business/businessinnovation/datasets/foreigndirectinvestmentinvolvingukcompaniesoutwardtables"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "publicationtablesoutward"
+filename_suffix = ".xlsx"
+# Its table 3.2, headed in row 4 below its title, its subtitle and a line on
+# its notes, a row for each continent, area or country and year, and a column
+# a component, each headed with the unit its figures are in, (£ million), on a
+# line of its own, read as one line, so a column headed in another unit is no
+# column declared and fails the build. Its sheet is named by its number, as
+# are the tables of flows, positions and earnings by area, main country and
+# component headed alike, so it is known by its title too, to (directional),
+# as the years after it move on each release. It writes International
+# investment positions in this release and international in the last, so the
+# title leaves the word out
+sheet = "3.2"
+header = "A4"
+title = "3.2 Outward foreign direct investment...investment positions by area, main country and component (directional)"
+
+# One key, all, as the file holds four years, and each release replaces it
+# with the four to its own, revised, the oldest dropped, which only the
+# versions built before it hold, as the release of January 2026 gave 2021 to
+# 2024 and that of December 2026 gives 2022 to 2025: the probe finds the file
+# replaced under its name by its ETag, and the key is fetched and built again
+# whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, a column a component, so one added, renamed
+# or dropped fails the build, to be declared
+header_row = true
+primary_key = ["continent", "area", "economy", "year"]
+
+# The continent, as written, or World for the totals of the world, the OECD
+# and central and eastern Europe; its header cell gives note 5, which points
+# to the workbook's list of the countries in each area
+[table.columns.continent]
+dtype = "str"
+source_name = "Continent [note 5]"
+
+# The area of the continent, as written, as EU or Near and Middle East
+# Countries, or Total for the continent's whole, or Economy, or Other Asian
+# Countries – Economy, for a country named on its own
+[table.columns.area]
+dtype = "str"
+source_name = "Area"
+
+# The country, as written, or All for the whole of the area, so the rows
+# overlap: a country's figures are among its area's and its continent's
+[table.columns.economy]
+dtype = "str"
+source_name = "Economy"
+
+# The calendar year, at whose end the position stands
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Each component, in pounds million, whole, negative for a net disinvestment,
+# as the workbook's note 4 says; c where the ONS suppresses a figure, so no
+# company's can be told, and low for one below half a million either way, each
+# null. The parts may not sum to the total, as each is rounded, its note 3
+# says
+[table.columns.share_of_share_capital_and_reserves]
+dtype = "i64"
+source_name = "UK companies’ share of foreign companies’ share capital and reserves at end period (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.net_due_on_inter_company_account]
+dtype = "i64"
+source_name = "Net amounts due to UK parents on the inter-company account at end period (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.net_due_on_branch_head_office_account]
+dtype = "i64"
+source_name = "Net amounts due to UK parents on the branch head-office account at end period (£ million)"
+nulls = ["c", "low"]
+
+# The total, the figure table 3.1 gives for the same row and year, in this
+# release and the last, so bounded as 3.1's figures are, from its ten years.
+# The largest, the world's, was £1.90 trillion, in 2022, in both releases, so
+# a file in billions, or thousands, is caught
+[table.columns.total]
+dtype = "i64"
+source_name = "Total foreign direct investment international investment position abroad at end period (£ million)"
+nulls = ["c", "low"]
+bounds = { maximum = [200_000, 20_000_000] }
