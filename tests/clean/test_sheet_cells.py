@@ -1,4 +1,5 @@
 import math
+import struct
 from datetime import date, datetime
 from typing import NoReturn
 
@@ -15,6 +16,7 @@ from tests.core.workbooks import (
     DATE_STYLE,
     DATETIME_STYLE,
     FORMATS,
+    RECORD_LIMIT,
     Crafted,
     Duration,
     Error,
@@ -22,7 +24,9 @@ from tests.core.workbooks import (
     Markup,
     Sheet,
     Value,
+    days_since_epoch,
     workbook,
+    xls,
 )
 
 SHEET = "Table 1"
@@ -130,16 +134,38 @@ def test_whitespace_libreoffice_writes_as_markup_is_left_out_of_an_ods_cell() ->
     } == {reference: text for reference, (_, text) in MARKED.items()}
 
 
+def test_an_xls_files_text_reads_as_written_across_the_records_it_runs_on_into() -> (
+    None
+):
+    # More text than one record holds, so the shared strings run on into
+    # CONTINUE records, twice or more
+    texts: dict[str, Value] = {
+        f"A{row}": f"Fixture text {row:04} of the long list" for row in range(1, 301)
+    }
+    written = sum(3 + 2 * len(str(text)) for text in texts.values())
+    assert written > 2 * RECORD_LIMIT
+
+    cells = _cells(form=WorkbookFormat.XLS, cells=texts)
+
+    assert {
+        reference: _text(cells=cells, reference=reference) for reference in texts
+    } == texts
+
+
 @pytest.mark.parametrize(
     ("form", "text"),
-    [(WorkbookFormat.XLSX, "2024-01-31"), (WorkbookFormat.ODS, "2024-01-31T00:00:00")],
-    ids=["xlsx", "ods"],
+    [
+        (WorkbookFormat.XLSX, "2024-01-31"),
+        (WorkbookFormat.ODS, "2024-01-31T00:00:00"),
+        (WorkbookFormat.XLS, "2024-01-31"),
+    ],
+    ids=["xlsx", "ods", "xls"],
 )
 def test_a_date_and_time_at_midnight_reads_as_its_file_has_it(
     form: WorkbookFormat, text: str
 ) -> None:
-    # An XLSX date is a number, which says nothing of whether it has a time,
-    # so one at midnight is a date; an ODS file writes its own text
+    # An XLSX or XLS date is a number, which says nothing of whether it has a
+    # time, so one at midnight is a date; an ODS file writes its own text
     cells = _cells(form=form, cells={"A1": MIDNIGHT})
 
     assert _text(cells=cells, reference="A1") == text
@@ -197,9 +223,13 @@ def test_an_ods_error_fails_the_build() -> None:
     assert f"C4 of sheet {SHEET} holds the error #N/A" in str(raised.value)
 
 
-def test_an_xlsx_error_reads_as_empty_here_for_the_table_reader_to_find() -> None:
-    # fastexcel reads it as empty; fryer.clean.unread_cells finds it in the XML
-    cells = _cells(form=WorkbookFormat.XLSX, cells={"A1": Error(text="#N/A"), "B1": 1})
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+def test_an_error_reads_as_empty_here_for_the_table_reader_to_find(
+    form: WorkbookFormat,
+) -> None:
+    # fastexcel reads it as empty; fryer.clean.unread_cells finds it in an
+    # XLSX file's XML, and fryer.clean.xls_unread by an XLS file's cell types
+    cells = _cells(form=form, cells={"A1": Error(text="#N/A"), "B1": 1})
 
     assert _text(cells=cells, reference="A1") is None
 
@@ -244,6 +274,41 @@ def test_an_xlsx_date_too_far_before_1900_to_hold_fails_the_build(days: str) -> 
 
     with pytest.raises(CleanError) as raised:
         _cells(form=WorkbookFormat.XLSX, cells={"A1": "Date", "B2": cell})
+
+    assert (
+        f"sheet {SHEET} does not read, as fastexcel panics on it, as on a date too"
+        " far before 1900 to hold: TimeDelta::milliseconds out of bounds"
+    ) in str(raised.value)
+
+
+def _xls_dated(*, when: date, days: float) -> SheetCells:
+    # An XLS sheet whose date B2 is given another number of days, as a
+    # crafted file may hold it, its style still a date's
+    data = xls(sheets=[Sheet(name=SHEET, cells={"A1": "Date", "B2": when})])
+    written = struct.pack("<d", days_since_epoch(value=when))
+    assert data.count(written) == 1
+    changed = data.replace(written, struct.pack("<d", days))
+    return sheet_cells(workbook=open_workbook(data=changed), sheet=SHEET)
+
+
+@pytest.mark.parametrize("when", [MIDNIGHT.date(), AFTERNOON], ids=["date", "time"])
+@pytest.mark.parametrize("days", [1e8, 1e9, 1e20, 1e308, -1e8, -1e9, -1e11], ids=str)
+def test_an_xls_date_too_far_from_1900_to_be_written_fails_the_build(
+    when: date, days: float
+) -> None:
+    # As an XLSX date does, calamine reading a number styled as a date alike
+    with pytest.raises(CleanError) as raised:
+        _xls_dated(when=when, days=days)
+
+    assert f"B2 of sheet {SHEET} holds a date too far from 1900 to be written" in (
+        str(raised.value)
+    )
+
+
+@pytest.mark.parametrize("days", [-1e12, -1e308], ids=str)
+def test_an_xls_date_too_far_before_1900_to_hold_fails_the_build(days: float) -> None:
+    with pytest.raises(CleanError) as raised:
+        _xls_dated(when=MIDNIGHT.date(), days=days)
 
     assert (
         f"sheet {SHEET} does not read, as fastexcel panics on it, as on a date too"

@@ -137,9 +137,9 @@ def _workbook(
     del key
     if table is None:
         return ()
-    # The config-driven build reads the table from one sheet of an XLSX or ODS
-    # workbook, so an error page, another kind of file or a workbook without
-    # the sheet would not build
+    # The config-driven build reads the table from one sheet of an XLSX, ODS
+    # or XLS workbook, so an error page, another kind of file or a workbook
+    # without the sheet would not build
     return (RawNotHtml(), RawWorkbook(sheet=layout_of(source=source).sheet))
 
 

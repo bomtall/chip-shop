@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, assert_type
 
 import polars as pl
 
@@ -6,6 +6,7 @@ from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import NOTE_OPENS
 from fryer.clean.unread_cells import unread_cells
+from fryer.clean.xls_unread import xls_unread
 from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters, one_line
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
 
@@ -60,8 +61,7 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
     if layout.title is not None:
         _refuse_retitled(cells=cells, sheet=layout.sheet, title=layout.title)
-    if workbook.format == WorkbookFormat.XLSX:
-        _refuse_unread(data=data, sheet=layout.sheet)
+    _refuse_unread(form=workbook.format, data=data, sheet=layout.sheet)
     return _table(cells=cells, layout=layout)
 
 
@@ -90,13 +90,28 @@ def _titled(*, text: str, title: str) -> bool:
     return True
 
 
-def _refuse_unread(*, data: bytes, sheet: str) -> None:
-    unread = unread_cells(data=data, sheet=sheet)
+def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:
+    # What fastexcel reads as empty and is not, found apart: in an XLSX
+    # sheet's XML, an error or a formula with no value kept, and in an XLS
+    # sheet, an error by its cell type or a formula whose value is kept as the
+    # empty text, by its record
+    match form:
+        case WorkbookFormat.XLSX:
+            unread = unread_cells(data=data, sheet=sheet)
+            held = "an error or a formula whose value the file does not keep"
+        case WorkbookFormat.XLS:
+            unread = xls_unread(data=data, sheet=sheet)
+            held = "an error or a formula whose value the file keeps as no text"
+        case _:
+            # An ODS file keeps an error's text, which sheet_cells refuses. The
+            # type checker holds that no other format is left, so a format
+            # added must say here how its errors are found
+            assert_type(form, Literal[WorkbookFormat.ODS])
+            return
     if unread:
         msg = (
-            f"{len(unread)} cells of sheet {sheet}, the first {unread[0]}, hold an"
-            " error or a formula whose value the file does not keep, which"
-            " fastexcel reads as empty"
+            f"{len(unread)} cells of sheet {sheet}, the first {unread[0]}, hold"
+            f" {held}, which fastexcel reads as empty"
         )
         raise CleanError(msg)
 
