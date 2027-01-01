@@ -10,9 +10,12 @@ class RevisionDating(StrEnum):
     # page linking to it was published, as a page a revision is put up on
     # is; or the day the heading it is linked under says it was revised, as
     # where a page was put up before the revisions it links to, or long
-    # after them
+    # after them; or the last day the heading says, where it says the file
+    # was revised on more than one, as originally revised 1 May 2015, and then
+    # 4th December 2015, as the file linked is the one revised last
     PAGE = auto()
     HEADING = auto()
+    HEADING_LAST_DAY = auto()
 
 
 # The param of a source of publications that says which, page where not given.

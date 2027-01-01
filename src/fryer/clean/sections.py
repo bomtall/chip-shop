@@ -6,8 +6,15 @@ import polars as pl
 from fryer.clean.error import CleanError
 from fryer.clean.figure_cells import figure_cells
 from fryer.core.frozen import FrozenModel
-from fryer.core.sections import PERCENT_SIGN, PERCENTAGES, SECTION, SECTION_COLUMNS
-from fryer.core.sheet_layout import PERIOD, one_line
+from fryer.core.sections import (
+    MARK,
+    MARKS,
+    PERCENT_SIGN,
+    PERCENTAGES,
+    SECTION,
+    SECTION_COLUMNS,
+)
+from fryer.core.sheet_layout import PERIOD, one_line, parted
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -50,32 +57,46 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     source's params give it, and which names a period in the first field of
     each group of columns after the id columns; then a row naming the
     columns, the id columns' and each group's alike; then its rows, to a row
-    whose first field is its total's. A row of the result is one of a
-    section's rows in one period: the section's label, its id columns, the
-    period and the group's figures, each column by the name the table
-    declares it under, so sections that name a column otherwise are read
-    alike. Passed over, as each is the sum of what is kept: a group whose
-    period starts as a total's does, each section's total, and every row
-    before the first section, as its title and England's figures. A total
+    of its total, whose label is in any of its id columns. A row of the
+    result is one of a section's rows in one period: the section's label, its
+    id columns, the period and the group's figures, each column by the name
+    the table declares it under, so sections that name a column otherwise
+    are read alike. Passed over, as each is the sum of what is kept: a group
+    whose period starts as a total's does, each section's total, and every
+    row before the first section, as its title and England's figures. A total
     among those, which would be of a section no label leads, any other row
     outside a section that is not blank, a field past a section's last
     column, a section with no total, and groups named otherwise fail the
     build, so nothing is passed over unseen. Every field is read as text, for
-    clean_table to cast, but for a figure's commas between its thousands, and
-    its percent sign where the table says it is written as a percentage.
+    clean_table to cast, but for a figure's spaces at either end, its commas
+    between its thousands, and its percent sign where the table says it is
+    written as a percentage; and where the source gives marks, a group that
+    gives one in place of its figures is read with them null and the mark
+    beside them.
     """
     read = pl.scan_csv(path, has_header=False, infer_schema=False, glob=False)
     rows = [tuple(_field(text=each) for each in row) for row in read.collect().rows()]
     starts = _starts(rows=rows, sections=sections)
-    _refuse_unled(rows=rows, first=starts[0], sections=sections)
-    frames = []
-    for number, start in enumerate(starts):
-        following = starts[number + 1].at if number + 1 < len(starts) else len(rows)
-        total = _total(rows=rows, start=start, following=following, sections=sections)
-        _refuse_unread(rows=rows, first=total + 1, following=following)
-        columns = _columns(
+    laid_out = [
+        _columns(
             heading=rows[start.at], header=rows[start.at + 1], start=start, table=table
         )
+        for start in starts
+    ]
+    _refuse_unled(
+        rows=rows, first=starts[0], ids=len(laid_out[0].ids), sections=sections
+    )
+    frames = []
+    for number, (start, columns) in enumerate(zip(starts, laid_out, strict=True)):
+        following = starts[number + 1].at if number + 1 < len(starts) else len(rows)
+        total = _total(
+            rows=rows,
+            start=start,
+            following=following,
+            ids=len(columns.ids),
+            sections=sections,
+        )
+        _refuse_unread(rows=rows, first=total + 1, following=following)
         frames.append(
             _read(
                 rows=rows[start.at + 2 : total],
@@ -122,38 +143,51 @@ def _starts(*, rows: Sequence[Row], sections: Sections) -> list[_Start]:
     return sorted(found, key=attrgetter("at"))
 
 
-def _refuse_unled(*, rows: Sequence[Row], first: _Start, sections: Sections) -> None:
+def _total_of(*, row: Row, ids: int, sections: Sections) -> str | None:
+    # The label of a section's total where the row is one, in any of its id
+    # fields, as files write it in the first or in the name's
+    for each in row[:ids]:
+        name = _name(text=each)
+        if name in sections.totals:
+            return name
+    return None
+
+
+def _refuse_unled(
+    *, rows: Sequence[Row], first: _Start, ids: int, sections: Sections
+) -> None:
     # The rows before the first section, a title and England's figures, are
     # passed over, so a row of a total among them is of a section no label
     # leads, as one put before the others, which would be passed over unseen
     for at in range(first.at):
-        if _name(text=rows[at][0]) == sections.total:
+        total = _total_of(row=rows[at], ids=ids, sections=sections)
+        if total is not None:
             msg = (
-                f"row {at + 1} of the file is a total, {sections.total}, before the"
-                f" first section, {first.label}, so of a section no declared label"
-                " leads"
+                f"row {at + 1} of the file is a total, {total}, before the first"
+                f" section, {first.label}, so of a section no declared label leads"
             )
             raise CleanError(msg)
 
 
 def _total(
-    *, rows: Sequence[Row], start: _Start, following: int, sections: Sections
+    *, rows: Sequence[Row], start: _Start, following: int, ids: int, sections: Sections
 ) -> int:
     # The place of the row of a section's total, which ends its rows; a blank
     # row before it, or the next section or the file's end, means a row of the
     # section may be missing, or another table run into it
+    totals = parted(texts=sections.totals)
     for at in range(start.at + 2, following):
         row = rows[at]
-        if _name(text=row[0]) == sections.total:
+        if _total_of(row=row, ids=ids, sections=sections) is not None:
             return at
         if not any(row):
             msg = (
                 f"row {at + 1} of the file is blank, among the rows of section"
-                f" {start.label} before its total, {sections.total}"
+                f" {start.label} before its total, {totals}"
             )
             raise CleanError(msg)
     msg = (
-        f"section {start.label} has no row of its total, {sections.total}, before"
+        f"section {start.label} has no row of its total, {totals}, before"
         f" row {following + 1} of the file"
     )
     raise CleanError(msg)
@@ -264,12 +298,49 @@ def _read(
         if not group.period.startswith(sections.period_totals)
     ]
     records = [
-        (start.label, *row[:ids], group.period, *row[group.at : group.at + width])
-        for row in rows
+        (
+            start.label,
+            *row[:ids],
+            group.period,
+            *_figures(
+                fields=row[group.at : group.at + width],
+                at=at,
+                period=group.period,
+                sections=sections,
+            ),
+        )
+        for at, row in enumerate(rows, first)
         for group in read
     ]
-    names = [SECTION, *columns.ids, PERIOD, *columns.figures]
+    marked = [MARK] if sections.marks else []
+    names = [SECTION, *columns.ids, PERIOD, *columns.figures, *marked]
     return pl.DataFrame(records, schema=dict.fromkeys(names, pl.String), orient="row")
+
+
+def _figures(
+    *, fields: Sequence[str | None], at: int, period: str, sections: Sections
+) -> tuple[str | None, ...]:
+    # A group's figures, each less the spaces at either end, which pad it and
+    # are no part of its number; and where the source gives marks, the mark
+    # after them, null where the group gives figures. A group that gives a
+    # mark gives it in each field, in place of all its figures, as a
+    # provider's month is marked whole, so a mark beside a figure or another
+    # mark fails, rather than one be read as the other's
+    figures = tuple(None if each is None else one_line(text=each) for each in fields)
+    if not sections.marks:
+        return figures
+    marks = {each for each in figures if each in sections.marks}
+    if not marks:
+        return (*figures, None)
+    if len(set(figures)) > 1:
+        written = ", ".join(each or "a blank field" for each in figures)
+        msg = (
+            f"row {at + 1} of the file gives {written} under {period}, not one of"
+            f" params.{MARKS}, {parted(texts=sections.marks)}, in each field in"
+            " place of its figures"
+        )
+        raise CleanError(msg)
+    return (*(None for _ in figures), *marks)
 
 
 def _refuse_unlike(*, frames: Sequence[pl.DataFrame], starts: Sequence[_Start]) -> None:

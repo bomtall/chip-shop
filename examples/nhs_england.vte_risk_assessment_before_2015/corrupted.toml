@@ -1,0 +1,109 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2015-Q1"
+# A server's error page, sent under the type asked for, each of its lines one
+# field, so as wide as its first
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_empty_download"
+key = "2015-Q1"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2015-Q1"
+# The last row, of the independent sector providers' total, stops after its
+# sixth field, and the blank rows after it are gone
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2015-Q1"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_section_renamed"
+key = "2015-Q1"
+# Independent Providers, as the monthly files and 2015-16's files head them
+build_error = "the file has no section led by Independent Sector Providers"
+
+[[variants]]
+name = "a_month_written_otherwise"
+key = "2015-Q1"
+# Jan-15 for January 2015, over the acute trusts' first month
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
+[[variants]]
+name = "a_percentage_without_its_sign"
+key = "2015-Q1"
+# A fraction of one with no sign, as the third quarter's revision of
+# December 2015 writes its acute trusts' December shares
+build_error = "not written as a percentage, with % after its number"
+
+[[variants]]
+name = "a_mark_beside_a_figure"
+key = "2015-Q1"
+# - in place of a trust's assessed admissions alone, its other figures
+# given, so the mark is not of its month whole
+build_error = "not one of params.marks, -; Nil return; Nil Return; No Data; N/A, in each field in place of its figures"
+
+[[variants]]
+name = "a_mark_no_param_names"
+key = "2015-Q1"
+# A trust's month marked whole by a text that is no mark the notes define,
+# so read as its figures, of which its share is found first
+build_error = "has Not recorded in period January 2015, not written as a percentage"
+
+# The table
+
+[[variants]]
+name = "a_provider_given_twice_in_a_month"
+key = "2015-Q1"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_code"
+key = "2015-Q1"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2015-Q1"
+caught_by = [{ validator = "minimum", column_name = "assessed_admissions" }]
+
+[[variants]]
+name = "a_row_of_englands_total"
+key = "2015-Q1"
+# England's row among the acute trusts, its figures written as theirs are
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "every_trusts_count_in_thousands"
+key = "2015-Q1"
+# The acute trusts' counts, each a thousand or more, as a file in thousands
+# would write them, the independent sector providers' under a thousand as
+# they are
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "every_percentage_a_share_of_one"
+key = "2015-Q1"
+# 0.9600% for 96%
+caught_by = [{ validator = "maximum", column_name = "assessed_percentage" }]

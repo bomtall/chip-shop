@@ -39,23 +39,30 @@ def test_a_source_without_sections_reads_its_file_as_before() -> None:
 def test_a_file_in_sections_is_read_as_its_params_say() -> None:
     params = {
         **SECTIONED,
+        "section_total": "TOTAL; Total",
         "period_totals": "Quarter; Year",
         "percentages": "assessed_percentage",
+        "marks": "-; Nil return",
     }
 
     assert sections_of(source=_source(params=params)) == Sections(
         labels=("Acute Trusts", "Independent Providers"),
-        total="TOTAL",
+        totals=("TOTAL", "Total"),
         period_totals=("Quarter", "Year"),
         percentages=("assessed_percentage",),
+        marks=("-", "Nil return"),
     )
 
 
-def test_a_section_needs_no_total_of_its_periods_nor_a_percentage() -> None:
+def test_a_section_needs_no_total_of_its_periods_a_percentage_nor_a_mark() -> None:
     sections = sections_of(source=_source(params=SECTIONED))
 
     assert sections is not None
-    assert (sections.period_totals, sections.percentages) == ((), ())
+    assert (sections.period_totals, sections.percentages, sections.marks) == (
+        (),
+        (),
+        (),
+    )
 
 
 def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
@@ -68,7 +75,7 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
 
     assert sections is not None
     assert sections.labels == ("Acute Trusts", "Independent Providers")
-    assert sections.total == "TOTAL"
+    assert sections.totals == ("TOTAL",)
 
 
 @pytest.mark.parametrize(
@@ -103,24 +110,29 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         (
             {"sections": "Acute Trusts"},
             (
-                "params.section_total is the first field of the row that ends each"
-                " section's rows, its total, as TOTAL, which a file in sections"
+                "params.section_total is how the row that ends each section's rows,"
+                " its total, writes its label, as TOTAL, which a file in sections"
                 " gives"
             ),
         ),
         (
             {**SECTIONED, "section_total": "  "},
             (
-                "params.section_total is the first field of the row that ends each"
-                " section's rows, its total, as TOTAL, which a file in sections"
-                " gives"
+                "params.section_total is how the row that ends each section's rows,"
+                " its total, writes its label in any of its id fields, as TOTAL, the"
+                " labels parted by ;, and none of them empty, as a blank field ends"
+                " no section"
             ),
+        ),
+        (
+            {**SECTIONED, "section_total": "TOTAL;"},
+            "and none of them empty, as a blank field ends no section: TOTAL;",
         ),
         (
             {**SECTIONED, "section_total": 1},
             (
-                "params.section_total is text: the first field of the row that ends"
-                " each section's rows"
+                "params.section_total is text: how the row that ends each section's"
+                " rows, its total, writes its label"
             ),
         ),
         (
@@ -145,6 +157,24 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
             {**SECTIONED, "percentages": "share;"},
             "and none of them empty, as no column is named so: share;",
         ),
+        (
+            {**SECTIONED, "marks": 0},
+            (
+                "params.marks is text: each text written in place of a period's"
+                " figures, the texts parted by ;"
+            ),
+        ),
+        (
+            {**SECTIONED, "marks": "-; ;Nil return"},
+            "and none of them empty, as a blank field is no figure: -; ;Nil return",
+        ),
+        (
+            {"marks": "-"},
+            (
+                "params.marks says how a file in sections is read, so is given only"
+                " beside params.sections"
+            ),
+        ),
     ],
     ids=[
         "params of sections without them",
@@ -153,11 +183,15 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         "a label twice",
         "no total",
         "a total of spaces alone",
+        "a total empty among others",
         "a total not text",
         "no start of a total's period",
         "an empty start of a total's period",
         "percentages not text",
         "an empty percentage",
+        "marks not text",
+        "an empty mark",
+        "marks without sections",
     ],
 )
 def test_params_of_sections_that_could_not_be_read_as_they_say_are_refused(
