@@ -703,6 +703,7 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.xls_unread",
         "fryer.core.days",
         "fryer.core.workbook",
+        "fryer.core.xls_records",
     }
 )
 # The modules the build of a spreadsheet shares with that of publications,

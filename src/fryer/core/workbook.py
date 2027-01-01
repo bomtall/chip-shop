@@ -8,6 +8,7 @@ import fastexcel
 import xlrd
 from xlrd.compdoc import CompDocError
 
+from fryer.core.xls_records import Bounds, sheet_bounds, workbook_stream
 from fryer.core.zip_members import UNREADABLE
 
 # What a zip holds that says which workbook it is, as calamine, which
@@ -33,6 +34,8 @@ XLRD_UNREAD = (
     AssertionError,
     struct.error,
 )
+# The most rows and columns a BIFF8 sheet has, as Excel 97 to 2003 write them
+BIFF8_ROWS, BIFF8_COLUMNS = 65_536, 256
 # What pyo3 raises when calamine's Rust panics, as on an XLS file cut off
 # after its header: a BaseException, not an Exception, of a class no module
 # exports, so it is known by its name
@@ -110,11 +113,39 @@ def _format(*, data: bytes) -> WorkbookFormat:
 def _refuse_unread_xls(*, data: bytes) -> None:
     # Every sheet read by xlrd before fastexcel opens the file, as calamine
     # reads every sheet as it opens one and panics on some files xlrd
-    # refuses, as zipfile reads a zip before calamine does; a file xlrd reads
-    # may still fail in calamine, or make it ask for more memory than there
-    # is, which ends the process, and no check here stands before that
+    # refuses, or reads a directory chained to itself until memory runs out,
+    # as zipfile reads a zip before calamine does
     try:
         xlrd.open_workbook(file_contents=data, logfile=io.StringIO(), ragged_rows=True)
     except XLRD_UNREAD as error:
         msg = f"not a readable XLS workbook, as xlrd reads it: {error!r}"
         raise WorkbookError(msg) from error
+    # calamine asks memory for a sheet's cells as its DIMENSIONS record bounds
+    # them, which xlrd does not read, so bounds that run backwards ask it for
+    # hundreds of gigabytes and end the process, past any except; each
+    # sheet's, of every type calamine reads, is judged first
+    try:
+        bounds = sheet_bounds(stream=workbook_stream(data=data))
+    except XLRD_UNREAD as error:
+        msg = f"not a readable XLS workbook, as its records do not read: {error!r}"
+        raise WorkbookError(msg) from error
+    unsound = [each for each in bounds if not _sound(bounds=each)]
+    if unsound:
+        first = unsound[0]
+        msg = (
+            f"not a readable XLS workbook: sheet {first.sheet} bounds its cells"
+            f" from row {first.first_row + 1} to {first.rows_end} and from column"
+            f" {first.first_column + 1} to {first.columns_end}, where neither may"
+            f" run backwards nor past BIFF8's {BIFF8_ROWS:,} rows and"
+            f" {BIFF8_COLUMNS} columns, as calamine would ask memory for them all"
+        )
+        raise WorkbookError(msg)
+
+
+def _sound(*, bounds: Bounds) -> bool:
+    # A first row or column equal to one past the last bounds none, as an
+    # empty sheet's record of noughts does
+    return (
+        bounds.first_row <= bounds.rows_end <= BIFF8_ROWS
+        and bounds.first_column <= bounds.columns_end <= BIFF8_COLUMNS
+    )

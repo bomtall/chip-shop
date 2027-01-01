@@ -7,16 +7,10 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
 
-from fryer.clean.xls_unread import (
-    BOUNDSHEET,
-    EMPTY_TEXT,
-    EOF,
-    FORMULA,
-    NOT_A_NUMBER,
-    WORKSHEET_TYPE,
-)
+from fryer.clean.xls_unread import EMPTY_TEXT, FORMULA, NOT_A_NUMBER
 from fryer.core.sheet_layout import Cell, cell_at
 from fryer.core.workbook import COMPOUND_FILE, WorkbookFormat
+from fryer.core.xls_records import BOF, BOUNDSHEET, DIMENSIONS, EOF, WORKSHEET_TYPE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -376,8 +370,8 @@ HEADER_ENTRIES, TABLE_ENTRIES, DIRECTORY_ENTRIES = 109, SECTOR // 4, SECTOR // 1
 UNUSED_ENTRY, STREAM_ENTRY, ROOT_ENTRY = 0, 2, 5
 # The records written, by their numbers in the BIFF8 specification, beside
 # those the reader of an XLS sheet's records reads too
-BOF, CODEPAGE, DATEMODE, FONT, XF = 0x0809, 0x0042, 0x0022, 0x0031, 0x00E0
-SST, CONTINUE, DIMENSIONS, MERGEDCELLS = 0x00FC, 0x003C, 0x0200, 0x00E5
+CODEPAGE, DATEMODE, FONT, XF = 0x0042, 0x0022, 0x0031, 0x00E0
+SST, CONTINUE, MERGEDCELLS = 0x00FC, 0x003C, 0x00E5
 LABELSST, NUMBER, BOOLERR = 0x00FD, 0x0203, 0x0205
 # What a BOF record starts: the workbook's own records, or a worksheet's
 GLOBALS, WORKSHEET = 0x0005, 0x0010
