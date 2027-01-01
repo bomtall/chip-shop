@@ -80,6 +80,11 @@ class PartsWithinWhole(Validator):
 
 
 def _written(*, conditions: Conditions) -> str:
+    # As matching reads them: the values given for one column, any of them,
+    # and each column given, all of them, in the order the declaration gives
+    values: dict[str, list[str]] = {}
+    for condition in conditions:
+        values.setdefault(condition.column, []).append(condition.value)
     return " and ".join(
-        f"{condition.column}={condition.value}" for condition in conditions
+        f"{column}={' or '.join(each)}" for column, each in values.items()
     )

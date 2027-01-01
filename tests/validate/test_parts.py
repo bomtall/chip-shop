@@ -74,6 +74,20 @@ def test_parts_above_their_whole_pass_by_no_more_than_the_tolerance(
     assert checked.passed is passed
 
 
+def test_the_check_says_any_value_of_a_column_and_every_column_it_is_given() -> None:
+    # As matching reads them: a row is a part if its grouping is false and its
+    # code is either of two, so the check says so
+    checked = _checked(
+        data=PLACES, parts=("grouping=false", "code=QA", "code=QB"), whole=("code=QW",)
+    )
+
+    assert (
+        "no year whose total of population where grouping=false and code=QA or QB"
+        " is above that where code=QW by more than 0"
+    ) in checked.expected
+    assert checked.passed
+
+
 def test_a_year_without_its_whole_is_not_judged() -> None:
     # The second year's parts are more than the first's whole, but it has
     # none of its own
