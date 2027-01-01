@@ -1741,20 +1741,30 @@ def test_a_count_of_subtotals_beside_one_of_rows_that_carry_nothing_is_refused(
     ) in _problems(path=path)
 
 
-@pytest.mark.parametrize("column", ["period", "value"])
-def test_a_column_of_periods_that_period_columns_adds_is_refused(
-    tmp_path: Path, column: str
+@pytest.mark.parametrize(
+    ("declared", "column", "adding"),
+    [
+        pytest.param(WIDE_SPREADSHEET, "period", "period_columns", id="period"),
+        pytest.param(WIDE_SPREADSHEET, "value", "period_columns", id="value"),
+        pytest.param(MARKED_SPREADSHEET, "marked_revised", "revision_marks", id="mark"),
+        pytest.param(MONTHS_SPREADSHEET, "period_month", "month_periods", id="month"),
+        pytest.param(MONTHS_SPREADSHEET, "month_named", "month_periods", id="its kind"),
+    ],
+)
+def test_a_column_of_periods_that_a_reader_adds_is_refused(
+    tmp_path: Path, declared: str, column: str, adding: str
 ) -> None:
-    # It is added once the sheet's own columns are read, so none of its cells
+    # It is added once the sheet's own rows are read, so none of its cells
     # would be read as a period
     old = "period_columns = true\n"
-    assert old in WIDE_SPREADSHEET
-    text = WIDE_SPREADSHEET.replace(old, f'{old}period_cells = "{column}"\n', 1)
+    assert old in declared
+    text = declared.replace(old, f'{old}period_cells = "{column}"\n', 1)
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert (
         f"source.params: params.period_cells names {column}, which"
-        " params.period_columns adds once the sheet's own columns are read"
+        f" params.{adding} adds once the sheet's own rows are read, so none of"
+        " its cells would be read as a period"
     ) in _problems(path=path)
 
 

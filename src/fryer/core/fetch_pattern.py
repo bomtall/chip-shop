@@ -302,8 +302,9 @@ def _paired_param_problems(*, source: Source, periods: bool) -> list[str]:
 def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
     # A column of periods whose cells are read as people write them is one the
     # table declares and the sheet holds: a table of period columns gains its
-    # period and value once the sheet's own columns are read, so neither is
-    # read so, though an id column of periods in such a table is
+    # period and value, and the columns its reader adds beside them, once the
+    # sheet's own rows are read, so none of them is read so, though an id
+    # column of periods in such a table is
     column = period_cells_of(source=source)
     if column is None:
         return []
@@ -313,13 +314,10 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
             " does not declare"
         )
         return [msg]
-    if period_columns_of(source=source) and column in ADDED:
-        msg = (
-            f"source.params: params.{PERIOD_CELLS} names {column}, which"
-            f" params.{PERIOD_COLUMNS} adds once the sheet's own columns are read,"
-            " so none of its cells would be read as a period; a period's header"
-            " cell is read less its notes already"
-        )
+    adding = _adding_param(source=source, column=column)
+    if adding is not None:
+        added = _added_by(param=PERIOD_CELLS, column=column, adding=adding)
+        msg = f"{added}, so none of its cells would be read as a period"
         return [msg]
     return []
 
@@ -408,11 +406,10 @@ def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
         return [msg]
     adding = _adding_param(source=source, column=elsewhere.column)
     if adding is not None:
-        msg = (
-            f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
-            f" which params.{adding} adds once the sheet's own rows are read, so it"
-            " tells none of them"
+        added = _added_by(
+            param=ROWS_ELSEWHERE_BY, column=elsewhere.column, adding=adding
         )
+        msg = f"{added}, so it tells none of them"
         return [msg]
     if column.map is None:
         msg = (
@@ -442,6 +439,14 @@ def _adding_param(*, source: Source, column: str) -> str | None:
     if month_periods_of(source=source) is not None and column in MONTH_ADDED:
         return MONTH_PERIODS
     return None
+
+
+def _added_by(*, param: str, column: str, adding: str) -> str:
+    # How a refusal says a param names a column another param's reader adds
+    return (
+        f"source.params: params.{param} names {column}, which params.{adding}"
+        " adds once the sheet's own rows are read"
+    )
 
 
 def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
