@@ -17,7 +17,7 @@ from tests.clean.visits import (
     TABLE,
     visits,
 )
-from tests.core.workbooks import FORMATS, Error, Sheet, Value, workbook
+from tests.core.workbooks import FORMATS, Error, Formula, Sheet, Value, workbook
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -478,10 +478,18 @@ def test_an_xlsx_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
     ) in message
 
 
-def test_an_xls_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
-    # fastexcel reads it as empty, so it is found by its cell type, even below
-    # the table
-    cells = {**CELLS, "D7": Error(text="#N/A"), "D9": Error(text="#REF!")}
+def test_an_xls_cell_holding_an_error_or_no_text_fails_the_build(
+    tmp_path: Path,
+) -> None:
+    # fastexcel reads each as empty, so an error is found by its cell type and
+    # a formula whose value is kept as no text by its record, even below the
+    # table
+    cells = {
+        **CELLS,
+        "D7": Error(text="#N/A"),
+        "B9": Formula(formula="C7*2", value=None),
+        "D9": Error(text="#REF!"),
+    }
 
     message = _refused(
         tmp_path=tmp_path,
@@ -492,8 +500,8 @@ def test_an_xls_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
     )
 
     assert (
-        "2 cells of sheet Table_1, the first D7, hold an error, which fastexcel"
-        " reads as empty"
+        "3 cells of sheet Table_1, the first D7, hold an error or a formula whose"
+        " value the file keeps as no text, which fastexcel reads as empty"
     ) in message
 
 

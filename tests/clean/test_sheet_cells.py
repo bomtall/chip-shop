@@ -11,6 +11,7 @@ from fryer.core.sheet_layout import cell_at
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from tests.core.workbooks import (
     FORMATS,
+    RECORD_LIMIT,
     Duration,
     Error,
     Formula,
@@ -125,6 +126,24 @@ def test_whitespace_libreoffice_writes_as_markup_is_left_out_of_an_ods_cell() ->
     } == {reference: text for reference, (_, text) in MARKED.items()}
 
 
+def test_an_xls_files_text_reads_as_written_across_the_records_it_runs_on_into() -> (
+    None
+):
+    # More text than one record holds, so the shared strings run on into
+    # CONTINUE records, twice or more
+    texts: dict[str, Value] = {
+        f"A{row}": f"Fixture text {row:04} of the long list" for row in range(1, 301)
+    }
+    written = sum(3 + 2 * len(str(text)) for text in texts.values())
+    assert written > 2 * RECORD_LIMIT
+
+    cells = _cells(form=WorkbookFormat.XLS, cells=texts)
+
+    assert {
+        reference: _text(cells=cells, reference=reference) for reference in texts
+    } == texts
+
+
 @pytest.mark.parametrize(
     ("form", "text"),
     [
@@ -201,7 +220,7 @@ def test_an_error_reads_as_empty_here_for_the_table_reader_to_find(
     form: WorkbookFormat,
 ) -> None:
     # fastexcel reads it as empty; fryer.clean.unread_cells finds it in an
-    # XLSX file's XML, and fryer.clean.xls_errors by an XLS file's cell types
+    # XLSX file's XML, and fryer.clean.xls_unread by an XLS file's cell types
     cells = _cells(form=form, cells={"A1": Error(text="#N/A"), "B1": 1})
 
     assert _text(cells=cells, reference="A1") is None

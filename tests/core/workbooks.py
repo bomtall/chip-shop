@@ -7,6 +7,14 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
 
+from fryer.clean.xls_unread import (
+    BOUNDSHEET,
+    EMPTY_TEXT,
+    EOF,
+    FORMULA,
+    NOT_A_NUMBER,
+    WORKSHEET_TYPE,
+)
 from fryer.core.sheet_layout import Cell, cell_at
 from fryer.core.workbook import COMPOUND_FILE, WorkbookFormat
 
@@ -366,11 +374,11 @@ NO_ENTRY = 0xFFFFFFFF
 # sector holds, of the table and of the directory
 HEADER_ENTRIES, TABLE_ENTRIES, DIRECTORY_ENTRIES = 109, SECTOR // 4, SECTOR // 128
 UNUSED_ENTRY, STREAM_ENTRY, ROOT_ENTRY = 0, 2, 5
-# The records written, by their numbers in the BIFF8 specification
-BOF, EOF, CODEPAGE, DATEMODE, FONT = 0x0809, 0x000A, 0x0042, 0x0022, 0x0031
-XF, BOUNDSHEET, SST, CONTINUE, DIMENSIONS = 0x00E0, 0x0085, 0x00FC, 0x003C, 0x0200
-LABELSST, NUMBER, BOOLERR, FORMULA = 0x00FD, 0x0203, 0x0205, 0x0006
-MERGEDCELLS = 0x00E5
+# The records written, by their numbers in the BIFF8 specification, beside
+# those the reader of an XLS sheet's records reads too
+BOF, CODEPAGE, DATEMODE, FONT, XF = 0x0809, 0x0042, 0x0022, 0x0031, 0x00E0
+SST, CONTINUE, DIMENSIONS, MERGEDCELLS = 0x00FC, 0x003C, 0x0200, 0x00E5
+LABELSST, NUMBER, BOOLERR = 0x00FD, 0x0203, 0x0205
 # What a BOF record starts: the workbook's own records, or a worksheet's
 GLOBALS, WORKSHEET = 0x0005, 0x0010
 # Text in UTF-16, said by the code page and by a flag before each string
@@ -393,12 +401,13 @@ ERROR_CODES = {
     "#NUM!": 0x24,
     "#N/A": 0x2A,
 }
-# A formula's error, in the eight bytes its value would take as a number: 2
-# for an error, a byte unused, its code, three bytes unused, then 0xFFFF,
-# which makes the eight no number
-ERROR_RESULT, ERROR_KIND, NOT_A_NUMBER = "<BxB3xH", 2, 0xFFFF
-# The token of a formula that is one number, and of one that is an error
-NUMBER_TOKEN, ERROR_TOKEN = 0x1F, 0x1C
+# A formula's value that is no number, in the eight bytes a number's would
+# take: 2 for an error, a byte unused and its code, or 3 for the empty text,
+# then bytes unused to the last two, which make the eight no number
+ERROR_RESULT, EMPTY_RESULT, ERROR_KIND = "<BxB3x", "<B5x", 2
+# The token of a formula that is one number, one error or one text, the text
+# after it counted and flagged as shared strings are
+NUMBER_TOKEN, ERROR_TOKEN, TEXT_TOKEN = 0x1F, 0x1C, 0x17
 
 
 def xls(*, sheets: Sequence[Sheet]) -> bytes:
@@ -461,7 +470,7 @@ def _style(*, xf: int, number_format: int) -> bytes:
 
 def _listed(*, name: str, start: int) -> bytes:
     # A visible worksheet, where its records start and its name
-    data = struct.pack("<I2B", start, 0, 0) + _text(text=name, count="<B")
+    data = struct.pack("<I2B", start, 0, WORKSHEET_TYPE) + _text(text=name, count="<B")
     return _record(kind=BOUNDSHEET, data=data)
 
 
@@ -541,7 +550,7 @@ def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
         case Error():
             # As a formula gives one, the formula the error alone, as =#N/A
             code = _error_code(text=value.text)
-            kept = struct.pack(ERROR_RESULT, ERROR_KIND, code, NOT_A_NUMBER)
+            kept = struct.pack(ERROR_RESULT, ERROR_KIND, code) + NOT_A_NUMBER
             tokens = struct.pack("<2B", ERROR_TOKEN, code)
             kind, held = FORMULA, _formula(kept=kept, tokens=tokens)
         case Formula():
@@ -556,8 +565,11 @@ def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
 
 def _number_formula(*, value: Formula) -> bytes:
     if value.value is None:
-        msg = "an XLS file keeps a value for every formula"
-        raise ValueError(msg)
+        # The empty text in place of a value, as a program that does not work
+        # formulas out writes, the formula written as the empty text too
+        kept = struct.pack(EMPTY_RESULT, EMPTY_TEXT) + NOT_A_NUMBER
+        tokens = struct.pack("<B", TEXT_TOKEN) + _text(text="", count="<B")
+        return _formula(kept=kept, tokens=tokens)
     # Written as the number it gives, as no formula's text is parsed here; a
     # reader reads the value kept
     kept = struct.pack("<d", value.value)

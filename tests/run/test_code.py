@@ -700,7 +700,7 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.unread_cells",
-        "fryer.clean.xls_errors",
+        "fryer.clean.xls_unread",
         "fryer.core.days",
         "fryer.core.workbook",
     }
