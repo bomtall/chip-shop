@@ -23,7 +23,7 @@ name = "the_columns_after_the_years_left_out"
 key = "all"
 # Every column after the years dropped, as one renamed would be read as a
 # period, so the source is declared again
-build_error = "params.after_periods says how each column after the table's periods starts, Year ending March; Year ending June; Year ending September; Change in the latest year; Percentage change in the latest year, and no header cell starts so"
+build_error = "params.after_periods says how each column after the table's periods starts, Change in the latest year; Percentage change in the latest year, and no header cell starts so"
 
 # The built key
 
