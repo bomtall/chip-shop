@@ -1,0 +1,34 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_type_of_visa_added"
+key = "all"
+# Synthetic visas, a type the table has not had, before the total
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_year_written_as_text_with_commas"
+key = "all"
+# The figures of 2021, which the sheet writes as text, written with commas, as
+# the sheet shows a number, so no number
+build_error = "conversion from `str` to `i64` failed in column 'value'"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands, rounded, those written as text too
+caught_by = [{ validator = "maximum", column_name = "value" }]

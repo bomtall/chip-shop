@@ -46,7 +46,9 @@ after_periods = "% of total people awaiting an initial decision"
 # built again whole. The initial decisions by quarter are
 # home_office.asylum_initial_decisions, from Asy_D02, and the grants by type
 # home_office.asylum_grants_by_type, from Asy_02a; the workbook's other summary
-# tables are not read
+# tables of years are read by declarations of their own, as Asy_00a is by
+# home_office.asylum_summary, and Asy_01a, whose age bands repeat under each
+# group, and those of the latest year alone are not read
 [keys]
 kind = "static"
 values = ["all"]

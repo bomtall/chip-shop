@@ -45,7 +45,9 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 # home_office.asylum_initial_decisions, from Asy_D02, the claims awaiting one
 # home_office.asylum_claims_awaiting_decision, from Asy_03, and the age
 # assessments home_office.asylum_age_assessments, from Asy_05; the workbook's
-# other summary tables are not read
+# other summary tables of years are read by declarations of their own, as
+# Asy_00a is by home_office.asylum_summary, and Asy_01a, whose age bands repeat
+# under each group, and those of the latest year alone are not read
 [keys]
 kind = "static"
 values = ["all"]

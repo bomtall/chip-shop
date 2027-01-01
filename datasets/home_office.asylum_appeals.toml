@@ -1,0 +1,92 @@
+name = "home_office.asylum_appeals"
+description = "Asylum appeals in the United Kingdom, lodged and decided, and of those decided, allowed, dismissed and withdrawn, and the success rate, each year from 2010 to 2022 and in the two years ending in March 2022 and March 2023, where the table stops, as the data since April 2023 is not to hand, from the Home Office's immigration system statistics, its asylum summary table Asy_06_07; one key holding the calendar years and the two years ending in March, each as last published, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# asylum-summary-sep-2026-tables.ods, so the file is found by its name's start
+# and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Asy_06_07 holds the table under its title and four lines
+# of links, its key and its sources, a row a measure and a column a calendar
+# year, frozen at the year ending March 2023, as notice 1 says the appeals
+# since April 2023 were not to hand, so each release gives it again as it was,
+# and one that adds a line moves the header and fails the build, to be declared
+# again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "asylum-summary-"
+filename_suffix = ".ods"
+sheet = "Asy_06_07"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in March, Year ending March 2022 and Year ending March 2023, the last
+# quarter the table gives, each the four quarters to it, which no calendar year
+# sums, so each is read, as the owners decided on 2026-12-31: as a period of a
+# second kind, its year, with its month beside it, keyed apart from the
+# calendar year of that year. One headed otherwise is read as a calendar year,
+# and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, each worked out again from
+# the years it is of, so left out, and a column after them that starts
+# otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The appeals are given in home_office.asylum_summary too,
+# from Asy_00a, to 2022
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each measure, kind of year and
+# year
+header_row = true
+primary_key = ["measure", "month_named", "period"]
+
+# What the row counts or rates, its header cell Date, as the years are the
+# columns, kept as published, so a measure added fails the build: appeals
+# lodged, by the date each was lodged, and decided, by the date of the
+# decision, which may be on an appeal of a year before, as note 47 says, those
+# decided allowed or dismissed; those withdrawn, by the Home Office or the
+# appellant, as note 48 says; and the success rate
+[table.columns.measure]
+dtype = "str"
+source_name = "Date"
+map = { "Appeals lodged" = "Appeals lodged", "Appeal decisions" = "Appeal decisions", "Allowed" = "Allowed", "Dismissed" = "Dismissed", "Withdrawn" = "Withdrawn", "Appeal success rate" = "Appeal success rate" }
+
+# The calendar year of the appeal or its decision, or the year a year ending in
+# March ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in March ends in, as its header names it, March; null
+# for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in March, false for a calendar year
+[table.columns.month_named]
+dtype = "bool"
+
+# Appeals, a whole number, or the success rate, a fraction from 0 to 1 of the
+# appeals allowed among those decided less those withdrawn, as note 49 says, so
+# each a float: z where a figure does not apply, as the sheet's shorthand says,
+# as the rate's change. Each is hashed to 15 significant digits, every digit a
+# double holds for certain, so it is kept as written. Appeals lodged have been
+# up to about 14,200 a year, in 2015, so a file in thousands is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["z"]
+bounds = { maximum = [3_000, 1_000_000] }
