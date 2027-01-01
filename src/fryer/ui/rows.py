@@ -198,10 +198,6 @@ def page_picker(*, params: Params, pages: int) -> mo.ui.number:
     )
 
 
-def pages_of(*, relation: duckdb.DuckDBPyRelation, size: int) -> int:
-    return pages_in(rows=counted(relation=relation), size=size)
-
-
 def pages_in(*, rows: int, size: int) -> int:
     # One for no rows, an empty page
     return max(ceil(rows / size), 1)
