@@ -23,7 +23,7 @@ A step that turns out too big to review in one sitting is split before it is rev
 | ◐ | Changes made, waiting for your review |
 | ☑ | Merged |
 
-Current step: **17.1**, the questions as config, next after 17.0. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 7.8b, 8.1 to 8.7, 8.2b, 8.2c, 8.7b, 9.1 to 9.4, 9.1b, 12.4, 12.5a to 12.5e, 13.1, 13.2, 16.0 to 16.0e, 16.1a to 16.1d, 16.1g, 16.1i to 16.1o, 16.2a to 16.2l, 16.2o to 16.2u, 16.3a to 16.3f, 16.3h to 16.3m, 16.4b, 16.5a to 16.5g, 16.5i to 16.5k and 17.0 are merged.
+Current step: **17.1**, the questions as config, next after 17.0. Phases 1 to 3, steps 4.1 to 4.8, 5.1 to 5.10, 5.8b, 6.1 to 6.7, 7.1 to 7.8, 7.8b, 8.1 to 8.7, 8.2b, 8.2c, 8.7b, 9.1 to 9.4, 9.1b, 10.1, 12.4, 12.5a to 12.5e, 13.1, 13.2, 16.0 to 16.0e, 16.1a to 16.1d, 16.1g, 16.1i to 16.1o, 16.2a to 16.2l, 16.2o to 16.2u, 16.3a to 16.3f, 16.3h to 16.3m, 16.4b, 16.5a to 16.5g, 16.5i to 16.5k and 17.0 are merged.
 
 Steps for phases 1 to 4 are final. Steps for later phases are a first cut: each phase's steps are cut again when the phase before it lands, because what is learnt on the way changes them.
 
@@ -169,7 +169,7 @@ Independent of phases 2 to 9. Needs only phase 1.
 
 | | Id | Step | Done when |
 |---|---|---|---|
-| ◐ | 10.1 | One command to boot a throwaway VM and run a trivial playbook in it; the Machine CI job | The VM boots and the job passes locally and in CI |
+| ☑ | 10.1 | One command to boot a throwaway VM and run a trivial playbook in it; the Machine CI job | The VM boots and the job passes locally and in CI |
 | ☐ | 10.2 | `bootstrap.sh`, the playbook skeleton, the machine config schema | A second run reports zero changes |
 | ☐ | 10.3 | Packages and hardening | Password and root login are refused in the VM |
 | ☐ | 10.4 | The data disk | The second virtual disk is mounted; a disk needing formatting is refused |
