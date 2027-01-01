@@ -341,6 +341,9 @@ PROVISIONAL_FLAG = """
 dtype = "bool"
 """
 FLAGGED_SPREADSHEET = WIDE_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
+# And the homes over a row of units, keeping the marks their years' header
+# cells give
+FLAGGED_UNITS_ROW_SPREADSHEET = UNITS_ROW_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
 # The day a date cell of a column of months gives, where it is not the
 # month's first, which params.period_cells adds beside a column of dates
 # read by a time_format

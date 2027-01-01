@@ -266,7 +266,7 @@ def layout_of(*, source: Source) -> SheetLayout:
         )
         raise LayoutError(msg)
     cell = cell_at(reference=header)
-    units = units_row_of(source=source)
+    units = _units_row_of(source=source)
     return SheetLayout(
         sheet=sheet,
         title=_title_of(source=source),
@@ -305,7 +305,7 @@ def text_of(*, source: Source, name: str, says: str) -> str | None:
     return text
 
 
-def units_row_of(*, source: Source) -> bool:
+def _units_row_of(*, source: Source) -> bool:
     # False when not given, so a source that does not give it reads its header
     # from its own row alone, as every one did before
     return _flag_of(

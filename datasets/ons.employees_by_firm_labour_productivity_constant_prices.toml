@@ -1,5 +1,5 @@
 name = "ons.employees_by_firm_labour_productivity_constant_prices"
-description = "The number of employees of the UK's non-financial businesses each year since 1997 by the approximate gross value added a job of their firm, at 2024's constant prices, in bands of £5,000, weighted by employment, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 13; one key holding the whole series as last revised."
+description = "The number of employees of the UK's non-financial businesses each year since 1997 by the approximate gross value added a job of their firm, at constant prices, in the base year the workbook's notes give, in bands of £5,000, weighted by employment, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 13; one key holding the whole series as last revised."
 licence = "OGL-3.0"
 attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
 
@@ -48,9 +48,13 @@ values = ["all"]
 header_row = true
 primary_key = ["agva_per_job_band", "period"]
 
-# The band of approximate gross value added a job, in pounds, as written: below
+# The band of approximate gross value added a job, in pounds at constant
+# prices, in the base year the workbook's notes give, as written: below
 # -20,000, then each £5,000 from -20,000 to 150,000, as -20,000 < -15,000, then
-# 150,000 and over
+# 150,000 and over. The constant prices' base year is given in the workbook's
+# note 4 alone, 2024 in the release of December 2026, and in no units cell, so
+# it is neither kept nor checked: a release in another year's prices builds as
+# before
 [table.columns.agva_per_job_band]
 dtype = "str"
 source_name = "aGVA per job (aGVA bands £)"

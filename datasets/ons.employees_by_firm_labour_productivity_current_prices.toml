@@ -48,9 +48,9 @@ values = ["all"]
 header_row = true
 primary_key = ["agva_per_job_band", "period"]
 
-# The band of approximate gross value added a job, in pounds, as written: below
-# -20,000, then each £5,000 from -20,000 to 150,000, as -20,000 < -15,000, then
-# 150,000 and over
+# The band of approximate gross value added a job, in pounds at current prices,
+# as written: below -20,000, then each £5,000 from -20,000 to 150,000, as
+# -20,000 < -15,000, then 150,000 and over
 [table.columns.agva_per_job_band]
 dtype = "str"
 source_name = "aGVA per job (aGVA bands £)"

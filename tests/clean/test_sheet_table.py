@@ -395,12 +395,13 @@ def test_a_row_of_values_whose_first_cell_starts_as_the_footer_is_a_row(
 
 
 # A row of units under the header, as the ONS writes one, a unit a column but
-# the share's, whose cell is left blank, and the table as the reader gives it
+# the share's, whose cell is left blank, and the table as the reader gives it,
+# each unit before any notes its header cell gives
 UNITS: dict[str, Value] = {"A5": "(name)", "B5": "(month)", "C5": "(number)"}
 UNITS_TABLE = {
     "Site (name)": TABLE["Site"],
     "Month (month)": TABLE["Month"],
-    "Visits [note 1] (number)": TABLE["Visits [note 1]"],
+    "Visits (number) [note 1]": TABLE["Visits [note 1]"],
     "Share of total": TABLE["Share of total"],
 }
 
@@ -426,8 +427,10 @@ def _units(
 def test_a_column_is_named_by_its_header_and_the_unit_below_it(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # Each as one line, the unit as if on a line of its own, and the rows read
-    # from below the units, a column whose unit is blank named by its header
+    # Each as one line, the unit as if on a line of its own, before the notes
+    # of a header cell that gives them, as a period's header cell writes a
+    # unit and notes, and the rows read from below the units, a column whose
+    # unit is blank named by its header
     cells = {**ABOVE, **HEADING, **UNITS, **_down(cells=ROWS, rows=1)}
 
     read = _units(tmp_path=tmp_path, form=form, cells=cells, first_row=6)

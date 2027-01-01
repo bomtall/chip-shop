@@ -4,6 +4,7 @@ import polars as pl
 
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import sheet_cells
+from fryer.clean.sheet_periods import NOTE_OPENS
 from fryer.clean.unread_cells import unread_cells
 from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters, one_line
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
@@ -23,19 +24,21 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     first blank cell; each of its cells names a column, its spaces and line
     breaks each made one space. Where the layout gives a row of units, each
     column is named by its header cell and the cell below it, on a line of
-    its own, as Entry rate and (%) name Entry rate (%), or by its header cell
-    alone where the cell below is blank, so a release that gives a column in
-    another unit names it otherwise. The rows run down from the layout's
-    first row to the first row blank across the table, or to the sheet's last
-    row, so notes or another table may follow below a blank row, or beside a
-    blank column. The first row is right below the header, and its units,
-    unless the table's totals and a blank row part its rows from it; then
-    each row passed over but the last must hold something, as a total does,
-    and the last be blank, so a release that adds or drops a row above the
-    rows fails rather than read a total as a row or pass a row over. Read by
-    the names in its header, so a sheet renamed, or a table moved or headed
-    otherwise, fails the build rather than being read as another. A cell that
-    holds an error, as #N/A, fails it too.
+    its own, as Entry rate and (%) name Entry rate (%), before any notes the
+    header cell gives in square brackets, as 2025 [p] and (number) name 2025
+    (number) [p], as a period's header cell that gives both writes them, or
+    by its header cell alone where the cell below is blank, so a release that
+    gives a column in another unit names it otherwise. The rows run down from
+    the layout's first row to the first row blank across the table, or to the
+    sheet's last row, so notes or another table may follow below a blank row,
+    or beside a blank column. The first row is right below the header, and
+    its units, unless the table's totals and a blank row part its rows from
+    it; then each row passed over but the last must hold something, as a
+    total does, and the last be blank, so a release that adds or drops a row
+    above the rows fails rather than read a total as a row or pass a row
+    over. Read by the names in its header, so a sheet renamed, or a table
+    moved or headed otherwise, fails the build rather than being read as
+    another. A cell that holds an error, as #N/A, fails it too.
 
     Where the layout gives a title, the sheet's must read so: start with the
     text before its first gap, then hold the text after each gap in order,
@@ -186,15 +189,33 @@ def _blank(*, columns: Sequence[tuple[str | None, ...]], row: int) -> bool:
     return all(row > len(column) or column[row - 1] is None for column in columns)
 
 
+def _with_unit(
+    *, cells: SheetCells, layout: SheetLayout, header: str, column: int
+) -> str:
+    # A header cell's text, and where the header takes a row of units too, as
+    # its last, the unit below it, on a line of its own, before any notes the
+    # cell gives in square brackets, as 2025 [p] over (number) reads 2025
+    # (number) [p], so a period's notes still come last, as a cell that gives
+    # both writes them
+    if not layout.units_row:
+        return header
+    unit = cells.text(cell=Cell(row=layout.header_end(), column=column))
+    if unit is None:
+        return header
+    before, opens, notes = header.partition(NOTE_OPENS)
+    return f"{before}\n{unit} {opens}{notes}"
+
+
 def _names(*, cells: SheetCells, layout: SheetLayout) -> list[str]:
     header = layout.header
     names: list[str] = []
     column = header.column
     while (text := cells.text(cell=Cell(row=header.row, column=column))) is not None:
-        # Its unit, where the header takes a row of them too, as its last
-        below = Cell(row=layout.header_end(), column=column)
-        unit = cells.text(cell=below) if layout.units_row else None
-        names.append(one_line(text=text if unit is None else f"{text}\n{unit}"))
+        names.append(
+            one_line(
+                text=_with_unit(cells=cells, layout=layout, header=text, column=column)
+            )
+        )
         column += 1
     if not names:
         msg = f"the table's header starts at {header.reference()}, which is blank"

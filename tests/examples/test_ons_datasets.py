@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 
 from fryer.clean.sheet_cells import sheet_cells
+from fryer.clean.sheet_periods import UNIT_CLOSES, UNIT_OPENS
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
     PERIOD,
@@ -323,10 +324,13 @@ BOUNDED = ["employees", "p50_cp_ew"]
 # alike, so known apart by their titles
 BY_BAND = [asset for asset in OVER_UNITS if "labour_productivity_c" in asset]
 DISTRIBUTIONS = [asset for asset in OVER_UNITS if "_distribution_" in asset]
-# The dynamism workbook's tables of survival, a column a birth cohort
+# The dynamism workbook's tables of survival, a column a birth cohort; the
+# one by cohort alone, its last cohort, as its fixture heads it, and that
+# cohort headed with a provisional mark, as a release may head it
 SURVIVAL = [asset for asset in OVER_UNITS if "_survival_" in asset]
-# What a column's unit stands between, as a header and its unit are read
-UNIT_OPENS, UNIT_CLOSES = " (", ")"
+BY_COHORT = "ons.firm_survival_by_birth_cohort"
+LAST_COHORT = '<c r="E5"><v>2021</v></c>'
+MARKED_COHORT = "2021 [p]"
 
 
 def _workbook(*, asset: str, tmp_path: Path) -> Workbook:
@@ -726,7 +730,7 @@ def test_each_column_over_a_row_of_units_is_declared_with_its_unit(asset: str) -
             assert column.source_name is None, name
             continue
         assert column.source_name is not None, name
-        header, opens, unit = column.source_name.rpartition(UNIT_OPENS)
+        header, opens, unit = column.source_name.rpartition(f" {UNIT_OPENS}")
         assert header, name
         assert opens, name
         assert unit.endswith(UNIT_CLOSES), name
@@ -789,3 +793,31 @@ def test_each_survival_table_reads_its_cohorts_alike() -> None:
         assert declared_source(asset=asset).params[PERIOD_UNIT] == "%", asset
         assert columns[PERIOD] == first[PERIOD], asset
         assert columns[VALUE] == first[VALUE], asset
+
+
+def test_a_cohort_headed_with_a_mark_over_its_unit_is_the_cohort(
+    tmp_path: Path,
+) -> None:
+    # 2021 [p] over (%) reads 2021 (%) [p], its unit before its notes, so it
+    # builds as the cohort 2021 in the unit its source says, its mark left out
+    # as its table keeps none, to the same content
+    raw = fixtures(asset=BY_COHORT)[KEY]
+    changed = tmp_path / raw.name
+    shutil.copytree(raw, changed)
+    sheet = changed / f"xl/worksheets/sheet{len(LAYOUTS[BY_COHORT].first) + 1}.xml"
+    strings = changed / "xl/sharedStrings.xml"
+    text = sheet.read_text(encoding="utf-8")
+    shared = strings.read_text(encoding="utf-8")
+    assert LAST_COHORT in text
+    marked = LAST_COHORT.replace("<c ", '<c t="s" ', 1).replace(
+        "2021", str(shared.count("<si>")), 1
+    )
+    sheet.write_text(text.replace(LAST_COHORT, marked, 1), encoding="utf-8")
+    strings.write_text(
+        shared.replace("</sst>", f"<si><t>{MARKED_COHORT}</t></si>\n</sst>", 1),
+        encoding="utf-8",
+    )
+
+    content = build(asset=BY_COHORT, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert content == read_golden(asset=BY_COHORT).content[KEY]

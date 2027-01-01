@@ -35,6 +35,7 @@ from tests.core.declarations import (
     ELSEWHERE_SPREADSHEET,
     FLAGGED_PERIOD_SPREADSHEET,
     FLAGGED_SPREADSHEET,
+    FLAGGED_UNITS_ROW_SPREADSHEET,
     GROUPED_MAP,
     GROUPED_SPREADSHEET,
     HOMES_UNIT,
@@ -471,15 +472,15 @@ def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
     ) in str(raised.value)
 
 
-def _over_units(*, last: str) -> tuple[Column, ...]:
-    # The homes with a row of units below their header, as the ONS writes
-    # one: each id column's, and each year's, in round brackets, the last
-    # year's in the unit given
-    years = (*(f"({HOMES_UNIT})" for _ in YEARS[:-1]), f"({last})")
-    units = ("(code)", "(name)", *years, "(text)")
+def _over_units(*, years: Sequence[Column], last: str) -> tuple[Column, ...]:
+    # The homes, their years headed so, with a row of units below their
+    # header, as the ONS writes one: each id column's, and each year's, in
+    # round brackets, the last year's in the unit given
+    year_units = (*(f"({HOMES_UNIT})" for _ in years[:-1]), f"({last})")
+    units = ("(code)", "(name)", *year_units, "(text)")
     return tuple(
         Column(header=column.header, cells=(unit, *column.cells))
-        for column, unit in zip((CODES, NAMES, *YEARS, NOTES), units, strict=True)
+        for column, unit in zip((CODES, NAMES, *years, NOTES), units, strict=True)
     )
 
 
@@ -489,7 +490,7 @@ def test_a_table_of_periods_over_a_row_of_units_is_built_in_its_unit(
 ) -> None:
     # Each id column by its header and its unit, and each year's unit read
     # after it, as if its header cell gave it, so checked as the source says
-    data = homes(form=form, columns=_over_units(last=HOMES_UNIT))
+    data = homes(form=form, columns=_over_units(years=YEARS, last=HOMES_UNIT))
 
     built = _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
 
@@ -501,7 +502,7 @@ def test_a_period_over_another_unit_than_its_source_says_fails_the_build(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
     other = f"thousand {HOMES_UNIT}"
-    data = homes(form=form, columns=_over_units(last=other))
+    data = homes(form=form, columns=_over_units(years=YEARS, last=other))
 
     with pytest.raises(CleanError) as raised:
         _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
@@ -1140,6 +1141,23 @@ def test_a_wide_tables_periods_headed_with_marks_are_built_with_each_flagged(
     # figure false, though its source says nothing of its figures' marks
     data = homes(form=form, columns=(CODES, NAMES, *MARKED_YEARS, NOTES))
     declared = Declaration.model_validate(tomllib.loads(FLAGGED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(frame=HOMES, revised=HEADED_REVISED, provisional=HEADED_PROVISIONAL),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_periods_headed_with_marks_over_a_row_of_units_are_built_with_each_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each year's unit read before its header cell's notes, as 2017 [p] [r]
+    # over (dwellings) reads 2017 (dwellings) [p] [r], so its unit is checked
+    # as its source says and its marks kept as the table declares, as where
+    # its header cell gives both
+    data = homes(form=form, columns=_over_units(years=MARKED_YEARS, last=HOMES_UNIT))
+    declared = Declaration.model_validate(tomllib.loads(FLAGGED_UNITS_ROW_SPREADSHEET))
 
     assert_frame_equal(
         _built(tmp_path=tmp_path, data=data, declared=declared),

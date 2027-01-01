@@ -1,5 +1,5 @@
 name = "ons.firm_labour_productivity"
-description = "Approximate gross value added a job of the UK's non-financial businesses each year since 1997, of the whole sample, in pounds: its 10th, 25th, 50th, 75th and 90th percentiles, mean and standard deviation, at current and at 2024's constant prices, each weighted by employment and by firm, with the employees and firms the figures are of, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 1; one key holding the whole series as last revised."
+description = "Approximate gross value added a job of the UK's non-financial businesses each year since 1997, of the whole sample, in pounds: its 10th, 25th, 50th, 75th and 90th percentiles, mean and standard deviation, at current prices and at constant prices, in the base year the workbook's notes give, each weighted by employment and by firm, with the employees and firms the figures are of, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 1; one key holding the whole series as last revised."
 licence = "OGL-3.0"
 attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
 
@@ -62,10 +62,13 @@ nulls = ["[x]", "[c]"]
 
 # Approximate gross value added a job, in pounds, rounded to the nearest 500,
 # as note 2 says: its 10th, 25th, 50th, 75th and 90th percentiles, its mean and
-# its standard deviation, at current prices (CP) and at 2024's constant prices
-# (KP), each weighted by employment (EW) or by firm (FW), as the notes name
-# them, the lowest and highest one per cent of firms left out, as note 3 says;
-# [x] and [c] null, as above
+# its standard deviation, at current prices (CP) and at constant prices (KP),
+# each weighted by employment (EW) or by firm (FW), as the notes name them, the
+# lowest and highest one per cent of firms left out, as note 3 says; [x] and
+# [c] null, as above. The constant prices' base year is given in the workbook's
+# note 4 alone, 2024 in the release of December 2026, and in no units cell, so
+# it is neither kept nor checked: a release in another year's prices builds as
+# before
 [table.columns.p10_cp_ew]
 dtype = "i64"
 source_name = "p10 CP EW (£)"
