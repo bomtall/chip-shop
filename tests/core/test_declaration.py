@@ -1129,6 +1129,102 @@ def test_a_file_in_sections_whose_marks_would_not_be_kept_is_refused(
     assert expected in _problems(path=path)
 
 
+# A file in sections some of whose keys end with a mark, and the flag the
+# table keeps it in
+KEY_MARKED = IN_SECTIONS.replace(" }", ', key_marks = "id: *" }')
+FLAG = """
+[table.columns.id_marked]
+dtype = "bool"
+source_name = "key_marked"
+"""
+
+
+def test_a_source_of_publications_loads_with_a_keys_mark_and_its_flag(
+    tmp_path: Path,
+) -> None:
+    text = _marked(params=KEY_MARKED, columns=FLAG)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params["key_marks"] == "id: *"
+    assert declaration.table is not None
+    assert declaration.table.source_names()["id_marked"] == "key_marked"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            MINIMAL.replace(TERMS, TERMS + 'params = { key_marks = "id: *" }\n', 1)
+            + FLAG,
+            (
+                "source.params: params.key_marks is read by the config-driven build"
+                " of http_publications alone, so a source of no table, of one with a"
+                " build of its own, or of another pattern, gives none"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED.replace("id: *", "id *"), columns=FLAG),
+            (
+                "source.params: params.key_marks is a key column, a colon, then the"
+                " mark its fields may end with, as org_code: *, one column and one"
+                " mark"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED.replace("id: *", "kind: *"), columns=FLAG),
+            (
+                "source.params: params.key_marks names kind, which is no column of"
+                " text of the table's primary key, whose fields a mark is read off"
+            ),
+        ),
+        (
+            _marked(
+                params=KEY_MARKED.replace("id: *", "month: *"), columns=FLAG
+            ).replace('primary_key = ["id"]', 'primary_key = ["id", "month"]'),
+            "source.params: params.key_marks names month, which is no column of text",
+        ),
+        (
+            _marked(params=KEY_MARKED, columns=""),
+            (
+                "table: params.key_marks keeps the mark in key_marked, true where a"
+                " field of id ends with it, so the table declares one bool read from"
+                " it by its name alone"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED, columns=FLAG.replace('"bool"', '"str"')),
+            "table: params.key_marks keeps the mark in key_marked",
+        ),
+        (
+            _marked(params=IN_SECTIONS, columns=FLAG),
+            (
+                "table: id_marked is read from key_marked, which the reader adds"
+                " where params.key_marks names a key column and the mark its fields"
+                " may end with, and the source gives none"
+            ),
+        ),
+    ],
+    ids=[
+        "another pattern",
+        "no colon",
+        "no key column",
+        "a key column of no text",
+        "no flag",
+        "a flag of text",
+        "a flag of no mark",
+    ],
+)
+def test_a_keys_mark_that_would_not_be_read_off_and_kept_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 # A source of publications whose revisions are dated by the headings they are
 # linked under, not by their pages
 BY_HEADING = 'params = { revisions_dated_by = "heading" }\n'

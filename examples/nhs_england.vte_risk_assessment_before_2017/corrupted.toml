@@ -57,6 +57,14 @@ key = "2017-Q1"
 # would mean
 build_error = "conversion from `str` to `i64` failed in column 'assessed_admissions'"
 
+[[variants]]
+name = "a_code_marked_otherwise"
+key = "2015-Q4"
+# The mark the file's note defines written twice after a trust's code, as
+# 0R2**, which may be a mark of another kind, as ** is in the workbooks of
+# 2010-11, so it is not read as the code marked
+build_error = "which gives the mark params.key_marks names, *, otherwise than once after the key's text"
+
 # The table
 
 [[variants]]

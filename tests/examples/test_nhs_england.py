@@ -1202,9 +1202,9 @@ def test_the_latest_vte_in_sections_passes_every_check_against_its_inputs(
 
 def test_a_vte_figure_before_2017_is_read_as_its_file_writes_it() -> None:
     # A provider's month as a whole percentage in 2015-16, its quarter's
-    # passed over; a code as written, with the mark the first file of
-    # 2015-16's third quarter gives it and its revision does not; No Data as
-    # null; and a month of no admissions as 0%
+    # passed over; a code less the mark the first file of 2015-16's third
+    # quarter gives it and its revision does not; No Data as null; and a
+    # month of no admissions as 0%
     every = fixtures(asset=BEFORE_2017)
     figures = ["assessed_admissions", "total_admissions", "assessed_percentage"]
 
@@ -1215,7 +1215,7 @@ def test_a_vte_figure_before_2017_is_read_as_its_file_writes_it() -> None:
 
     assert first_month(key="2015-Q2", code="0P1") == (23_044, 23_964, 96.0)
     assert first_month(key="2016-Q1", code="0P1") == (23_492, 24_498, 95.89)
-    assert first_month(key="2015-Q4", code="0R2*") == (12_636, 13_531, 93.0)
+    assert first_month(key="2015-Q4", code="0R2") == (12_636, 13_531, 93.0)
     assert first_month(key="2015-Q4-revised-2016-05-04", code="0R2") == (
         12_636,
         13_531,
@@ -1223,6 +1223,31 @@ def test_a_vte_figure_before_2017_is_read_as_its_file_writes_it() -> None:
     )
     assert first_month(key="2015-Q3", code="0S3") == (None, None, None)
     assert first_month(key="2015-Q3", code="0V5W6") == (0, 0, 0.0)
+
+
+def test_a_vte_code_before_2017_is_read_less_its_mark_and_the_mark_kept() -> None:
+    # The first file of 2015-16's third quarter writes one trust's code with
+    # the * its note says marks data with quality issues, and its revision
+    # and every other file write the code bare, so the trust is one provider
+    # in both, marked in the first alone
+    marked = {
+        key: collected(asset=BEFORE_2017, key=key, raw=raw)
+        .filter(pl.col("marked_quality_issues"))
+        .select("org_code", "month")
+        .rows()
+        for key, raw in fixtures(asset=BEFORE_2017).items()
+    }
+    codes = {
+        key: set(collected(asset=BEFORE_2017, key=key, raw=raw)["org_code"])
+        for key, raw in fixtures(asset=BEFORE_2017).items()
+        if key.startswith("2015-Q4")
+    }
+
+    months = [date(2015, 10, 1), date(2015, 11, 1), date(2015, 12, 1)]
+    assert {key: rows for key, rows in marked.items() if rows} == {
+        "2015-Q4": [("0R2", month) for month in months]
+    }
+    assert codes["2015-Q4"] == codes["2015-Q4-revised-2016-05-04"]
 
 
 def test_the_vte_listing_before_2017_offers_each_csv_of_2015_16_and_2016_17() -> None:

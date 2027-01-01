@@ -2,6 +2,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
+from fryer.core.key_marks import KEY_MARKS, key_marks_of
 from fryer.core.part_years import LAST_QUARTER, PART_YEAR, PART_YEAR_COLUMNS
 from fryer.core.passed_revisions import (
     REVISIONS_PASSED_OVER,
@@ -9,7 +10,7 @@ from fryer.core.passed_revisions import (
     revisions_passed_over_of,
 )
 from fryer.core.period_marks import MARK_COLUMNS, declared_marks
-from fryer.core.publications import KEY_REVISED_ON
+from fryer.core.publications import KEY_MARKED, KEY_REVISED_ON
 from fryer.core.revision_dating import (
     REVISIONS_DATED_BY,
     RevisionDating,
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fryer.core.declaration import Declaration, Source, Table
+    from fryer.core.key_marks import KeyMarks
     from fryer.core.sections import Sections
 
 # Kept out of fryer.core.declaration, which every build reaches, so a new
@@ -175,13 +177,14 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # pattern is refused as it loads, not when it builds after its fetch has run
     source = declaration.source
     # A source of publications that could not date, pass over or tell them
-    # apart is refused first, then one whose file in sections would not be
-    # read as it says
+    # apart is refused first, then one whose file in sections, or whose key's
+    # mark, would not be read as it says
     problems = (
         _revision_dating_problems(declaration=declaration)
         or _passed_revisions_problems(declaration=declaration)
         or _publication_problems(declaration=declaration)
         or _sections_problems(declaration=declaration)
+        or _key_marks_problems(declaration=declaration)
     )
     if source is None or problems:
         return problems
@@ -330,13 +333,17 @@ def _sections_problems(*, declaration: Declaration) -> list[str]:
         return []
     pattern = FetchPattern.HTTP_PUBLICATIONS
     if source.fetch != pattern or table is None or declaration.build is not None:
-        msg = (
-            f"source.params: params.{SECTIONS} is read by the config-driven build"
-            f" of {pattern} alone, so a source of no table, of one with a build of"
-            " its own, or of another pattern, gives none"
-        )
-        return [msg]
+        return [_publications_alone(param=SECTIONS)]
     return _sectioned_table_problems(sections=sections, table=table)
+
+
+def _publications_alone(*, param: str) -> str:
+    # A param of a source of publications that no build but theirs reads
+    return (
+        f"source.params: params.{param} is read by the config-driven build of"
+        f" {FetchPattern.HTTP_PUBLICATIONS} alone, so a source of no table, of one"
+        " with a build of its own, or of another pattern, gives none"
+    )
 
 
 def _sectioned_table_problems(*, sections: Sections, table: Table) -> list[str]:
@@ -404,6 +411,59 @@ def _marked_table_problems(*, sections: Sections, table: Table) -> list[str]:
         msg = (
             f"source.params: params.{MARKS} names {', '.join(nulled)}, which a"
             " column reads as null too, so the text would be read two ways"
+        )
+        return [msg]
+    return []
+
+
+def _key_marks_problems(*, declaration: Declaration) -> list[str]:
+    # A key's mark is read off by the config-driven build of publications
+    # alone, which keeps it in the flag its reader adds, so a source of no
+    # such build gives none, and a table of publications reads the flag only
+    # where its source says which key's fields may end with which mark
+    source, table = declaration.source, declaration.table
+    if source is None:
+        return []
+    try:
+        marks = key_marks_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
+    if (
+        source.fetch != FetchPattern.HTTP_PUBLICATIONS
+        or table is None
+        or declaration.build is not None
+    ):
+        return [] if marks is None else [_publications_alone(param=KEY_MARKS)]
+    return _key_marked_problems(marks=marks, table=table)
+
+
+def _key_marked_problems(*, marks: KeyMarks | None, table: Table) -> list[str]:
+    # The mark is read off a key column of text, as a key is what it keeps
+    # from matching across files, into one flag the table declares, a bool
+    # read from the reader's own name for it alone
+    flags = [name for name, read in table.read_names().items() if read == (KEY_MARKED,)]
+    if marks is None:
+        if flags:
+            msg = (
+                f"table: {', '.join(flags)} is read from {KEY_MARKED}, which the"
+                f" reader adds where params.{KEY_MARKS} names a key column and the"
+                " mark its fields may end with, and the source gives none"
+            )
+            return [msg]
+        return []
+    column = marks.column
+    if column not in table.primary_key or table.columns[column].dtype != DType.STR:
+        msg = (
+            f"source.params: params.{KEY_MARKS} names {column}, which is no"
+            " column of text of the table's primary key, whose fields a mark is"
+            " read off"
+        )
+        return [msg]
+    if [table.columns[name].dtype for name in flags] != [DType.BOOL]:
+        msg = (
+            f"table: params.{KEY_MARKS} keeps the mark in {KEY_MARKED}, true where"
+            f" a field of {column} ends with it, so the table declares one bool"
+            " read from it by its name alone"
         )
         return [msg]
     return []

@@ -20,6 +20,13 @@ dtype = "str"
 [table.columns.org_code]
 dtype = "str"
 
+# Whether its file marks the provider's code with the * that says its data
+# has quality issues after a change of its local IT system: false in every
+# row, as the one file that marks a code, the first of 2015-16's third
+# quarter, is revised
+[table.columns.marked_quality_issues]
+dtype = "bool"
+
 [table.columns.region]
 dtype = "str"
 

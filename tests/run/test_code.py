@@ -588,9 +588,10 @@ def test_a_publication_is_hashed_by_the_file_fetch_and_its_own_build() -> None:
     )
     reader = reached_code(root=SRC, entries=(build_publications.__module__,))
     assert hashes.tables[vte].code_hash == reader.code_hash
-    # It reads the file as the config-driven build does, or in sections, and
-    # its key, so a change to how a key is written moves its hash
-    assert SECTION_READERS | {
+    # It reads the file as the config-driven build does, or in sections, a
+    # key's mark, and its key, so a change to how a key is written moves its
+    # hash
+    assert SECTION_READERS | KEY_MARK_READERS | {
         "fryer.clean.configured_publications",
         "fryer.core.publications",
         "fryer.clean.headed",
@@ -623,6 +624,7 @@ def test_the_reading_of_publications_is_reached_by_no_other_build() -> None:
         assert not {
             "fryer.clean.configured_publications",
             "fryer.core.publications",
+            *KEY_MARK_READERS,
         } & set(reached.modules), build.__module__
 
 
@@ -724,6 +726,8 @@ FIGURE_READERS = frozenset(
 # The modules of the config-driven builds that only the build of
 # publications reaches, which read a file in sections
 SECTION_READERS = frozenset({"fryer.clean.sections", "fryer.core.sections"})
+# And those that read a key less the mark its source says it may end with
+KEY_MARK_READERS = frozenset({"fryer.clean.key_marks", "fryer.core.key_marks"})
 
 
 def test_a_spreadsheet_is_hashed_by_the_file_fetch_and_its_own_reader(
@@ -856,6 +860,14 @@ def test_the_params_of_sections_are_reached_where_a_declaration_is_checked() -> 
 
     assert {"fryer.core.fetch_pattern", "fryer.core.sections"} <= set(reached)
     assert "fryer.clean.sections" not in reached
+
+
+def test_the_param_of_a_keys_mark_is_reached_where_a_declaration_is_checked() -> None:
+    # As the params of sections are, and not its reader
+    reached = reached_code(root=SRC, entries=("fryer.report.price_paid",)).modules
+
+    assert "fryer.core.key_marks" in reached
+    assert "fryer.clean.key_marks" not in reached
 
 
 def test_an_unquoted_header_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:
