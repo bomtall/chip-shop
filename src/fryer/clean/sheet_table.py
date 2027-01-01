@@ -5,7 +5,7 @@ import polars as pl
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.unread_cells import unread_cells
-from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters
+from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters, one_line
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
 
 if TYPE_CHECKING:
@@ -185,9 +185,7 @@ def _names(*, cells: SheetCells, header: Cell) -> list[str]:
     names: list[str] = []
     column = header.column
     while (text := cells.text(cell=Cell(row=header.row, column=column))) is not None:
-        # As one line, so a header written over lines, or with spaces doubled,
-        # is declared as it reads
-        names.append(" ".join(text.split()))
+        names.append(one_line(text=text))
         column += 1
     if not names:
         msg = f"the table's header starts at {header.reference()}, which is blank"
