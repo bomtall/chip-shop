@@ -135,16 +135,52 @@ LAYOUTS = {
         first=(*AFFORDABILITY, "3a"), after=0
     ),
     "ons.inward_direct_investment_earnings_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_earnings_by_area_country_and_component": (
+        DIRECT_INVESTMENT
+    ),
+    "ons.inward_direct_investment_earnings_by_area_country_and_industry": (
+        DIRECT_INVESTMENT
+    ),
     "ons.inward_direct_investment_earnings_by_component": DIRECT_INVESTMENT,
     "ons.inward_direct_investment_flows_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_flows_by_area_country_and_component": (
+        DIRECT_INVESTMENT
+    ),
+    "ons.inward_direct_investment_flows_by_area_country_and_industry": (
+        DIRECT_INVESTMENT
+    ),
     "ons.inward_direct_investment_flows_by_component": DIRECT_INVESTMENT,
     "ons.inward_direct_investment_positions_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.inward_direct_investment_positions_by_area_country_and_component": (
+        DIRECT_INVESTMENT
+    ),
+    "ons.inward_direct_investment_positions_by_area_country_and_industry": (
+        DIRECT_INVESTMENT
+    ),
     "ons.inward_direct_investment_positions_by_component": DIRECT_INVESTMENT,
     "ons.outward_direct_investment_earnings_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_earnings_by_area_country_and_component": (
+        DIRECT_INVESTMENT
+    ),
+    "ons.outward_direct_investment_earnings_by_area_country_and_industry": (
+        DIRECT_INVESTMENT
+    ),
     "ons.outward_direct_investment_earnings_by_component": DIRECT_INVESTMENT,
     "ons.outward_direct_investment_flows_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_flows_by_area_country_and_component": (
+        DIRECT_INVESTMENT
+    ),
+    "ons.outward_direct_investment_flows_by_area_country_and_industry": (
+        DIRECT_INVESTMENT
+    ),
     "ons.outward_direct_investment_flows_by_component": DIRECT_INVESTMENT,
     "ons.outward_direct_investment_positions_by_area_and_country": DIRECT_INVESTMENT,
+    "ons.outward_direct_investment_positions_by_area_country_and_component": (
+        DIRECT_INVESTMENT
+    ),
+    "ons.outward_direct_investment_positions_by_area_country_and_industry": (
+        DIRECT_INVESTMENT
+    ),
     "ons.outward_direct_investment_positions_by_component": DIRECT_INVESTMENT,
     "ons.potential_redundancies": REAL_TIME,
     "ons.private_rental_affordability_by_local_authority": Sheets(
@@ -200,12 +236,34 @@ BICS = "ons.business_insights_trading_status"
 SMALLEST, SPACED, BAND = "0 - 9", "0 - 9 ", "0_to_9"
 # Excel writes 1.7004 as the double nearest it, to 17 significant digits
 WRITTEN, READ = "1.7003999999999999", 1.7004
-# The foreign direct investment tables, outward and inward, of a column a
-# year, each heading its years with the unit its figures are in
+# The foreign direct investment tables, outward and inward: those of a column
+# a year, each heading its years with the unit its figures are in, and the
+# long ones, a row for each area or country and year and a column a component
+# or an industry, each heading its columns so
 DIRECT_INVESTMENT_TABLES = [
     asset for asset in DATASETS if "_direct_investment_" in asset
 ]
-BY_AREA = [asset for asset in DIRECT_INVESTMENT_TABLES if asset.endswith("_country")]
+LONG = "_by_area_country_and_"
+BY_YEAR = [asset for asset in DIRECT_INVESTMENT_TABLES if LONG not in asset]
+LONG_TABLES = [asset for asset in DIRECT_INVESTMENT_TABLES if LONG in asset]
+BY_INDUSTRY = [asset for asset in LONG_TABLES if asset.endswith("_industry")]
+# The outward tables by component, each mirrored by an inward one
+OUTWARD, INWARD = "ons.outward_", "ons.inward_"
+OUTWARD_BY_COMPONENT = [
+    asset
+    for asset in LONG_TABLES
+    if asset.startswith(OUTWARD) and asset.endswith("_component")
+]
+# The tables that name each row's continent, area and economy; the columns
+# that name them, the year a long table gives a row for each, and a long
+# table's total, its last column
+ECONOMY = "economy"
+BY_AREA = [
+    asset
+    for asset in DIRECT_INVESTMENT_TABLES
+    if ECONOMY in declared_table(asset=asset).columns
+]
+ROW, YEAR, TOTAL = ("continent", "area", ECONOMY), "year", "total"
 # The economy of a row that is the whole of an area or a continent
 WHOLE = "All"
 # Inward table 2.1, whose last year is headed with no space before its unit,
@@ -226,6 +284,12 @@ def _sheets(*, asset: str, tmp_path: Path) -> list[str]:
 
 def _sheet_read(*, asset: str) -> str:
     return layout_of(source=declared_source(asset=asset)).sheet
+
+
+def _area_table(*, asset: str) -> str:
+    # The table of a column a year by area and main country of a long table's
+    # measure, flows, positions or earnings, and direction
+    return f"{asset.partition(LONG)[0]}_by_area_and_country"
 
 
 def _column(*, cell: str) -> int:
@@ -256,16 +320,28 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.housing_purchase_affordability_by_local_authority",
         "ons.housing_purchase_affordability_by_region",
         "ons.inward_direct_investment_earnings_by_area_and_country",
+        "ons.inward_direct_investment_earnings_by_area_country_and_component",
+        "ons.inward_direct_investment_earnings_by_area_country_and_industry",
         "ons.inward_direct_investment_earnings_by_component",
         "ons.inward_direct_investment_flows_by_area_and_country",
+        "ons.inward_direct_investment_flows_by_area_country_and_component",
+        "ons.inward_direct_investment_flows_by_area_country_and_industry",
         "ons.inward_direct_investment_flows_by_component",
         "ons.inward_direct_investment_positions_by_area_and_country",
+        "ons.inward_direct_investment_positions_by_area_country_and_component",
+        "ons.inward_direct_investment_positions_by_area_country_and_industry",
         "ons.inward_direct_investment_positions_by_component",
         "ons.outward_direct_investment_earnings_by_area_and_country",
+        "ons.outward_direct_investment_earnings_by_area_country_and_component",
+        "ons.outward_direct_investment_earnings_by_area_country_and_industry",
         "ons.outward_direct_investment_earnings_by_component",
         "ons.outward_direct_investment_flows_by_area_and_country",
+        "ons.outward_direct_investment_flows_by_area_country_and_component",
+        "ons.outward_direct_investment_flows_by_area_country_and_industry",
         "ons.outward_direct_investment_flows_by_component",
         "ons.outward_direct_investment_positions_by_area_and_country",
+        "ons.outward_direct_investment_positions_by_area_country_and_component",
+        "ons.outward_direct_investment_positions_by_area_country_and_industry",
         "ons.outward_direct_investment_positions_by_component",
         "ons.potential_redundancies",
         "ons.private_rental_affordability_by_local_authority",
@@ -397,12 +473,12 @@ def test_a_change_to_one_value_changes_the_hash(asset: str, tmp_path: Path) -> N
     assert content != read_golden(asset=asset).content[KEY]
 
 
-def test_each_foreign_direct_investment_table_declares_its_unit_alike() -> None:
+def test_each_foreign_direct_investment_table_by_year_declares_its_unit_alike() -> None:
     # A copy in each declaration, as a declaration cannot leave its params to
     # another; so a change to one is made to the others. Each table's figures
     # are as large as it measures, so its bounds are its own
-    first = declared_table(asset=DIRECT_INVESTMENT_TABLES[0]).columns
-    for asset in DIRECT_INVESTMENT_TABLES:
+    first = declared_table(asset=BY_YEAR[0]).columns
+    for asset in BY_YEAR:
         columns = declared_table(asset=asset).columns
         assert declared_source(asset=asset).params[PERIOD_UNIT] == POUNDS_MILLION, asset
         assert columns[PERIOD] == first[PERIOD], asset
@@ -411,13 +487,91 @@ def test_each_foreign_direct_investment_table_declares_its_unit_alike() -> None:
         ), asset
 
 
+@pytest.mark.parametrize("asset", LONG_TABLES)
+def test_each_long_foreign_direct_investment_table_reads_its_figures_alike(
+    asset: str,
+) -> None:
+    # Each headed in pounds million, the unit read as part of its name, so a
+    # column headed in another fails the build, and each read as the value of
+    # the tables of a column a year is, whole, with the ONS's markers null
+    value = declared_table(asset=BY_YEAR[0]).columns[VALUE]
+    columns = declared_table(asset=asset).columns
+    figures = {name: each for name, each in columns.items() if name not in (*ROW, YEAR)}
+
+    for name, column in figures.items():
+        assert column.source_name is not None
+        assert column.source_name.endswith(f" ({POUNDS_MILLION})"), name
+        assert column.model_dump(exclude={"bounds", "source_name"}) == (
+            value.model_dump(exclude={"bounds", "source_name"})
+        ), name
+
+
+@pytest.mark.parametrize("asset", LONG_TABLES)
+def test_each_long_foreign_direct_investment_table_names_its_rows_as_its_area_table(
+    asset: str,
+) -> None:
+    # A row a year of each continent, area and economy its table by area and
+    # main country gives, which they name alike, as the real releases do
+    table = declared_table(asset=asset)
+    area = declared_table(asset=_area_table(asset=asset)).columns
+
+    assert table.primary_key == (*ROW, YEAR)
+    for name in ROW:
+        assert table.columns[name] == area[name], name
+    assert table.columns[YEAR].dtype == area[PERIOD].dtype
+
+
+@pytest.mark.parametrize("asset", LONG_TABLES)
+def test_each_long_foreign_direct_investment_table_bounds_its_total_alone(
+    asset: str,
+) -> None:
+    # Its total, the last column, is the figure its table by area and main
+    # country gives for the same row and year, in the real releases, so it is
+    # bounded alike, from that table's ten years; its parts are not
+    columns = declared_table(asset=asset).columns
+    area = declared_table(asset=_area_table(asset=asset)).columns
+
+    assert list(columns)[-1] == TOTAL
+    assert [name for name, column in columns.items() if column.bounds] == [TOTAL]
+    assert columns[TOTAL].bounds == area[VALUE].bounds
+
+
+def test_each_foreign_direct_investment_table_by_industry_lists_them_alike() -> None:
+    # A copy in each declaration, outward and inward, flows, positions and
+    # earnings, as each workbook lists the same eighteen industries and the
+    # total; so a change to one is made to the others. Each total's bounds
+    # are its own
+    first = declared_table(asset=BY_INDUSTRY[0]).columns
+    for asset in BY_INDUSTRY:
+        columns = declared_table(asset=asset).columns
+        assert list(columns) == list(first), asset
+        for name, column in columns.items():
+            assert column.model_dump(exclude={"bounds"}) == first[name].model_dump(
+                exclude={"bounds"}
+            ), (asset, name)
+
+
+@pytest.mark.parametrize("asset", OUTWARD_BY_COMPONENT)
+def test_each_foreign_direct_investment_table_by_component_names_them_as_inward(
+    asset: str,
+) -> None:
+    # Each outward component mirrors an inward one, so they are named alike,
+    # in the same order; their headers word each for its direction, so their
+    # source names differ
+    inward = asset.replace(OUTWARD, INWARD, 1)
+
+    assert list(declared_table(asset=asset).columns) == list(
+        declared_table(asset=inward).columns
+    )
+
+
 @pytest.mark.parametrize("asset", BY_AREA)
 def test_no_economy_of_a_foreign_direct_investment_fixture_is_real(
     asset: str,
 ) -> None:
     built = every_key(asset=asset)
 
-    assert all(each == WHOLE or each.startswith(FAKE) for each in built["economy"])
+    assert all(each == WHOLE or each.startswith(FAKE) for each in built[ECONOMY])
 
 
 def test_a_year_headed_with_no_space_before_its_unit_or_with_none_is_the_year(
