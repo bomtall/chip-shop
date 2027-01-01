@@ -93,7 +93,7 @@ class FetchPattern(StrEnum):
     SDMX_GROUPED_ZIP = auto()
     # The UKHSA data dashboard's API, every record of one metric a key
     UKHSA_PAGED = auto()
-    # One workbook, XLSX or ODS, from whose sheet the build reads the table
+    # One workbook, XLSX, ODS or XLS, from whose sheet the build reads the table
     # its source says is there
     HTTP_SPREADSHEET = auto()
     # One workbook an ONS dataset's page links to, found through the page each

@@ -5,6 +5,7 @@ import polars as pl
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.unread_cells import unread_cells
+from fryer.clean.xls_errors import xls_errors
 from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters, one_line
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
 
@@ -53,8 +54,7 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
     if layout.title is not None:
         _refuse_retitled(cells=cells, sheet=layout.sheet, title=layout.title)
-    if workbook.format == WorkbookFormat.XLSX:
-        _refuse_unread(data=data, sheet=layout.sheet)
+    _refuse_unread(form=workbook.format, data=data, sheet=layout.sheet)
     return _table(cells=cells, layout=layout)
 
 
@@ -83,13 +83,24 @@ def _titled(*, text: str, title: str) -> bool:
     return True
 
 
-def _refuse_unread(*, data: bytes, sheet: str) -> None:
-    unread = unread_cells(data=data, sheet=sheet)
+def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:
+    # What fastexcel reads as empty and is not, found apart: in an XLSX
+    # sheet's XML, an error or a formula with no value kept, and by an XLS
+    # sheet's cell types, an error; an ODS file keeps an error's text, which
+    # sheet_cells refuses
+    match form:
+        case WorkbookFormat.XLSX:
+            unread = unread_cells(data=data, sheet=sheet)
+            held = "an error or a formula whose value the file does not keep"
+        case WorkbookFormat.XLS:
+            unread = xls_errors(data=data, sheet=sheet)
+            held = "an error"
+        case _:  # WorkbookFormat.ODS
+            return
     if unread:
         msg = (
-            f"{len(unread)} cells of sheet {sheet}, the first {unread[0]}, hold an"
-            " error or a formula whose value the file does not keep, which"
-            " fastexcel reads as empty"
+            f"{len(unread)} cells of sheet {sheet}, the first {unread[0]}, hold"
+            f" {held}, which fastexcel reads as empty"
         )
         raise CleanError(msg)
 

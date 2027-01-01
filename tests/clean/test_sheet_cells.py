@@ -127,14 +127,18 @@ def test_whitespace_libreoffice_writes_as_markup_is_left_out_of_an_ods_cell() ->
 
 @pytest.mark.parametrize(
     ("form", "text"),
-    [(WorkbookFormat.XLSX, "2024-01-31"), (WorkbookFormat.ODS, "2024-01-31T00:00:00")],
-    ids=["xlsx", "ods"],
+    [
+        (WorkbookFormat.XLSX, "2024-01-31"),
+        (WorkbookFormat.ODS, "2024-01-31T00:00:00"),
+        (WorkbookFormat.XLS, "2024-01-31"),
+    ],
+    ids=["xlsx", "ods", "xls"],
 )
 def test_a_date_and_time_at_midnight_reads_as_its_file_has_it(
     form: WorkbookFormat, text: str
 ) -> None:
-    # An XLSX date is a number, which says nothing of whether it has a time,
-    # so one at midnight is a date; an ODS file writes its own text
+    # An XLSX or XLS date is a number, which says nothing of whether it has a
+    # time, so one at midnight is a date; an ODS file writes its own text
     cells = _cells(form=form, cells={"A1": MIDNIGHT})
 
     assert _text(cells=cells, reference="A1") == text
@@ -192,9 +196,13 @@ def test_an_ods_error_fails_the_build() -> None:
     assert "C4 holds the error #N/A" in str(raised.value)
 
 
-def test_an_xlsx_error_reads_as_empty_here_for_the_table_reader_to_find() -> None:
-    # fastexcel reads it as empty; fryer.clean.unread_cells finds it in the XML
-    cells = _cells(form=WorkbookFormat.XLSX, cells={"A1": Error(text="#N/A"), "B1": 1})
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+def test_an_error_reads_as_empty_here_for_the_table_reader_to_find(
+    form: WorkbookFormat,
+) -> None:
+    # fastexcel reads it as empty; fryer.clean.unread_cells finds it in an
+    # XLSX file's XML, and fryer.clean.xls_errors by an XLS file's cell types
+    cells = _cells(form=form, cells={"A1": Error(text="#N/A"), "B1": 1})
 
     assert _text(cells=cells, reference="A1") is None
 

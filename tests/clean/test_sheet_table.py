@@ -474,7 +474,26 @@ def test_an_xlsx_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
 
     assert (
         "2 cells of sheet Table_1, the first D7, hold an error or a formula whose"
-        " value the file does not keep"
+        " value the file does not keep, which fastexcel reads as empty"
+    ) in message
+
+
+def test_an_xls_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
+    # fastexcel reads it as empty, so it is found by its cell type, even below
+    # the table
+    cells = {**CELLS, "D7": Error(text="#N/A"), "D9": Error(text="#REF!")}
+
+    message = _refused(
+        tmp_path=tmp_path,
+        form=WorkbookFormat.XLS,
+        cells=cells,
+        header=HEADER,
+        merged=NO_MERGES,
+    )
+
+    assert (
+        "2 cells of sheet Table_1, the first D7, hold an error, which fastexcel"
+        " reads as empty"
     ) in message
 
 
@@ -499,4 +518,6 @@ def test_a_file_that_is_no_workbook_fails_the_build(tmp_path: Path) -> None:
     with pytest.raises(CleanError) as raised:
         read_sheet_table(path=path, layout=_below(header=HEADER))
 
-    assert "not an XLSX or ODS workbook, as not a zip" in str(raised.value)
+    assert (
+        "not an XLSX, ODS or XLS workbook, as neither a zip nor a compound file"
+    ) in str(raised.value)

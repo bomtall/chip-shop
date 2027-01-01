@@ -30,12 +30,14 @@ class Read(StrEnum):
 
 # How fastexcel writes a flag, which is as clean_table reads one
 FLAGS = frozenset({"true", "false"})
-# How fastexcel writes the time of an XLSX file's date, a number formatted as
-# a date, after a space: 12:00:00, to the millisecond where it has a fraction
+# How fastexcel writes the time of an XLSX or XLS file's date, a number
+# formatted as a date, after a space: 12:00:00, to the millisecond where it has
+# a fraction
 MIDNIGHT = "00:00:00"
 # An ODS file keeps the text a formula's error shows, which fastexcel reads:
 # Excel's, which LibreOffice shows too, and LibreOffice's own, Err: and a
-# number. It reads an XLSX file's errors as empty, so they are found apart
+# number. It reads an XLSX or XLS file's errors as empty, so they are found
+# apart
 ERRORS = frozenset({"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"})
 NUMBERED_ERROR = "Err:"
 
@@ -66,12 +68,12 @@ def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:
 
     A number is written as the shortest text that reads back as the same
     double, in full, with no exponent and a whole number without a point; a
-    flag as true or false; a date of an XLSX file in ISO 8601, as a date alone
-    at midnight; and text, an ODS file's dates among it, as written less the
-    whitespace at its ends, spaces, tabs, line breaks and non-breaking spaces
-    alike. A cell holding only whitespace shows nothing. A formula's value is
-    the one the file keeps. An error, or a time of day or a duration, fails
-    the build.
+    flag as true or false; a date of an XLSX or XLS file in ISO 8601, as a
+    date alone at midnight; and text, an ODS file's dates among it, as written
+    less the whitespace at its ends, spaces, tabs, line breaks and
+    non-breaking spaces alike. A cell holding only whitespace shows nothing. A
+    formula's value is the one the file keeps. An error, or a time of day or a
+    duration, fails the build.
     """
     sheets = {each: _sheet(workbook=workbook, sheet=sheet, dtype=each) for each in Read}
     reads = {each: read.to_polars() for each, read in sheets.items()}

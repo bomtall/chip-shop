@@ -1,6 +1,11 @@
 import pytest
 
-from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
+from fryer.core.workbook import (
+    COMPOUND_FILE,
+    WorkbookError,
+    WorkbookFormat,
+    open_workbook,
+)
 from tests.core.workbooks import FORMATS, Sheet, workbook, zipped
 
 SHEETS = [
@@ -10,7 +15,7 @@ SHEETS = [
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_an_xlsx_or_ods_workbook_opens_as_what_it_is(form: WorkbookFormat) -> None:
+def test_a_workbook_opens_as_what_it_is(form: WorkbookFormat) -> None:
     opened = open_workbook(data=workbook(form=form, sheets=SHEETS))
 
     assert opened.format == form
@@ -22,16 +27,17 @@ def test_an_xlsx_or_ods_workbook_opens_as_what_it_is(form: WorkbookFormat) -> No
     [
         pytest.param(b"<!doctype html><p>Not found</p>", id="an error page"),
         pytest.param(b"", id="nothing"),
-        # An XLS file is a compound file, which fastexcel reads, but whose errors
-        # it reads as empty cells with no XML to find them in
-        pytest.param(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(504), id="an XLS"),
+        # A compound file starts with all eight bytes of its signature
+        pytest.param(COMPOUND_FILE[:4] + bytes(508), id="half a signature"),
     ],
 )
-def test_what_is_not_a_zip_is_no_workbook(data: bytes) -> None:
+def test_what_is_neither_a_zip_nor_a_compound_file_is_no_workbook(data: bytes) -> None:
     with pytest.raises(WorkbookError) as raised:
         open_workbook(data=data)
 
-    assert "not an XLSX or ODS workbook, as not a zip" in str(raised.value)
+    assert (
+        "not an XLSX, ODS or XLS workbook, as neither a zip nor a compound file"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize(
@@ -48,23 +54,26 @@ def test_a_zip_of_another_kind_is_no_workbook(members: dict[str, str | bytes]) -
         open_workbook(data=zipped(members=members))
 
     assert (
-        "not an XLSX or ODS workbook: a zip with neither xl/workbook.xml nor"
+        "not an XLSX, ODS or XLS workbook: a zip with neither xl/workbook.xml nor"
         " content.xml and mimetype"
     ) in str(raised.value)
 
 
 @pytest.mark.parametrize(
-    ("members", "form"),
+    ("data", "form"),
     [
-        ({"xl/workbook.xml": "<workbook"}, "XLSX"),
-        ({"mimetype": "text/plain", "content.xml": "<content/>"}, "ODS"),
+        (zipped(members={"xl/workbook.xml": "<workbook"}), "XLSX"),
+        (
+            zipped(members={"mimetype": "text/plain", "content.xml": "<content/>"}),
+            "ODS",
+        ),
+        # A compound file's header and nothing after it, so no stream of cells
+        (COMPOUND_FILE + bytes(504), "XLS"),
     ],
-    ids=["xlsx", "ods"],
+    ids=["xlsx", "ods", "xls"],
 )
-def test_a_workbook_fastexcel_cannot_read_is_refused(
-    members: dict[str, str], form: str
-) -> None:
+def test_a_workbook_fastexcel_cannot_read_is_refused(data: bytes, form: str) -> None:
     with pytest.raises(WorkbookError) as raised:
-        open_workbook(data=zipped(members=members))
+        open_workbook(data=data)
 
     assert f"not a readable {form} workbook" in str(raised.value)
