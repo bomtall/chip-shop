@@ -5,9 +5,10 @@ import polars as pl
 from fryer.clean.cast import DIGITS, NON_ZERO
 from fryer.clean.error import CleanError
 from fryer.clean.figures import figures_of, headers_of
-from fryer.clean.sheet_periods import NOTE_CLOSES, NOTE_OPENS, REVISED, WRITTEN
+from fryer.clean.sheet_periods import NOTE_CLOSES, NOTE_OPENS, WRITTEN
 from fryer.core.frozen import FrozenModel
-from fryer.core.sheet_layout import MARKED_REVISED, PERIOD, VALUE
+from fryer.core.period_marks import REVISED
+from fryer.core.sheet_layout import PERIOD, VALUE
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -21,7 +22,7 @@ THOUSANDS = 3
 MINUS = "-"
 POINT = "."
 # A revision's mark, after its figure and one space, as 51,995 [r]
-MARK = f" {REVISED}"
+MARK = f" {REVISED.note}"
 
 
 class Figure(FrozenModel):
@@ -104,9 +105,9 @@ def _read(
     # period's header cell
     revised = {text: WRITTEN[True] for text, cell in cells.items() if cell.marked}
     flag = pl.col(header).replace_strict(
-        revised, default=pl.col(MARKED_REVISED), return_dtype=pl.String
+        revised, default=pl.col(REVISED.column), return_dtype=pl.String
     )
-    return [*replaced, flag.alias(MARKED_REVISED)]
+    return [*replaced, flag.alias(REVISED.column)]
 
 
 def _place(*, raw: pl.LazyFrame, header: str, text: str) -> str:
@@ -147,8 +148,8 @@ def _bracketed(*, marks: bool) -> str:
     # one where it says they carry none
     if marks:
         return (
-            f"its square brackets are not the revision's mark, {REVISED}, once"
-            f" after its figure and a space, as 51,995 {REVISED} has"
+            f"its square brackets are not the revision's mark, {REVISED.note}, once"
+            f" after its figure and a space, as 51,995 {REVISED.note} has"
         )
     return (
         "it gives a mark in square brackets, which the table does not say its"

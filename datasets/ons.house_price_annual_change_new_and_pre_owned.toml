@@ -30,6 +30,7 @@ header = "E5"
 # the month is revised, [p] where it is provisional, or a note's number, as Sep
 # 2026 [note 5], and June and July 2023 are written in full; each month is read
 # less its note, and named as %b names it
+# A month's mark, [r] or [p], is kept in marked_revised or marked_provisional
 period_cells = "time_period"
 
 # One key, all, as the file holds the whole series, from January 2011, and each
@@ -59,6 +60,18 @@ time_format = "%b %Y"
 # month, as every cell does now, in words or as its first day
 [table.columns.published_day]
 dtype = "date"
+
+# Whether the month's cell marks its figures revised, [r], or provisional,
+# [p], among its notes, as Sep 2026 [r] does, each true for every figure of
+# the month and false for every other. The workbook's notes say [p] marks a
+# provisional month wherever it is written; this sheet's latest months give
+# [note 5] now, as their figures are withheld, so none is marked provisional
+# until a release writes it
+[table.columns.marked_revised]
+dtype = "bool"
+
+[table.columns.marked_provisional]
+dtype = "bool"
 
 # Each change in per cent, to one decimal place, and [x] for the latest two
 # months, whose figures are withheld. Pre-owned homes' have run from -3.0 to

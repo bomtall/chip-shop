@@ -298,6 +298,14 @@ MARKED_SPREADSHEET = (
     )
     + MARKED_FLAG
 )
+# The column a period's provisional mark is kept in, as 2016 [p]; and the
+# homes, each period's marks its header gives kept, revised and provisional,
+# its figures written as numbers, as a table that declares both columns
+PROVISIONAL_FLAG = """
+[table.columns.marked_provisional]
+dtype = "bool"
+"""
+FLAGGED_SPREADSHEET = WIDE_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
 # The day a date cell of a column of months gives, where it is not the
 # month's first, which params.period_cells adds beside a column of dates
 # read by a time_format
@@ -354,6 +362,9 @@ dtype = "date"
 source_name = "Time period"
 time_format = "%b %Y"
 """
+# The same, each month's marks its cell gives kept, revised and provisional,
+# as a table that declares both columns
+FLAGGED_PERIOD_SPREADSHEET = PERIOD_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
 # The same of a row a year, each year's cell giving notes after it too, as
 # 1994 [r] [Note 4], each a number, so of no published day
 YEARLY_SPREADSHEET = (

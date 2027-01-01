@@ -4,17 +4,20 @@ import polars as pl
 
 from fryer.clean.cast import read_date, write_date
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_periods import period_of
+from fryer.clean.sheet_periods import marked, period_of
 from fryer.core.days import day_of
 from fryer.core.declaration import Column, DType
 from fryer.core.frozen import FrozenModel
 from fryer.core.months import MONTH_NAMES
+from fryer.core.period_marks import declared_marks
 from fryer.core.sheet_layout import PERIOD_CELLS
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from datetime import date
 
     from fryer.core.declaration import Table
+    from fryer.core.period_marks import PeriodMark
 
 # Each month's name in full or as %b writes it, its first three letters, in
 # any case, by how %b writes it
@@ -66,8 +69,12 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
     which keeps the day of a date that is not the first day of the period it
     falls in, as 2025-07-15 is not of Jul 2025, and is empty elsewhere, so a
     date of any day builds as the period it falls in, nothing of it lost, and
-    the key of a period a release writes as a day does not move. Any other
-    text is left as it is, for the column's cast to read or refuse.
+    the key of a period a release writes as a day does not move. Where the
+    table declares the column of a period's mark, marked_revised for [r] or
+    marked_provisional for [p], the reader adds it beside the column too,
+    true where the cell gives the mark among its notes, as Aug 2026 [r] does,
+    so every figure of the row's period is marked, and false elsewhere. Any
+    other text is left as it is, for the column's cast to read or refuse.
     """
     # Its own time_format, where it is a column of dates; none for a column of
     # ISO dates, in which a date stands as it is, or of another dtype, whose
@@ -83,11 +90,18 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
             " in ISO 8601, as the reader writes it"
         )
         raise CleanError(msg)
+    marks = declared_marks(table=table)
+    added = [
+        *([PUBLISHED_DAY] if time_format is not None else []),
+        *(mark.column for mark in marks),
+    ]
     present = raw.collect_schema().names()
-    # A header cell of its name would be read in its place, and lost
-    if time_format is not None and PUBLISHED_DAY in present:
+    # A header cell of the name of one it adds would be read in its place,
+    # and lost
+    clashing = [name for name in added if name in present]
+    if clashing:
         msg = (
-            f"the table's header has {PUBLISHED_DAY}, the name of the column"
+            f"the table's header has {clashing[0]}, the name of the column"
             f" params.{PERIOD_CELLS} adds beside {column}"
         )
         raise CleanError(msg)
@@ -103,7 +117,10 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
             for text in texts.collect().to_series()
         }
         periods = {text: cell.period for text, cell in cells.items()}
-        replaced = [pl.col(header).replace_strict(periods)]
+        replaced = [
+            pl.col(header).replace_strict(periods),
+            *(_marked(header=header, texts=cells, mark=mark) for mark in marks),
+        ]
         if time_format is not None:
             days = {text: cell.day for text, cell in cells.items()}
             replaced.append(
@@ -114,6 +131,15 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
         # Each from the cell as the sheet gives it, in one step
         read = read.with_columns(replaced)
     return read
+
+
+def _marked(*, header: str, texts: Iterable[str], mark: PeriodMark) -> pl.Expr:
+    # Whether each cell gives the mark, in its column, read from the cell as
+    # the sheet gives it, once period_of has read each
+    flags = {text: marked(text=text, mark=mark) for text in texts}
+    return (
+        pl.col(header).replace_strict(flags, return_dtype=pl.String).alias(mark.column)
+    )
 
 
 def _cell(*, text: str, header: str, time_format: str | None) -> PeriodCell:
