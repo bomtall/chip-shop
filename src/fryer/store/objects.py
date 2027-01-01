@@ -118,12 +118,14 @@ class ObjectStore:
         shutil.rmtree(holder)
 
     def size(self, *, content: ContentHash) -> int:
-        return sum(path.stat().st_size for path in self._files(content=content))
+        return sum(path.stat().st_size for path in self.files(content=content))
 
     def scan(self, *, content: ContentHash) -> pl.LazyFrame:
-        return pl.scan_parquet(self._files(content=content), glob=False)
+        return pl.scan_parquet(self.files(content=content), glob=False)
 
-    def _files(self, *, content: ContentHash) -> list[Path]:
+    def files(self, *, content: ContentHash) -> list[Path]:
+        # Its Parquet files, for a reader other than polars, as the console's
+        # DuckDB is
         folder = self._objects / checked(content=content)
         if not folder.is_dir():
             msg = f"no object {content}"

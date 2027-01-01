@@ -25,6 +25,9 @@ CATEGORICAL = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac")
 OTHER = "Other"
 # One hue, light to dark, for a magnitude, as an area shaded by its count
 SEQUENTIAL = ("#dceafb", "#a9cbf4", "#6fa6ea", "#257de0", "#1b5fae", "#123f75")
+# Its steps at least 3:1 against the surface, for marks a few pixels across,
+# with no outline and no table of their numbers, as a map's cells
+SEQUENTIAL_MARKED = SEQUENTIAL[3:]
 # Two hues either side of a grey that means no change, as a rise and a fall
 DIVERGING = (
     "#123f75",
@@ -41,6 +44,11 @@ DIVERGING = (
 HEIGHT = 260
 MAP_HEIGHT = 420
 BAR_ROW = 22
+# The area in square pixels of a cell a map draws, small enough that cells
+# a few kilometres apart across England and Wales do not overlap
+CELL_SIZE = 9
+# The name a brushable chart gives its brush
+BRUSH = "brush"
 # The entries a row of a legend holds where it wraps
 LEGEND_COLUMNS = 3
 # A scatter plot's points take at most this many hues, as more are not told
@@ -143,12 +151,23 @@ class Categories:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Banded:
+    # What a histogram's bands are of, as its axis and its tooltip name them
+    title: str
+    band: str
+    unit: Unit
+
+
+PRICE_BANDS = Banded(title="Price paid", band="Price band", unit=Unit.POUNDS)
+
+
+@dataclass(frozen=True, kw_only=True)
 class Titled:
     title: str
     subtitle: str
 
 
-def styled(*, chart: alt.TopLevelMixin) -> alt.TopLevelMixin:
+def styled[C: alt.TopLevelMixin](*, chart: C) -> C:
     # Configured in the chart itself rather than by a theme altair keeps for
     # the whole process, so a chart looks the same wherever it is drawn
     return chart.configure(
@@ -341,9 +360,14 @@ def ordered_lines(
 
 
 def band_bars(
-    *, frame: pl.DataFrame, measure: Measure, counted: Measure, titled: Titled
-) -> alt.TopLevelMixin:
-    """Draw a bar per price band, from its bottom to its top, as a histogram.
+    *,
+    frame: pl.DataFrame,
+    banded: Banded,
+    measure: Measure,
+    counted: Measure,
+    titled: Titled,
+) -> alt.Chart | alt.LayerChart:
+    """Draw a bar per band, from its bottom to its top, as a histogram.
 
     frame has band_bottom, band_top, the band's label as band, and the
     columns of the measure drawn and of what it counts.
@@ -354,18 +378,81 @@ def band_bars(
         x=alt.X(
             "band_bottom:Q",
             bin="binned",
-            title="Price paid",
-            axis=alt.Axis(format=_AXIS_FORMAT[Unit.POUNDS]),
+            title=banded.title,
+            axis=alt.Axis(format=_AXIS_FORMAT[banded.unit]),
         ),
         x2="band_top:Q",
         y=_y(measure=measure),
         tooltip=[
-            alt.Tooltip("band:N", title="Price band"),
+            alt.Tooltip("band:N", title=banded.band),
             tooltip_of(measure=counted),
             tooltip_of(measure=measure),
         ],
     )
     return _framed(chart=chart, titled=titled)
+
+
+def period_bars(
+    *, frame: pl.DataFrame, period: Period, measure: Measure, titled: Titled
+) -> alt.Chart | alt.LayerChart:
+    """Draw a bar for each period, from its start to the start of the next.
+
+    frame has the period's column of starts, end, and the measure's column.
+    """
+    # Square ended, as the bars of a histogram touch
+    mark = alt.MarkDef(type="bar", color=CATEGORICAL[0], cornerRadiusEnd=0)
+    chart = alt.Chart(frame, mark=mark).encode(
+        x=alt.X(f"{period.column}:T", title=None),
+        x2="end:T",
+        y=_y(measure=measure),
+        tooltip=[_when(period=period), tooltip_of(measure=measure)],
+    )
+    return _framed(chart=chart, titled=titled)
+
+
+def brushable[C: alt.TopLevelMixin](*, chart: C) -> C:
+    # A brush across, whose span mo.ui.altair_chart gives back by the name
+    # BRUSH, so a page can filter its other views by what is brushed
+    return chart.add_params(alt.selection_interval(name=BRUSH, encodings=["x"]))
+
+
+def cell_map(
+    *, frame: pl.DataFrame, measure: Measure, titled: Titled
+) -> alt.TopLevelMixin:
+    """Draw a square at each cell of a grid, shaded by its value.
+
+    frame has each cell's middle as latitude and longitude, and the
+    measure's column.
+    """
+    # On quantiles of the cells, as a few cells in a city hold a hundred
+    # times what most do, and a scale from zero would shade the rest alike;
+    # in the steps that stand out from the surface, as the lighter do not
+    chart = alt.Chart(
+        frame,
+        mark=alt.MarkDef(type="square", size=CELL_SIZE, opacity=1),
+        projection=alt.Projection(type="mercator"),
+    ).encode(
+        longitude="longitude:Q",
+        latitude="latitude:Q",
+        color=alt.Color(
+            f"{measure.column}:Q",
+            scale=alt.Scale(type="quantile", range=list(SEQUENTIAL_MARKED)),
+            title=measure.title,
+            legend=alt.Legend(format=_AXIS_FORMAT[measure.unit]),
+        ),
+        tooltip=[
+            alt.Tooltip("latitude:Q", title="Latitude", format=".3f"),
+            alt.Tooltip("longitude:Q", title="Longitude", format=".3f"),
+            tooltip_of(measure=measure),
+        ],
+    )
+    return styled(
+        chart=chart.properties(
+            title=alt.Title(titled.title, subtitle=titled.subtitle),
+            height=MAP_HEIGHT,
+            width="container",
+        )
+    )
 
 
 def category_bars(
@@ -375,7 +462,7 @@ def category_bars(
     series: Sequence[str],
     measure: Measure,
     titled: Titled,
-) -> alt.TopLevelMixin:
+) -> alt.Chart | alt.LayerChart:
     """Draw a bar across for each category, in frame's order, stacked by series.
 
     frame has category, series and the measure's column; category names what
@@ -714,7 +801,9 @@ def _place_in(*, field: str, names: Sequence[str]) -> str:
     return f"indexof({json.dumps(list(names))}, datum.{field})"
 
 
-def _framed(*, chart: alt.Chart | alt.LayerChart, titled: Titled) -> alt.TopLevelMixin:
+def _framed(
+    *, chart: alt.Chart | alt.LayerChart, titled: Titled
+) -> alt.Chart | alt.LayerChart:
     return styled(
         chart=chart.properties(
             title=alt.Title(titled.title, subtitle=titled.subtitle),
@@ -724,7 +813,9 @@ def _framed(*, chart: alt.Chart | alt.LayerChart, titled: Titled) -> alt.TopLeve
     )
 
 
-def _rowed(*, chart: alt.Chart | alt.LayerChart, titled: Titled) -> alt.TopLevelMixin:
+def _rowed(
+    *, chart: alt.Chart | alt.LayerChart, titled: Titled
+) -> alt.Chart | alt.LayerChart:
     # As _framed, a row a bar tall
     return styled(
         chart=chart.properties(
