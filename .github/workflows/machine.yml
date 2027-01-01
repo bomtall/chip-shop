@@ -1,0 +1,66 @@
+name: Machine
+
+# A workflow of its own, so it never holds up the Check job, and runs only
+# when what it tests changes, and weekly for drift in what it downloads
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "machine-test/**"
+      - "machine-setup/**"
+      - "src/fryer/cli/machine_test.py"
+      # The command's entry point and what uv runs it with
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/machine.yml"
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "machine-test/**"
+      - "machine-setup/**"
+      - "src/fryer/cli/machine_test.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/machine.yml"
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_LOCKED: "1"
+
+jobs:
+  machine:
+    name: Machine
+    runs-on: ubuntu-latest
+    # Past the command's own timeouts, for a runner that hangs outside them
+    timeout-minutes: 75
+    steps:
+      # Pinned by commit as in main.yml; the comment is the release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          checksum: "1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154"
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          cache-suffix: python-3.14
+
+      - name: Enable KVM
+        # GitHub's documented udev rule, so the runner's user may open /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Machine test
+        # The command a developer runs; fryer alone, as it needs no test tool
+        run: uv run --no-dev fryer-machine test
