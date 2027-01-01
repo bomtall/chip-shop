@@ -217,7 +217,7 @@ def layout_of(*, source: Source) -> SheetLayout:
         title=_title_of(source=source),
         header=cell,
         first_row=_first_row(source=source, header=cell),
-        footer=_text_of(
+        footer=text_of(
             source=source,
             name=FOOTER,
             says="how the line right below the table's rows starts",
@@ -228,7 +228,7 @@ def layout_of(*, source: Source) -> SheetLayout:
 def _title_of(*, source: Source) -> str | None:
     # Its start is what refuses a sheet given another table, so a title that
     # starts with a gap, which any title fits, is refused
-    title = _text_of(source=source, name=TITLE, says="how the sheet's title reads")
+    title = text_of(source=source, name=TITLE, says="how the sheet's title reads")
     if title is not None and not title.partition(GAP)[0].strip():
         msg = (
             f"params.{TITLE} starts with how the sheet's title starts, before any"
@@ -239,7 +239,7 @@ def _title_of(*, source: Source) -> str | None:
     return title
 
 
-def _text_of(*, source: Source, name: str, says: str) -> str | None:
+def text_of(*, source: Source, name: str, says: str) -> str | None:
     # None when not given, so a source that does not give it reads its table as
     # every one did before
     text = source.params.get(name)
@@ -310,7 +310,7 @@ def _flag_of(*, source: Source, name: str, says: str) -> bool:
 def period_unit_of(*, source: Source) -> str | None:
     # None when not given, so what stands in round brackets after a period is
     # left out whatever it is, as a footnote, 2020(3), is
-    unit = _text_of(
+    unit = text_of(
         source=source,
         name=PERIOD_UNIT,
         says="the unit the table's figures are in, as each period's header cell"
@@ -329,7 +329,7 @@ def period_unit_of(*, source: Source) -> str | None:
 
 def period_cells_of(*, source: Source) -> str | None:
     # None when not given, so every cell is read as it is written, as before
-    return _text_of(
+    return text_of(
         source=source,
         name=PERIOD_CELLS,
         says="the name of the column the table declares",
@@ -369,24 +369,15 @@ def _count_of(*, source: Source, name: str, says: str) -> int | None:
 
 def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
     # None when not given, so every header cell but the id columns is a
-    # period, as before. Each start as one line, as a header cell is read, so
-    # a start is declared as the cell reads
-    text = _text_of(
+    # period, as before
+    starts = parted_of(
         source=source,
         name=AFTER_PERIODS,
-        says="how each column after the periods starts, the starts parted by"
-        f" {PARTED_BY}",
+        says="how each column after the periods starts, the starts",
+        empty="which every header cell starts with",
     )
-    if text is None:
+    if starts is None:
         return None
-    starts = tuple(" ".join(start.split()) for start in text.split(PARTED_BY))
-    if not all(starts):
-        msg = (
-            f"params.{AFTER_PERIODS} is how each column after the periods starts,"
-            f" the starts parted by {PARTED_BY}, and none of them empty,"
-            f" which every header cell starts with: {text}"
-        )
-        raise LayoutError(msg)
     if not period_columns_of(source=source):
         msg = (
             f"params.{AFTER_PERIODS} says where the periods of a table of period"
@@ -400,7 +391,7 @@ def month_periods_of(*, source: Source) -> MonthPeriods | None:
     # None when not given, so every period is of the table's own kind, as
     # before. Read as one line, as a header cell is, so it is declared as the
     # cell reads
-    text = _text_of(
+    text = text_of(
         source=source,
         name=MONTH_PERIODS,
         says="how the header cell of a period of the second kind reads, as Year"
@@ -408,7 +399,7 @@ def month_periods_of(*, source: Source) -> MonthPeriods | None:
     )
     if text is None:
         return None
-    pattern = " ".join(text.split())
+    pattern = one_line(text=text)
     before = pattern.removesuffix(YEAR_CODE)
     found = [
         MonthPeriods(words=before.removesuffix(code), month=month)
@@ -438,13 +429,13 @@ def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
     # None when neither is given, so every row is read, as before. Each label
     # less the spaces at its ends, as a text cell is read, so the spaces
     # beside a semicolon are no part of it
-    column = _text_of(
+    column = text_of(
         source=source,
         name=ROWS_ELSEWHERE_BY,
         says="the name of the column the table declares whose label tells the"
         " rows another declaration reads",
     )
-    text = _text_of(
+    text = text_of(
         source=source,
         name=ROWS_ELSEWHERE,
         says=f"the labels of the rows another declaration reads, parted by {PARTED_BY}",
@@ -472,6 +463,32 @@ def parted(*, texts: Sequence[str]) -> str:
     # Several texts of a param, as a message names them, each parted from the
     # next as the param parts them
     return f"{PARTED_BY} ".join(texts)
+
+
+def parted_of(
+    *, source: Source, name: str, says: str, empty: str
+) -> tuple[str, ...] | None:
+    # A param of texts parted by semicolons, None when not given. Each part
+    # as one line, as a header cell is read, so a part is declared as the
+    # cell reads; says names the parts, and empty why none may be empty
+    text = text_of(source=source, name=name, says=f"{says} parted by {PARTED_BY}")
+    if text is None:
+        return None
+    parts = tuple(one_line(text=part) for part in text.split(PARTED_BY))
+    if not all(parts):
+        msg = (
+            f"params.{name} is {says} parted by {PARTED_BY}, and none of"
+            f" them empty, {empty}: {text}"
+        )
+        raise LayoutError(msg)
+    return parts
+
+
+def one_line(*, text: str) -> str:
+    # A header cell, or what a param says one reads, its runs of whitespace,
+    # line breaks among them, one space, so a header written over lines, or
+    # with spaces doubled, is declared as it reads
+    return " ".join(text.split())
 
 
 def cell_at(*, reference: str) -> Cell:

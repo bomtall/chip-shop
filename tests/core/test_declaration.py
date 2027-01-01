@@ -940,6 +940,109 @@ def test_a_source_of_publications_it_cannot_tell_apart_is_refused(
     assert expected in _problems(path=path)
 
 
+# A source of publications whose file holds its table in sections, read by the
+# names each section's header gives, and the columns each row's section and
+# period are read into
+TERMS = 'terms = "https://data.example.org/terms"\n'
+IN_SECTIONS = 'params = { sections = "Trusts; Others", section_total = "TOTAL" }\n'
+SECTION_AND_PERIOD = """
+[table.columns.kind]
+dtype = "str"
+source_name = "section"
+
+[table.columns.month]
+dtype = "date"
+source_name = "period"
+time_format = "%B %Y"
+"""
+
+
+def _sectioned(*, params: str, fetch: str, header_row: bool) -> str:
+    dated = _pages(replace=("pages?parent=7", DATED))
+    text = dated.replace('fetch = "http_file"', f'fetch = "{fetch}"', 1)
+    text = text.replace(TERMS, TERMS + params, 1)
+    if header_row:
+        text = text.replace(
+            'primary_key = ["id"]', 'primary_key = ["id"]\nheader_row = true'
+        )
+    return text + REVISED_ON + SECTION_AND_PERIOD
+
+
+def test_a_source_of_publications_loads_with_its_file_in_sections(
+    tmp_path: Path,
+) -> None:
+    text = _sectioned(params=IN_SECTIONS, fetch="http_publications", header_row=True)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params["sections"] == "Trusts; Others"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _sectioned(params=IN_SECTIONS, fetch="http_file", header_row=True),
+            (
+                "source.params: params.sections is read by the config-driven build"
+                " of http_publications alone"
+            ),
+        ),
+        (
+            _sectioned(
+                params='params = { sections = "Trusts" }\n',
+                fetch="http_publications",
+                header_row=True,
+            ),
+            "source.params: params.section_total is the first field of the row",
+        ),
+        (
+            _sectioned(params=IN_SECTIONS, fetch="http_publications", header_row=False),
+            (
+                "table: params.sections reads each section by the names its header"
+                " gives, so header_row is true"
+            ),
+        ),
+        (
+            _sectioned(
+                params=IN_SECTIONS, fetch="http_publications", header_row=True
+            ).replace('source_name = "period"', 'source_name = "Month"'),
+            (
+                "table: params.sections reads each row's section and period into"
+                " section, period, so the table declares a column read from each by"
+                " its name alone, as period is not"
+            ),
+        ),
+        (
+            _sectioned(
+                params=IN_SECTIONS.replace(" }", ', percentages = "id; share" }'),
+                fetch="http_publications",
+                header_row=True,
+            ),
+            (
+                "source.params: params.percentages names id, share, which the table"
+                " does not declare an f64"
+            ),
+        ),
+    ],
+    ids=[
+        "another pattern",
+        "no total",
+        "no header row",
+        "no column of the period",
+        "percentages not declared so",
+    ],
+)
+def test_a_file_in_sections_that_would_not_be_read_as_it_says_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     "name",
     [

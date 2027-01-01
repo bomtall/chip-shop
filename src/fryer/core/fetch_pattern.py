@@ -3,6 +3,12 @@ from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.publications import KEY_REVISED_ON
+from fryer.core.sections import (
+    PERCENTAGES,
+    SECTION_COLUMNS,
+    SECTIONS,
+    sections_of,
+)
 from fryer.core.sheet_layout import (
     ADDED,
     FIGURE_COMMAS,
@@ -45,6 +51,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fryer.core.declaration import Declaration, Source, Table
+    from fryer.core.sections import Sections
 
 # Kept out of fryer.core.declaration, which every build reaches, so a new
 # pattern changes the code hash of no build, and checked as a declaration loads
@@ -142,8 +149,11 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source = declaration.source
-    # A source of publications that could not tell them apart is refused first
-    problems = _publication_problems(declaration=declaration)
+    # A source of publications that could not tell them apart is refused first,
+    # then one whose file in sections would not be read as it says
+    problems = _publication_problems(declaration=declaration) or _sections_problems(
+        declaration=declaration
+    )
     if source is None or problems:
         return problems
     return _unread_problems(declaration=declaration, source=source) or _fitted_problems(
@@ -230,6 +240,63 @@ def _publication_problems(*, declaration: Declaration) -> list[str]:
             f"table: {pattern} keys each of a period's files apart, so the table"
             f" declares a column read from {KEY_REVISED_ON}, the day a revision was"
             " published, to tell their rows apart"
+        )
+        return [msg]
+    return []
+
+
+def _sections_problems(*, declaration: Declaration) -> list[str]:
+    # A file in sections is read by the config-driven build of publications
+    # alone, so params of sections that no build reads are refused, not left
+    # unread
+    source, table = declaration.source, declaration.table
+    if source is None:
+        return []
+    try:
+        sections = sections_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
+    if sections is None:
+        return []
+    pattern = FetchPattern.HTTP_PUBLICATIONS
+    if source.fetch != pattern or table is None or declaration.build is not None:
+        msg = (
+            f"source.params: params.{SECTIONS} is read by the config-driven build"
+            f" of {pattern} alone, so a source of no table, of one with a build of"
+            " its own, or of another pattern, gives none"
+        )
+        return [msg]
+    return _sectioned_table_problems(sections=sections, table=table)
+
+
+def _sectioned_table_problems(*, sections: Sections, table: Table) -> list[str]:
+    # Each section is read by the names its header gives, into the columns the
+    # table declares, the section's label and each group's period among them
+    if not table.header_row or table.quotes_empty_fields:
+        msg = (
+            f"table: params.{SECTIONS} reads each section by the names its header"
+            " gives, so header_row is true, and quotes_empty_fields, which says"
+            " how a file of rows quotes its fields, false"
+        )
+        return [msg]
+    read = table.read_names().values()
+    missing = [name for name in SECTION_COLUMNS if (name,) not in read]
+    if missing:
+        msg = (
+            f"table: params.{SECTIONS} reads each row's section and period into"
+            f" {', '.join(SECTION_COLUMNS)}, so the table declares a column read"
+            f" from each by its name alone, as {', '.join(missing)} is not"
+        )
+        return [msg]
+    unread = [
+        name
+        for name in sections.percentages
+        if name not in table.columns or table.columns[name].dtype != DType.F64
+    ]
+    if unread:
+        msg = (
+            f"source.params: params.{PERCENTAGES} names {', '.join(unread)}, which"
+            " the table does not declare an f64, as a percentage is read"
         )
         return [msg]
     return []

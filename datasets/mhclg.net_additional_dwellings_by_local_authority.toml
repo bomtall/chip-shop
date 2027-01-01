@@ -36,8 +36,9 @@ keyless_subtotals = 4
 # replaces it with one a year longer: the probe finds the new workbook by its
 # url, and the key is fetched and built again whole. The components of the
 # net supply, live table 120, are mhclg.net_housing_supply_by_component; the
-# sheet LT122_b, the same figures by combined authority, and the page's other
-# tables are not read
+# sheet LT122_b, the same figures by combined authority, each district's as
+# here, is mhclg.net_additional_dwellings_by_combined_authority; the page's
+# other tables are not read
 [keys]
 kind = "static"
 values = ["all"]

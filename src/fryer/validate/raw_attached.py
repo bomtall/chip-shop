@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.publications import file_fields
+from fryer.core.sections import sections_of
 from fryer.core.sheet_layout import layout_of
 from fryer.core.written_header import written_header
 from fryer.core.zip_members import members_of, positional_names
@@ -75,15 +76,18 @@ def _file(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidato
 def _publication(
     *, source: Source, key: Key, table: Table | None
 ) -> tuple[RawValidator, ...]:
-    del source
     if table is None:
         return ()
     # Read as http_file's is, a field for each declared column the key's file
-    # has, but for those the build adds from its key
-    return (
-        RawNotHtml(),
-        RawFieldCount(fields=len(file_fields(table=table, key=key))),
+    # has, but for those the build adds from its key; or in sections, a group
+    # of columns a period, as many as the file has, so the width of its first
+    # row is every row's
+    fields = (
+        len(file_fields(table=table, key=key))
+        if sections_of(source=source) is None
+        else None
     )
+    return (RawNotHtml(), RawFieldCount(fields=fields))
 
 
 def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:

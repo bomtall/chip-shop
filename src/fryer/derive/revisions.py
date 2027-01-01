@@ -15,6 +15,16 @@ def vte_risk_assessment_latest(*, vte_risk_assessment: pl.LazyFrame) -> pl.LazyF
     )
 
 
+def vte_risk_assessment_before_2020_latest(
+    *, vte_risk_assessment_before_2020: pl.LazyFrame
+) -> pl.LazyFrame:
+    # The same of the quarters NHS England published before the collection
+    # stopped in 2020, laid out otherwise
+    return published_last(
+        frame=vte_risk_assessment_before_2020, period=QUARTER, revised_on=REVISED_ON
+    )
+
+
 def published_last(
     *, frame: pl.LazyFrame, period: str, revised_on: str
 ) -> pl.LazyFrame:

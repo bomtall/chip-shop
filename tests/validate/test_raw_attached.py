@@ -248,6 +248,18 @@ def test_a_publication_is_judged_by_the_fields_of_its_file_not_its_key(
     ) == (*EVERY, RawNotHtml(), RawFieldCount(fields=11))
 
 
+@pytest.mark.parametrize("key", ["2019-Q4", "2019-Q1-revised-2021-05-07"])
+def test_a_publication_in_sections_is_judged_by_the_width_of_its_first_row(
+    key: str,
+) -> None:
+    # A group of columns a period, as many as the file has, so no count of the
+    # declared columns says how wide its rows are
+    assert raw_validators(
+        declaration=declaration(asset="nhs_england.vte_risk_assessment_before_2020"),
+        key=key,
+    ) == (*EVERY, RawNotHtml(), RawFieldCount(fields=None))
+
+
 def test_a_publication_no_table_is_read_from_is_judged_by_size_alone() -> None:
     source = {**FETCH, "fetch": "http_publications"}
     declared = Declaration.model_validate({**SOURCE, "source": source})
