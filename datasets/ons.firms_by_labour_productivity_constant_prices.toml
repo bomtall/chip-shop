@@ -1,0 +1,67 @@
+name = "ons.firms_by_labour_productivity_constant_prices"
+description = "The number of firms of the UK's non-financial businesses each year since 1997 by the approximate gross value added a job of their firm, at 2024's constant prices, in bands of £5,000, weighted by firm, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 15; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for the years it covers, as
+# 1997to2024, holding one file named for them too, as
+# abslabourproductivitydatapack19972024.xlsx, where the release before held
+# abslabourproductivitydatapack19972023.xlsx, so the file is found by how its
+# name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/firmlevellabourproductivityestimatesfromtheannualbusinesssurveyabssummarystatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/firmlevellabourproductivityestimatesfromtheannualbusinesssurveyabssummarystatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "abslabourproductivitydatapack"
+filename_suffix = ".xlsx"
+# Its table 15, headed in row 4 below its title, its line on the notes and a
+# link back to the contents, a row a band and a column a year, with a row of
+# units right below the header, each read as part of its column's name, as one
+# line, so each year's is read after it, as 2024 (number), and left out of the
+# year as a unit in its header cell is. Its sheet is named by its number, as
+# are the tables of employees and of firms at current and at constant prices,
+# headed alike, so it is known by its title too, to constant price, as the
+# years after it move on each release
+sheet = "Table 15"
+header = "A4"
+units_row = true
+title = "Table 15: Number of firms by labour productivity, whole sample, firm weighted, constant price"
+period_columns = true
+# The unit each year's units cell gives, left out of the year, so a release
+# that gives a year in another, as thousands, fails the build rather than be
+# read in numbers
+period_unit = "number"
+
+# One key, all, as the file holds the whole series, from 1997, and each release
+# replaces it with one a year longer, as a new edition: the probe finds the new
+# file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["agva_per_job_band", "period"]
+
+# The band of approximate gross value added a job, in pounds, as written: below
+# -20,000, then each £5,000 from -20,000 to 150,000, as -20,000 < -15,000, then
+# 150,000 and over
+[table.columns.agva_per_job_band]
+dtype = "str"
+source_name = "aGVA per job (aGVA bands £)"
+map = { "< -20,000" = "< -20,000", "-20,000 < -15,000" = "-20,000 < -15,000", "-15,000 < -10,000" = "-15,000 < -10,000", "-10,000 < -5,000" = "-10,000 < -5,000", "-5,000 < 0" = "-5,000 < 0", "0 < 5,000" = "0 < 5,000", "5,000 < 10,000" = "5,000 < 10,000", "10,000 < 15,000" = "10,000 < 15,000", "15,000 < 20,000" = "15,000 < 20,000", "20,000 < 25,000" = "20,000 < 25,000", "25,000 < 30,000" = "25,000 < 30,000", "30,000 < 35,000" = "30,000 < 35,000", "35,000 < 40,000" = "35,000 < 40,000", "40,000 < 45,000" = "40,000 < 45,000", "45,000 < 50,000" = "45,000 < 50,000", "50,000 < 55,000" = "50,000 < 55,000", "55,000 < 60,000" = "55,000 < 60,000", "60,000 < 65,000" = "60,000 < 65,000", "65,000 < 70,000" = "65,000 < 70,000", "70,000 < 75,000" = "70,000 < 75,000", "75,000 < 80,000" = "75,000 < 80,000", "80,000 < 85,000" = "80,000 < 85,000", "85,000 < 90,000" = "85,000 < 90,000", "90,000 < 95,000" = "90,000 < 95,000", "95,000 < 100,000" = "95,000 < 100,000", "100,000 < 105,000" = "100,000 < 105,000", "105,000 < 110,000" = "105,000 < 110,000", "110,000 < 115,000" = "110,000 < 115,000", "115,000 < 120,000" = "115,000 < 120,000", "120,000 < 125,000" = "120,000 < 125,000", "125,000 < 130,000" = "125,000 < 130,000", "130,000 < 135,000" = "130,000 < 135,000", "135,000 < 140,000" = "135,000 < 140,000", "140,000 < 145,000" = "140,000 < 145,000", "145,000 < 150,000" = "145,000 < 150,000", ">= 150,000" = ">= 150,000" }
+
+# The calendar year the survey's figures are of
+[table.columns.period]
+dtype = "i64"
+
+# The firms in the band, whole. The largest has run up to 183,500, so a file in
+# thousands is caught
+[table.columns.value]
+dtype = "i64"
+bounds = { maximum = [20_000, 1_000_000] }

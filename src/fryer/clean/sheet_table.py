@@ -21,17 +21,21 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
 
     The header starts at the cell the layout gives and runs right to the
     first blank cell; each of its cells names a column, its spaces and line
-    breaks each made one space. The rows run down from the layout's first
-    row to the first row blank across the table, or to the sheet's last row,
-    so notes or another table may follow below a blank row, or beside a
-    blank column. The first row is right below the header, unless the table's
-    totals and a blank row part its rows from it; then each row passed over
-    but the last must hold something, as a total does, and the last be
-    blank, so a release that adds or drops a row above the rows fails rather
-    than read a total as a row or pass a row over. Read by the names in its
-    header, so a sheet renamed, or a table moved or headed otherwise, fails
-    the build rather than being read as another. A cell that holds an error,
-    as #N/A, fails it too.
+    breaks each made one space. Where the layout gives a row of units, each
+    column is named by its header cell and the cell below it, on a line of
+    its own, as Entry rate and (%) name Entry rate (%), or by its header cell
+    alone where the cell below is blank, so a release that gives a column in
+    another unit names it otherwise. The rows run down from the layout's
+    first row to the first row blank across the table, or to the sheet's last
+    row, so notes or another table may follow below a blank row, or beside a
+    blank column. The first row is right below the header, and its units,
+    unless the table's totals and a blank row part its rows from it; then
+    each row passed over but the last must hold something, as a total does,
+    and the last be blank, so a release that adds or drops a row above the
+    rows fails rather than read a total as a row or pass a row over. Read by
+    the names in its header, so a sheet renamed, or a table moved or headed
+    otherwise, fails the build rather than being read as another. A cell that
+    holds an error, as #N/A, fails it too.
 
     Where the layout gives a title, the sheet's must read so: start with the
     text before its first gap, then hold the text after each gap in order,
@@ -96,10 +100,10 @@ def _refuse_unread(*, data: bytes, sheet: str) -> None:
 
 def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
     header, first = layout.header, layout.first_row
-    names = _names(cells=cells, header=header)
+    names = _names(cells=cells, layout=layout)
     numbers = range(header.column, header.column + len(names))
     columns = [cells.column(number=number) for number in numbers]
-    _refuse_moved(columns=columns, header=header, first_row=first)
+    _refuse_moved(columns=columns, layout=layout)
     # The first row blank across the table ends it, as does the sheet's end,
     # or a footer
     end = next(
@@ -133,12 +137,13 @@ def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
 
 
 def _refuse_moved(
-    *, columns: Sequence[tuple[str | None, ...]], header: Cell, first_row: int
+    *, columns: Sequence[tuple[str | None, ...]], layout: SheetLayout
 ) -> None:
-    # Where a source passes rows over, those between the header and the first
-    # row are the table's totals, then the blank row that parts them from its
-    # rows
-    passed = range(header.row + 1, first_row)
+    # Where a source passes rows over, those between the header, and its
+    # units, and the first row are the table's totals, then the blank row that
+    # parts them from its rows
+    header, first_row = layout.header, layout.first_row
+    passed = range(layout.header_end() + 1, first_row)
     if not passed:
         return
     *totals, parting = passed
@@ -181,11 +186,15 @@ def _blank(*, columns: Sequence[tuple[str | None, ...]], row: int) -> bool:
     return all(row > len(column) or column[row - 1] is None for column in columns)
 
 
-def _names(*, cells: SheetCells, header: Cell) -> list[str]:
+def _names(*, cells: SheetCells, layout: SheetLayout) -> list[str]:
+    header = layout.header
     names: list[str] = []
     column = header.column
     while (text := cells.text(cell=Cell(row=header.row, column=column))) is not None:
-        names.append(one_line(text=text))
+        # Its unit, where the header takes a row of them too, as its last
+        below = Cell(row=layout.header_end(), column=column)
+        unit = cells.text(cell=below) if layout.units_row else None
+        names.append(one_line(text=text if unit is None else f"{text}\n{unit}"))
         column += 1
     if not names:
         msg = f"the table's header starts at {header.reference()}, which is blank"

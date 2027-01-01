@@ -48,6 +48,7 @@ from tests.core.declarations import (
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
+    UNITS_ROW_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
+UNITS_ROW = Declaration.model_validate(tomllib.loads(UNITS_ROW_SPREADSHEET))
 # The homes' years, each headed with their unit, with no space before it, or
 # none, as a release may head them
 UNIT_YEARS = tuple(
@@ -465,6 +467,47 @@ def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
 
     assert (
         f"the table's header has a period {other} in thousand {HOMES_UNIT}, where the"
+        f" source says its figures are in {HOMES_UNIT}"
+    ) in str(raised.value)
+
+
+def _over_units(*, last: str) -> tuple[Column, ...]:
+    # The homes with a row of units below their header, as the ONS writes
+    # one: each id column's, and each year's, in round brackets, the last
+    # year's in the unit given
+    years = (*(f"({HOMES_UNIT})" for _ in YEARS[:-1]), f"({last})")
+    units = ("(code)", "(name)", *years, "(text)")
+    return tuple(
+        Column(header=column.header, cells=(unit, *column.cells))
+        for column, unit in zip((CODES, NAMES, *YEARS, NOTES), units, strict=True)
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_table_of_periods_over_a_row_of_units_is_built_in_its_unit(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each id column by its header and its unit, and each year's unit read
+    # after it, as if its header cell gave it, so checked as the source says
+    data = homes(form=form, columns=_over_units(last=HOMES_UNIT))
+
+    built = _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
+
+    assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_over_another_unit_than_its_source_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    other = f"thousand {HOMES_UNIT}"
+    data = homes(form=form, columns=_over_units(last=other))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
+
+    assert (
+        f"the table's header has a period 2017 ({other}) in {other}, where the"
         f" source says its figures are in {HOMES_UNIT}"
     ) in str(raised.value)
 

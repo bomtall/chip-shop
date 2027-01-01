@@ -42,7 +42,12 @@ def _below(*, header: str) -> SheetLayout:
     # The table's rows right below its header, as a source names no first row
     cell = cell_at(reference=header)
     return SheetLayout(
-        sheet=SHEET, title=None, header=cell, first_row=cell.row + 1, footer=None
+        sheet=SHEET,
+        title=None,
+        header=cell,
+        units_row=False,
+        first_row=cell.row + 1,
+        footer=None,
     )
 
 
@@ -79,6 +84,7 @@ def _parted(
         sheet=SHEET,
         title=None,
         header=cell_at(reference=HEADER),
+        units_row=False,
         first_row=FIRST_ROW,
         footer=None,
     )
@@ -235,7 +241,12 @@ def _laid_out(
     path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
     cell = cell_at(reference=HEADER)
     layout = SheetLayout(
-        sheet=SHEET, title=title, header=cell, first_row=cell.row + 1, footer=footer
+        sheet=SHEET,
+        title=title,
+        header=cell,
+        units_row=False,
+        first_row=cell.row + 1,
+        footer=footer,
     )
     return read_sheet_table(path=path, layout=layout)
 
@@ -381,6 +392,76 @@ def test_a_row_of_values_whose_first_cell_starts_as_the_footer_is_a_row(
         "Source: synthetic gallery",
         "Fixtureland Museum",
     ]
+
+
+# A row of units under the header, as the ONS writes one, a unit a column but
+# the share's, whose cell is left blank, and the table as the reader gives it
+UNITS: dict[str, Value] = {"A5": "(name)", "B5": "(month)", "C5": "(number)"}
+UNITS_TABLE = {
+    "Site (name)": TABLE["Site"],
+    "Month (month)": TABLE["Month"],
+    "Visits [note 1] (number)": TABLE["Visits [note 1]"],
+    "Share of total": TABLE["Share of total"],
+}
+
+
+def _units(
+    *, tmp_path: Path, form: WorkbookFormat, cells: dict[str, Value], first_row: int
+) -> pl.LazyFrame:
+    # Headed in row 4 over its units in row 5
+    path = tmp_path / f"book.{form}"
+    path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
+    layout = SheetLayout(
+        sheet=SHEET,
+        title=None,
+        header=cell_at(reference=HEADER),
+        units_row=True,
+        first_row=first_row,
+        footer=None,
+    )
+    return read_sheet_table(path=path, layout=layout)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_column_is_named_by_its_header_and_the_unit_below_it(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each as one line, the unit as if on a line of its own, and the rows read
+    # from below the units, a column whose unit is blank named by its header
+    cells = {**ABOVE, **HEADING, **UNITS, **_down(cells=ROWS, rows=1)}
+
+    read = _units(tmp_path=tmp_path, form=form, cells=cells, first_row=6)
+
+    assert read.collect().to_dict(as_series=False) == UNITS_TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_rows_below_units_totals_and_a_blank_row_are_read_from_the_first_row(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The totals and the blank row counted from below the units
+    totals = _down(cells=TOTALS, rows=1)
+    cells = {**ABOVE, **HEADING, **UNITS, **totals, **_down(cells=ROWS, rows=3)}
+
+    read = _units(tmp_path=tmp_path, form=form, cells=cells, first_row=FIRST_ROW + 1)
+
+    assert read.collect().to_dict(as_series=False) == UNITS_TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_row_of_units_dropped_above_the_totals_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The totals read as units, and the blank row where a total is
+    cells = {**ABOVE, **HEADING, **TOTALS, **_down(cells=ROWS, rows=3)}
+
+    with pytest.raises(CleanError) as raised:
+        _units(tmp_path=tmp_path, form=form, cells=cells, first_row=FIRST_ROW + 1)
+
+    assert (
+        "row 6 is blank, where a row of the totals of the table headed at A4 is,"
+        " above its rows from row 8"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)

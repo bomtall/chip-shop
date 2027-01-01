@@ -1,0 +1,217 @@
+name = "ons.firm_labour_productivity_by_eu_ownership"
+description = "Approximate gross value added a job of the UK's non-financial businesses each year since 1997, by whether the firm is owned in the UK, in the EU or elsewhere abroad, in pounds: its 10th, 25th, 50th, 75th and 90th percentiles, mean and standard deviation, at current and at 2024's constant prices, each weighted by employment and by firm, with the employees and firms the figures are of, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 3; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for the years it covers, as
+# 1997to2024, holding one file named for them too, as
+# abslabourproductivitydatapack19972024.xlsx, where the release before held
+# abslabourproductivitydatapack19972023.xlsx, so the file is found by how its
+# name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/firmlevellabourproductivityestimatesfromtheannualbusinesssurveyabssummarystatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/firmlevellabourproductivityestimatesfromtheannualbusinesssurveyabssummarystatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "abslabourproductivitydatapack"
+filename_suffix = ".xlsx"
+# Its table 3, headed in row 4 below its title, its line on the notes and a
+# link back to the contents, a row for each year and ownership and a column a
+# measure, with a row of units right below the header, each read as part of its
+# column's name, as one line, so a column given in another unit is no column
+# declared and fails the build
+sheet = "Table 3"
+header = "A4"
+units_row = true
+
+# One key, all, as the file holds the whole series, from 1997, and each release
+# replaces it with one a year longer, as a new edition: the probe finds the new
+# file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["ownership", "year"]
+
+# The calendar year the survey's figures are of
+[table.columns.year]
+dtype = "i64"
+source_name = "Year (year)"
+
+# Whether the firm is owned in the UK, in the EU or elsewhere abroad, as
+# written
+[table.columns.ownership]
+dtype = "str"
+source_name = "Ownership (type)"
+map = { "Domestic" = "Domestic", "EU Owned" = "EU Owned", "Non-EU Owned" = "Non-EU Owned" }
+
+# The employees and the firms the figures are of, each rounded to the nearest
+# 10, as note 2 says; [x] where the ONS has no figure, as its note 5 says, and
+# [c] where it suppresses one, so no business can be told, as its note 6 says,
+# each null. The employees have run up to about 20.4 million, in the UK's own
+# firms, so a file in thousands is caught
+[table.columns.employees]
+dtype = "i64"
+source_name = "Number of Employees (number)"
+nulls = ["[x]", "[c]"]
+bounds = { maximum = [5_000_000, 100_000_000] }
+
+[table.columns.firms]
+dtype = "i64"
+source_name = "Number of Firms (number)"
+nulls = ["[x]", "[c]"]
+
+# Approximate gross value added a job, in pounds, rounded to the nearest 500,
+# as note 2 says: its 10th, 25th, 50th, 75th and 90th percentiles, its mean and
+# its standard deviation, at current prices (CP) and at 2024's constant prices
+# (KP), each weighted by employment (EW) or by firm (FW), as the notes name
+# them, the lowest and highest one per cent of firms left out, as note 3 says;
+# [x] and [c] null, as above
+[table.columns.p10_cp_ew]
+dtype = "i64"
+source_name = "p10 CP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p25_cp_ew]
+dtype = "i64"
+source_name = "p25 CP EW (£)"
+nulls = ["[x]", "[c]"]
+
+# The median at current prices weighted by employment has run up to £58,000, so
+# a file in thousands is caught
+[table.columns.p50_cp_ew]
+dtype = "i64"
+source_name = "p50 CP EW (£)"
+nulls = ["[x]", "[c]"]
+bounds = { maximum = [10_000, 500_000] }
+
+[table.columns.p75_cp_ew]
+dtype = "i64"
+source_name = "p75 CP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p90_cp_ew]
+dtype = "i64"
+source_name = "p90 CP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.mean_cp_ew]
+dtype = "i64"
+source_name = "mean CP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.sd_cp_ew]
+dtype = "i64"
+source_name = "sd CP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p10_kp_ew]
+dtype = "i64"
+source_name = "p10 KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p25_kp_ew]
+dtype = "i64"
+source_name = "p25 KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p50_kp_ew]
+dtype = "i64"
+source_name = "p50 KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p75_kp_ew]
+dtype = "i64"
+source_name = "p75 KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p90_kp_ew]
+dtype = "i64"
+source_name = "p90 KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.mean_kp_ew]
+dtype = "i64"
+source_name = "mean KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.sd_kp_ew]
+dtype = "i64"
+source_name = "sd KP EW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p10_cp_fw]
+dtype = "i64"
+source_name = "p10 CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p25_cp_fw]
+dtype = "i64"
+source_name = "p25 CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p50_cp_fw]
+dtype = "i64"
+source_name = "p50 CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p75_cp_fw]
+dtype = "i64"
+source_name = "p75 CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p90_cp_fw]
+dtype = "i64"
+source_name = "p90 CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.mean_cp_fw]
+dtype = "i64"
+source_name = "mean CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.sd_cp_fw]
+dtype = "i64"
+source_name = "sd CP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p10_kp_fw]
+dtype = "i64"
+source_name = "p10 KP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p25_kp_fw]
+dtype = "i64"
+source_name = "p25 KP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p50_kp_fw]
+dtype = "i64"
+source_name = "p50 KP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p75_kp_fw]
+dtype = "i64"
+source_name = "p75 KP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.p90_kp_fw]
+dtype = "i64"
+source_name = "p90 KP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.mean_kp_fw]
+dtype = "i64"
+source_name = "mean KP FW (£)"
+nulls = ["[x]", "[c]"]
+
+[table.columns.sd_kp_fw]
+dtype = "i64"
+source_name = "sd KP FW (£)"
+nulls = ["[x]", "[c]"]
