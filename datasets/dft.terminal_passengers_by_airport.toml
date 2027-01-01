@@ -48,7 +48,8 @@ primary_key = ["airport", "period"]
 dtype = "str"
 source_name = "Full Reporting Airport"
 
-# The calendar year, its notes left out, as 2015 [r] [Note 5], revised
+# The calendar year, its notes left out, as 2015 [r] [Note 5], revised, its
+# mark kept in marked_revised
 [table.columns.period]
 dtype = "i64"
 
@@ -64,3 +65,10 @@ dtype = "f64"
 digits = 15
 nulls = ["[n]", "[Note 2]"]
 bounds = { maximum = [100_000, 1_000_000] }
+
+# Whether the year's header cell marks its figures revised since the last
+# release, [r], among its notes, as 2015 [r] [Note 5] does, as the sheet's
+# shorthand says, true for every figure of that year and false for every
+# other; the sheet gives no other mark
+[table.columns.marked_revised]
+dtype = "bool"

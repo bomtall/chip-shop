@@ -33,6 +33,8 @@ from tests.core.declarations import (
     ELSEWHERE_MAP,
     ELSEWHERE_SPREADSHEET,
     FEED_ITEMS,
+    FLAGGED_PERIOD_SPREADSHEET,
+    FLAGGED_SPREADSHEET,
     GOVUK_SPREADSHEET,
     GROUP_COLUMN,
     GROUPED_MAP,
@@ -48,6 +50,7 @@ from tests.core.declarations import (
     MONTHS_SPREADSHEET,
     NEWEST,
     PERIOD_SPREADSHEET,
+    PROVISIONAL_FLAG,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
@@ -1933,7 +1936,13 @@ def test_a_count_of_subtotals_beside_one_of_rows_that_carry_nothing_is_refused(
     [
         pytest.param(WIDE_SPREADSHEET, "period", "period_columns", id="period"),
         pytest.param(WIDE_SPREADSHEET, "value", "period_columns", id="value"),
-        pytest.param(MARKED_SPREADSHEET, "marked_revised", "revision_marks", id="mark"),
+        pytest.param(MARKED_SPREADSHEET, "marked_revised", "period_columns", id="mark"),
+        pytest.param(
+            FLAGGED_SPREADSHEET,
+            "marked_provisional",
+            "period_columns",
+            id="provisional",
+        ),
         pytest.param(MONTHS_SPREADSHEET, "period_month", "month_periods", id="month"),
         pytest.param(MONTHS_SPREADSHEET, "month_named", "month_periods", id="its kind"),
     ],
@@ -2195,8 +2204,120 @@ def test_the_flag_of_a_revisions_mark_tells_no_rows_another_declaration_reads(
 
     assert (
         "source.params: params.rows_elsewhere_by names marked_revised, which"
-        " params.revision_marks adds once the sheet's own rows are read, so it"
+        " params.period_columns adds once the sheet's own rows are read, so it"
         " tells none of them"
+    ) in _problems(path=path)
+
+
+# A table that keeps its periods' marks, revised and provisional, the name it
+# is declared by and the param whose reader reads its periods
+FLAGGED = [
+    pytest.param(
+        FLAGGED_SPREADSHEET, "example.homes", "period_columns", id="period columns"
+    ),
+    pytest.param(
+        FLAGGED_PERIOD_SPREADSHEET, "example.prices", "period_cells", id="period cells"
+    ),
+]
+
+
+@pytest.mark.parametrize(("declared", "name", "reading"), FLAGGED)
+def test_the_column_of_a_periods_mark_tells_no_rows_another_declaration_reads(
+    tmp_path: Path, declared: str, name: str, reading: str
+) -> None:
+    # As the reader of the table's periods adds it once the sheet's own rows
+    # are read, where the table declares it
+    old = 'header = "A'
+    assert old in declared
+    text = declared.replace(
+        old,
+        f'rows_elsewhere_by = "marked_provisional"\nrows_elsewhere = "true"\n{old}',
+        1,
+    )
+    path = write_declaration(directory=tmp_path, name=name, text=text)
+
+    assert (
+        "source.params: params.rows_elsewhere_by names marked_provisional, which"
+        f" params.{reading} adds once the sheet's own rows are read, so it tells"
+        " none of them"
+    ) in _problems(path=path)
+
+
+@pytest.mark.parametrize(("declared", "name", "reading"), FLAGGED)
+def test_a_table_that_keeps_its_periods_marks_loads(
+    tmp_path: Path, declared: str, name: str, reading: str
+) -> None:
+    # Whether or not its source says its figures may carry the revision's mark
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name=name, text=declared)
+    )
+
+    assert declaration.source is not None
+    assert reading in declaration.source.params
+    assert declaration.table is not None
+    assert declaration.table.columns["marked_revised"].dtype == "bool"
+    assert declaration.table.columns["marked_provisional"].dtype == "bool"
+
+
+@pytest.mark.parametrize(("declared", "name", "reading"), FLAGGED)
+@pytest.mark.parametrize(
+    "new",
+    [
+        pytest.param(PROVISIONAL_FLAG.replace('"bool"', '"str"'), id="not a bool"),
+        pytest.param(
+            f'{PROVISIONAL_FLAG}source_name = "Provisional"\n',
+            id="read from a header cell",
+        ),
+        pytest.param(
+            f'{PROVISIONAL_FLAG}also_named = ["Provisional"]\n', id="read from either"
+        ),
+    ],
+)
+def test_the_column_of_a_periods_mark_declared_otherwise_than_added_is_refused(
+    tmp_path: Path, declared: str, name: str, reading: str, new: str
+) -> None:
+    # The reader adds it under its own name, so no header cell is read into it
+    assert PROVISIONAL_FLAG in declared
+    text = declared.replace(PROVISIONAL_FLAG, new, 1)
+    path = write_declaration(directory=tmp_path, name=name, text=text)
+
+    assert (
+        f"table: params.{reading} adds marked_provisional, true for each figure of"
+        " a period whose cell or header gives its mark where the table declares"
+        " it, so the table declares it a bool read by its own name alone"
+    ) in _problems(path=path)
+
+
+def test_a_table_of_period_columns_and_cells_that_keeps_a_periods_mark_is_refused(
+    tmp_path: Path,
+) -> None:
+    # Each figure has two periods, its column's and its row's, either of which
+    # may be marked, which one column could not tell apart
+    old = "period_columns = true\n"
+    text = FLAGGED_SPREADSHEET.replace(old, f'{old}period_cells = "notes"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "table: params.period_columns and params.period_cells give each figure two"
+        " periods, its column's and its row's, either of which may be marked, so"
+        " the table keeps no period's mark, as marked_revised would, until one"
+        " needs it"
+    ) in _problems(path=path)
+
+
+def test_a_column_of_periods_named_as_the_column_of_a_mark_is_refused(
+    tmp_path: Path,
+) -> None:
+    # Its reader adds the column beside the periods it reads
+    old = 'period_cells = "month"'
+    assert old in FLAGGED_PERIOD_SPREADSHEET
+    text = FLAGGED_PERIOD_SPREADSHEET.replace(old, 'period_cells = "marked_revised"', 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert (
+        "source.params: params.period_cells names marked_revised, which"
+        " params.period_cells adds once the sheet's own rows are read, so none of"
+        " its cells would be read as a period"
     ) in _problems(path=path)
 
 

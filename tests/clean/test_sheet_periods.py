@@ -20,6 +20,7 @@ from tests.clean.homes import (
     read_homes,
 )
 from tests.core.declarations import (
+    FLAGGED_SPREADSHEET,
     MARKED_SPREADSHEET,
     MONTHS_SPREADSHEET,
     POUNDS_MILLION,
@@ -41,23 +42,31 @@ MANY_AREAS = 64
 @dataclass(frozen=True, kw_only=True)
 class Headed:
     # A period's header cell, the period it names, and whether it gives the
-    # revision's mark
+    # revision's mark and the provisional one
     header: str
     period: str
-    marked: bool
+    revised: bool
+    provisional: bool
 
 
-# The mark alone, among other notes, after a line break or a unit, or after
-# no space; and notes that are not the mark, in capitals, with a space in it,
-# or another
+# Each mark alone, both, among other notes, after a line break or a unit, or
+# after no space; and notes that are neither mark, in capitals, with a space
+# in it, or another
 HEADED = (
-    Headed(header="2015 [r]", period="2015", marked=True),
-    Headed(header="2016\n[p] [r] [Note 5]", period="2016", marked=True),
-    Headed(header="2017 (£ million)[r]", period="2017", marked=True),
-    Headed(header="2018 [R]", period="2018", marked=False),
-    Headed(header="2019 [r ]", period="2019", marked=False),
-    Headed(header="2020 [p]", period="2020", marked=False),
-    Headed(header="2021", period="2021", marked=False),
+    Headed(header="2015 [r]", period="2015", revised=True, provisional=False),
+    Headed(
+        header="2016\n[p] [r] [Note 5]", period="2016", revised=True, provisional=True
+    ),
+    Headed(
+        header="2017 (£ million)[r]", period="2017", revised=True, provisional=False
+    ),
+    Headed(header="2018 [R]", period="2018", revised=False, provisional=False),
+    Headed(header="2019 [r ]", period="2019", revised=False, provisional=False),
+    Headed(header="2020 [p]", period="2020", revised=False, provisional=True),
+    Headed(header="2021", period="2021", revised=False, provisional=False),
+    Headed(header="2022 [P]", period="2022", revised=False, provisional=False),
+    Headed(header="2023[p][note 4]", period="2023", revised=False, provisional=True),
+    Headed(header="2024 [Note 5]", period="2024", revised=False, provisional=False),
 )
 # Each a column of the homes' periods, one cell a figure, one a marker and one
 # empty
@@ -83,12 +92,10 @@ def _rows(
     table: Table,
     unit: str | None,
 ) -> list[dict[str, str | None]]:
-    # As a source that says its figures carry no revision's mark
     return long_rows(
         table=table,
         raw=read_homes(tmp_path=tmp_path, form=form, columns=columns),
         unit=unit,
-        marks=False,
     )
 
 
@@ -131,7 +138,6 @@ def test_the_rows_come_row_by_row_and_each_rows_periods_left_to_right(
         table=_table(text=WIDE_SPREADSHEET),
         raw=read_homes(tmp_path=tmp_path, form=form, columns=columns),
         unit=None,
-        marks=False,
     ).collect(engine=engine)
 
     assert rows.rows() == [(code, year, code) for code in codes for year in years]
@@ -240,32 +246,78 @@ def test_a_period_is_named_less_its_footnote_where_the_source_says_no_unit(
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_period_whose_header_gives_the_revision_mark_marks_each_of_its_rows(
+def test_a_period_whose_header_gives_a_mark_marks_each_of_its_rows(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # Where the source says its figures may carry the mark, so every figure
-    # of the period is marked, a marker's row too, as text for clean_table to
-    # cast; every other note is left out, as before
+    # In the column of each mark the table declares, revised and provisional,
+    # so every figure of the period is marked, a marker's row too, as text for
+    # clean_table to cast; every other note is left out, as before
     rows = long_rows(
-        table=_table(text=MARKED_SPREADSHEET),
+        table=_table(text=FLAGGED_SPREADSHEET),
         raw=read_homes(tmp_path=tmp_path, form=form, columns=HEADED_COLUMNS),
         unit=None,
-        marks=True,
     )
 
     assert len(rows) == 2 * len(HEADED)
-    assert all(list(row) == [*ROWS[0], "marked_revised"] for row in rows)
-    assert {(row["period"], row["marked_revised"]) for row in rows} == {
-        (each.period, str(each.marked).lower()) for each in HEADED
+    assert all(
+        list(row) == [*ROWS[0], "marked_revised", "marked_provisional"] for row in rows
+    )
+    assert {
+        (row["period"], row["marked_revised"], row["marked_provisional"])
+        for row in rows
+    } == {
+        (each.period, str(each.revised).lower(), str(each.provisional).lower())
+        for each in HEADED
     }
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_period_whose_header_gives_the_mark_is_read_as_before_without_marks(
+def test_a_period_whose_header_gives_a_mark_is_marked_in_its_declared_column_alone(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # Where the source does not say its figures may carry it, its mark is a
-    # note left out, as every other is, and the rows are as before
+    # A table whose source says its figures may carry the revision's mark, as
+    # 16.2s's do, which declares its column and not the provisional one, so
+    # [p] is a note left out, as before
+    rows = long_rows(
+        table=_table(text=MARKED_SPREADSHEET),
+        raw=read_homes(tmp_path=tmp_path, form=form, columns=HEADED_COLUMNS),
+        unit=None,
+    )
+
+    assert all(list(row) == [*ROWS[0], "marked_revised"] for row in rows)
+    assert {(row["period"], row["marked_revised"]) for row in rows} == {
+        (each.period, str(each.revised).lower()) for each in HEADED
+    }
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_cell_of_the_name_of_a_marks_column_is_read_as_a_period(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is, so its cells are kept, not
+    # read into the column the reader adds and lost
+    named = Column(header="marked_revised", cells=(1, 2, 3))
+
+    rows = long_rows(
+        table=_table(text=FLAGGED_SPREADSHEET),
+        raw=read_homes(tmp_path=tmp_path, form=form, columns=(*COLUMNS, named)),
+        unit=None,
+    )
+
+    assert [row["value"] for row in rows if row["period"] == "marked_revised"] == [
+        "1",
+        "2",
+        "3",
+    ]
+    assert {row["marked_revised"] for row in rows} == {"false"}
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_whose_header_gives_a_mark_is_read_as_before_without_its_column(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where the table declares the column of neither mark, each is a note left
+    # out, as every other is, and the rows are as before
     rows = _rows(
         tmp_path=tmp_path,
         form=form,

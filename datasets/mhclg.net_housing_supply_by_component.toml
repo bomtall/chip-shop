@@ -65,11 +65,12 @@ dtype = "str"
 source_name = "Notes"
 
 # April to March, as each column is headed, its notes and its marks of revised
-# and provisional left out, as 2025-26 [p]: 2006-07. Text, as no dtype reads a
-# financial year, so no cast checks a header: a column after the years that
-# does not start as the change does fails the build, but one before the change
-# is read as a period, so fails the build only where a cell is not a whole
-# number, or is caught by the value's minimum where a figure falls
+# and provisional left out, as 2025-26 [p], the marks kept in marked_revised
+# and marked_provisional: 2006-07. Text, as no dtype reads a financial year,
+# so no cast checks a header: a column after the years that does not start as
+# the change does fails the build, but one before the change is read as a
+# period, so fails the build only where a cell is not a whole number, or is
+# caught by the value's minimum where a figure falls
 [table.columns.period]
 dtype = "str"
 
@@ -83,3 +84,13 @@ dtype = "str"
 dtype = "i64"
 nulls = ["[x]", "[z]"]
 bounds = { minimum = [0, 1_000], maximum = [100_000, 10_000_000] }
+
+# Whether the year's header cell marks its figures revised, [r], or
+# provisional, [p], among its notes, as 2024-25 [r] and 2025-26 [p] do, as
+# the workbook's notes say, each true for every figure of that year and false
+# for every other
+[table.columns.marked_revised]
+dtype = "bool"
+
+[table.columns.marked_provisional]
+dtype = "bool"
