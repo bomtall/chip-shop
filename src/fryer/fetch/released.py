@@ -1,9 +1,15 @@
 import time
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
 from fryer.core.period import MONTHS, QUARTERS
-from fryer.core.release_names import FINANCIAL_QUARTER, FINANCIAL_YEAR, MONTH_CODES
+from fryer.core.release_names import (
+    FINANCIAL_QUARTER,
+    FINANCIAL_YEAR,
+    FIRST_YEAR,
+    MONTH_CODES,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -16,6 +22,14 @@ FIRST_MONTH = 4
 WRITTEN = len("2025-26")
 
 
+@dataclass(frozen=True, kw_only=True)
+class _Quarter:
+    # The quarter of a financial year a name reads, 0 for April to June, and
+    # the year strptime read of the rest
+    number: int
+    year: int
+
+
 def released_on(*, name: str, names: tuple[str, ...]) -> date | None:
     # The day a release's name says it is of, by the first format it fits
     for each in names:
@@ -26,16 +40,21 @@ def released_on(*, name: str, names: tuple[str, ...]) -> date | None:
 
 
 def _read(*, name: str, written: str) -> date | None:
-    if FINANCIAL_YEAR not in written:
-        parsed = _parsed(name=name, written=written)
-        if parsed is None:
-            return None
-        return date(parsed.tm_year, parsed.tm_mon, parsed.tm_mday)
-    for first in _first_years(text=name):
-        day = _in_financial_year(name=name, written=written, first=first)
-        if day is not None:
-            return day
-    return None
+    if FINANCIAL_YEAR in written:
+        for first in _first_years(text=name):
+            day = _in_financial_year(name=name, written=written, first=first)
+            if day is not None:
+                return day
+        return None
+    if FINANCIAL_QUARTER in written:
+        # Beside its financial year's first year alone, which %Y reads, as
+        # Quarter-1-2015 is April to June 2015; one without it is of no year
+        read = _quarter(name=name, written=written) if FIRST_YEAR in written else None
+        return None if read is None else _first_day(quarter=read)
+    parsed = _parsed(name=name, written=written)
+    if parsed is None:
+        return None
+    return date(parsed.tm_year, parsed.tm_mon, parsed.tm_mday)
 
 
 def _parsed(*, name: str, written: str) -> time.struct_time | None:
@@ -70,7 +89,10 @@ def _in_financial_year(*, name: str, written: str, first: int) -> date | None:
     # there is not read as this one
     as_first = written.replace(FINANCIAL_YEAR, f"%Y-{_last_two(year=first + 1)}")
     if FINANCIAL_QUARTER in written:
-        return _quarter(name=name, written=as_first, first=first)
+        read = _quarter(name=name, written=as_first)
+        if read is None or read.year != first:
+            return None
+        return _first_day(quarter=read)
     parsed = _parsed(name=name, written=as_first)
     if parsed is None or parsed.tm_year != first:
         return None
@@ -81,13 +103,19 @@ def _in_financial_year(*, name: str, written: str, first: int) -> date | None:
     return _months_in(first=first, months=(parsed.tm_mon - FIRST_MONTH) % MONTHS)
 
 
-def _quarter(*, name: str, written: str, first: int) -> date | None:
-    for quarter in range(QUARTERS):
-        with_quarter = written.replace(FINANCIAL_QUARTER, str(quarter + 1))
+def _quarter(*, name: str, written: str) -> _Quarter | None:
+    # A name reads one quarter at most, as each is written by its own digit
+    for number in range(QUARTERS):
+        with_quarter = written.replace(FINANCIAL_QUARTER, str(number + 1))
         parsed = _parsed(name=name, written=with_quarter)
-        if parsed is not None and parsed.tm_year == first:
-            return _months_in(first=first, months=quarter * MONTHS // QUARTERS)
+        if parsed is not None:
+            return _Quarter(number=number, year=parsed.tm_year)
     return None
+
+
+def _first_day(*, quarter: _Quarter) -> date:
+    # Of a quarter of the financial year whose first year strptime read
+    return _months_in(first=quarter.year, months=quarter.number * MONTHS // QUARTERS)
 
 
 def _months_in(*, first: int, months: int) -> date:

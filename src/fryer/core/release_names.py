@@ -18,6 +18,10 @@ FINANCIAL_QUARTER = "{financial_quarter}"
 # the first, where January to March are of the second, and any other year's
 # code would be a second year
 MONTH_CODES = ("%b", "%B", "%m")
+# The code by which a name gives a quarter's financial year by its first year
+# alone, where it writes no other, as a link written Quarter-1-2015 for
+# 2015-16's first quarter
+FIRST_YEAR = "%Y"
 WHERE = "keys.listing.names"
 
 
@@ -39,14 +43,15 @@ def name_problems(*, keys: Keys | None) -> list[str]:
 
 def _problem(*, name: str) -> str | None:
     quarter = FINANCIAL_QUARTER in name
+    codes = _codes(name=name)
     if FINANCIAL_YEAR not in name:
-        if quarter:
+        if quarter and codes != [FIRST_YEAR]:
             return (
                 f"{WHERE}: {name} has {FINANCIAL_QUARTER} without {FINANCIAL_YEAR},"
-                " the year it is a quarter of"
+                f" the year it is a quarter of, or {FIRST_YEAR} and no other"
+                " code, the first of its two"
             )
         return None
-    codes = _codes(name=name)
     other = [code for code in codes if code not in MONTH_CODES]
     if other:
         return (
