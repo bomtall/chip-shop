@@ -105,16 +105,41 @@ PART_YEAR_COLUMNS = (
     *(Column(header=each.header, cells=(1, "[x]", None)) for each in PART_YEARS),
     NOTES,
 )
-# Round brackets that name a quarter first but do not say which quarters of
-# its year a period covers as a part year's header does
+# Round brackets that do not say which quarters of its year a period covers
+# as a part year's header does: a part year reworded, by its quarters or its
+# months, or beside a word, and a unit, a footnote or a word alone, as 16.1k
+# leaves out
 REWORDED = [
-    pytest.param("2026 (Q1-Q3 only)", id="no spaces"),
-    pytest.param("2026 (Q1 to Q3 only)", id="in words"),
-    pytest.param("2026 (Q1 - Q3)", id="not only"),
-    pytest.param("2026 (q1 - q3 only)", id="in lower case"),
-    pytest.param("2026 (Q2 - Q3 only)", id="not from the first"),
-    pytest.param("2026 (Q1 - Q4 only)", id="to the fourth"),
-    pytest.param("2026 (Q4)", id="a quarter alone"),
+    pytest.param("2026 (Q1-Q3 only)", "Q1-Q3 only", id="no spaces"),
+    pytest.param("2026 (Q1 to Q3 only)", "Q1 to Q3 only", id="in words"),
+    pytest.param("2026 (Q1 - Q3)", "Q1 - Q3", id="not only"),
+    pytest.param("2026 (q1 - q3 only)", "q1 - q3 only", id="in lower case"),
+    pytest.param("2026 (Q2 - Q3 only)", "Q2 - Q3 only", id="not from the first"),
+    pytest.param("2026 (Q1 - Q4 only)", "Q1 - Q4 only", id="to the fourth"),
+    pytest.param("2026 (Q4)", "Q4", id="a quarter alone"),
+    pytest.param(
+        "2026 (Quarters 1 to 3 only)", "Quarters 1 to 3 only", id="quarters in words"
+    ),
+    pytest.param("2026 (Q 1 - Q 3 only)", "Q 1 - Q 3 only", id="spaced"),
+    pytest.param(
+        "2026 (provisional, Q1 - Q3 only)",
+        "provisional, Q1 - Q3 only",
+        id="beside a word",
+    ),
+    pytest.param("2026 (YTD Q3)", "YTD Q3", id="to date"),
+    pytest.param("2026 (Jan to Sep)", "Jan to Sep", id="by its months"),
+    pytest.param("2026 (part year)", "part year", id="part of the year"),
+    pytest.param("2016 (£ million)", POUNDS_MILLION, id="a unit"),
+    pytest.param("2020(3)", "3", id="a footnote"),
+    pytest.param("2025 (provisional) [Note 10]", "provisional", id="a word"),
+]
+# Notes in square brackets that name a quarter, as a part year written as a
+# note would
+QUARTER_NOTES = [
+    pytest.param("2026 [Q1 - Q3 only]", "Q1 - Q3 only", id="a part year"),
+    pytest.param("2026 [r] [Q1 to Q3]", "Q1 to Q3", id="beside a mark"),
+    pytest.param("2026 [quarters 1 to 3]", "quarters 1 to 3", id="in words"),
+    pytest.param("2026 (Q1 - Q3 only) [q 3]", "q 3", id="after a part year"),
 ]
 
 
@@ -399,13 +424,18 @@ def test_a_period_whose_header_says_it_covers_part_of_its_year_is_read_as_before
 ) -> None:
     # Where the table does not keep part years, as the year it names, what
     # stands in round brackets left out, as 16.1k leaves it, and the rows as
-    # before, a reworded part year's too
-    reworded = Column(header="2028 (Q1-Q3 only)", cells=(1, 2, 3))
+    # before, a reworded part year's too, and a note that names a quarter
+    # left out as any note is
+    reworded = (
+        Column(header="2028 (Q1-Q3 only)", cells=(1, 2, 3)),
+        Column(header="2029 (Jan to Sep)", cells=(1, 2, 3)),
+        Column(header="2030 [Q1 - Q3 only]", cells=(1, 2, 3)),
+    )
 
     rows = _rows(
         tmp_path=tmp_path,
         form=form,
-        columns=(*PART_YEAR_COLUMNS, reworded),
+        columns=(*PART_YEAR_COLUMNS, *reworded),
         table=_table(text=WIDE_SPREADSHEET),
         unit=None,
     )
@@ -414,27 +444,19 @@ def test_a_period_whose_header_says_it_covers_part_of_its_year_is_read_as_before
     assert list(dict.fromkeys(row["period"] for row in rows)) == [
         *(each.period for each in PART_YEARS),
         "2028",
+        "2029",
+        "2030",
     ]
 
 
 @pytest.mark.parametrize("form", FORMATS)
-@pytest.mark.parametrize(
-    "unit",
-    [pytest.param(None, id="no unit said"), pytest.param(POUNDS_MILLION, id="said")],
-)
-def test_what_else_stands_in_round_brackets_is_read_as_before_keeping_part_years(
-    tmp_path: Path, form: WorkbookFormat, unit: str | None
+def test_a_part_year_is_read_in_the_unit_its_source_says(
+    tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # A unit, a footnote or a word, left out, each year flagged whole; and a
-    # part year is no unit, so is read in the unit the source says, as a
-    # period headed in none is
-    headers = (
-        ["2016 (£ million)", "2017"]
-        if unit is not None
-        else ["2019", "2020(3)", "2025 (provisional) [Note 10]"]
-    )
+    # As its quarters are no unit, as a period headed in none is, beside a
+    # year headed in none
     periods = [
-        *(Column(header=header, cells=(1, 2, 3)) for header in headers),
+        Column(header="2017", cells=(1, 2, 3)),
         Column(header="2026 (Q1 - Q3 only)", cells=(1, 2, 3)),
     ]
 
@@ -443,22 +465,26 @@ def test_what_else_stands_in_round_brackets_is_read_as_before_keeping_part_years
         form=form,
         columns=(CODES, NAMES, *periods, NOTES),
         table=_table(text=PART_YEARS_SPREADSHEET),
-        unit=unit,
+        unit=POUNDS_MILLION,
     )
 
     assert {(row["period"], row["part_year"], row["last_quarter"]) for row in rows} == {
-        *((header[:4], "false", None) for header in headers),
+        ("2017", "false", None),
         ("2026", "true", "3"),
     }
 
 
 @pytest.mark.parametrize("form", FORMATS)
-@pytest.mark.parametrize("header", REWORDED)
-def test_round_brackets_that_name_a_quarter_otherwise_fail_the_build(
-    tmp_path: Path, form: WorkbookFormat, header: str
+@pytest.mark.parametrize(
+    "unit",
+    [pytest.param(None, id="no unit said"), pytest.param(POUNDS_MILLION, id="said")],
+)
+@pytest.mark.parametrize(("header", "given"), REWORDED)
+def test_round_brackets_that_say_anything_else_fail_the_build_keeping_part_years(
+    tmp_path: Path, form: WorkbookFormat, unit: str | None, header: str, given: str
 ) -> None:
     # Where the table keeps part years, rather than read a part year reworded
-    # as a whole one
+    # as a whole one, whether or not its source says its unit, the unit too
     reworded = Column(header=header, cells=(1, 2, 3))
 
     with pytest.raises(CleanError) as raised:
@@ -467,13 +493,39 @@ def test_round_brackets_that_name_a_quarter_otherwise_fail_the_build(
             form=form,
             columns=(*COLUMNS, reworded),
             table=_table(text=PART_YEARS_SPREADSHEET),
+            unit=unit,
+        )
+
+    assert (
+        f"the table's header has a period {header} whose round brackets say"
+        f" {given}, where a table that keeps part years reads only the quarters"
+        " its year covers, as a part year's header says them, Q1 only,"
+        " Q1 - Q2 only, Q1 - Q3 only: a part year reworded"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(("header", "named"), QUARTER_NOTES)
+def test_a_note_that_names_a_quarter_fails_the_build_keeping_part_years(
+    tmp_path: Path, form: WorkbookFormat, header: str, named: str
+) -> None:
+    # Rather than be left out as a note, and a part year written so read as a
+    # whole one; a note that names none is left out, as PART_YEARS shows
+    noted = Column(header=header, cells=(1, 2, 3))
+
+    with pytest.raises(CleanError) as raised:
+        _rows(
+            tmp_path=tmp_path,
+            form=form,
+            columns=(*COLUMNS, noted),
+            table=_table(text=PART_YEARS_SPREADSHEET),
             unit=None,
         )
 
     assert (
-        f"the table's header has a period {header} whose round brackets name a"
-        " quarter, but not as a part year's header says the quarters its year"
-        " covers, as Q1 only, Q1 - Q2 only, Q1 - Q3 only: a part year reworded"
+        f"the table's header has a period {header} whose note names a quarter,"
+        f" [{named}], where a table that keeps part years reads the quarters its"
+        " year covers in round brackets alone"
     ) in str(raised.value)
 
 

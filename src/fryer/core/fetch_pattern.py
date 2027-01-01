@@ -494,12 +494,9 @@ def _part_year_problems(*, source: Source, table: Table) -> list[str]:
     declared = [column for column in PART_YEAR_COLUMNS if column in table.columns]
     if not (declared and period_columns_of(source=source)):
         return []
-    last = table.columns.get(LAST_QUARTER)
     if (
         not _is_flag(table=table, column=PART_YEAR)
-        or last is None
-        or last.dtype != DType.I64
-        or table.read_names()[LAST_QUARTER] != (LAST_QUARTER,)
+        or not _is_added(table=table, column=LAST_QUARTER, dtype=DType.I64)
         or any(column in table.primary_key for column in declared)
     ):
         msg = (
@@ -516,10 +513,15 @@ def _part_year_problems(*, source: Source, table: Table) -> list[str]:
 
 def _is_flag(*, table: Table, column: str) -> bool:
     # Declared as the reader adds it: a bool, read by its own name alone
-    flag = table.columns.get(column)
+    return _is_added(table=table, column=column, dtype=DType.BOOL)
+
+
+def _is_added(*, table: Table, column: str, dtype: DType) -> bool:
+    # Declared as a reader adds it: of its dtype, read by its own name alone
+    declared = table.columns.get(column)
     return (
-        flag is not None
-        and flag.dtype == DType.BOOL
+        declared is not None
+        and declared.dtype == dtype
         and table.read_names()[column] == (column,)
     )
 

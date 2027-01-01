@@ -41,11 +41,13 @@ WRITTEN = {flag: text for text, flag in BOOLEANS.items()}
 # as its figures would mean something else; one that gives none is read in
 # the unit the source says. Where the table keeps part years, what says which
 # quarters of its year a period covers, as 2026 (Q1 - Q3 only), is kept for
-# each of its figures, and is no unit
+# each of its figures, and nothing else may stand there
 UNIT_OPENS = "("
 UNIT_CLOSES = ")"
 # What holds a period's header cell, for a refusal to name
 HEADER_HOLDER = "the table's header"
+# The wordings of a part year, as a refusal names them
+_COVERED = ", ".join(QUARTERS_COVERED)
 # The number of each row of the sheet's table while it is turned long. It
 # starts with a space, which no header cell, read as one line less the spaces
 # at its ends, can, so it clashes with none
@@ -90,10 +92,9 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
     holds it too, and last_quarter: true, and the last quarter the year
     covers, where its period's header says in round brackets which quarters
     of its year it covers, as 2026 (Q1 - Q3 only) does, and false and null
-    elsewhere, as text for clean_table to cast. Round brackets that name a
-    quarter first but say otherwise fail, so a part year reworded is not read
-    as a whole one; what else stands there is read as in a table that does
-    not keep part years.
+    elsewhere, as text for clean_table to cast. There, round brackets that
+    say anything else, and a note that names a quarter, fail, so a part year
+    reworded is not read as a whole one.
     """
     ids = id_headers(table=table)
     heading = raw.collect_schema().names()
@@ -263,8 +264,10 @@ def _header_period(*, text: str, unit: str | None, part_years: bool) -> HeaderPe
     # after the period: one pair, closed, at its end, so a bracket left open,
     # or one within the period, is refused rather than read into it. Where
     # the table keeps part years, the quarters its year covers are kept, and
-    # are no unit
+    # nothing else may stand there, nor a note name a quarter
     period = period_of(text=text, holder=HEADER_HOLDER)
+    if part_years:
+        _refuse_quarter_notes(text=text)
     if UNIT_OPENS not in period and UNIT_CLOSES not in period:
         return HeaderPeriod(period=period, last_quarter=None)
     before, _, within = period.partition(UNIT_OPENS)
@@ -293,21 +296,42 @@ def _header_period(*, text: str, unit: str | None, part_years: bool) -> HeaderPe
     return HeaderPeriod(period=before.rstrip(), last_quarter=last)
 
 
-def _last_quarter(*, text: str, given: str) -> int | None:
+def _last_quarter(*, text: str, given: str) -> int:
     # The last quarter a period's header says its year covers, by what stands
-    # in its round brackets, given; None where that says nothing of quarters,
-    # as a unit or a footnote, read as before. What names a quarter first but
-    # says otherwise fails, so a part year reworded is not read as a whole one
+    # in its round brackets, given, in a table that keeps part years; what
+    # says anything else fails, so a part year reworded is not read as a
+    # whole one
     last = QUARTERS_COVERED.get(given)
-    if last is None and given.upper().startswith(QUARTER_NAMES):
+    if last is None:
         msg = (
-            f"{HEADER_HOLDER} has a period {text} whose round brackets name a"
-            " quarter, but not as a part year's header says the quarters its year"
-            f" covers, as {', '.join(QUARTERS_COVERED)}: a part year reworded,"
-            " which would be read as a whole one"
+            f"{HEADER_HOLDER} has a period {text} whose round brackets say {given},"
+            " where a table that keeps part years reads only the quarters its year"
+            f" covers, as a part year's header says them, {_COVERED}: a part year"
+            " reworded would be read as a whole one"
         )
         raise CleanError(msg)
     return last
+
+
+def _refuse_quarter_notes(*, text: str) -> None:
+    # A note in square brackets after the period, which is left out, that
+    # names a quarter, in any case and however spaced, in a table that keeps
+    # part years, as it may be a part year written as a note
+    _, *notes = text.split(NOTE_OPENS)
+    named = [
+        note
+        for note in (each.partition(NOTE_CLOSES)[0] for each in notes)
+        if any(name in note.upper().replace(" ", "") for name in QUARTER_NAMES)
+    ]
+    if named:
+        msg = (
+            f"{HEADER_HOLDER} has a period {text} whose note names a quarter,"
+            f" {NOTE_OPENS}{named[0]}{NOTE_CLOSES}, where a table that keeps part"
+            " years reads the quarters its year covers in round brackets alone,"
+            f" {_COVERED}: a part year written as a note would be read as a whole"
+            " one"
+        )
+        raise CleanError(msg)
 
 
 def _is_note(*, rest: str) -> bool:

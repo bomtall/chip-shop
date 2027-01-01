@@ -18,14 +18,40 @@ key = "all"
 # Synthetic route visa grants, a route the table has not had, before the total
 build_error = "incomplete mapping specified for `replace_strict`"
 
+# The latest year headed otherwise than a part year's header says the
+# quarters its year covers, each of which would be read as the year whole;
+# shown here once for the six safe and legal routes tables, whose latest years
+# are headed alike
+
 [[variants]]
 name = "the_part_year_reworded"
 key = "all"
-# The latest year headed 2026 (Q1 to Q3 only), which names a quarter but not
-# as a part year's header says which quarters of its year it covers, so would
-# be read as the year whole; shown here once for the six safe and legal routes
-# tables, whose latest years are headed alike
-build_error = "the table's header has a period 2026 (Q1 to Q3 only) whose round brackets name a quarter, but not as a part year's header says the quarters its year covers"
+# 2026 (Q1 to Q3 only), its quarters in words
+build_error = "the table's header has a period 2026 (Q1 to Q3 only) whose round brackets say Q1 to Q3 only, where a table that keeps part years reads only the quarters its year covers"
+
+[[variants]]
+name = "the_part_year_in_words"
+key = "all"
+# 2026 (Quarters 1 to 3 only), naming no quarter as Q1
+build_error = "the table's header has a period 2026 (Quarters 1 to 3 only) whose round brackets say Quarters 1 to 3 only, where a table that keeps part years reads only the quarters its year covers"
+
+[[variants]]
+name = "the_part_year_by_its_months"
+key = "all"
+# 2026 (Jan to Sep), by its months
+build_error = "the table's header has a period 2026 (Jan to Sep) whose round brackets say Jan to Sep, where a table that keeps part years reads only the quarters its year covers"
+
+[[variants]]
+name = "the_part_year_beside_a_word"
+key = "all"
+# 2026 (provisional, Q1 - Q3 only), the quarters after a word
+build_error = "the table's header has a period 2026 (provisional, Q1 - Q3 only) whose round brackets say provisional, Q1 - Q3 only, where a table that keeps part years reads only the quarters its year covers"
+
+[[variants]]
+name = "the_part_year_as_a_note"
+key = "all"
+# 2026 [Q1 - Q3 only], in square brackets, as a note would be left out
+build_error = "the table's header has a period 2026 [Q1 - Q3 only] whose note names a quarter, [Q1 - Q3 only], where a table that keeps part years reads the quarters its year covers in round brackets alone"
 
 # The built key
 

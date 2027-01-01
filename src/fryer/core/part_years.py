@@ -17,14 +17,20 @@ if TYPE_CHECKING:
 PART_YEAR = "part_year"
 LAST_QUARTER = "last_quarter"
 PART_YEAR_COLUMNS = (PART_YEAR, LAST_QUARTER)
-# How a header says which quarters of its year it covers: from the first to
-# the last it covers, or the first alone, each by that last quarter, and no
-# other wording, so the flag says no more than the heading does
+# How a header says which quarters of its year it covers, in the round
+# brackets after it: from the first to the last it covers, or the first
+# alone, each by that last quarter, and no other wording, so the flag says no
+# more than the heading does. In a table that keeps part years, round
+# brackets that say anything else, as Q1 to Q3 only, Jan to Sep or
+# provisional, fail the build, as they may be a part year reworded, which
+# would be read as a whole one
 QUARTERS_COVERED = {"Q1 only": 1, "Q1 - Q2 only": 2, "Q1 - Q3 only": 3}
-# How a quarter is named, so round brackets that start with one but say
-# otherwise, as Q1 to Q3 only, fail the build rather than read a part year
-# reworded as a whole one
-QUARTER_NAMES = ("Q1", "Q2", "Q3", "Q4")
+# How a quarter is named, in capitals and with no spaces, so a note in square
+# brackets after a period that names one, as [Q1 - Q3 only] or [quarters 1 to
+# 3], fails the build in a table that keeps part years, rather than be left
+# out as a note and the part year read as a whole one; a note that names
+# none, as [r] or [Note 5], is left out as ever
+QUARTER_NAMES = ("Q1", "Q2", "Q3", "Q4", "QUARTER")
 
 
 def keeps_part_years(*, table: Table) -> bool:
