@@ -188,13 +188,13 @@ def _freshness(
             asset=asset,
             # Newest is last in text order, as the planner takes it
             newest_key=max(before[asset]),
-            changed_at=_published_at(run=changed[asset], exported=exported),
+            changed_at=published_at(run=changed[asset], exported=exported),
         )
         for asset in sorted(before)
     ]
 
 
-def _published_at(*, run: RunId, exported: Exported) -> datetime:
+def published_at(*, run: RunId, exported: Exported) -> datetime:
     # A publish step ends once readers see the snapshot. One the next run
     # recorded has no step, so its time is lost; the run's start is the
     # earliest it can have been, which makes it look no fresher than it is

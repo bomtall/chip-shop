@@ -7,29 +7,38 @@ import pytest
 from fryer.ui.areas import Area
 from fryer.ui.charts import (
     BAR_ROW,
+    BRUSH,
     CATEGORICAL,
     DIVERGING,
     FONT,
     GRID,
     INK,
     LEGEND_COLUMNS,
+    MONTH_FORMAT,
     OTHER,
+    PRICE_BANDS,
     QUARTER,
     SEQUENTIAL,
+    SEQUENTIAL_MARKED,
+    SURFACE,
     AxisScale,
     Categories,
     ChartError,
     Measure,
+    Period,
     Reference,
     Titled,
     Unit,
     area_map,
     band_bars,
+    brushable,
     category_bars,
+    cell_map,
     monthly_bars,
     monthly_lines,
     ordered_lines,
     paired_lines,
+    period_bars,
     ranked_bars,
     scatter,
     series_scale,
@@ -41,6 +50,7 @@ PRICE = Measure(column="price", title="Price", unit=Unit.POUNDS)
 SALES = Measure(column="sales", title="Sales", unit=Unit.COUNT)
 SHARE = Measure(column="share", title="Share", unit=Unit.SHARE)
 TITLED = Titled(title="A chart", subtitle="Of synthetic numbers")
+ROWS = Measure(column="rows", title="Rows", unit=Unit.COUNT)
 MONTHLY = pl.DataFrame(
     {
         "month": [date(2024, 1, 1), date(2024, 1, 1), date(2024, 2, 1)],
@@ -77,6 +87,28 @@ def _layers(*, spec: dict[str, Any]) -> list[dict[str, Any]]:
 def test_the_owners_palette_is_kept_in_its_order() -> None:
     assert CATEGORICAL == ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac")
     assert SEQUENTIAL[3] == CATEGORICAL[0]
+
+
+def _luminance(*, colour: str) -> float:
+    # WCAG's relative luminance of a colour written #rrggbb
+    channels = [int(colour[each : each + 2], 16) / 255 for each in (1, 3, 5)]
+    linear = [
+        each / 12.92 if each <= 0.04045 else ((each + 0.055) / 1.055) ** 2.4  # noqa: PLR2004 - WCAG's constants
+        for each in channels
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def test_the_steps_of_a_mark_with_no_outline_stand_out_from_the_surface() -> None:
+    surface = _luminance(colour=SURFACE)
+
+    contrasts = [
+        (surface + 0.05) / (_luminance(colour=each) + 0.05)
+        for each in SEQUENTIAL_MARKED
+    ]
+
+    assert min(contrasts) >= 3  # noqa: PLR2004 - WCAG's contrast for a mark
+    assert SEQUENTIAL[-len(SEQUENTIAL_MARKED) :] == SEQUENTIAL_MARKED
 
 
 def test_a_diverging_scale_has_a_grey_between_two_arms_of_one_length() -> None:
@@ -213,7 +245,9 @@ def test_ordered_lines_keep_the_categories_in_the_order_given() -> None:
 
 
 def test_band_bars_span_each_band_and_tell_its_count_and_share() -> None:
-    spec = band_bars(frame=BANDS, measure=SHARE, counted=SALES, titled=TITLED).to_dict()
+    spec = band_bars(
+        frame=BANDS, banded=PRICE_BANDS, measure=SHARE, counted=SALES, titled=TITLED
+    ).to_dict()
 
     encoding = spec["encoding"]
     assert (encoding["x"]["field"], encoding["x2"]["field"]) == (
@@ -541,3 +575,63 @@ def test_small_multiples_draw_a_panel_a_series_on_one_axis() -> None:
         "type": "temporal",
     }
     assert spec["title"] == {"text": "A chart", "subtitle": "Of synthetic numbers"}
+
+
+def test_period_bars_span_each_period_from_its_start_to_the_next() -> None:
+    frame = pl.DataFrame(
+        {
+            "start": [date(2024, 1, 1), date(2024, 2, 1)],
+            "end": [date(2024, 2, 1), date(2024, 3, 1)],
+            "rows": [3, 4],
+        }
+    )
+
+    spec = period_bars(
+        frame=frame,
+        period=Period(column="start", title="Month", format=MONTH_FORMAT),
+        measure=ROWS,
+        titled=TITLED,
+    ).to_dict()
+
+    encoding = spec["encoding"]
+    assert (encoding["x"]["field"], encoding["x2"]["field"]) == ("start", "end")
+    assert [(each["field"], each.get("format")) for each in encoding["tooltip"]] == [
+        ("start", MONTH_FORMAT),
+        ("rows", ",.0f"),
+    ]
+
+
+def test_a_brushable_chart_brushes_across_by_one_name() -> None:
+    chart = band_bars(
+        frame=BANDS, banded=PRICE_BANDS, measure=SHARE, counted=SALES, titled=TITLED
+    )
+
+    spec = brushable(chart=chart).to_dict()
+
+    assert spec["params"] == [
+        {"name": BRUSH, "select": {"type": "interval", "encodings": ["x"]}}
+    ]
+
+
+def test_a_cell_map_shades_each_cell_by_the_quantiles_of_all() -> None:
+    frame = pl.DataFrame(
+        {"latitude": [51.55, 51.65], "longitude": [-0.15, -0.05], "rows": [2, 900]}
+    )
+
+    spec = cell_map(frame=frame, measure=ROWS, titled=TITLED).to_dict()
+
+    encoding = spec["encoding"]
+    assert (encoding["latitude"]["field"], encoding["longitude"]["field"]) == (
+        "latitude",
+        "longitude",
+    )
+    assert spec["projection"] == {"type": "mercator"}
+    assert encoding["color"]["scale"] == {
+        "type": "quantile",
+        "range": list(SEQUENTIAL_MARKED),
+    }
+    assert [each["field"] for each in encoding["tooltip"]] == [
+        "latitude",
+        "longitude",
+        "rows",
+    ]

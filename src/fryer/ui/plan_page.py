@@ -11,10 +11,12 @@ from fryer.run.output import KeyState
 from fryer.ui.html import html_table
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from fryer.cli.machine import Machine
     from fryer.run.budget import Plan
+    from fryer.run.output import PlannedKey
 
 
 def plan_page(*, root: Path, machine: Machine) -> mo.Html:
@@ -29,18 +31,23 @@ def plan_page(*, root: Path, machine: Machine) -> mo.Html:
                 f" {len(plan.taken)} of {len(plan.output.keys)} keys within its"
                 " budget."
             ),
-            mo.Html(states(plan=plan)),
+            mo.Html(states(keys=plan.output.keys)),
             mo.Html(keys_table(plan=plan)),
         ]
     )
 
 
-def states(*, plan: Plan) -> str:
-    counts = Counter(each.state for each in plan.output.keys)
-    return html_table(
-        header=("State", "Keys"),
-        rows=[(state, str(counts[state])) for state in KeyState if counts[state]],
-    )
+STATES_HEADER = ("State", "Keys")
+
+
+def states(*, keys: Sequence[PlannedKey]) -> str:
+    return html_table(header=STATES_HEADER, rows=state_counts(keys=keys))
+
+
+def state_counts(*, keys: Sequence[PlannedKey]) -> list[tuple[str, str]]:
+    # How many keys are in each state, as the Plan and Asset pages count them
+    counts = Counter(each.state for each in keys)
+    return [(state, str(counts[state])) for state in KeyState if counts[state]]
 
 
 def keys_table(*, plan: Plan) -> str:
