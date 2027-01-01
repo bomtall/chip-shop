@@ -1,5 +1,5 @@
 name = "home_office.british_citizenship_refusals_by_reason"
-description = "Refusals of British citizenship each year since 2002, in all and by the main reason for each, to 2021, with the applications rejected, as the applicant is British already or otherwise, and those withdrawn, in the United Kingdom, the Channel Islands and the Isle of Man, from the Home Office's immigration system statistics, its citizenship summary table Cit_04; one key holding the calendar years as last revised, the years ending in the latest quarter and the change between them left out."
+description = "Refusals of British citizenship each year since 2002, in all and by the main reason for each, to 2021, with the applications rejected, as the applicant is British already or otherwise, and those withdrawn, in the United Kingdom, the Channel Islands and the Isle of Man, from the Home Office's immigration system statistics, its citizenship summary table Cit_04; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
 licence = "OGL-3.0"
 attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
 
@@ -26,14 +26,18 @@ sheet = "Cit_04"
 header = "A7"
 period_columns = true
 # The last year is followed, with no blank column between, by the two years
-# ending in the latest quarter, as Year ending September 2026, then the change
-# between them and its percentage, which each quarter renames, and which
-# December's release, whose latest year is a calendar year, may give without
-# the years ending in it; each is left out, and a column after them that
-# starts otherwise fails the build. Each quarter's month is named, March,
-# June and September, so a year ending in December, which would be a calendar
-# year, is read as a period, and fails as a year, rather than left out
-after_periods = "Year ending March; Year ending June; Year ending September; Change in the latest year; Percentage change in the latest year"
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its
+# month beside it, keyed apart from the calendar year of that year, as a year
+# ending in December, which December's release could give, is. One headed
+# otherwise is read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
@@ -44,9 +48,10 @@ kind = "static"
 values = ["all"]
 
 [table]
-# Read by the names in its header, as a row for each measure and year
+# Read by the names in its header, as a row for each measure, kind of year and
+# year
 header_row = true
-primary_key = ["measure", "period"]
+primary_key = ["measure", "month_named", "period"]
 
 # What the row counts, its header cell Date, as the years are the columns, kept
 # in lower case, so a reason added fails the build: refusals, in all and by the
@@ -61,9 +66,19 @@ dtype = "str"
 source_name = "Date"
 map = { "Total refusals" = "total refusals", "Incomplete application" = "incomplete application", "Parent not a British citizen" = "parent not a british citizen", "Not of good character" = "not of good character", "Delay in replying to enquiries from Home Office" = "delay in replying to enquiries from home office", "Residence" = "residence", "Oath not taken in time" = "oath not taken in time", "Insufficient Knowledge of English and KOL" = "insufficient knowledge of english and kol", "Other" = "other", "Total rejections and withdrawals" = "total rejections and withdrawals", "British already" = "british already", "Rejected applications" = "rejected applications", "Withdrawn" = "withdrawn" }
 
-# The calendar year
+# The calendar year, or the year a year ending in the latest quarter ends in
 [table.columns.period]
 dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
 
 # Applications: : where a figure is not available, as every reason since 2022,
 # whose publication note 17 says is paused, and z where none applies, as the

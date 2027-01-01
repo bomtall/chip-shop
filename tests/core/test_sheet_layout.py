@@ -12,6 +12,9 @@ from fryer.core.sheet_layout import (
     REVISION_MARKS,
     Cell,
     LayoutError,
+    MonthPeriods,
+    MonthWritten,
+    RowsElsewhere,
     SheetLayout,
     after_periods_of,
     cell_at,
@@ -20,12 +23,14 @@ from fryer.core.sheet_layout import (
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
+    month_periods_of,
     period_cells_of,
     period_columns_of,
     period_unit_of,
     revision_marks_of,
+    rows_elsewhere_of,
 )
-from tests.core.declarations import AFTER, KEYLESS, SUBTOTALS
+from tests.core.declarations import AFTER, ELSEWHERE, KEYLESS, MONTHS, SUBTOTALS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -531,4 +536,208 @@ def test_starts_of_columns_after_periods_that_are_not_columns_are_refused(
     assert (
         "params.after_periods says where the periods of a table of period columns"
         " end, so is given only beside params.period_columns = true"
+    ) in str(raised.value)
+
+
+# A table some of whose rows another declaration reads, each told by its
+# area's name, as a source that says so gives
+ELSEWHERE_PARAMS = {
+    **WIDE,
+    "rows_elsewhere_by": "area_name",
+    "rows_elsewhere": ELSEWHERE,
+}
+
+
+def test_a_source_says_which_rows_another_declaration_reads() -> None:
+    said = _source(params=ELSEWHERE_PARAMS)
+    unsaid = _source(params=WIDE)
+
+    assert rows_elsewhere_of(source=said) == RowsElsewhere(
+        column="area_name", labels=("Fixture Vale", "Fixture-on-Sea")
+    )
+    # Every row read, as before, when the source says none
+    assert rows_elsewhere_of(source=unsaid) is None
+
+
+def test_each_label_is_read_less_the_spaces_at_its_ends() -> None:
+    # As a text cell is read, so the spaces beside a semicolon are no part of
+    # it, but those within it are
+    source = _source(
+        params={**ELSEWHERE_PARAMS, "rows_elsewhere": " Fixture  Vale ;Fixture-on-Sea"}
+    )
+
+    elsewhere = rows_elsewhere_of(source=source)
+
+    assert elsewhere is not None
+    assert elsewhere.labels == ("Fixture  Vale", "Fixture-on-Sea")
+
+
+@pytest.mark.parametrize("left_out", ["rows_elsewhere", "rows_elsewhere_by"])
+def test_the_rows_another_declaration_reads_are_given_by_both_params(
+    left_out: str,
+) -> None:
+    # The labels mean nothing without the column that gives them, nor the
+    # column without its labels
+    params = {
+        name: value for name, value in ELSEWHERE_PARAMS.items() if name != left_out
+    }
+
+    with pytest.raises(LayoutError) as raised:
+        rows_elsewhere_of(source=_source(params=params))
+
+    assert (
+        "params.rows_elsewhere and params.rows_elsewhere_by are given together:"
+        " the labels of the rows another declaration reads, and the column the"
+        " table declares that gives them"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "says"),
+    [
+        pytest.param(
+            "rows_elsewhere",
+            "the labels of the rows another declaration reads, parted by ;",
+            id="the labels",
+        ),
+        pytest.param(
+            "rows_elsewhere_by",
+            "the name of the column the table declares whose label tells the rows"
+            " another declaration reads",
+            id="the column",
+        ),
+    ],
+)
+@pytest.mark.parametrize("given", ["", 1, True])
+def test_rows_another_declaration_reads_given_by_no_text_are_refused(
+    *, name: str, says: str, given: str | int | bool
+) -> None:
+    source = _source(params={**ELSEWHERE_PARAMS, name: given})
+
+    with pytest.raises(LayoutError) as raised:
+        rows_elsewhere_of(source=source)
+
+    assert f"params.{name} is text: {says}" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        pytest.param("Fixture Vale;", id="last"),
+        pytest.param("; Fixture Vale", id="first"),
+        pytest.param("Fixture Vale;  ;Fixture-on-Sea", id="spaces alone"),
+    ],
+)
+def test_an_empty_label_is_refused(labels: str) -> None:
+    # Which no row gives, its empty cell being none
+    source = _source(params={**ELSEWHERE_PARAMS, "rows_elsewhere": labels})
+
+    with pytest.raises(LayoutError) as raised:
+        rows_elsewhere_of(source=source)
+
+    assert (
+        "params.rows_elsewhere is the labels of the rows another declaration"
+        f" reads, parted by ;, and none of them empty: {labels}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "expected"),
+    [
+        pytest.param(
+            MONTHS,
+            MonthPeriods(words="Year ending ", month=MonthWritten.IN_FULL),
+            id="words and the month in full",
+        ),
+        pytest.param(
+            "%b %Y",
+            MonthPeriods(words="", month=MonthWritten.SHORT),
+            id="the month cut short alone",
+        ),
+        pytest.param(
+            " Year  ending\n%B %Y ",
+            MonthPeriods(words="Year ending ", month=MonthWritten.IN_FULL),
+            id="as one line, as a header cell is read",
+        ),
+    ],
+)
+def test_a_source_says_how_a_period_of_a_second_kind_is_headed(
+    pattern: str, expected: MonthPeriods
+) -> None:
+    source = _source(params={**WIDE, "month_periods": pattern})
+
+    assert month_periods_of(source=source) == expected
+
+
+def test_every_period_is_of_the_tables_own_kind_where_its_source_says_none() -> None:
+    assert month_periods_of(source=_source(params=WIDE)) is None
+
+
+@pytest.mark.parametrize("pattern", ["", 1, True])
+def test_a_heading_of_a_second_kind_that_is_no_text_is_refused(
+    *, pattern: str | int | bool
+) -> None:
+    source = _source(params={**WIDE, "month_periods": pattern})
+
+    with pytest.raises(LayoutError) as raised:
+        month_periods_of(source=source)
+
+    assert (
+        "params.month_periods is text: how the header cell of a period of the"
+        " second kind reads, as Year ending %B %Y"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        pytest.param("Year ending %B", id="no year"),
+        pytest.param("Year ending %Y", id="no month"),
+        pytest.param("%Y %b", id="the year first"),
+        pytest.param("Year ending %B%Y", id="no space before the year"),
+        pytest.param("Year ending %m %Y", id="the month as a number"),
+        pytest.param("%d %B %Y", id="a day"),
+        pytest.param("Year ending %B %Y Q%q", id="more after the year"),
+    ],
+)
+def test_a_heading_of_a_second_kind_written_otherwise_is_refused(
+    pattern: str,
+) -> None:
+    # So every period of the kind is read by the codes the reader knows, and
+    # none by one it would take for words
+    source = _source(params={**WIDE, "month_periods": pattern})
+
+    with pytest.raises(LayoutError) as raised:
+        month_periods_of(source=source)
+
+    assert (
+        "params.month_periods reads as the header cell of a period of the second"
+        " kind does, as a time_format writes it: the words before its month, if"
+        " any, then %B or %b, then a space and %Y, as Year ending %B %Y or %b %Y,"
+        f" and no other code: {pattern}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [
+        pytest.param({}, id="not given"),
+        pytest.param({"period_columns": False}, id="false"),
+    ],
+)
+def test_a_heading_of_a_second_kind_of_periods_that_are_not_columns_is_refused(
+    periods: dict[str, bool],
+) -> None:
+    # No other table's header names a period, so it would be left unread
+    source = _source(
+        params={"sheet": "Table_2", "header": "A3", **periods, "month_periods": MONTHS}
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        month_periods_of(source=source)
+
+    assert (
+        "params.month_periods says how a table of period columns heads its"
+        " periods of a second kind, so is given only beside params.period_columns"
+        " = true"
     ) in str(raised.value)

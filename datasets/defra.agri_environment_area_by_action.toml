@@ -50,9 +50,12 @@ source_name = "Action"
 [table.columns.period]
 dtype = "i64"
 
-# Hectares, though the sheet does not say: its areas are of a size with sheet
-# 1's, which gives them beside England's agricultural land, about 9.3 million
-# hectares. [x] for unavailable and [z] for not applicable, as the sheet says
+# Hectares, which no sheet of the workbook says, nor its cover, its notes or
+# the page that attaches it, but the indicator's own page does,
+# https://www.gov.uk/government/statistics/england-biodiversity-indicators/area-of-land-in-agri-environment-schemes,
+# whose technical annex gives these figures as its table 2, Area of land
+# covered by biodiversity-positive agri-environment actions (hectares),
+# 2023-2025. [x] for unavailable and [z] for not applicable, as the sheet says
 # it writes them, though no figure is so now. None is below 0, and an action
 # is 0 in a year it was not taken up, as 12 of the 102 figures are; the
 # largest has been 757,813, of very low inputs on permanent grassland in 2025,

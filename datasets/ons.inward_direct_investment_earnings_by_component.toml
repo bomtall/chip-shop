@@ -22,7 +22,7 @@ filename_suffix = ".xlsx"
 # the unit its figures are in, 2016 (£ million). Its sheet is named by its
 # number, so it is known by its title too. The workbook's other tables, of
 # each by area and main country, and of the components and industries of
-# each since 2022, are not read here
+# each over the last four years, are read by declarations of their own
 sheet = "1.3"
 header = "A4"
 title = "1.3 Summary of inward foreign direct investment earnings by component (directional)"

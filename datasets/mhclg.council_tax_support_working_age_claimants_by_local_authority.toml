@@ -1,0 +1,119 @@
+name = "mhclg.council_tax_support_working_age_claimants_by_local_authority"
+description = "The number of people claiming local council tax support from each local authority of England at the end of each financial quarter since 30 June 2015 who are of working age, with England and its regions, and the districts since merged into unitary authorities for the quarters before, from the Ministry of Housing, Communities and Local Government's live tables on local government finance, its local council tax support claimants, table 3; one key holding the whole series as last revised, the two percentage changes left out."
+licence = "OGL-3.0"
+attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are from local authorities' quarterly rates collection returns."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# and under a name of its quarter, as
+# Local_Council_Tax_Support_Claimants_Live_Table_Q2_2026-27.ods, so the file is
+# found by its name's start and end
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/live-tables-on-local-government-finance"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-local-government-finance"
+
+# The workbook's sheet Table_3 holds the table under its title and two lines
+# of notes, a row an area and a column a quarter, which each quarter's release
+# adds one to, so a release that adds a line moves the header and fails the
+# build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "Local_Council_Tax_Support_Claimants_Live_Table_"
+filename_suffix = ".ods"
+sheet = "Table_3"
+header = "A4"
+period_columns = true
+# The last quarter is followed, with no blank column between, by the changes
+# from the quarter before and from the same quarter a year before, as
+# Percentage Change (%) from Q1 2026-2027 to Q2 2026-2027, each of two
+# quarters kept and renamed each quarter, then the column of notes; the
+# changes are left out, and a column after them that starts otherwise fails
+# the build
+after_periods = "Percentage Change"
+
+# One key, all, as the sheet holds the whole series and each quarter's release
+# replaces it with one a quarter longer, revising quarters before, as the
+# notes say of each: the probe finds the new workbook by its url, and the key
+# is fetched and built again whole. The pensioners are
+# mhclg.council_tax_support_pensioner_claimants_by_local_authority, from the
+# sheet Table_2, and all who claim
+# mhclg.council_tax_support_claimants_by_local_authority, from the sheet
+# Table_4, the sum of both in every quarter of the workbook of 2026-12-31 that
+# each gives; the summary of England's latest quarters, on the sheet Table_1,
+# and the page's other files are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each area and quarter
+header_row = true
+primary_key = ["area_code", "period"]
+
+# The department's own code of an authority, as E2344, kept as written:
+# England's Eng, and a region's as its Region writes it, as NW
+[table.columns.e_code]
+dtype = "str"
+source_name = "E-code"
+
+# The area's GSS code, as E07000128, a region's, or England's; Barnsley's and
+# Sheffield's those they were given in April 2025, E08000038 and E08000039,
+# in every quarter, as note 3 says
+[table.columns.area_code]
+dtype = "str"
+kind = "gss_code"
+source_name = "ONS Code"
+
+[table.columns.area_name]
+dtype = "str"
+source_name = "Local Authority"
+
+# The kind of authority, as the definitions sheet gives it, MD a metropolitan
+# district, SD a shire district, UA a unitary authority and L a London
+# borough, and Eng for England and each region, kept as written, so a kind
+# added fails the build. North Northamptonshire, a unitary authority since
+# 2021, is SD here and in table 4, and UA in table 2
+[table.columns.class]
+dtype = "str"
+source_name = "Class"
+map = { Eng = "Eng", L = "L", MD = "MD", SD = "SD", UA = "UA" }
+
+# The region, as the definitions sheet abbreviates it, as NW for North West
+# England, and Eng for England, kept as written, so a region added fails the
+# build
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+map = { Eng = "Eng", E = "E", EM = "EM", L = "L", NE = "NE", NW = "NW", SE = "SE", SW = "SW", WM = "WM", YH = "YH" }
+
+# The area's notes, kept as written, empty for most: each note's number, as
+# [note 1], and a revision's mark and the cell it marks, as [r1] This applies
+# to cell AX5., as the cover says revised figures are flagged here, so
+# nothing the sheet says of a figure is lost, though a reader finds the
+# figure by its cell
+[table.columns.notes]
+dtype = "str"
+source_name = "Notes"
+
+# The last day of the quarter, as each column is headed, the quarter of the
+# financial year after it in round brackets left out, as As at 30 June 2015
+# (Q1), since the day gives it: As at 30 June 2015, read by its format and
+# written back to be checked, so a quarter headed otherwise fails the build
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "As at %d %B %Y"
+
+# People of working age claiming, a whole number: [x] where a figure is not
+# available or suppressed, as England's and the regions' first two quarters
+# are, and [z] where an authority did not exist, as the notes sheet says.
+# Kensington and Chelsea's at 31 December 2025 is written 0, though note 1
+# says it is not available, as a cyber attack kept it back, so none is below
+# 0. England has had up to 2,611,576, at 31 March 2021, so a file in
+# thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["[x]", "[z]"]
+bounds = { minimum = [0, 1_000], maximum = [1_000_000, 10_000_000] }

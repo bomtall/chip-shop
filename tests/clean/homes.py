@@ -57,6 +57,14 @@ PERCENTAGE = Column(
     header="Percentage change 2016 to 2017 (%)", cells=(0.04, "[x]", "[x]")
 )
 AFTER_YEARS = (CHANGE, PERCENTAGE)
+# The periods of a second kind a release may give after the last year, each
+# named by its month and year: the years ending in a month, as the Home Office
+# follows its calendar years with those ending in the latest quarter, one
+# ending in December, of the same year as a calendar year, with a note
+YEARS_ENDING = (
+    Column(header="Year ending September 2016", cells=(1240, "[x]", None)),
+    Column(header="Year ending December 2017 [p]", cells=(1300, 655, "[z]")),
+)
 # The table as the reader gives it, a row for each area and year with a
 # value or a marker, and none for the empty cell, each as text
 FIRST = {"Area code": "E99000001", "Area name": "Fixtureland", "Notes": "[note 1]"}
@@ -101,7 +109,9 @@ def read_homes(
 
 
 def long_rows(
-    *, table: Table, raw: pl.LazyFrame, unit: str | None
+    *, table: Table, raw: pl.LazyFrame, unit: str | None, marks: bool
 ) -> list[dict[str, str | None]]:
-    # Read as a row for each id and period, each a record, in the unit given
-    return period_rows(table=table, raw=raw, unit=unit).collect().to_dicts()
+    # Read as a row for each id and period, each a record, in the unit given,
+    # with the revision's mark of its period's header where marks is true
+    read = period_rows(table=table, raw=raw, unit=unit, marks=marks)
+    return read.collect().to_dicts()

@@ -1,5 +1,5 @@
 name = "home_office.asylum_grants_by_type"
-description = "People granted protection or another form of leave at their asylum claim's initial decision each year since 2010, by the type of grant, refugee permission, temporary refugee permission, humanitarian protection, discretionary leave, leave as an unaccompanied child and other grants, and in all, with the people arriving on a resettlement scheme and the total of both, in the United Kingdom, from the Home Office's immigration system statistics, its asylum summary table Asy_02a; one key holding the calendar years as last revised, the years ending in the latest quarter and the change between them left out."
+description = "People granted protection or another form of leave at their asylum claim's initial decision each year since 2010, by the type of grant, refugee permission, temporary refugee permission, humanitarian protection, discretionary leave, leave as an unaccompanied child and other grants, and in all, with the people arriving on a resettlement scheme and the total of both, in the United Kingdom, from the Home Office's immigration system statistics, its asylum summary table Asy_02a; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
 licence = "OGL-3.0"
 attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
 
@@ -26,29 +26,35 @@ sheet = "Asy_02a"
 header = "A6"
 period_columns = true
 # The last year is followed, with no blank column between, by the two years
-# ending in the latest quarter, as Year ending September 2026, then the change
-# between them and its percentage, which each quarter renames, and which
-# December's release, whose latest year is a calendar year, may give without
-# the years ending in it; each is left out, and a column after them that
-# starts otherwise fails the build. Each quarter's month is named, March,
-# June and September, so a year ending in December, which would be a calendar
-# year, is read as a period, and fails as a year, rather than left out
-after_periods = "Year ending March; Year ending June; Year ending September; Change in the latest year; Percentage change in the latest year"
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its
+# month beside it, keyed apart from the calendar year of that year, as a year
+# ending in December, which December's release could give, is. One headed
+# otherwise is read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
 # built again whole. The initial decisions by quarter are
-# home_office.asylum_initial_decisions, from Asy_D02, and the age assessments
-# home_office.asylum_age_assessments, from Asy_05; the workbook's other summary
-# tables are not read
+# home_office.asylum_initial_decisions, from Asy_D02, the claims awaiting one
+# home_office.asylum_claims_awaiting_decision, from Asy_03, and the age
+# assessments home_office.asylum_age_assessments, from Asy_05; the workbook's
+# other summary tables are not read
 [keys]
 kind = "static"
 values = ["all"]
 
 [table]
-# Read by the names in its header, as a row for each measure and year
+# Read by the names in its header, as a row for each measure, kind of year and
+# year
 header_row = true
-primary_key = ["measure", "period"]
+primary_key = ["measure", "month_named", "period"]
 
 # What the row counts, its header cell Date of initial decision, as the years
 # are the columns, kept in lower case, so a type added fails the build: the
@@ -62,9 +68,20 @@ dtype = "str"
 source_name = "Date of initial decision"
 map = { "Asylum-related grants" = "asylum-related grants", "Refugee Permission" = "refugee permission", "Temporary Refugee Permission" = "temporary refugee permission", "Humanitarian Protection" = "humanitarian protection", "Discretionary Leave" = "discretionary leave", "UASC Leave" = "uasc leave", "Other Grants" = "other grants", "Resettlement arrivals" = "resettlement arrivals", "Total" = "total" }
 
-# The calendar year of the decision, or of the arrival
+# The calendar year of the decision, or of the arrival, or the year a year
+# ending in the latest quarter ends in
 [table.columns.period]
 dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
 
 # People, z where a type of grant did not apply, as temporary refugee
 # permission but in 2022 and 2023. A year's grants and arrivals have been up to

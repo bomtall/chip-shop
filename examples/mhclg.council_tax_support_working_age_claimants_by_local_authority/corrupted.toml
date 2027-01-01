@@ -1,0 +1,35 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_marker_the_sheet_does_not_give"
+key = "all"
+# The merged district's first quarter after its merger written ...., as two
+# of table 2's cells are, which this sheet does not write
+build_error = "conversion from `str` to `i64` failed in column 'value'"
+
+[[variants]]
+name = "a_column_added_after_the_notes"
+key = "all"
+# Revised, after the column of notes, as a release that added it would, so
+# neither read as a period nor passed over
+build_error = "the table's header has Revised after Percentage Change (%) from Q1 2026-2027 to Q2 2026-2027, the first column after its periods, and it starts as none of params.after_periods says a column after them does"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of people, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]

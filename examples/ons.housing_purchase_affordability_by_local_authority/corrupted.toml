@@ -10,7 +10,7 @@
 [[variants]]
 name = "a_ratio_given_a_note"
 key = "all"
-# 3.67 [r], a revised ratio marked in its own cell
+# 11.30 [r], a revised ratio marked in its own cell
 build_error = "conversion from `str` to `f64` failed in column 'value'"
 
 [[variants]]

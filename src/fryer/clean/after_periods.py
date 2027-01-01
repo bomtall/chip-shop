@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import id_headers
-from fryer.core.sheet_layout import AFTER_PERIODS, STARTS_PARTED_BY
+from fryer.core.sheet_layout import AFTER_PERIODS, parted
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -33,7 +33,7 @@ def after_periods(
     ids = id_headers(table=table)
     headers = [name for name in raw.collect_schema().names() if name not in ids]
     after = [name for name in headers if name.startswith(tuple(starts))]
-    declared = f"{STARTS_PARTED_BY} ".join(starts)
+    declared = parted(texts=starts)
     if not after:
         msg = (
             f"params.{AFTER_PERIODS} says how each column after the table's"

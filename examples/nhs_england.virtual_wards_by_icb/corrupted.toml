@@ -73,7 +73,7 @@ caught_by = [{ validator = "maximum", column_name = "registered_population" }]
 [[variants]]
 name = "occupancy_written_as_a_percentage"
 key = "2026-11"
-# 78.3 for 0.783, as the column's heading of % would have it
+# 54.02 for 0.5402, as the column's heading of % would have it
 caught_by = [
     { validator = "minimum", column_name = "occupancy" },
     { validator = "maximum", column_name = "occupancy" },

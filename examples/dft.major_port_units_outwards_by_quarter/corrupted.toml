@@ -1,0 +1,21 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_quarter_after_the_four_quarter_totals"
+key = "all"
+# The latest quarter given after the change between the four-quarter totals,
+# as a release that added it in the wrong place would, so neither read as a
+# period nor passed over
+build_error = "the table's header has 2026 Q3 [Note 5] after Percentage change Q3 2025 to Q3 2026, the first column after its periods, and it starts as none of params.after_periods says a column after them does"
