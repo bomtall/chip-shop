@@ -41,10 +41,11 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
-# built again whole. The workbook's tables by place of detention, Det_02a,
-# Det_03a and Det_04c, name Colnbrook and Yarl's Wood twice, each under the
-# kind of place it was, which only the row above says, so are not read; nor are
-# its tables of a row a year or a nationality
+# built again whole. The people leaving detention by place are
+# home_office.detention_leavers_by_place, from Det_04c, the entries by place
+# home_office.detention_entries_by_place, from Det_02a, and the people in
+# detention by place home_office.people_in_detention_by_place, from Det_03a;
+# the workbook's tables of a row a year or a nationality are not read
 [keys]
 kind = "static"
 values = ["all"]

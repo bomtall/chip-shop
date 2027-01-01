@@ -2,6 +2,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
+from fryer.core.part_years import LAST_QUARTER, PART_YEAR, PART_YEAR_COLUMNS
 from fryer.core.passed_revisions import (
     REVISIONS_PASSED_OVER,
     PassedRevisionsError,
@@ -26,6 +27,7 @@ from fryer.core.sections import (
 from fryer.core.sheet_layout import (
     ADDED,
     FIGURE_COMMAS,
+    GROUP_MEMBERS,
     GROUP_NAME,
     GROUP_NAMED_BY,
     GROUP_ROWS,
@@ -139,6 +141,7 @@ BUILT_PARAMS = (
     GROUP_ROWS,
     GROUP_ROWS_BY,
     GROUP_NAMED_BY,
+    GROUP_MEMBERS,
 )
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -434,6 +437,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         or _period_cell_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
         or _period_mark_problems(source=source, table=table)
+        or _part_year_problems(source=source, table=table)
         or _month_problems(source=source, table=table)
         or _elsewhere_problems(source=source, table=table)
         or _group_problems(source=source, table=table)
@@ -546,12 +550,45 @@ def _period_mark_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _part_year_problems(*, source: Source, table: Table) -> list[str]:
+    # A period whose header says it covers part of its year only is kept where
+    # the table declares the flag, which the reader of its period columns adds
+    # under its own name, the last quarter beside it, so the table declares
+    # both, read by those names alone, so no header cell is read into either,
+    # and keys by neither, as a part year is the period it names, which a
+    # later release gives whole. A table of no period columns reads a column
+    # of either name from its sheet, as any column
+    declared = [column for column in PART_YEAR_COLUMNS if column in table.columns]
+    if not (declared and period_columns_of(source=source)):
+        return []
+    if (
+        not _is_flag(table=table, column=PART_YEAR)
+        or not _is_added(table=table, column=LAST_QUARTER, dtype=DType.I64)
+        or any(column in table.primary_key for column in declared)
+    ):
+        msg = (
+            f"table: params.{PERIOD_COLUMNS} reads a period whose header says it"
+            " covers part of its year only, as 2026 (Q1 - Q3 only), as its year,"
+            f" adding {PART_YEAR}, true where it does, and {LAST_QUARTER}, the"
+            " last quarter it covers, where the table declares either, so the"
+            " table declares both, a bool and an i64, each read by its own name"
+            " alone, and keys by neither, as a part year is the period it names"
+        )
+        return [msg]
+    return []
+
+
 def _is_flag(*, table: Table, column: str) -> bool:
     # Declared as the reader adds it: a bool, read by its own name alone
-    flag = table.columns.get(column)
+    return _is_added(table=table, column=column, dtype=DType.BOOL)
+
+
+def _is_added(*, table: Table, column: str, dtype: DType) -> bool:
+    # Declared as a reader adds it: of its dtype, read by its own name alone
+    declared = table.columns.get(column)
     return (
-        flag is not None
-        and flag.dtype == DType.BOOL
+        declared is not None
+        and declared.dtype == dtype
         and table.read_names()[column] == (column,)
     )
 
@@ -600,10 +637,10 @@ def _month_problems(*, source: Source, table: Table) -> list[str]:
 def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     # The rows another declaration reads are told by a column the table
     # declares and the sheet holds: a table of period columns gains its period
-    # and value, the columns of a period's marks and the month and kind of a
-    # period of a second kind where it reads them, and a table of group rows
-    # the name of each row's group, once the sheet's own rows are read, so none
-    # of them tells one.
+    # and value, the columns of a period's marks, of a part year and the month
+    # and kind of a period of a second kind where it reads them, and a table
+    # of group rows the name of each row's group, once the sheet's own rows
+    # are read, so none of them tells one.
     # The column maps the labels the table reads, so a row of a label a
     # release adds, which neither declaration names, fails the build rather
     # than being read unseen; and a label its map reads is this table's, so
@@ -675,12 +712,30 @@ def _group_problems(*, source: Source, table: Table) -> list[str]:
     ]
     if problems:
         return problems
-    if table.columns[groups.column].map is None:
+    codes = table.columns[groups.column].map
+    if codes is None:
         msg = (
             f"source.params: params.{GROUP_ROWS_BY} names {groups.column}, which"
             " has no map of the labels the table reads, so a group row a release"
             " adds would be read unseen as a row of the group above it rather"
             " than fail the build"
+        )
+        return [msg]
+    # A row a group leads is one the table reads, or one another declaration
+    # reads, which the table passes over by its label
+    elsewhere = rows_elsewhere_of(source=source)
+    passed = (
+        set(elsewhere.labels)
+        if elsewhere is not None and elsewhere.column == groups.column
+        else set()
+    )
+    led = {label for rows in (groups.members or {}).values() for label in rows}
+    unread = sorted(led - set(codes) - passed)
+    if unread:
+        msg = (
+            f"source.params: params.{GROUP_MEMBERS} gives {parted(texts=unread)},"
+            f" which the map of {groups.column} does not read, nor another"
+            " declaration, so no row of it would build"
         )
         return [msg]
     return []
@@ -708,7 +763,7 @@ def _sheet_column_problems(
 def _adding_param(*, source: Source, column: str) -> str | None:
     # The param whose reader adds a column of this name once the sheet's own
     # rows are read, if any
-    if period_columns_of(source=source) and column in ADDED:
+    if period_columns_of(source=source) and column in (*ADDED, *PART_YEAR_COLUMNS):
         return PERIOD_COLUMNS
     if column in MARK_COLUMNS:
         return _periods_param(source=source)

@@ -1,0 +1,43 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each kind of place, place and day, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_place_under_hm_prisons"
+key = "all"
+# The last pre-departure accommodation after HM Prisons, so read with them,
+# which lead no row but their own
+build_error = "the row that gives Gatwick in place is read with the group row HM Prisons, whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+[[variants]]
+name = "a_december_release_naming_two_decembers_again"
+key = "all"
+# 31 Dec 2017 to 31 Dec 2026, then 31 Dec 2025 and 31 Dec 2026 again, as
+# December's release would head its days if it named its latest two Decembers
+# as it names its latest quarters now
+build_error = "the table's header names more than one column"
+
+[[variants]]
+name = "a_day_headed_in_full"
+key = "all"
+# 31 December 2016 to 31 December 2025, each month as %b does not write it, so
+# no date
+build_error = "conversion from `str` to `date` failed in column 'period'"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]

@@ -1,0 +1,91 @@
+name = "home_office.settlement_grants_to_partners"
+description = "Grants of settlement in the United Kingdom each year since 2020 to spouses and partners in the family category of leave, men and women apart and together, and to the men and to the women granted it in the other category after domestic violence, having had leave to remain as a spouse, from the Home Office's immigration system statistics, its settlement summary table Se_04; one key holding the calendar years, each as last revised, the change between the latest two left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# settlement-summary-sep-2026-tables.ods, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Se_04 holds the table under its title, two lines of
+# links and its source, a row a total or the grants after domestic violence and
+# a column a calendar year, which each February's release adds one to, so a
+# release that adds a line moves the header and fails the build, to be declared
+# again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "settlement-summary-"
+filename_suffix = ".ods"
+sheet = "Se_04"
+header = "A5"
+period_columns = true
+# The last year is followed, with no blank column between, by the change
+# between the latest two and its percentage, as the sheet gives no year ending
+# in the latest quarter; each is worked out again from the years it is of, so
+# is left out, and a column after them that starts otherwise fails the build. A
+# year ending a release adds, as Year ending September 2027, would be read as a
+# calendar year, and fails as one, to be declared again
+after_periods = "Change in the latest year; Percentage change in the latest year"
+# The grants after domestic violence repeat under the men's and the women's
+# totals, each total a row of its own that leads its group and names it, so the
+# grants after domestic violence are read with the total above them, its name
+# kept as the sheet writes it, though the total counts the family category
+# alone and they the other, as their labels say; the total of both leads a
+# group of its own row alone. Each group row is kept, as no other rows sum to
+# the men's or the women's, and the total of both, their sum, is kept as a row
+# no other declaration reads is. A group row dropped, renamed or moved, or a
+# row above the first, fails the build
+group_rows_by = "measure"
+group_rows = "Total Male Spouse/Partner (Family Category of Leave); Total Female Spouse/Partner (Family Category of Leave); Total Spouse/Partner"
+group_named_by = "measure"
+# Each sex's total leads its grants after domestic violence, as
+# params.group_members names them, and the total of both none, so a row a
+# release moves under the total of both, or a row it adds, fails the build; one
+# moved under the other sex's total clashes with its own
+group_members = "Total Male Spouse/Partner (Family Category of Leave): Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave); Total Female Spouse/Partner (Family Category of Leave): Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave)"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The grants by category are
+# home_office.settlement_grants_by_category, from Se_01, and by nationality
+# home_office.settlement_grants_by_nationality, from Se_02
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each group, measure and year
+header_row = true
+primary_key = ["group_name", "measure", "period"]
+
+# The total the row is read with, as the sheet names it on the row that leads
+# it: the men's, the women's, or that of both
+[table.columns.group_name]
+dtype = "str"
+
+# The total on the row that leads its group, or the grants after domestic
+# violence, its header cell Year, as the years are the columns, each kept as
+# the sheet writes it, so a row added fails the build
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "Total Male Spouse/Partner (Family Category of Leave)" = "Total Male Spouse/Partner (Family Category of Leave)", "Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave)" = "Granted settlement due to domestic violence after leave to remain granted as a spouse (Other Category of Leave)", "Total Female Spouse/Partner (Family Category of Leave)" = "Total Female Spouse/Partner (Family Category of Leave)", "Total Spouse/Partner" = "Total Spouse/Partner" }
+
+# The calendar year of the grant
+[table.columns.period]
+dtype = "i64"
+
+# Grants, z where a figure does not apply and : where it is not available, as
+# note 16 says, though no cell writes either now. The total of both has been up
+# to about 40,100, in 2024, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z", ":"]
+bounds = { maximum = [10_000, 1_000_000] }

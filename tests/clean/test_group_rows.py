@@ -71,6 +71,7 @@ def test_a_label_repeated_under_each_group_is_told_apart_by_its_group() -> None:
         column="area_name",
         labels=("Fixture Region", "Other Region"),
         named_by="area_name",
+        members=None,
     )
     again = ("E99000001", "Fixtureland", "8", "9", None)
     rows = [FIXTURE_REGION, AREAS[0], OTHER_REGION, again]
@@ -85,7 +86,10 @@ def test_one_label_may_lead_each_group_each_named_by_another_column() -> None:
     # them, and named by its code, so a label again right after itself is in
     # order
     kinds = GroupRows(
-        column="area_name", labels=("Fixture Region",), named_by="area_code"
+        column="area_name",
+        labels=("Fixture Region",),
+        named_by="area_code",
+        members=None,
     )
     second = ("E99000030", "Fixture Region", "7", "8", None)
     rows = [FIXTURE_REGION, *AREAS, second, OTHER_AREA]
@@ -180,6 +184,90 @@ def test_a_group_row_that_names_no_group_fails_the_build() -> None:
         "the group row that gives Other Region in area_name gives nothing in"
         " area_code, which names its group, so its rows would be read with no"
         " group"
+    ) in str(raised.value)
+
+
+# The groups as a source that names the rows each group row leads gives
+# them: the first region's two areas and the second's one
+LEADING = GroupRows(
+    column="area_name",
+    labels=("Fixture Region", "Other Region"),
+    named_by="area_code",
+    members={
+        "Fixture Region": ("Fixtureland", "Fixture-on-Sea"),
+        "Other Region": ("Fixture Vale",),
+    },
+)
+
+
+def test_each_row_is_read_with_its_group_where_the_group_leads_its_label() -> None:
+    # As the source names them, in any order within the group
+    rows = [FIXTURE_REGION, AREAS[1], AREAS[0], OTHER_REGION, OTHER_AREA]
+
+    assert_frame_equal(
+        _read(rows=rows, groups=LEADING), _grouped(rows=rows, named=NAMED)
+    )
+
+
+@pytest.mark.parametrize(
+    ("rows", "gives", "under"),
+    [
+        pytest.param(
+            [FIXTURE_REGION, AREAS[0], OTHER_REGION, AREAS[1], OTHER_AREA],
+            "Fixture-on-Sea",
+            "Other Region",
+            id="moved to another group",
+        ),
+        pytest.param(
+            [FIXTURE_REGION, *AREAS, OTHER_AREA, OTHER_REGION],
+            "Fixture Vale",
+            "Fixture Region",
+            id="above its own group row",
+        ),
+        pytest.param(
+            [*READ, ("E99000040", "New Region", "5", "6", None)],
+            "New Region",
+            "Other Region",
+            id="a group a release adds",
+        ),
+        pytest.param(
+            [*READ, ("E99000050", None, "5", "6", None)],
+            "nothing",
+            "Other Region",
+            id="an empty label",
+        ),
+    ],
+)
+def test_a_row_its_group_does_not_lead_fails_the_build(
+    rows: list[Row], gives: str, under: str
+) -> None:
+    # As a release that moves a row to another group, where no row of its
+    # label clashes with it, would have it read with that group unseen
+    with pytest.raises(CleanError) as raised:
+        _read(rows=rows, groups=LEADING)
+
+    assert (
+        f"the row that gives {gives} in area_name is read with the group row"
+        f" {under}, whose rows params.group_members gives no such label: a row a"
+        " release moved to another group, or added"
+    ) in str(raised.value)
+
+
+def test_a_group_row_the_source_names_no_rows_of_leads_none() -> None:
+    # As a group of its own row alone
+    alone = GroupRows(
+        column="area_name",
+        labels=("Fixture Region", "Other Region"),
+        named_by="area_code",
+        members={"Fixture Region": ("Fixtureland", "Fixture-on-Sea")},
+    )
+
+    with pytest.raises(CleanError) as raised:
+        _read(rows=READ, groups=alone)
+
+    assert (
+        "the row that gives Fixture Vale in area_name is read with the group row"
+        " Other Region"
     ) in str(raised.value)
 
 

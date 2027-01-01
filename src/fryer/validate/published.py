@@ -49,18 +49,24 @@ Conditions = tuple[Annotated[Condition, BeforeValidator(_written)], ...]
 
 
 def matching(*, conditions: Conditions) -> pl.Expr:
-    values: dict[str, list[str]] = {}
-    for condition in conditions:
-        values.setdefault(condition.column, []).append(condition.value)
     # Compared as text, as the declaration writes them, so a month is
     # written as its first day, 2024-03-01
     return pl.all_horizontal(
         pl.lit(value=True),
         *(
             pl.col(column).cast(pl.String).is_in(each)
-            for column, each in values.items()
+            for column, each in by_column(conditions=conditions).items()
         ),
     )
+
+
+def by_column(*, conditions: Conditions) -> dict[str, list[str]]:
+    # The values given for each column named, in the order the conditions
+    # first name it: a row matches any value of a column and every column
+    values: dict[str, list[str]] = {}
+    for condition in conditions:
+        values.setdefault(condition.column, []).append(condition.value)
+    return values
 
 
 def _https(url: str) -> str:

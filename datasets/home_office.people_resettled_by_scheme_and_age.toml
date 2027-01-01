@@ -1,0 +1,106 @@
+name = "home_office.people_resettled_by_scheme_and_age"
+description = "People resettled in the United Kingdom each year since 2010, by resettlement scheme, the Afghan resettlement programme's three among them, and in all, under 18 and 18 and over, from the Home Office's immigration system statistics, its safe and legal routes summary table Res_01; one key holding the calendar years, the latest flagged while it is part of its year only, and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# safe-legal-routes-summary-tables-sep-2026.ods, so the file is found by its
+# name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Res_01 holds the table under its title and four lines
+# of links, its shorthand and its source, a row a scheme or an age and a
+# column a calendar year, so a release that adds a line moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "safe-legal-routes-summary-tables-"
+filename_suffix = ".ods"
+sheet = "Res_01"
+header = "A6"
+period_columns = true
+# The latest calendar year is headed as the part of it its figures cover,
+# 2026 (Q1 - Q3 only), until December's release gives it whole, and is read as
+# the year it names, as the owners decided on 2027-01-01, its figures flagged
+# as a part year, below. The last year is followed, with no blank column
+# between, by the two years ending in the latest quarter, as Year ending
+# September 2026, each the four quarters to it, which no calendar year sums,
+# so each is read, as the owners decided on 2026-12-31: as a period of a
+# second kind, its year, with its month beside it, keyed apart from the
+# calendar year of that year, as a year ending in December, which December's
+# release could give, is. One headed otherwise is read as a calendar year, and
+# fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The workbook's Res_02, of those resettled through
+# community sponsorship, whose columns are no calendar years, as Prior to 2021
+# and 2016 - 2026 Q3, is not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each measure, kind of year and
+# year
+header_row = true
+primary_key = ["measure", "month_named", "period"]
+
+# What the row counts, its header cell Year, as the years are the columns,
+# kept as published, so a measure added fails the build: the people resettled
+# under each scheme, by the date they arrived, as note 1 says, the Afghan
+# resettlement programme's through each of its three, provisional, as note 3
+# says; those resettled in all, some of no known scheme, as note 11 says; and
+# of them those under 18 and those 18 and over, by their age when they
+# arrived, as note 8 says, some of no known age, as note 10 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "Afghan Resettlement Programme" = "Afghan Resettlement Programme", "Of which through Afghan Citizens and Resettlement Scheme" = "Of which through Afghan Citizens and Resettlement Scheme", "Of which through Afghan Relocations and Assistance Policy" = "Of which through Afghan Relocations and Assistance Policy", "Of which through Afghanistan Relocation Route" = "Of which through Afghanistan Relocation Route", "UK Resettlement Scheme" = "UK Resettlement Scheme", "Mandate Scheme" = "Mandate Scheme", "Vulnerable Children's Resettlement Scheme" = "Vulnerable Children's Resettlement Scheme", "Vulnerable Persons Resettlement Scheme" = "Vulnerable Persons Resettlement Scheme", "Gateway Protection Programme" = "Gateway Protection Programme", "Total Resettled" = "Total Resettled", "Under 18" = "Under 18", "18+" = "18+" }
+
+# The calendar year of the arrival, or the year a year ending in the latest
+# quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# People: z where a figure does not apply, as a scheme not open in a year, and
+# : where it is not available, as the sheet's shorthand says. Those resettled
+# in all have been up to about 18,000, in 2021, so a file in thousands is
+# caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z", ":"]
+bounds = { maximum = [5_000, 500_000] }
+
+# Whether the year's header says its figures cover part of it only, as the
+# latest calendar year's does until December's release, 2026 (Q1 - Q3 only);
+# false for a whole year and a year ending in the latest quarter
+[table.columns.part_year]
+dtype = "bool"
+
+# The last quarter of its year a part year covers, as its header says, 3 for
+# Q1 - Q3; null for a whole year
+[table.columns.last_quarter]
+dtype = "i64"

@@ -1,0 +1,110 @@
+name = "home_office.extension_grants_by_previous_category"
+description = "Grants of an extension of stay in the United Kingdom to main applicants each year since 2011, by the category of the extension, work, study, family, family and private life and other, each by the category of leave they held before, work, study, family, other or unknown, and in all, from the Home Office's immigration system statistics, its extensions summary table Exe_02, whose extensions in the same category as before are home_office.same_category_extension_grants and their share home_office.same_category_share_of_extension_grants; one key holding the calendar years, each as last revised, the change between the latest two left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# extensions-summary-sep-2026-tables.ods, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Exe_02 holds the table under its title, two lines of
+# links, its shorthand and its source, a row a category's extensions, a
+# previous category of leave or the share of extensions in the same category as
+# before, and a column a calendar year, which each February's release adds one
+# to, so a release that adds a line moves the header and fails the build, to be
+# declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "extensions-summary-"
+filename_suffix = ".ods"
+sheet = "Exe_02"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the change
+# between the latest two and its percentage, as the sheet gives no year ending
+# in the latest quarter; each is worked out again from the years it is of, so
+# is left out, and a column after them that starts otherwise fails the build. A
+# year ending a release adds, as Year ending September 2027, would be read as a
+# calendar year, and fails as one, to be declared again
+after_periods = "Change in the latest year; Percentage change in the latest year"
+# The previous categories of leave repeat under each category's extensions,
+# each category led by a row of its own, its extensions in all, which names it,
+# so a previous category is read with its category, the category's name kept as
+# the sheet writes it, its notes too; the extensions in all lead the last
+# group, the extensions in the same category as before and their share read
+# with it. Each group row is kept, a category's extensions in all the sum of
+# its previous categories, into the category, as note 11 says, and the
+# extensions in all the sum of the categories', each kept as a row no other
+# declaration reads is. A group row dropped, renamed or moved, or a row above
+# the first, fails the build
+group_rows_by = "measure"
+group_rows = "Total work extensions; Total study extensions; Total family extensions [Note 11, Note 17]; Total family & private life extensions [Note 11, Note 17]; Total other extensions; Total extensions granted"
+group_named_by = "measure"
+# Each category's extensions in all lead its five previous categories, and the
+# extensions in all lead those in the same category as before and their share,
+# as params.group_members names them, so a row a release moves to a group that
+# leads no row of its label, as the count or the share above the extensions in
+# all would be read with the other extensions, or a row it adds, fails the
+# build; a previous category moved to another category clashes with its own
+group_members = "Total work extensions: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total study extensions: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total family extensions [Note 11, Note 17]: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total family & private life extensions [Note 11, Note 17]: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total other extensions: Previous category of leave group - Work | Previous category of leave group - Study | Previous category of leave group - Family | Previous category of leave group - Other | Previous category of leave group - Unknown; Total extensions granted: Of which are the same as previous category of leave group | Of which are the same as previous category of leave group (%)"
+# Its figures are counts on every row but the last, the share of the extensions
+# in the same category of leave as before, so, as the owners decided on
+# 2026-12-31 that a table's figures be in one unit, the share is read by a
+# table of its own; and the count of those extensions, the one row of its label
+# on the sheet, led by the extensions in all, is read by a table of its own
+# too, whose group's map pins it to them, so it fails the build if a release
+# moves it, as the share's does. Both rows are passed over here, by their
+# measure as the sheet writes it, and read by
+# home_office.same_category_extension_grants and
+# home_office.same_category_share_of_extension_grants
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Of which are the same as previous category of leave group; Of which are the same as previous category of leave group (%)"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The extensions by category, to main applicants and their
+# dependants, are home_office.extension_grants_by_category, from Exe_01
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each category, measure and year
+header_row = true
+primary_key = ["group_name", "measure", "period"]
+
+# The category of the extension the row counts, as the sheet names it on the
+# row that leads it, or the extensions in all, with the notes its label gives
+[table.columns.group_name]
+dtype = "str"
+
+# The category's extensions in all, on the row that leads it, or the category
+# of leave held before, as note 11 says, its header cell Year, as the years are
+# the columns, each kept as the sheet writes it, so a category added fails the
+# build; Unknown where none was found within 12 months, as note 20 says, since
+# 2021, as note 19 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "Total work extensions" = "Total work extensions", "Previous category of leave group - Work" = "Previous category of leave group - Work", "Previous category of leave group - Study" = "Previous category of leave group - Study", "Previous category of leave group - Family" = "Previous category of leave group - Family", "Previous category of leave group - Other" = "Previous category of leave group - Other", "Previous category of leave group - Unknown" = "Previous category of leave group - Unknown", "Total study extensions" = "Total study extensions", "Total family extensions [Note 11, Note 17]" = "Total family extensions [Note 11, Note 17]", "Total family & private life extensions [Note 11, Note 17]" = "Total family & private life extensions [Note 11, Note 17]", "Total other extensions" = "Total other extensions", "Total extensions granted" = "Total extensions granted" }
+
+# The calendar year of the extension, as note 8 says
+[table.columns.period]
+dtype = "i64"
+
+# Extensions granted to main applicants, as note 6 says: z where a figure does
+# not apply, as family and private life's before 2025, and c where it is
+# suppressed as low, as the sheet's shorthand says, though only the change's
+# percentage writes c now. Those in all have been up to about 748,700 a year,
+# in 2025, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["c", "z"]
+bounds = { maximum = [200_000, 50_000_000] }

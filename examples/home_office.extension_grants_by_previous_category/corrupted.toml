@@ -1,0 +1,39 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each category, previous category and year, less the columns after
+# them, from the one sheet it, home_office.same_category_extension_grants and
+# home_office.same_category_share_of_extension_grants read, so one fixture,
+# whose extensions in the same category as before and their share are passed
+# over here
+
+# The build
+
+[[variants]]
+name = "a_group_row_renamed"
+key = "all"
+# The family extensions' row less its notes, a label the source does not
+# name, whose previous categories would be read as the study extensions'
+build_error = "params.group_rows names Total family extensions [Note 11, Note 17], which no row of the table gives in measure: a group row declared wrong, or one a release dropped or renamed"
+
+# The built key
+
+[[variants]]
+name = "a_group_row_below_its_first_band"
+key = "all"
+# The study extensions' row after their work, which is read as the work
+# extensions', which have one already
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]
