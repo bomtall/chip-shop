@@ -133,13 +133,16 @@ def _refuse_unread_xls(*, data: bytes) -> None:
         raise WorkbookError(msg) from error
     unsound = [each for each in bounds if not _sound(bounds=each)]
     if unsound:
+        # Named by its place in the file's list of sheets, as a sheet of any
+        # type is judged, before any is read by its name
         first = unsound[0]
         msg = (
-            f"not a readable XLS workbook: sheet {first.sheet} bounds its cells"
-            f" from row {first.first_row + 1} to {first.rows_end} and from column"
-            f" {first.first_column + 1} to {first.columns_end}, where neither may"
-            f" run backwards nor past BIFF8's {BIFF8_ROWS:,} rows and"
-            f" {BIFF8_COLUMNS} columns, as calamine would ask memory for them all"
+            f"not a readable XLS workbook: the sheet it lists at place {first.sheet}"
+            f" bounds its cells from row {first.first_row + 1} to {first.rows_end}"
+            f" and from column {first.first_column + 1} to {first.columns_end},"
+            f" where neither may run backwards nor past BIFF8's {BIFF8_ROWS:,} rows"
+            f" and {BIFF8_COLUMNS} columns, as calamine would ask memory for them"
+            " all"
         )
         raise WorkbookError(msg)
 

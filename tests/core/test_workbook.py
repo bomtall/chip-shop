@@ -259,9 +259,10 @@ def test_an_xls_sheet_bounded_as_no_sheet_is_refused(data: bytes, bounds: str) -
     with pytest.raises(WorkbookError) as raised:
         open_workbook(data=data)
 
-    assert f"not a readable XLS workbook: sheet 1 bounds its cells {bounds}" in str(
-        raised.value
-    )
+    assert (
+        f"not a readable XLS workbook: the sheet it lists at place 1 bounds its"
+        f" cells {bounds}"
+    ) in str(raised.value)
     assert "past BIFF8's 65,536 rows and 256 columns" in str(raised.value)
 
 

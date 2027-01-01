@@ -207,7 +207,7 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
             kind, inner = "", f"<v>{_number(value=value)}</v>"
         case date():
             style = DATETIME_STYLE if isinstance(value, datetime) else DATE_STYLE
-            kind, inner = f' s="{style}"', f"<v>{_days(value=value)!r}</v>"
+            kind, inner = f' s="{style}"', f"<v>{days_since_epoch(value=value)!r}</v>"
         case Error():
             kind, inner = ' t="e"', f"<f>NA()</f><v>{escape(value.text)}</v>"
         case Formula():
@@ -223,7 +223,7 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
     return f'<c r="{reference}"{kind}>{inner}</c>'
 
 
-def _days(*, value: date) -> float:
+def days_since_epoch(*, value: date) -> float:
     # Since Excel's epoch, a time of day as a fraction of one
     if isinstance(value, datetime):
         return (value - EPOCH).total_seconds() / 86_400
@@ -555,12 +555,13 @@ def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
             kind, held = BOOLERR, struct.pack("<2B", int(value), 0)
         case int() | float():
             kind, held = NUMBER, struct.pack("<d", value)
-        case datetime():
-            days = (value - EPOCH).total_seconds() / 86_400
-            kind, style, held = NUMBER, XLS_DATETIME_XF, struct.pack("<d", days)
         case date():
-            days = (value - EPOCH.date()).days
-            kind, style, held = NUMBER, XLS_DATE_XF, struct.pack("<d", days)
+            style = XLS_DATETIME_XF if isinstance(value, datetime) else XLS_DATE_XF
+            kind, held = NUMBER, struct.pack("<d", days_since_epoch(value=value))
+        case Crafted():
+            # An XLSX file's XML, which an XLS file does not write
+            msg = f"an XLS file writes no {type(value).__name__}"
+            raise ValueError(msg)
         case Error():
             # As a formula gives one, the formula the error alone, as =#N/A
             code = _error_code(text=value.text)
