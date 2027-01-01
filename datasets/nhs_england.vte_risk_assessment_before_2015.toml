@@ -1,5 +1,5 @@
 name = "nhs_england.vte_risk_assessment_before_2015"
-description = "The admissions of patients aged 16 and over to each acute NHS trust and independent sector provider in England, those risk assessed for venous thromboembolism (VTE), and their percentage, or what a provider's month is marked as in their place, by month, from NHS England's quarterly VTE risk assessment statistics of 2014-15, one key per file of a quarter: its first and each revision, each revision dated by the last day its heading says it was revised."
+description = "The admissions of patients aged 16 and over to each acute NHS trust and independent sector provider in England, those risk assessed for venous thromboembolism (VTE), and their percentage, or what a provider's month is marked as in their place, by month, from NHS England's quarterly VTE risk assessment statistics of 2014-15, one key per file of a quarter: its first and each revision, each revision dated by the last day its heading says it was revised, but for three revisions not read yet: the second quarter's of May 2015, linked with no text, and the third quarter's of May 2015, a workbook alone, and of December 2015, laid out as no other file is."
 licence = "OGL-3.0"
 attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
 
@@ -27,20 +27,23 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # or did not record its assessments, Nil return or Nil Return where its
 # return was no census of its patients or it had no admissions, No Data, and
 # N/A where it no longer exists, so its figures are null and its mark kept
-# beside them. Each revision is dated by the last day the heading over its
-# link says, as originally revised 1 May 2015, and then 4th December 2015,
-# the file linked being the one revised last, as the page's note says the
-# first three quarters were revised on 4 December 2015. The third quarter's
-# revision of that day is passed over: its independent sector providers are
-# headed - where their months would be, and its acute trusts' December shares
-# are written as fractions of one, with no percent sign, so it is read as no
-# other file is, and the derived table takes that quarter's first file
-params = { media_type = "application/octet-stream", sections = "Acute Trusts; Independent Sector Providers", section_total = "TOTAL; Total", period_totals = "Q", percentages = "assessed_percentage", marks = "-; Nil return; Nil Return; No Data; N/A", revisions_dated_by = "heading_last_day", revisions_passed_over = "2014-Q4-revised-2015-12-04" }
+# beside them, and a figure left blank in a month no mark says is missing
+# fails the build. Each revision is dated by the last of the days the heading
+# over its link says, in order, as originally revised 1 May 2015, and then
+# 4th December 2015, the file linked being the one revised last, as the
+# page's note says the first three quarters were revised on 4 December 2015.
+# The third quarter's revision of that day is passed over, by its key and its
+# file's url, so a file linked anew under its key is read: its independent
+# sector providers are headed - where their months would be, its acute
+# trusts' December shares are written as fractions of one, with no percent
+# sign, and one trust's November and December are left blank, so it is read
+# as no other file is, and the derived table takes that quarter's first file
+params = { media_type = "application/octet-stream", sections = "Acute Trusts; Independent Sector Providers", section_total = "TOTAL; Total", period_totals = "Q", percentages = "assessed_percentage", marks = "-; Nil return; Nil Return; No Data; N/A", revisions_dated_by = "heading_last_day", revisions_passed_over = "2014-Q4-revised-2015-12-04 at https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2/2014/09/VTE-Risk-Assessment-Quarter-3-2014-15-Revised-CSV-49KB.csv" }
 
 # A key is a quarter's first file, keyed by the quarter, of the calendar, as
 # 2014-Q4 for October to December 2014, the third quarter of 2014-15; or a
 # revision of it, whose link says revised or Revisions, keyed by the quarter
-# and the last day its heading says it was revised, as
+# and the last of the days its heading says it was revised, as
 # 2014-Q3-revised-2015-12-04, and
 # derived.vte_risk_assessment_before_2015_latest holds each quarter's file
 # revised last

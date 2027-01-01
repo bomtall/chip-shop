@@ -56,7 +56,21 @@ name = "a_mark_beside_a_figure"
 key = "2015-Q1"
 # - in place of a trust's assessed admissions alone, its other figures
 # given, so the mark is not of its month whole
-build_error = "not one of params.marks, -; Nil return; Nil Return; No Data; N/A, in each field in place of its figures"
+build_error = "neither its figures nor one of params.marks, -; Nil return; Nil Return; No Data; N/A, in each field in place of them"
+
+[[variants]]
+name = "a_month_left_blank"
+key = "2015-Q1"
+# A trust's January left blank, with no mark to say why its figures are
+# missing
+build_error = "gives a blank field, a blank field, a blank field under January 2015, neither its figures nor one of params.marks"
+
+[[variants]]
+name = "a_count_left_blank"
+key = "2015-Q1"
+# A trust's total admissions in January left blank beside its other two
+# figures
+build_error = "a blank field, 95% under January 2015, neither its figures nor one of params.marks"
 
 [[variants]]
 name = "a_mark_no_param_names"

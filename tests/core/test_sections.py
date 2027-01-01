@@ -110,18 +110,17 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         (
             {"sections": "Acute Trusts"},
             (
-                "params.section_total is how the row that ends each section's rows,"
-                " its total, writes its label, as TOTAL, which a file in sections"
-                " gives"
+                "params.section_total is the labels the row that ends each section's"
+                " rows, its total, gives in any of its id fields, as TOTAL, which a"
+                " file in sections gives"
             ),
         ),
         (
             {**SECTIONED, "section_total": "  "},
             (
-                "params.section_total is how the row that ends each section's rows,"
-                " its total, writes its label in any of its id fields, as TOTAL, the"
-                " labels parted by ;, and none of them empty, as a blank field ends"
-                " no section"
+                "params.section_total is the labels the row that ends each section's"
+                " rows, its total, gives in any of its id fields, as TOTAL parted by"
+                " ;, and none of them empty, as a blank field ends no section"
             ),
         ),
         (
@@ -131,8 +130,8 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         (
             {**SECTIONED, "section_total": 1},
             (
-                "params.section_total is text: how the row that ends each section's"
-                " rows, its total, writes its label"
+                "params.section_total is text: the labels the row that ends each"
+                " section's rows, its total, gives"
             ),
         ),
         (

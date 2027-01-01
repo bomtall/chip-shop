@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from itertools import pairwise
 from operator import attrgetter
 from typing import TYPE_CHECKING
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from datetime import date
 
     from fryer.core.declaration import Key, PageListing
+    from fryer.core.passed_revisions import PassedRevision
     from fryer.core.period import Step
     from fryer.fetch.wordpress_pages import LinkedFile
 
@@ -38,14 +40,18 @@ REVISED_DAY = "%d %B %Y"
 DAY_WORDS = 3
 ORDINALS = ("st", "nd", "rd", "th")
 CLOSING = ");,."
+# How a heading that says a file was revised on more than one day joins each
+# day to the one before, as originally revised 1 May 2015, and then 4th
+# December 2015, read in any case
+AND_THEN = ", and then "
 
 
 @dataclass(frozen=True, kw_only=True)
 class Revisions:
     # How the revisions a source links to are listed: what dates each, and
-    # the keys of those it passes over
+    # those it passes over
     dated_by: RevisionDating
-    passed_over: tuple[Key, ...]
+    passed_over: tuple[PassedRevision, ...]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -137,23 +143,37 @@ def publications_offered(
             listing=listing,
         )
         offered[key] = revision.url
-    passed_over = revisions.passed_over
-    _refuse_unlinked(passed_over=passed_over, offered=offered, listing=listing)
+    passed_over = {each.key for each in revisions.passed_over}
+    _refuse_unlinked(
+        passed_over=revisions.passed_over, offered=offered, listing=listing
+    )
     return {key: url for key, url in sorted(offered.items()) if key not in passed_over}
 
 
 def _refuse_unlinked(
-    *, passed_over: tuple[Key, ...], offered: Mapping[Key, str], listing: PageListing
+    *,
+    passed_over: tuple[PassedRevision, ...],
+    offered: Mapping[Key, str],
+    listing: PageListing,
 ) -> None:
-    # A revision passed over is one the source links to, so one it no longer
-    # does, or dates otherwise, is seen, not left named unread
-    unlinked = [key for key in passed_over if key not in offered]
+    # A revision passed over is one the source links to, at the file it names,
+    # so one it no longer links, or dates otherwise, is seen, not left named
+    # unread, and so is a file linked anew under its key, as a corrected one
+    unlinked = [each.key for each in passed_over if each.key not in offered]
     if unlinked:
         msg = (
             f"{listing.url} links to no revision {', '.join(unlinked)}, which its"
             " source passes over, so its file is gone or linked under another key"
         )
         raise FetchError(msg)
+    for each in passed_over:
+        if offered[each.key] != each.url:
+            msg = (
+                f"{listing.url} links to {offered[each.key]} for {each.key}, not"
+                f" {each.url}, the file its source passes over, so a file linked"
+                " anew is read, not passed over unseen"
+            )
+            raise FetchError(msg)
 
 
 def _revision(*, file: LinkedFile, asked: str, dated_by: RevisionDating) -> _Revision:
@@ -180,11 +200,16 @@ def _published_on(*, file: LinkedFile, asked: str) -> date:
 def _revised_on(*, file: LinkedFile, asked: str, last: bool) -> date:
     day = _day_revised(heading=file.heading, last=last)
     if day is None:
-        says = "end with the last day" if last else "say once the day"
+        says = (
+            "say the days it was revised in order, each after the first following"
+            f" {AND_THEN.strip()!r}, and nothing after the last"
+            if last
+            else "say once the day it was revised"
+        )
         msg = (
             f"{asked} answered with a page linking to a revision, {file.url},"
-            f" under a heading that does not {says} it was revised, which dates"
-            f" it: {file.heading!r}"
+            f" under a heading that does not {says}, which dates it:"
+            f" {file.heading!r}"
         )
         raise FetchError(msg)
     return day
@@ -194,13 +219,36 @@ def _day_revised(*, heading: str, last: bool) -> date | None:
     # The day after the word revised, with nothing after it but the marks
     # that close the heading. Said once, so a heading that says another day,
     # as originally revised 1 May 2015, and then 4th December 2015, is not
-    # read as either; or, where last is true, the day it ends with, the last
-    # it says the file was revised, whatever it says before
+    # read as either; or, where last is true, the last of the days it says,
+    # each joined to the one before as that heading joins them and each after
+    # the one before, so a heading that says anything else after the word
+    # revised, as a day it was released, or its days out of order, is not
+    # read as any
     _, revised, after = heading.casefold().partition(REVISED)
-    words = after.rstrip().rstrip(CLOSING).split()
-    if last:
-        words = words[-DAY_WORDS:]
-    if not revised or len(words) != DAY_WORDS:
+    days = _days(said=after.rstrip().rstrip(CLOSING))
+    if not (revised and days) or (len(days) > 1 and not last):
+        return None
+    if any(later <= earlier for earlier, later in pairwise(days)):
+        return None
+    return days[-1]
+
+
+def _days(*, said: str) -> list[date]:
+    # Each day a heading says after the word revised, joined to the one
+    # before; none where any part of it is no day
+    days: list[date] = []
+    for part in said.split(AND_THEN):
+        day = _day(words=part.split())
+        if day is None:
+            return []
+        days.append(day)
+    return days
+
+
+def _day(*, words: list[str]) -> date | None:
+    # A day as a heading writes it: the day of the month, which may end as an
+    # ordinal, then the month's name and the year
+    if len(words) != DAY_WORDS:
         return None
     first, month, year = words
     for ordinal in ORDINALS:

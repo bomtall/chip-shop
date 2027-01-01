@@ -199,6 +199,6 @@ def test_a_source_of_sections_that_says_no_total_is_refused(tmp_path: Path) -> N
     with pytest.raises(CleanError) as raised:
         _sectioned(source=untotalled, data=SECTIONS, tmp_path=tmp_path)
 
-    assert "params.section_total is how the row that ends each section's rows" in (
+    assert "params.section_total is the labels the row that ends each section's" in (
         str(raised.value)
     )

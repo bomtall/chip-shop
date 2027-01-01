@@ -1004,8 +1004,8 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
                 header_row=True,
             ),
             (
-                "source.params: params.section_total is how the row that ends each"
-                " section's rows, its total, writes its label"
+                "source.params: params.section_total is the labels the row that"
+                " ends each section's rows, its total, gives"
             ),
         ),
         (
@@ -1195,8 +1195,9 @@ def test_a_source_whose_revisions_could_not_be_dated_as_it_says_is_refused(
 
 
 # A source of publications that passes over a revision its file cannot be
-# read in
-PASSED_OVER = 'params = { revisions_passed_over = "2026-Q1-revised-2026-06-01" }\n'
+# read in, by its key and its file's url
+PASSED = "2026-Q1-revised-2026-06-01 at https://data.example.org/q4-revised.csv"
+PASSED_OVER = f'params = {{ revisions_passed_over = "{PASSED}" }}\n'
 
 
 def test_a_source_of_publications_passing_over_a_revision_loads(
@@ -1208,9 +1209,7 @@ def test_a_source_of_publications_passing_over_a_revision_loads(
     declaration = load_declaration(path=path)
 
     assert declaration.source is not None
-    assert declaration.source.params == {
-        "revisions_passed_over": "2026-Q1-revised-2026-06-01"
-    }
+    assert declaration.source.params == {"revisions_passed_over": PASSED}
 
 
 @pytest.mark.parametrize(
@@ -1218,7 +1217,7 @@ def test_a_source_of_publications_passing_over_a_revision_loads(
     [
         (
             "http_file",
-            "2026-Q1-revised-2026-06-01",
+            PASSED,
             (
                 "source.params: params.revisions_passed_over names revisions"
                 " http_publications would key, so a source of another pattern"
@@ -1227,17 +1226,45 @@ def test_a_source_of_publications_passing_over_a_revision_loads(
         ),
         (
             "http_publications",
-            "2026-Q1; 2026-Q2-revised-2026-13-01",
+            "2026-Q1 at https://data.example.org/q4.csv",
             (
-                "source.params: params.revisions_passed_over names 2026-Q1,"
-                " 2026-Q2-revised-2026-13-01, which is no revision's key, as"
-                " 2014-Q4-revised-2015-12-04 is, and a period's first file is never"
-                " passed over"
+                "source.params: params.revisions_passed_over names 2026-Q1 at"
+                " https://data.example.org/q4.csv, which is no revision's key, as"
+                " 2014-Q4-revised-2015-12-04 is, then at and its file's url, and a"
+                " period's first file is never passed over"
             ),
         ),
         (
             "http_publications",
-            "2026-Q1-revised-2026-06-01; 2026-Q1-revised-2026-06-01",
+            "2026-Q2-revised-2026-13-01 at https://data.example.org/q1-revised.csv",
+            (
+                "names 2026-Q2-revised-2026-13-01 at"
+                " https://data.example.org/q1-revised.csv, which is no revision's key"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01",
+            "names 2026-Q1-revised-2026-06-01, which is no revision's key",
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01 at http://data.example.org/q4-revised.csv",
+            (
+                "source.params: params.revisions_passed_over names"
+                " http://data.example.org/q4-revised.csv as the file of"
+                " 2026-Q1-revised-2026-06-01, which is no url of the source's hosts,"
+                " data.example.org"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01 at https://other.example.org/q4-revised.csv",
+            "which is no url of the source's hosts, data.example.org",
+        ),
+        (
+            "http_publications",
+            f"{PASSED}; {PASSED.replace('q4-', 'q4-again-')}",
             (
                 "source.params: params.revisions_passed_over names"
                 " 2026-Q1-revised-2026-06-01 more than once"
@@ -1245,20 +1272,30 @@ def test_a_source_of_publications_passing_over_a_revision_loads(
         ),
         (
             "http_publications",
-            "2026-Q1-revised-2026-06-01;",
+            f"{PASSED};",
             (
-                "source.params: params.revisions_passed_over is the key of each"
-                " revision the listing passes over, the keys parted by ;, and none"
-                " of them empty, as a blank field names no revision"
+                "source.params: params.revisions_passed_over is each revision the"
+                " listing passes over, its key, at, and the url of its file, the"
+                " revisions parted by ;, and none of them empty, as a blank field"
+                " names no revision"
             ),
         ),
     ],
-    ids=["another pattern", "no revision", "a revision twice", "an empty key"],
+    ids=[
+        "another pattern",
+        "a first file",
+        "a key of no day",
+        "no url",
+        "a url not of https",
+        "a url of another host",
+        "a revision twice",
+        "an empty part",
+    ],
 )
 def test_a_source_passing_over_what_is_no_revision_is_refused(
     tmp_path: Path, fetch: str, passed_over: str, expected: str
 ) -> None:
-    params = PASSED_OVER.replace("2026-Q1-revised-2026-06-01", passed_over)
+    params = PASSED_OVER.replace(PASSED, passed_over)
     text = _dated_by(params=params, fetch=fetch, url=DATED)
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 

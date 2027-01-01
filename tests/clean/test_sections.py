@@ -284,9 +284,9 @@ def test_a_month_marked_in_place_of_its_figures_keeps_its_mark(
         (
             " 0C3 , FIXTURE VALLEY , - ,90,100.00%,90,90,100.00%,,,,",
             (
-                "row 10 of the file gives -, 90, 100.00% under April 2026, not one"
-                " of params.marks, -; Nil return; No Data, in each field in place of"
-                " its figures"
+                "row 10 of the file gives -, 90, 100.00% under April 2026, neither"
+                " its figures nor one of params.marks, -; Nil return; No Data, in"
+                " each field in place of them"
             ),
         ),
         (
@@ -297,10 +297,28 @@ def test_a_month_marked_in_place_of_its_figures_keeps_its_mark(
             " 0C3 , FIXTURE VALLEY , - , - ,,90,90,100.00%,,,,",
             "row 10 of the file gives -, -, a blank field under April 2026",
         ),
+        (
+            " 0C3 , FIXTURE VALLEY ,,,,90,90,100.00%,,,,",
+            (
+                "row 10 of the file gives a blank field, a blank field, a blank"
+                " field under April 2026, neither its figures nor one of"
+                " params.marks"
+            ),
+        ),
+        (
+            " 0C3 , FIXTURE VALLEY ,88,,97.00%,90,90,100.00%,,,,",
+            "row 10 of the file gives 88, a blank field, 97.00% under April 2026",
+        ),
     ],
-    ids=["beside a figure", "beside another mark", "beside a blank field"],
+    ids=[
+        "beside a figure",
+        "beside another mark",
+        "beside a blank field",
+        "a month left blank",
+        "a count left blank beside figures",
+    ],
 )
-def test_a_mark_not_given_for_a_whole_month_is_refused(
+def test_a_month_neither_given_nor_marked_whole_is_refused(
     tmp_path: Path, valley: str, expected: str
 ) -> None:
     lines = _replaced(line=VALLEY, by=valley)

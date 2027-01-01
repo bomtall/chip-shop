@@ -82,20 +82,18 @@ def sections_of(*, source: Source) -> Sections | None:
     if repeated:
         msg = f"params.{SECTIONS} names {', '.join(repeated)} more than once"
         raise LayoutError(msg)
+    says = (
+        "the labels the row that ends each section's rows, its total, gives in"
+        " any of its id fields, as TOTAL"
+    )
     totals = parted_of(
         source=source,
         name=SECTION_TOTAL,
-        says=(
-            "how the row that ends each section's rows, its total, writes its"
-            " label in any of its id fields, as TOTAL, the labels"
-        ),
+        says=says,
         empty="as a blank field ends no section",
     )
     if totals is None:
-        msg = (
-            f"params.{SECTION_TOTAL} is how the row that ends each section's rows,"
-            " its total, writes its label, as TOTAL, which a file in sections gives"
-        )
+        msg = f"params.{SECTION_TOTAL} is {says}, which a file in sections gives"
         raise LayoutError(msg)
     return Sections(
         labels=labels,

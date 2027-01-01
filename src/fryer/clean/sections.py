@@ -109,6 +109,9 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     _refuse_unlike(frames=frames, starts=starts)
     every = pl.concat(frames)
     percentages = _percentages(frame=every, sections=sections, table=table)
+    # Its figures carry no revision's mark, [r], which marks=False says, as
+    # 16.2k reads one in a spreadsheet's cell; params.marks, which stand in
+    # place of a month's figures, are read above, in _figures
     return figure_cells(table=table, raw=percentages.lazy(), commas=True, marks=False)
 
 
@@ -324,23 +327,26 @@ def _figures(
     # are no part of its number; and where the source gives marks, the mark
     # after them, null where the group gives figures. A group that gives a
     # mark gives it in each field, in place of all its figures, as a
-    # provider's month is marked whole, so a mark beside a figure or another
-    # mark fails, rather than one be read as the other's
+    # provider's month is marked whole, and one that gives none gives every
+    # figure, as the marks say why a figure is missing; so a mark beside a
+    # figure, another mark or a blank field fails, and so does a blank field
+    # in a month no mark says is missing, rather than either be read as a
+    # figure left out unsaid
     figures = tuple(None if each is None else one_line(text=each) for each in fields)
     if not sections.marks:
         return figures
     marks = {each for each in figures if each in sections.marks}
-    if not marks:
+    if not marks and None not in figures:
         return (*figures, None)
-    if len(set(figures)) > 1:
-        written = ", ".join(each or "a blank field" for each in figures)
-        msg = (
-            f"row {at + 1} of the file gives {written} under {period}, not one of"
-            f" params.{MARKS}, {parted(texts=sections.marks)}, in each field in"
-            " place of its figures"
-        )
-        raise CleanError(msg)
-    return (*(None for _ in figures), *marks)
+    if marks and len(set(figures)) == 1:
+        return (*(None for _ in figures), *marks)
+    written = ", ".join(each or "a blank field" for each in figures)
+    msg = (
+        f"row {at + 1} of the file gives {written} under {period}, neither its"
+        f" figures nor one of params.{MARKS}, {parted(texts=sections.marks)}, in"
+        " each field in place of them"
+    )
+    raise CleanError(msg)
 
 
 def _refuse_unlike(*, frames: Sequence[pl.DataFrame], starts: Sequence[_Start]) -> None:

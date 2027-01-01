@@ -3,6 +3,7 @@ import json
 import pytest
 
 from fryer.core.declaration import PageListing
+from fryer.core.passed_revisions import PassedRevision
 from fryer.core.period import Step
 from fryer.core.revision_dating import RevisionDating
 from fryer.fetch.errors import FetchError
@@ -51,7 +52,10 @@ def _revised(*, quarter: int, file: str, published: str | None) -> dict[str, obj
 
 
 def _listed(
-    *, pages: tuple[object, ...], dated_by: RevisionDating, passed_over: tuple[str, ...]
+    *,
+    pages: tuple[object, ...],
+    dated_by: RevisionDating,
+    passed_over: tuple[PassedRevision, ...],
 ) -> dict[str, str]:
     return publications_offered(
         text=json.dumps(list(pages)),
@@ -151,6 +155,16 @@ def test_a_revision_is_read_by_its_link_in_any_case(says: str) -> None:
     }
 
 
+# A quarter's revisions of February and August 2026, as a source passes each
+# over, by its key and its file
+FEBRUARY_PASSED = PassedRevision(
+    key="2025-Q2-revised-2026-02-12", url=f"{FILES}/q1-february.csv"
+)
+AUGUST_PASSED = PassedRevision(
+    key="2025-Q2-revised-2026-08-13", url=f"{FILES}/q1-august.csv"
+)
+
+
 def test_a_revision_passed_over_is_left_out_and_its_quarter_kept() -> None:
     # Its first file and other revisions kept, as the source says its file
     # cannot be read as the others are
@@ -161,9 +175,7 @@ def test_a_revision_passed_over_is_left_out_and_its_quarter_kept() -> None:
     )
 
     found = _listed(
-        pages=pages,
-        dated_by=RevisionDating.PAGE,
-        passed_over=("2025-Q2-revised-2026-08-13",),
+        pages=pages, dated_by=RevisionDating.PAGE, passed_over=(AUGUST_PASSED,)
     )
 
     assert found == {
@@ -179,18 +191,41 @@ def test_a_revision_passed_over_that_is_not_linked_is_refused() -> None:
         _first(quarter=1, file="q1.csv", published=FIRST_OF_Q1),
         _revised(quarter=1, file="q1-february.csv", published=FEBRUARY),
     )
+    september = PassedRevision(
+        key="2025-Q2-revised-2026-09-01", url=f"{FILES}/q1-september.csv"
+    )
 
     with pytest.raises(FetchError) as raised:
         _listed(
             pages=pages,
             dated_by=RevisionDating.PAGE,
-            passed_over=("2025-Q2-revised-2026-08-13", "2025-Q2-revised-2026-09-01"),
+            passed_over=(FEBRUARY_PASSED, september),
         )
 
     assert (
-        f"{PAGES} links to no revision 2025-Q2-revised-2026-08-13,"
-        " 2025-Q2-revised-2026-09-01, which its source passes over, so its file is"
-        " gone or linked under another key"
+        f"{PAGES} links to no revision 2025-Q2-revised-2026-09-01, which its"
+        " source passes over, so its file is gone or linked under another key"
+    ) in str(raised.value)
+
+
+def test_a_file_linked_anew_under_a_key_passed_over_is_refused() -> None:
+    # As when a corrected file is put up under the same heading, so it is
+    # read, not passed over as the file it replaces was
+    pages = (
+        _first(quarter=1, file="q1.csv", published=FIRST_OF_Q1),
+        _revised(quarter=1, file="q1-february-corrected.csv", published=FEBRUARY),
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _listed(
+            pages=pages, dated_by=RevisionDating.PAGE, passed_over=(FEBRUARY_PASSED,)
+        )
+
+    assert (
+        f"{PAGES} links to {FILES}/q1-february-corrected.csv for"
+        f" 2025-Q2-revised-2026-02-12, not {FILES}/q1-february.csv, the file its"
+        " source passes over, so a file linked anew is read, not passed over"
+        " unseen"
     ) in str(raised.value)
 
 
@@ -485,6 +520,23 @@ TWO_DAYS = (
     "Quarter 3 2014/15 Data (October, November, December 2014; originally"
     " revised 1 May 2015, and then 4th December 2015)"
 )
+# The rest of 2014-15's headings over revisions, as the page writes them
+HEADED_IN_2014_15 = {
+    TWO_DAYS: "2015-12-04",
+    (
+        "Quarter 2 2014/15 (July, August, September 2014; originally revised 1 May"
+        " 2015, and then 4th December 2015)"
+    ): "2015-12-04",
+    (
+        "Quarter 4 2014/15 Data (January, February, March 2015; released 5 June"
+        " 2015; originally revised 4th December 2015)"
+    ): "2015-12-04",
+    "Quarter 1 2014/15 (April, May, June 2014; revised 1 May 2015)": "2015-05-01",
+    (
+        "Superseded; Q1 2014/15 (originally revised 5 September 2014, and then 4th"
+        " December 2015)"
+    ): "2015-12-04",
+}
 
 
 def _offered_by_last_day(*pages: object) -> dict[str, str]:
@@ -493,20 +545,18 @@ def _offered_by_last_day(*pages: object) -> dict[str, str]:
     )
 
 
-def test_a_revision_is_dated_by_the_last_day_its_heading_says() -> None:
-    # Whether its heading says one day or more, the last closing it
+@pytest.mark.parametrize(("heading", "day"), HEADED_IN_2014_15.items())
+def test_a_revision_is_dated_by_the_last_day_its_heading_says(
+    heading: str, day: str
+) -> None:
+    # Whether its heading says one day or two, the last closing it
     found = _offered_by_last_day(
-        _year_page(
-            _quarter_headed(quarter=1, heading=HEADED_Q1),
-            _quarter_headed(quarter=2, heading=TWO_DAYS),
-        )
+        _year_page(_quarter_headed(quarter=1, heading=heading))
     )
 
     assert found == {
         "2025-Q2": f"{FILES}/q1.csv",
-        "2025-Q2-revised-2025-12-05": f"{FILES}/q1-revised.csv",
-        "2025-Q3": f"{FILES}/q2.csv",
-        "2025-Q3-revised-2015-12-04": f"{FILES}/q2-revised.csv",
+        f"2025-Q2-revised-{day}": f"{FILES}/q1-revised.csv",
     }
 
 
@@ -516,10 +566,30 @@ def test_a_revision_is_dated_by_the_last_day_its_heading_says() -> None:
         "Quarter 1 2025/26 Data (April, May, June 2025; released 11 September 2025)",
         "July 2014 Data (revised data published with Q2 2014/15 data)",
         "Quarter 1 2025/26 Data (originally revised 1 May 2025, and then 31 June 2025)",
+        (
+            "Quarter 4 2014/15 Data (January, February, March 2015; revised 1 May"
+            " 2015; released 5 June 2015)"
+        ),
+        (
+            "Quarter 2 2014/15 (July, August, September 2014; originally revised 4th"
+            " December 2015, and then 1 May 2015)"
+        ),
+        "Quarter 2 2014/15 (originally revised 1 May 2015, and then 1 May 2015)",
+        "Quarter 2 2014/15 (revised 4 December 2015, first revised 1 May 2015)",
+        "Quarter 2 2014/15 (revised 1 May 2015; next update 4 June 2016)",
     ],
-    ids=["no revision", "no day last", "a last day that is none"],
+    ids=[
+        "no revision",
+        "no day last",
+        "a last day that is none",
+        "a day it was released after",
+        "days out of order",
+        "a day twice",
+        "days joined otherwise",
+        "another day after",
+    ],
 )
-def test_a_revision_whose_heading_does_not_end_with_a_day_is_refused(
+def test_a_revision_whose_heading_does_not_say_its_days_in_order_is_refused(
     heading: str,
 ) -> None:
     with pytest.raises(FetchError) as raised:
@@ -527,8 +597,9 @@ def test_a_revision_whose_heading_does_not_end_with_a_day_is_refused(
 
     assert (
         f"{CHILDREN} answered with a page linking to a revision,"
-        f" {FILES}/q1-revised.csv, under a heading that does not end with the last"
-        f" day it was revised, which dates it: {heading!r}"
+        f" {FILES}/q1-revised.csv, under a heading that does not say the days it"
+        " was revised in order, each after the first following ', and then', and"
+        f" nothing after the last, which dates it: {heading!r}"
     ) in str(raised.value)
 
 

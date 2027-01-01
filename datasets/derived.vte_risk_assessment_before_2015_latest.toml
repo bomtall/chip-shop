@@ -1,5 +1,5 @@
 name = "derived.vte_risk_assessment_before_2015_latest"
-description = "The admissions of patients aged 16 and over to each acute NHS trust and independent sector provider in England, those risk assessed for venous thromboembolism (VTE), and their percentage, or what a provider's month is marked as in their place, by month, each quarter of 2014-15 as NHS England published it last: its latest revision read, or its first file where it has none, from its quarterly VTE risk assessment statistics, in one key holding every quarter."
+description = "The admissions of patients aged 16 and over to each acute NHS trust and independent sector provider in England, those risk assessed for venous thromboembolism (VTE), and their percentage, or what a provider's month is marked as in their place, by month, each quarter of 2014-15 as NHS England published it last: its latest revision, or its first file where it has none; but for the third quarter, given as first published, with no day revised, as neither of its revisions, of May 2015, a workbook alone, and of December 2015, laid out as no other file is, is read yet; from its quarterly VTE risk assessment statistics, in one key holding every quarter."
 licence = "OGL-3.0"
 attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
 build = "fryer.derive.revisions:vte_risk_assessment_before_2015_latest"
@@ -9,9 +9,10 @@ build = "fryer.derive.revisions:vte_risk_assessment_before_2015_latest"
 [reads]
 "nhs_england.vte_risk_assessment_before_2015" = "all"
 
-# Every row of each quarter's file revised last, and none of another, so a
-# provider a revision leaves out is left out here; the third quarter's is its
-# first file, as its revision is passed over
+# Every row of each quarter's file revised last of those read, and none of
+# another, so a provider a revision leaves out is left out here; the third
+# quarter's is its first file, as its revisions are not read yet, so its
+# revised_on is null though the quarter was revised
 [table]
 primary_key = ["org_code", "month"]
 

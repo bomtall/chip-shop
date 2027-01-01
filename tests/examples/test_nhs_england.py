@@ -1372,6 +1372,21 @@ def test_the_vte_revision_passed_over_must_still_be_linked() -> None:
     )
 
 
+def test_a_file_linked_anew_under_the_vte_revision_passed_over_is_read() -> None:
+    # As a corrected file would be, put up under the same heading: the
+    # listing fails rather than pass it over as the file it replaces
+    passed = "VTE-Risk-Assessment-Quarter-3-2014-15-Revised-CSV-49KB"
+    text = _listing(asset=BEFORE_2015)
+    anew = text.replace(f"{passed}.csv", f"{passed}-corrected.csv")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=BEFORE_2015, text=anew)
+
+    assert f"{passed}-corrected.csv for 2014-Q4-revised-2015-12-04, not" in (
+        str(raised.value)
+    )
+
+
 def _invented(*, text: str) -> bool:
     return (
         text in ENGLAND_IN_SERIES
