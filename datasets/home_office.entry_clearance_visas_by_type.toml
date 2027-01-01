@@ -1,0 +1,90 @@
+name = "home_office.entry_clearance_visas_by_type"
+description = "Entry clearance visas granted for the United Kingdom each year since 2014, by the type of visa: work, study and family visas, each in all and by route, the EEA family permit, the EU Settlement Scheme's permits, the BN(O) route, the Ukraine schemes, visitor, transit and other visas, and in all, from the Home Office's immigration system statistics, its entry clearance visas summary table Vis_01; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# visas-summary-sep-2026-tables.ods, so the file is found by its name's start
+# and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Vis_01 holds the table under its title and three lines
+# of links and its source, a row a type of visa and a column a calendar year,
+# which each February's release adds one to, so a release that adds a line
+# moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "visas-summary-"
+filename_suffix = ".ods"
+sheet = "Vis_01"
+header = "A5"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its month
+# beside it, keyed apart from the calendar year of that year, as a year ending
+# in December, which December's release could give, is. One headed otherwise is
+# read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The workbook's other tables, of applications and decisions
+# in the latest year by type and by nationality, Vis_02 to Vis_06, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each type of visa, kind of year
+# and year
+header_row = true
+primary_key = ["visa_type", "month_named", "period"]
+
+# The type of visa, its header cell Visa type, as the years are the columns,
+# kept as published, so a type added fails the build: work, study and family
+# visas, each followed by its routes; the EEA family permit, the EU Settlement
+# Scheme's permits, the BN(O) route and the Ukraine schemes; visitor, transit
+# and other visas, as note 11 says; and the total; visas applied for outside
+# the United Kingdom, or issued a permission letter in the Ukraine emergency,
+# as note 7 says, to main applicants and their dependants, as note 8 says
+[table.columns.visa_type]
+dtype = "str"
+source_name = "Visa type"
+map = { "Work visas" = "Work visas", "Worker" = "Worker", "Temporary Worker" = "Temporary Worker", "Investor, business development and talent" = "Investor, business development and talent", "Other work visas and exemptions" = "Other work visas and exemptions", "Study visas" = "Study visas", "Sponsored study" = "Sponsored study", "Other study" = "Other study", "Family visas" = "Family visas", "Family: Child" = "Family: Child", "Family: Other" = "Family: Other", "Family: Partner" = "Family: Partner", "Refugee Family Reunion" = "Refugee Family Reunion", "EEA Family Permit" = "EEA Family Permit", "EU Settlement Scheme permits" = "EU Settlement Scheme permits", "BN(O) visa route" = "BN(O) visa route", "Ukraine Visa Schemes" = "Ukraine Visa Schemes", "Visitor visas" = "Visitor visas", "Transit visas" = "Transit visas", "Other visas" = "Other visas", "Total entry clearance visas" = "Total entry clearance visas" }
+
+# The calendar year of the grant, or the year a year ending in the latest
+# quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# Visas granted, z where a type did not apply, as the notes say, as the BN(O)
+# route before 2021; the years to 2021 written as text, as the sheet writes
+# them, each read as the number it is. Visas have been granted up to about
+# 3,387,500 a year, in 2023, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z"]
+bounds = { maximum = [500_000, 50_000_000] }

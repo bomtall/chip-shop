@@ -1,0 +1,98 @@
+name = "home_office.unaccompanied_children_asylum_grant_rate"
+description = "The grant rate of unaccompanied asylum-seeking children at the initial decision on their claim for asylum in the United Kingdom each year since 2010, a fraction, from the Home Office's immigration system statistics, its asylum summary table Asy_02b, whose counts are home_office.asylum_initial_decisions_on_children; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# asylum-summary-sep-2026-tables.ods, so the file is found by its name's start
+# and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Asy_02b holds the table under its title and four lines
+# of links, its key and its source, a row a measure and a column a calendar
+# year, which each February's release adds one to, so a release that adds a
+# line moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "asylum-summary-"
+filename_suffix = ".ods"
+sheet = "Asy_02b"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its month
+# beside it, keyed apart from the calendar year of that year, as a year ending
+# in December, which December's release could give, is. One headed otherwise is
+# read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+# Its figures are counts on most rows and rates on the last, the grant rate of
+# unaccompanied children, so, as the owners decided on 2026-12-31 that a
+# table's figures be in one unit, the counts' rows are passed over here, by
+# their measure as the sheet writes it, and read by
+# home_office.asylum_initial_decisions_on_children
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Children receiving initial decisions; Children granted; Children refused; UASC receiving initial decisions; UASC granted; UASC refused"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The initial decisions by quarter are
+# home_office.asylum_initial_decisions, from Asy_D02, and the grants by type
+# home_office.asylum_grants_by_type, from Asy_02a
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each measure, kind of year and
+# year
+header_row = true
+primary_key = ["measure", "month_named", "period"]
+
+# What the row rates, its header cell Date of initial decision, as the years
+# are the columns, kept as published, so a measure added fails the build: the
+# grant rate of unaccompanied asylum-seeking children, UASC, as note 19 defines
+# them, the share of their initial decisions that grant protection or other
+# leave, as note 12 defines a grant rate, the one row
+[table.columns.measure]
+dtype = "str"
+source_name = "Date of initial decision"
+map = { "UASC grant rate" = "UASC grant rate" }
+
+# The calendar year of the decision, or the year a year ending in the latest
+# quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# A fraction from 0 to 1, shown as a percentage: z where none applies, as the
+# sheet's shorthand says, though no year's cell writes it. Each is hashed to 15
+# significant digits, every digit a double holds for certain, so it is kept as
+# written. It has been up to about 0.91, in 2021, so a rate written as a
+# percentage is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["z"]
+bounds = { maximum = [0.3, 1] }

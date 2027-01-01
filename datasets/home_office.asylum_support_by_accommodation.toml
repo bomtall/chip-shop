@@ -1,0 +1,87 @@
+name = "home_office.asylum_support_by_accommodation"
+description = "Asylum seekers in receipt of Home Office support in the United Kingdom at the end of each December since 2014, and at the end of the latest quarter and of the same quarter a year before, by how they are supported: subsistence only, or accommodated, in all and in hotels, other contingency accommodation, dispersal, initial and other accommodation, from the Home Office's immigration system statistics, its asylum summary table Asy_09a; one key holding the people at each month's end, each as last revised, the change between the latest two left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# asylum-summary-sep-2026-tables.ods, so the file is found by its name's start
+# and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Asy_09a holds the table under its title and four lines
+# of links, its key and its source, a row a kind of support and a column the
+# end of a month, each December's, which each February's release adds one to,
+# and then the latest quarter's and the same quarter's a year before, so a
+# release that adds a line moves the header and fails the build, to be declared
+# again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "asylum-summary-"
+filename_suffix = ".ods"
+sheet = "Asy_09a"
+header = "A6"
+period_columns = true
+# The last month is followed, with no blank column between, by the change
+# between the latest quarter's end and the same quarter's a year before and its
+# percentage, which each quarter renames; each is worked out again from the
+# months it is of, so is left out, and a column after them that starts
+# otherwise fails the build
+after_periods = "Change in the latest year; % change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The people on support by group type are
+# home_office.asylum_support_by_group_type, from Asy_09b
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each kind of support and month
+header_row = true
+primary_key = ["measure", "period"]
+
+# How the people are supported, its header cell As at the end of..., as the
+# months are the columns, kept as published, so a kind added fails the build:
+# subsistence only, or accommodated, in all and by the accommodation,
+# contingency accommodation in hotels and otherwise, dispersal, initial and
+# other accommodation, as note 52 defines them, which the table gives in place
+# of the type of support, as notice 3 says; people, main applicants and their
+# dependants, as note 4 says, the unaccompanied children councils support left
+# out, as note 53 says
+[table.columns.measure]
+dtype = "str"
+source_name = "As at the end of..."
+map = { "Subsistence Only" = "Subsistence Only", "Accommodated (Total)" = "Accommodated (Total)", "Contingency Accommodation - Hotel" = "Contingency Accommodation - Hotel", "Contingency Accommodation - Other" = "Contingency Accommodation - Other", "Dispersal Accommodation" = "Dispersal Accommodation", "Initial Accommodation" = "Initial Accommodation", "Other Accommodation" = "Other Accommodation" }
+
+# The month at whose end the people were on support, as each column is headed,
+# Dec 2014, read as its first day, as a month is, and written back to be
+# checked, so a month headed otherwise fails the build: each December's, then
+# the latest quarter's and the same quarter's a year before, as Sep 2025 and
+# Sep 2026, so two of a year, as Dec 2025 and Sep 2025, each read as the month
+# it is, not as a year with its month beside it, which params.month_periods,
+# keying a period of a second kind by its year, could not key apart. December's
+# release, of which no edition could be read, is expected to give each
+# December's end alone, its latest quarter the last of them, as the December
+# editions the page still attaches follow their years by the change alone; one
+# that named the latest two Decembers again after the run of them would head
+# two columns alike, which fails the build, as a variant shows
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "%b %Y"
+
+# People, : where a figure is not available, as the sheet's shorthand says, as
+# contingency, initial and other accommodation before 2022. Those accommodated
+# have been up to about 109,100, at the end of 2024, so a file in thousands is
+# caught
+[table.columns.value]
+dtype = "i64"
+nulls = [":"]
+bounds = { maximum = [20_000, 1_000_000] }

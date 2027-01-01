@@ -1,0 +1,89 @@
+name = "home_office.detention_leavers_by_length"
+description = "Occurrences of people leaving immigration detention in the United Kingdom each year since 2010, by how long they had been detained, from up to 3 days to over 4 years, and in all, from the Home Office's immigration system statistics, its immigration detention summary table Det_04b; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# immigration-detention-summary-sep-2026-tables.ods, so the file is found by
+# its name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Det_04b holds the table under its title and four lines
+# of links, its key and its source, a row a length of detention and a column a
+# calendar year, which each February's release adds one to, so a release that
+# adds a line moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "immigration-detention-summary-"
+filename_suffix = ".ods"
+sheet = "Det_04b"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its month
+# beside it, keyed apart from the calendar year of that year, as a year ending
+# in December, which December's release could give, is. One headed otherwise is
+# read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The workbook's tables by place of detention, Det_02a,
+# Det_03a and Det_04c, name Colnbrook and Yarl's Wood twice, each under the
+# kind of place it was, which only the row above says, so are not read; nor are
+# its tables of a row a year or a nationality
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each length of detention, kind
+# of year and year
+header_row = true
+primary_key = ["length", "month_named", "period"]
+
+# How long the people had been detained, its header cell Date of leaving
+# detention, as the years are the columns, kept as published, so a length added
+# fails the build: from up to 3 days to over 4 years, in the bands of August
+# 2025, as note 21 says, and the total; by the date of leaving, as note 10 says
+[table.columns.length]
+dtype = "str"
+source_name = "Date of leaving detention"
+map = { "Up to 3 days" = "Up to 3 days", "4 days to 1 week" = "4 days to 1 week", "Over 1 week to 2 weeks" = "Over 1 week to 2 weeks", "Over 2 weeks to less than 1 month" = "Over 2 weeks to less than 1 month", "1 month to less than 2 months" = "1 month to less than 2 months", "2 months to less than 3 months" = "2 months to less than 3 months", "3 months to less than 4 months" = "3 months to less than 4 months", "4 months to less than 6 months" = "4 months to less than 6 months", "6 months to less than 1 year" = "6 months to less than 1 year", "1 year to less than 18 months" = "1 year to less than 18 months", "18 months to less than 2 years" = "18 months to less than 2 years", "2 years to less than 3 years" = "2 years to less than 3 years", "3 years to less than 4 years" = "3 years to less than 4 years", "Over 4 years" = "Over 4 years", "Total leaving detention" = "Total leaving detention" }
+
+# The calendar year of leaving detention, or the year a year ending in the
+# latest quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# Occurrences, as one person may leave detention more than once in a year, as
+# note 6 says; z where a figure does not apply, as the sheet's shorthand says,
+# though no year's cell writes it now. They have been up to about 33,200 a
+# year, in 2015, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z"]
+bounds = { maximum = [10_000, 1_000_000] }
