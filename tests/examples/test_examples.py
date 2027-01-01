@@ -10,9 +10,12 @@ from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.core.period_marks import declared_marks
 from fryer.core.sheet_layout import (
+    MONTH_NAMED,
     PERIOD,
+    PERIOD_MONTH,
     after_periods_of,
     layout_of,
+    month_periods_of,
     period_cells_of,
     period_columns_of,
     revision_marks_of,
@@ -42,6 +45,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.core.period_marks import PeriodMark
+    from fryer.core.sheet_layout import MonthPeriods
 
 KEYS = [(asset, key) for asset in ASSETS for key in example_keys(asset=asset)]
 
@@ -152,7 +156,7 @@ DEFINED = [
 def test_the_examples_that_keep_their_periods_marks() -> None:
     # Each declaration of main's that reads a source that writes [r] or [p]
     # after a period, or whose sheet or workbook defines either, as the
-    # surveys' files of it, downloaded from 2026-12-28 to 2026-12-31, do
+    # surveys' files of it, downloaded from 2026-12-28 to 2027-01-01, do
     assert HEADED == [
         "dft.air_freight_by_airport",
         "dft.air_freight_by_service",
@@ -169,6 +173,7 @@ def test_the_examples_that_keep_their_periods_marks() -> None:
         "dft.strategic_road_speeds_by_transport_body",
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
+        "home_office.foreign_national_offender_returns_by_nationality",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.net_additional_dwellings_by_combined_authority",
         "mhclg.net_additional_dwellings_by_local_authority",
@@ -190,6 +195,16 @@ def test_the_examples_that_keep_their_periods_marks() -> None:
     ]
 
 
+def _headed_as(*, row: dict[str, object], months: MonthPeriods | None) -> str:
+    # A built row's period as its header cell writes it, less its notes: a
+    # period of the second kind, as year ending September 2026, by its words,
+    # its month and its year, as params.month_periods reads it, and any other
+    # as it is built
+    if months is not None and row[MONTH_NAMED]:
+        return f"{months.words}{row[PERIOD_MONTH]} {row[PERIOD]}"
+    return str(row[PERIOD])
+
+
 @pytest.mark.parametrize("asset", HEADED)
 def test_an_example_flags_every_figure_of_a_period_its_header_marks(
     tmp_path: Path, asset: str
@@ -200,6 +215,7 @@ def test_an_example_flags_every_figure_of_a_period_its_header_marks(
     # it, and none where its sheet's shorthand alone defines it
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source) or ()
+    months = month_periods_of(source=source)
     ids = id_headers(table=declared_table(asset=asset))
     for key, raw in fixtures(asset=asset).items():
         header = read_sheet_table(
@@ -211,8 +227,11 @@ def test_an_example_flags_every_figure_of_a_period_its_header_marks(
             if name not in ids and not name.startswith(starts)
         }
         built = collected(asset=asset, key=key, raw=raw)
+        periods = [
+            _headed_as(row=row, months=months) for row in built.iter_rows(named=True)
+        ]
         for mark in _kept(asset=asset):
-            marked = [mark.note in headed[str(period)] for period in built[PERIOD]]
+            marked = [mark.note in headed[period] for period in periods]
             assert built[mark.column].to_list() == marked, mark.note
             assert any(marked) == (asset not in DEFINED), mark.note
 

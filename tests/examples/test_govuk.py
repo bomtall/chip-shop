@@ -12,7 +12,7 @@ from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.period_marks import declared_marks
+from fryer.core.period_marks import MARKED_PROVISIONAL, declared_marks
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     FIGURE_COMMAS,
@@ -1336,7 +1336,8 @@ def test_the_asylum_support_tables_head_their_percentage_alike() -> None:
 
 def test_the_years_ending_alone_are_read_as_the_summary_tables_read_theirs() -> None:
     # Headed year ending September 2026 [p], in lower case, as no other
-    # summary table heads them, and followed alike
+    # summary table heads them, and followed alike, its mark that each is
+    # provisional kept, as its sheet defines it
     source = declared_source(asset=YEARS_ENDING_ALONE)
     table = declared_table(asset=YEARS_ENDING_ALONE)
     summary = declared_source(asset=SUMMARIES[0]).params
@@ -1344,7 +1345,7 @@ def test_the_years_ending_alone_are_read_as_the_summary_tables_read_theirs() -> 
 
     assert source.params[MONTH_PERIODS] == "year ending %B %Y"
     assert source.params[AFTER_PERIODS] == summary[AFTER_PERIODS]
-    assert added == [PERIOD, PERIOD_MONTH, MONTH_NAMED, VALUE]
+    assert added == [PERIOD, PERIOD_MONTH, MONTH_NAMED, VALUE, MARKED_PROVISIONAL]
     assert table.primary_key == (label, MONTH_NAMED, PERIOD)
 
 
