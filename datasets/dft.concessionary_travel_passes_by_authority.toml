@@ -1,5 +1,5 @@
 name = "dft.concessionary_travel_passes_by_authority"
-description = "The number of concessionary bus passes held by older and disabled people in England, all of them, the older people's and the disabled people's, and the older people's per hundred people old enough for one, in each travel concession authority, the county, unitary or combined authority or London that runs the scheme, each year ending March since 2015, from the Department for Transport's bus statistics, its table BUS08b of its concessionary travel survey; one key holding the whole series as last revised."
+description = "The number of concessionary bus passes held by older and disabled people in England, all of them, the older people's and the disabled people's, in each travel concession authority, the county, unitary or combined authority or London that runs the scheme, each year ending March since 2015, from the Department for Transport's bus statistics, its table BUS08b of its concessionary travel survey, whose older people's passes per hundred people old enough for one are dft.older_concessionary_passes_per_hundred_eligible_people_by_authority; one key holding the whole series as last revised."
 licence = "OGL-3.0"
 attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its counts are as travel concession authorities report them."
 
@@ -18,7 +18,12 @@ terms = "https://www.gov.uk/government/statistical-data-sets/bus-statistics-data
 # of notes, a row an authority's measure and a column a year ending March,
 # which each release adds one to, then a column of the years revised, so a
 # release that adds a note moves the header and fails the build, to be declared
-# again
+# again. Its figures are counts of passes on three measures' rows and a rate,
+# the older people's passes per hundred eligible older people, on the
+# fourth's, so, as the owners decided on 2026-12-31 that a table's figures be
+# in one unit, the rate's rows are passed over here, by their measure as the
+# sheet writes it, and read by
+# dft.older_concessionary_passes_per_hundred_eligible_people_by_authority
 [source.params]
 media_type = "application/vnd.oasis.opendocument.spreadsheet"
 filename_prefix = "bus08."
@@ -26,6 +31,8 @@ filename_suffix = "ods"
 sheet = "BUS08b"
 header = "A9"
 period_columns = true
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Older passes per hundred eligible older people (Number) [note 4]"
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
@@ -69,14 +76,13 @@ dtype = "str"
 source_name = "TCA Status in latest year"
 map = { "Active" = "active", "Inactive" = "inactive" }
 
-# What the row counts, kept in lower case, so a measure added fails the build:
-# the passes of older and disabled people, of older people and of disabled
-# people, and the older people's passes per hundred people old enough for one,
-# reckoned by the state pension age, as note 4 says
+# What the row counts, kept in lower case, so a measure added fails the build,
+# as it is neither read nor passed over: the passes of older and disabled
+# people, of older people and of disabled people
 [table.columns.measure]
 dtype = "str"
 source_name = "Metric (units)"
-map = { "Older and disabled concessionary travel passes (Number)" = "older and disabled concessionary travel passes", "Older concessionary travel passes (Number)" = "older concessionary travel passes", "Disabled concessionary travel passes (Number)" = "disabled concessionary travel passes", "Older passes per hundred eligible older people (Number) [note 4]" = "older passes per hundred eligible older people" }
+map = { "Older and disabled concessionary travel passes (Number)" = "older and disabled concessionary travel passes", "Older concessionary travel passes (Number)" = "older concessionary travel passes", "Disabled concessionary travel passes (Number)" = "disabled concessionary travel passes" }
 
 # The years whose figures this release revised, as [r] 2023, 2024, 2025, or [z]
 # for none
@@ -90,17 +96,14 @@ nulls = ["[z]"]
 [table.columns.period]
 dtype = "i64"
 
-# Passes, or passes per hundred people old enough for one, up to about 152, in
-# Luton, as the passes counted include some no longer used, as note 2 says: [z]
-# for a year an authority did not run the scheme, [x] where a figure is not
-# available, as Dorset County Council's passes per hundred before the year
-# ending March 2020, and [c] where it is confidential, as the sheet's shorthand
-# says, though none is now. Each is hashed to 15 significant digits, every
-# digit a double holds for certain, so the fractions are kept as written.
-# London's older and disabled passes have been the most, up to 1,259,201, in
-# the year ending March 2015, so a file in thousands is caught
+# Passes, each a whole number, as travel concession authorities report them,
+# which include some no longer used, as note 2 says: [z] for a year an
+# authority did not run the scheme, and [x] where a figure is not available
+# and [c] where it is confidential, as the sheet's shorthand says, though no
+# count is either now. London's older and disabled passes have been the most,
+# up to 1,259,201, in the year ending March 2015, so a file in thousands is
+# caught
 [table.columns.value]
-dtype = "f64"
-digits = 15
+dtype = "i64"
 nulls = ["[c]", "[x]", "[z]"]
 bounds = { maximum = [500_000, 10_000_000] }

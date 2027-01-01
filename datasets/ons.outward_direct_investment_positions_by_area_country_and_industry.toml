@@ -1,0 +1,179 @@
+name = "ons.outward_direct_investment_positions_by_area_country_and_industry"
+description = "The value of UK companies' direct investment abroad at the end of each year for the last four, in pounds million, by the continent, area and main country it is in, with the totals of the world, the OECD and central and eastern Europe, and by the industry of the foreign affiliates it is in, eighteen as the ONS groups them, with the total, which holds some activities the industries leave out, from the ONS's foreign direct investment involving UK companies, outward, its table 3.3 of international investment positions, on the directional basis; one key holding the four years the latest release gives."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to the file of its one edition, current,
+# replaced each year under the name the last two releases have kept,
+# publicationtablesoutward.xlsx, which is found by how it starts and ends, so a
+# release that names it anew fails the fetch, naming the files offered
+url = "https://www.ons.gov.uk/businessindustryandtrade/business/businessinnovation/datasets/foreigndirectinvestmentinvolvingukcompaniesoutwardtables"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/businessindustryandtrade/business/businessinnovation/datasets/foreigndirectinvestmentinvolvingukcompaniesoutwardtables"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "publicationtablesoutward"
+filename_suffix = ".xlsx"
+# Its table 3.3, headed in row 4 below its title, its subtitle and a line on
+# its notes, a row for each continent, area or country and year, and a column
+# an industry of its affiliates, each headed with the unit its figures are in,
+# (£ million), on a line of its own, read as one line, so a column headed in
+# another unit is no column declared and fails the build. Its sheet is named
+# by its number, as are the tables of flows, positions and earnings by area,
+# main country and industry headed alike, so it is known by its title too, to
+# (directional), as the years after it move on each release
+sheet = "3.3"
+header = "A4"
+title = "3.3 Outward foreign direct investment international investment positions by area, main country and industrial activity of foreign affiliates (directional)"
+
+# One key, all, as the file holds four years, and each release replaces it
+# with the four to its own, revised, the oldest dropped, which only the
+# versions built before it hold, as the release of January 2026 gave 2021 to
+# 2024 and that of December 2026 gives 2022 to 2025: the probe finds the file
+# replaced under its name by its ETag, and the key is fetched and built again
+# whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, a column an industry of its affiliates, so
+# one added, renamed or dropped fails the build, to be declared
+header_row = true
+primary_key = ["continent", "area", "economy", "year"]
+
+# The continent, as written, or World for the totals of the world, the OECD
+# and central and eastern Europe; its header cell gives note 5, which points
+# to the workbook's list of the countries in each area
+[table.columns.continent]
+dtype = "str"
+source_name = "Continent [note 5]"
+
+# The area of the continent, as written, as EU or Near and Middle East
+# Countries, or Total for the continent's whole, or Economy, or Other Asian
+# Countries – Economy, for a country named on its own
+[table.columns.area]
+dtype = "str"
+source_name = "Area"
+
+# The country, as written, or All for the whole of the area, so the rows
+# overlap: a country's figures are among its area's and its continent's
+[table.columns.economy]
+dtype = "str"
+source_name = "Economy"
+
+# The calendar year, at whose end the position stands
+[table.columns.year]
+dtype = "i64"
+source_name = "Year"
+
+# Each industry of the foreign affiliates, as the ONS groups them, its
+# Industry sheet listing the activities in each, in pounds million, whole,
+# negative for a net disinvestment, as the workbook's note 4 says; c where the
+# ONS suppresses a figure, so no company's can be told, and low for one below
+# half a million either way, each null. The parts may not sum to the total, as
+# each is rounded, its note 3 says, and the industries leave out private
+# property, public corporations and bank holding companies, which the total
+# holds, as its note 6 says
+[table.columns.agriculture_forest_and_fishing]
+dtype = "i64"
+source_name = "Agriculture, forest and fishing (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.mining_and_quarrying]
+dtype = "i64"
+source_name = "Mining and quarrying (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.food_beverages_and_tobacco]
+dtype = "i64"
+source_name = "Food products, beverages and tobacco products (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.textiles_and_wood]
+dtype = "i64"
+source_name = "Textiles and wood activities (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.petroleum_chemicals_pharmaceuticals_rubber_and_plastics]
+dtype = "i64"
+source_name = "Petroleum, chemicals, pharmaceuticals, rubber, plastic products (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.metal_and_machinery]
+dtype = "i64"
+source_name = "Metal and machinery products (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.computer_electronic_and_optical]
+dtype = "i64"
+source_name = "Computer, electronic and optical products (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.transport_equipment]
+dtype = "i64"
+source_name = "Transport equipment (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.other_manufacturing]
+dtype = "i64"
+source_name = "Other manufacturing (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.electricity_gas_water_and_waste]
+dtype = "i64"
+source_name = "Electricity, gas, water and waste (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.construction]
+dtype = "i64"
+source_name = "Construction (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.retail_and_wholesale_trade]
+dtype = "i64"
+source_name = "Retail and wholesale trade, repair of motor vehicles and motor cycles (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.transportation_and_storage]
+dtype = "i64"
+source_name = "Transportation and storage (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.information_and_communication]
+dtype = "i64"
+source_name = "Information and communication (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.financial_services]
+dtype = "i64"
+source_name = "Financial services (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.professional_scientific_and_technical]
+dtype = "i64"
+source_name = "Professional, scientific and technical services (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.administrative_and_support]
+dtype = "i64"
+source_name = "Administrative and support service activities (£ million)"
+nulls = ["c", "low"]
+
+[table.columns.other_services]
+dtype = "i64"
+source_name = "Other services (£ million)"
+nulls = ["c", "low"]
+
+# The total, the figure table 3.1 gives for the same row and year, in this
+# release and the last, so bounded as 3.1's figures are, from its ten years.
+# The largest, the world's, was £1.90 trillion, in 2022, in both releases, so
+# a file in billions, or thousands, is caught
+[table.columns.total]
+dtype = "i64"
+source_name = "Total (£ million)"
+nulls = ["c", "low"]
+bounds = { maximum = [200_000, 20_000_000] }

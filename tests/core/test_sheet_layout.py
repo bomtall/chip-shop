@@ -12,6 +12,7 @@ from fryer.core.sheet_layout import (
     REVISION_MARKS,
     Cell,
     LayoutError,
+    RowsElsewhere,
     SheetLayout,
     after_periods_of,
     cell_at,
@@ -24,8 +25,9 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     period_unit_of,
     revision_marks_of,
+    rows_elsewhere_of,
 )
-from tests.core.declarations import AFTER, KEYLESS, SUBTOTALS
+from tests.core.declarations import AFTER, ELSEWHERE, KEYLESS, SUBTOTALS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -531,4 +533,106 @@ def test_starts_of_columns_after_periods_that_are_not_columns_are_refused(
     assert (
         "params.after_periods says where the periods of a table of period columns"
         " end, so is given only beside params.period_columns = true"
+    ) in str(raised.value)
+
+
+# A table some of whose rows another declaration reads, each told by its
+# area's name, as a source that says so gives
+ELSEWHERE_PARAMS = {
+    **WIDE,
+    "rows_elsewhere_by": "area_name",
+    "rows_elsewhere": ELSEWHERE,
+}
+
+
+def test_a_source_says_which_rows_another_declaration_reads() -> None:
+    said = _source(params=ELSEWHERE_PARAMS)
+    unsaid = _source(params=WIDE)
+
+    assert rows_elsewhere_of(source=said) == RowsElsewhere(
+        column="area_name", labels=("Fixture Vale", "Fixture-on-Sea")
+    )
+    # Every row read, as before, when the source says none
+    assert rows_elsewhere_of(source=unsaid) is None
+
+
+def test_each_label_is_read_less_the_spaces_at_its_ends() -> None:
+    # As a text cell is read, so the spaces beside a semicolon are no part of
+    # it, but those within it are
+    source = _source(
+        params={**ELSEWHERE_PARAMS, "rows_elsewhere": " Fixture  Vale ;Fixture-on-Sea"}
+    )
+
+    elsewhere = rows_elsewhere_of(source=source)
+
+    assert elsewhere is not None
+    assert elsewhere.labels == ("Fixture  Vale", "Fixture-on-Sea")
+
+
+@pytest.mark.parametrize("left_out", ["rows_elsewhere", "rows_elsewhere_by"])
+def test_the_rows_another_declaration_reads_are_given_by_both_params(
+    left_out: str,
+) -> None:
+    # The labels mean nothing without the column that gives them, nor the
+    # column without its labels
+    params = {
+        name: value for name, value in ELSEWHERE_PARAMS.items() if name != left_out
+    }
+
+    with pytest.raises(LayoutError) as raised:
+        rows_elsewhere_of(source=_source(params=params))
+
+    assert (
+        "params.rows_elsewhere and params.rows_elsewhere_by are given together:"
+        " the labels of the rows another declaration reads, and the column the"
+        " table declares that gives them"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "says"),
+    [
+        pytest.param(
+            "rows_elsewhere",
+            "the labels of the rows another declaration reads, parted by ;",
+            id="the labels",
+        ),
+        pytest.param(
+            "rows_elsewhere_by",
+            "the name of the column the table declares whose label tells the rows"
+            " another declaration reads",
+            id="the column",
+        ),
+    ],
+)
+@pytest.mark.parametrize("given", ["", 1, True])
+def test_rows_another_declaration_reads_given_by_no_text_are_refused(
+    *, name: str, says: str, given: str | int | bool
+) -> None:
+    source = _source(params={**ELSEWHERE_PARAMS, name: given})
+
+    with pytest.raises(LayoutError) as raised:
+        rows_elsewhere_of(source=source)
+
+    assert f"params.{name} is text: {says}" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        pytest.param("Fixture Vale;", id="last"),
+        pytest.param("; Fixture Vale", id="first"),
+        pytest.param("Fixture Vale;  ;Fixture-on-Sea", id="spaces alone"),
+    ],
+)
+def test_an_empty_label_is_refused(labels: str) -> None:
+    # Which no row gives, its empty cell being none
+    source = _source(params={**ELSEWHERE_PARAMS, "rows_elsewhere": labels})
+
+    with pytest.raises(LayoutError) as raised:
+        rows_elsewhere_of(source=source)
+
+    assert (
+        "params.rows_elsewhere is the labels of the rows another declaration"
+        f" reads, parted by ;, and none of them empty: {labels}"
     ) in str(raised.value)
