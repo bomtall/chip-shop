@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING
 
+import polars as pl
+
 from fryer.core.frozen import FrozenModel
 from fryer.store.ledger_export import (
     CheckRow,
@@ -7,6 +9,7 @@ from fryer.store.ledger_export import (
     InputRow,
     LedgerExportError,
     ProbeRow,
+    ProfileRow,
     Row,
     RunRow,
     SnapshotEntryRow,
@@ -19,10 +22,10 @@ from fryer.store.ledger_export import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
-    import polars as pl
+    from fryer.core.ids import ContentHash
 
 
 class Exported(FrozenModel):
@@ -74,6 +77,26 @@ def exported(*, root: Path) -> Exported:
         checks=_rows(frames=frames, table=Table.CHECKS, row_type=CheckRow),
         waivers=_rows(frames=frames, table=Table.WAIVERS, row_type=WaiverRow),
         probes=_rows(frames=frames, table=Table.PROBES, row_type=ProbeRow),
+    )
+
+
+def exported_profiles(
+    *, root: Path, contents: Collection[ContentHash]
+) -> tuple[ProfileRow, ...]:
+    # Left out of Exported, as every key's profile is many rows, so only those
+    # of the contents asked for are read. A profile is of content, whichever
+    # run built it, so an export swapped in since exported was read gives the
+    # same profile of the same content
+    try:
+        path = current_export(root=root)
+    except LedgerExportError:
+        return ()
+    profiles = scan_export(path=path)[Table.PROFILES].filter(
+        pl.col("content_hash").is_in(sorted(contents))
+    )
+    return tuple(
+        ProfileRow.model_validate(row)
+        for row in profiles.collect().iter_rows(named=True)
     )
 
 

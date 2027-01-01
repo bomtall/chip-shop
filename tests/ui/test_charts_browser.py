@@ -24,7 +24,7 @@ with app.setup:
     import marimo as mo
     import polars as pl
 
-    from fryer.ui.charts import Measure, Titled, Unit, band_bars
+    from fryer.ui.charts import PRICE_BANDS, Measure, Titled, Unit, band_bars
 
 
 @app.cell
@@ -41,6 +41,7 @@ def _():
         )
         chart = band_bars(
             frame=frame,
+            banded=PRICE_BANDS,
             measure=Measure(column="share", title="Share", unit=Unit.SHARE),
             counted=Measure(column="sales", title="Sales", unit=Unit.COUNT),
             titled=Titled(title=f"Up to {top}", subtitle="Synthetic"),
