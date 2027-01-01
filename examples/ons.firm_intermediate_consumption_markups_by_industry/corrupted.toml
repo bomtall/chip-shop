@@ -1,0 +1,45 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "the_turnover_in_millions_of_pounds"
+key = "all"
+# The turnover headed over (£ millions), as a release in another unit would
+# head it, refused rather than read in the thousands the fixture's are in
+build_error = "Turnover £000s (£ thousands) not in the table"
+
+[[variants]]
+name = "a_level_added"
+key = "all"
+# The last row's level written as one the table does not list, as a release
+# that groups otherwise would write it, refused until it is declared
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "a_year_given_twice"
+key = "all"
+# The first row's year given on the second row too, as a release that repeats a
+# row would give it
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_turnover_in_millions"
+key = "all"
+# Each turnover a thousandth of the fixture's, whole, still headed in £
+# thousands, as a file in millions that did not say so would give them
+caught_by = [{ validator = "maximum", column_name = "turnover" }]
+
+[[variants]]
+name = "every_ratio_in_per_cent"
+key = "all"
+# Each ratio a hundred times the fixture's, still headed as a ratio, as a file
+# in per cent that did not say so would give them
+caught_by = [{ validator = "maximum", column_name = "mean_ic_markup" }]

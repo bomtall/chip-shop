@@ -23,7 +23,12 @@ SHEET = "Table_2"
 HEADER = Cell(row=3, column=1)
 # Where the reader finds it: its rows right below its header
 LAYOUT = SheetLayout(
-    sheet=SHEET, title=None, header=HEADER, first_row=HEADER.row + 1, footer=None
+    sheet=SHEET,
+    title=None,
+    header=HEADER,
+    units_row=False,
+    first_row=HEADER.row + 1,
+    footer=None,
 )
 ABOVE: dict[str, Value] = {
     "A1": "Table 2: Synthetic homes by area and year",

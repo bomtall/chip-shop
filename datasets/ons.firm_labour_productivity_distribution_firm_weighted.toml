@@ -1,0 +1,455 @@
+name = "ons.firm_labour_productivity_distribution_firm_weighted"
+description = "Each percentile, the 1st to the 99th, of the approximate gross value added a job of the UK's non-financial businesses each year since 1997, in pounds at constant prices, in the base year the workbook's notes give, weighted by firm, from the ONS's firm-level labour productivity from the Annual Business Survey, its table 16, of the whole sample; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for the years it covers, as
+# 1997to2024, holding one file named for them too, as
+# abslabourproductivitydatapack19972024.xlsx, where the release before held
+# abslabourproductivitydatapack19972023.xlsx, so the file is found by how its
+# name starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/firmlevellabourproductivityestimatesfromtheannualbusinesssurveyabssummarystatistics"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/firmlevellabourproductivityestimatesfromtheannualbusinesssurveyabssummarystatistics"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "abslabourproductivitydatapack"
+filename_suffix = ".xlsx"
+# Its table 16, headed in row 4 below its title, its line on the notes and a
+# link back to the contents, a row a year and a column a percentile, with a row
+# of units right below the header, each read as part of its column's name, as
+# one line, so a column given in another unit is no column declared and fails
+# the build. Its sheet is named by its number, as is the table of the
+# distribution weighted otherwise, headed alike, so it is known by its title
+# too, to constant price, as the years after it move on each release
+sheet = "Table 16"
+header = "A4"
+units_row = true
+title = "Table 16: Cumulative distribution of labour productivity, whole sample, firm weighted, constant price"
+
+# One key, all, as the file holds the whole series, from 1997, and each release
+# replaces it with one a year longer, as a new edition: the probe finds the new
+# file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["year"]
+
+# The calendar year the survey's figures are of
+[table.columns.year]
+dtype = "i64"
+source_name = "Year (year)"
+
+# Each percentile of approximate gross value added a job, the 1st to the 99th,
+# in pounds at constant prices, in the base year the workbook's notes give,
+# rounded to the nearest 500, the lowest and highest one per cent of firms of
+# each year left out, as the workbook's notes 2 and 10 say. The base year is
+# given in its notes 4 and 10 alone, 2024 in the release of December 2026, and
+# in no units cell, so it is neither kept nor checked: a release in another
+# year's prices builds as before
+[table.columns.p1]
+dtype = "i64"
+source_name = "P1 (£)"
+
+[table.columns.p2]
+dtype = "i64"
+source_name = "P2 (£)"
+
+[table.columns.p3]
+dtype = "i64"
+source_name = "P3 (£)"
+
+[table.columns.p4]
+dtype = "i64"
+source_name = "P4 (£)"
+
+[table.columns.p5]
+dtype = "i64"
+source_name = "P5 (£)"
+
+[table.columns.p6]
+dtype = "i64"
+source_name = "P6 (£)"
+
+[table.columns.p7]
+dtype = "i64"
+source_name = "P7 (£)"
+
+[table.columns.p8]
+dtype = "i64"
+source_name = "P8 (£)"
+
+[table.columns.p9]
+dtype = "i64"
+source_name = "P9 (£)"
+
+[table.columns.p10]
+dtype = "i64"
+source_name = "P10 (£)"
+
+[table.columns.p11]
+dtype = "i64"
+source_name = "P11 (£)"
+
+[table.columns.p12]
+dtype = "i64"
+source_name = "P12 (£)"
+
+[table.columns.p13]
+dtype = "i64"
+source_name = "P13 (£)"
+
+[table.columns.p14]
+dtype = "i64"
+source_name = "P14 (£)"
+
+[table.columns.p15]
+dtype = "i64"
+source_name = "P15 (£)"
+
+[table.columns.p16]
+dtype = "i64"
+source_name = "P16 (£)"
+
+[table.columns.p17]
+dtype = "i64"
+source_name = "P17 (£)"
+
+[table.columns.p18]
+dtype = "i64"
+source_name = "P18 (£)"
+
+[table.columns.p19]
+dtype = "i64"
+source_name = "P19 (£)"
+
+[table.columns.p20]
+dtype = "i64"
+source_name = "P20 (£)"
+
+[table.columns.p21]
+dtype = "i64"
+source_name = "P21 (£)"
+
+[table.columns.p22]
+dtype = "i64"
+source_name = "P22 (£)"
+
+[table.columns.p23]
+dtype = "i64"
+source_name = "P23 (£)"
+
+[table.columns.p24]
+dtype = "i64"
+source_name = "P24 (£)"
+
+[table.columns.p25]
+dtype = "i64"
+source_name = "P25 (£)"
+
+[table.columns.p26]
+dtype = "i64"
+source_name = "P26 (£)"
+
+[table.columns.p27]
+dtype = "i64"
+source_name = "P27 (£)"
+
+[table.columns.p28]
+dtype = "i64"
+source_name = "P28 (£)"
+
+[table.columns.p29]
+dtype = "i64"
+source_name = "P29 (£)"
+
+[table.columns.p30]
+dtype = "i64"
+source_name = "P30 (£)"
+
+[table.columns.p31]
+dtype = "i64"
+source_name = "P31 (£)"
+
+[table.columns.p32]
+dtype = "i64"
+source_name = "P32 (£)"
+
+[table.columns.p33]
+dtype = "i64"
+source_name = "P33 (£)"
+
+[table.columns.p34]
+dtype = "i64"
+source_name = "P34 (£)"
+
+[table.columns.p35]
+dtype = "i64"
+source_name = "P35 (£)"
+
+[table.columns.p36]
+dtype = "i64"
+source_name = "P36 (£)"
+
+[table.columns.p37]
+dtype = "i64"
+source_name = "P37 (£)"
+
+[table.columns.p38]
+dtype = "i64"
+source_name = "P38 (£)"
+
+[table.columns.p39]
+dtype = "i64"
+source_name = "P39 (£)"
+
+[table.columns.p40]
+dtype = "i64"
+source_name = "P40 (£)"
+
+[table.columns.p41]
+dtype = "i64"
+source_name = "P41 (£)"
+
+[table.columns.p42]
+dtype = "i64"
+source_name = "P42 (£)"
+
+[table.columns.p43]
+dtype = "i64"
+source_name = "P43 (£)"
+
+[table.columns.p44]
+dtype = "i64"
+source_name = "P44 (£)"
+
+[table.columns.p45]
+dtype = "i64"
+source_name = "P45 (£)"
+
+[table.columns.p46]
+dtype = "i64"
+source_name = "P46 (£)"
+
+[table.columns.p47]
+dtype = "i64"
+source_name = "P47 (£)"
+
+[table.columns.p48]
+dtype = "i64"
+source_name = "P48 (£)"
+
+[table.columns.p49]
+dtype = "i64"
+source_name = "P49 (£)"
+
+# The median has run from £27,500 to £38,000, and the 99th percentile from
+# £332,000 to £440,000, so a file in thousands is caught
+[table.columns.p50]
+dtype = "i64"
+source_name = "P50 (£)"
+bounds = { maximum = [5_000, 200_000] }
+
+[table.columns.p51]
+dtype = "i64"
+source_name = "P51 (£)"
+
+[table.columns.p52]
+dtype = "i64"
+source_name = "P52 (£)"
+
+[table.columns.p53]
+dtype = "i64"
+source_name = "P53 (£)"
+
+[table.columns.p54]
+dtype = "i64"
+source_name = "P54 (£)"
+
+[table.columns.p55]
+dtype = "i64"
+source_name = "P55 (£)"
+
+[table.columns.p56]
+dtype = "i64"
+source_name = "P56 (£)"
+
+[table.columns.p57]
+dtype = "i64"
+source_name = "P57 (£)"
+
+[table.columns.p58]
+dtype = "i64"
+source_name = "P58 (£)"
+
+[table.columns.p59]
+dtype = "i64"
+source_name = "P59 (£)"
+
+[table.columns.p60]
+dtype = "i64"
+source_name = "P60 (£)"
+
+[table.columns.p61]
+dtype = "i64"
+source_name = "P61 (£)"
+
+[table.columns.p62]
+dtype = "i64"
+source_name = "P62 (£)"
+
+[table.columns.p63]
+dtype = "i64"
+source_name = "P63 (£)"
+
+[table.columns.p64]
+dtype = "i64"
+source_name = "P64 (£)"
+
+[table.columns.p65]
+dtype = "i64"
+source_name = "P65 (£)"
+
+[table.columns.p66]
+dtype = "i64"
+source_name = "P66 (£)"
+
+[table.columns.p67]
+dtype = "i64"
+source_name = "P67 (£)"
+
+[table.columns.p68]
+dtype = "i64"
+source_name = "P68 (£)"
+
+[table.columns.p69]
+dtype = "i64"
+source_name = "P69 (£)"
+
+[table.columns.p70]
+dtype = "i64"
+source_name = "P70 (£)"
+
+[table.columns.p71]
+dtype = "i64"
+source_name = "P71 (£)"
+
+[table.columns.p72]
+dtype = "i64"
+source_name = "P72 (£)"
+
+[table.columns.p73]
+dtype = "i64"
+source_name = "P73 (£)"
+
+[table.columns.p74]
+dtype = "i64"
+source_name = "P74 (£)"
+
+[table.columns.p75]
+dtype = "i64"
+source_name = "P75 (£)"
+
+[table.columns.p76]
+dtype = "i64"
+source_name = "P76 (£)"
+
+[table.columns.p77]
+dtype = "i64"
+source_name = "P77 (£)"
+
+[table.columns.p78]
+dtype = "i64"
+source_name = "P78 (£)"
+
+[table.columns.p79]
+dtype = "i64"
+source_name = "P79 (£)"
+
+[table.columns.p80]
+dtype = "i64"
+source_name = "P80 (£)"
+
+[table.columns.p81]
+dtype = "i64"
+source_name = "P81 (£)"
+
+[table.columns.p82]
+dtype = "i64"
+source_name = "P82 (£)"
+
+[table.columns.p83]
+dtype = "i64"
+source_name = "P83 (£)"
+
+[table.columns.p84]
+dtype = "i64"
+source_name = "P84 (£)"
+
+[table.columns.p85]
+dtype = "i64"
+source_name = "P85 (£)"
+
+[table.columns.p86]
+dtype = "i64"
+source_name = "P86 (£)"
+
+[table.columns.p87]
+dtype = "i64"
+source_name = "P87 (£)"
+
+[table.columns.p88]
+dtype = "i64"
+source_name = "P88 (£)"
+
+[table.columns.p89]
+dtype = "i64"
+source_name = "P89 (£)"
+
+[table.columns.p90]
+dtype = "i64"
+source_name = "P90 (£)"
+
+[table.columns.p91]
+dtype = "i64"
+source_name = "P91 (£)"
+
+[table.columns.p92]
+dtype = "i64"
+source_name = "P92 (£)"
+
+[table.columns.p93]
+dtype = "i64"
+source_name = "P93 (£)"
+
+[table.columns.p94]
+dtype = "i64"
+source_name = "P94 (£)"
+
+[table.columns.p95]
+dtype = "i64"
+source_name = "P95 (£)"
+
+[table.columns.p96]
+dtype = "i64"
+source_name = "P96 (£)"
+
+[table.columns.p97]
+dtype = "i64"
+source_name = "P97 (£)"
+
+[table.columns.p98]
+dtype = "i64"
+source_name = "P98 (£)"
+
+[table.columns.p99]
+dtype = "i64"
+source_name = "P99 (£)"
+bounds = { maximum = [100_000, 2_000_000] }

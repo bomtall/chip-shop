@@ -1,0 +1,76 @@
+name = "ons.firm_exit_rates_by_age"
+description = "The UK's firms exiting each year since 2001 by their age, new, young, mature or old, with the firms of each age the year before and the exit rate they give, as a share, from the ONS's firm-level business dynamism from the Longitudinal Business Database, its table 2, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. The use of the ONS statistical data in this work does not imply the endorsement of the ONS in relation to the interpretation or analysis of the statistical data."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for the years it covers, as
+# 2001to2025, holding one file named for them too, as
+# annualbusinessdynamism20012025.xlsx, where the release before held
+# annualbusinessdynamism20012024.xlsx, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/businessindustryandtrade/changestobusiness/businessbirthsdeathsandsurvivalrates/datasets/firmlevelbusinessdynamismestimatesfromthelongitudinalbusinessdatabasesummarystatisticsuk"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/businessindustryandtrade/changestobusiness/businessbirthsdeathsandsurvivalrates/datasets/firmlevelbusinessdynamismestimatesfromthelongitudinalbusinessdatabasesummarystatisticsuk"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "annualbusinessdynamism"
+filename_suffix = ".xlsx"
+# Its table 2, headed in row 4 below its title, its line on the notes and a
+# link back to the contents, a row for each year and age and a column a
+# measure, with a row of units right below the header, each read as part of its
+# column's name, as one line, so a column given in another unit is no column
+# declared and fails the build
+sheet = "Table 2"
+header = "A4"
+units_row = true
+
+# One key, all, as the file holds the whole series, from 2001, and each release
+# replaces it with one a year longer, as a new edition, its latest year's
+# figures preliminary until the next, as its notes 5 and 11 say: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["firm_age", "year"]
+
+# The year firms exited in
+[table.columns.year]
+dtype = "i64"
+source_name = "Year (year)"
+
+# The firm's age, as written: New, of up to 2 years, Young, of 3 to 5, Mature,
+# of 6 to 10, and Old, of 11 or more, as its note 18 says
+[table.columns.firm_age]
+dtype = "str"
+source_name = "Firm age (group)"
+map = { "New" = "New", "Young" = "Young", "Mature" = "Mature", "Old" = "Old" }
+
+# The firms of the age that died or went inactive the year before, and the
+# firms of the age the year before, as the workbook's note 15 says. Exiting
+# businesses have run to about 255,000, of new firms, so a file in thousands is
+# caught
+[table.columns.exiting_businesses]
+dtype = "i64"
+source_name = "Exiting businesses (number)"
+bounds = { maximum = [50_000, 2_000_000] }
+
+[table.columns.lagged_total_firms]
+dtype = "i64"
+source_name = "Lagged total number of firms (number)"
+
+# The exiting businesses over the firms of the year before, as the workbook's
+# note 9 says, as a share, headed (%) though written as a fraction, the double
+# nearest the share the ONS writes, hashed to 15 significant digits. It has run
+# to 0.2325, so a file in per cent is caught
+[table.columns.exit_rate]
+dtype = "f64"
+source_name = "Exit rate (%)"
+digits = 15
+bounds = { maximum = [0.05, 1] }
