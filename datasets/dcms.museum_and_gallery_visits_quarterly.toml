@@ -21,7 +21,9 @@ terms = "https://www.gov.uk/government/statistical-data-sets/museums-and-galleri
 # header and fails the build, to be declared again. A figure revised may be
 # written as text with its mark after it, as 51,995 [r], a comma between its
 # thousands, which is read as the number, the mark kept in marked_revised; a
-# comma anywhere else, or a mark that is not [r], fails the build
+# comma anywhere else, or a mark that is not [r], fails the build. A quarter
+# headed with the mark, as July - September 2020 (Q2) [r], marks each of its
+# figures in marked_revised too
 [source.params]
 media_type = "application/vnd.oasis.opendocument.spreadsheet"
 filename_prefix = "Monthly_and_Quarterly_Visits_to_DCMS-sponsored_Museums_and_Galleries_-_to_"
@@ -98,11 +100,12 @@ digits = 15
 nulls = ["x"]
 bounds = { maximum = [1_000_000, 100_000_000] }
 
-# Whether the period's cell marks its figure revised, [r] after it, as the
-# Museum of the Home's July to September and October to December 2024 are,
+# Whether the table marks the figure revised, true where its cell gives [r]
+# after it, as the Museum of the Home's July to September and October to
+# December 2024 do, or its quarter's header gives [r] among its notes, as
+# July - September 2020 (Q2) does, so every figure of that quarter is marked,
 # and false for every other. A figure the release revises is shown in blue,
 # which note 2 says, and is not read, so false does not say a figure is
-# unrevised; nor does a quarter's header marked so, as July - September 2020
-# (Q2) [r] is, mark its figures, as each header's notes are left out
+# unrevised
 [table.columns.marked_revised]
 dtype = "bool"

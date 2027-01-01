@@ -1283,6 +1283,10 @@ MUSEUM_VISITS = (
     "dcms.museum_and_gallery_visits_quarterly",
 )
 ACTIONS = "defra.agri_environment_area_by_action"
+# The quarter the visits' fixture heads revised, as the real sheet heads
+# July - September 2020 (Q2) [r], and how it heads it
+HEADED_REVISED = "April - June 2026"
+HEADED_REVISED_CELL = f"{HEADED_REVISED} (Q1) [r]"
 # How the actions' fixture writes its largest figure, and the number it is
 LARGEST_WRITTEN = "1,004,592"
 LARGEST = 1_004_592
@@ -1313,15 +1317,25 @@ def test_quarterly_visits_are_declared_as_the_monthly_but_for_their_period() -> 
 
 
 def test_the_visits_by_quarter_flag_each_figure_their_fixture_marks_revised() -> None:
-    # Two, as the real sheet marks two, each built as its number, and every
-    # other figure's flag false
+    # Two by their cells, as the real sheet marks two, each built as its
+    # number, one of them in the quarter whose header is marked, each of whose
+    # figures is flagged too; every other figure's flag false
+    content = (fixtures(asset=MUSEUM_VISITS[1])[KEY] / ODS_CONTENT).read_text(
+        encoding="utf-8"
+    )
     built = every_key(asset=MUSEUM_VISITS[1])
+    headed = pl.col(PERIOD) == HEADED_REVISED
     marked = built.filter(pl.col(MARKED_REVISED))
 
-    assert marked.select("museum", VALUE).rows() == [
+    assert HEADED_REVISED_CELL in content
+    assert marked.filter(~headed).select("museum", VALUE).rows() == [
         ("Synthetic museum [Note 3]", 61_995),
-        ("Synthetic museum [Note 3]", 55_253),
     ]
+    assert built.filter(headed).height > 1
+    assert marked.filter(headed).height == built.filter(headed).height
+    assert ("Synthetic museum [Note 3]", 55_253) in marked.filter(headed).select(
+        "museum", VALUE
+    ).rows()
     assert built[MARKED_REVISED].null_count() == 0
 
 

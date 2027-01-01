@@ -52,6 +52,14 @@ kind = "event_date"
 source_name = "Time period"
 time_format = "%b %Y"
 
+# The day a month's cell gives where it is a date on another day than the
+# month's first, as 2025-07-15, which params.period_cells adds and keeps as
+# published, the month read as the one the day falls in, so its key is the
+# same whatever day a release writes it as; empty where the cell names its
+# month, as every cell does now, in words or as its first day
+[table.columns.published_day]
+dtype = "date"
+
 # Each change in per cent, to one decimal place, and [x] for the latest two
 # months, whose figures are withheld. Pre-owned homes' have run from -3.0 to
 # 14.5, so a file of prices, or of shares of one, is caught

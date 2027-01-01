@@ -85,7 +85,9 @@ FIGURE_COMMAS = "figure_commas"
 # And, for a table of period columns, whether a period's cell may carry a
 # revision's mark after its figure, as 51,995 [r], which the owners decided on
 # 2026-12-31 is read as the figure, the mark kept, true or false, in a column
-# of this name the reader adds beside the value: one figure a row, so one flag
+# of this name the reader adds beside the value: one figure a row, so one flag.
+# A period whose header carries the mark among its notes, as July - September
+# 2020 (Q2) [r], marks every figure of that period so, as step 16.2s settled
 REVISION_MARKS = "revision_marks"
 MARKED_REVISED = "marked_revised"
 # And, for a sheet whose rows are read by more than one declaration, each its
