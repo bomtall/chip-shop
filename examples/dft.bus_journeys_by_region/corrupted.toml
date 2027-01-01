@@ -42,7 +42,7 @@ build_error = "the source has columns that are not declared: England and Wales"
 name = "an_error_in_a_cell"
 key = "all"
 # #N/A in a figure, written as LibreOffice writes an error, keeping its text
-build_error = "E10 holds the error #N/A"
+build_error = "E10 of sheet BUS01a holds the error #N/A"
 
 [[variants]]
 name = "a_figure_marked_revised_as_text"

@@ -36,10 +36,12 @@ XLRD_UNREAD = (
 )
 # The most rows and columns a BIFF8 sheet has, as Excel 97 to 2003 write them
 BIFF8_ROWS, BIFF8_COLUMNS = 65_536, 256
-# What pyo3 raises when calamine's Rust panics, as on an XLS file cut off
-# after its header: a BaseException, not an Exception, of a class no module
-# exports, so it is known by its name
-PANIC = "PanicException"
+# What pyo3, which fastexcel is built with, raises when its Rust panics, as
+# chrono does on an XLSX date too far before 1900 to hold, or calamine on an
+# XLS file whose records xlrd passes over: a BaseException, not an Exception,
+# of a class each module built with pyo3 makes its own and none exports, so it
+# is known by its module and name
+PANIC = "pyo3_runtime.PanicException"
 
 
 class WorkbookFormat(StrEnum):
@@ -80,7 +82,7 @@ def open_workbook(*, data: bytes) -> Workbook:
         msg = f"not a readable {form.upper()} workbook: {error}"
         raise WorkbookError(msg) from error
     except BaseException as error:
-        if type(error).__name__ != PANIC:
+        if not panicked(error=error):
             raise
         msg = f"not a readable {form.upper()} workbook, as fastexcel panics: {error}"
         raise WorkbookError(msg) from error
@@ -149,3 +151,11 @@ def _sound(*, bounds: Bounds) -> bool:
         bounds.first_row <= bounds.rows_end <= BIFF8_ROWS
         and bounds.first_column <= bounds.columns_end <= BIFF8_COLUMNS
     )
+
+
+def panicked(*, error: BaseException) -> bool:
+    # Whether fastexcel's Rust panicked, the fault of the file it read, so a
+    # build fails on it; what else is no Exception, as an interrupt, is not,
+    # and is left to end the run. Every catch of a panic asks here
+    kind = type(error)
+    return f"{kind.__module__}.{kind.__qualname__}" == PANIC

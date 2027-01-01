@@ -1,15 +1,18 @@
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, assert_type
+
+import fastexcel
 
 from fryer.clean.error import CleanError
 from fryer.core.sheet_layout import Cell
+from fryer.core.workbook import WorkbookFormat, panicked
 
 if TYPE_CHECKING:
-    from datetime import timedelta
+    from collections.abc import Generator
 
-    import fastexcel
     import polars as pl
 
     from fryer.core.workbook import Workbook
@@ -72,11 +75,16 @@ def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:
     date alone at midnight; and text, an ODS file's dates among it, as written
     less the whitespace at its ends, spaces, tabs, line breaks and
     non-breaking spaces alike. A cell holding only whitespace shows nothing. A
-    formula's value is the one the file keeps. An error, or a time of day or a
-    duration, fails the build.
+    formula's value is the one the file keeps. An error, a time of day or a
+    duration, or a date too far from 1900 to be written fails the build,
+    naming its cell and sheet, as does a sheet fastexcel cannot read, as one
+    holding a flag of 2, naming its sheet.
     """
-    sheets = {each: _sheet(workbook=workbook, sheet=sheet, dtype=each) for each in Read}
-    reads = {each: read.to_polars() for each, read in sheets.items()}
+    with _failing_build(sheet=sheet):
+        sheets = {
+            each: _sheet(workbook=workbook, sheet=sheet, dtype=each) for each in Read
+        }
+        reads = {each: read.to_polars() for each, read in sheets.items()}
     placed = sheets[Read.STRING].selected_columns
     # The rows start at row 1, as each read is asked to, and the columns at the
     # first that holds anything, as fastexcel says
@@ -85,10 +93,36 @@ def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:
         first_column=first,
         height=reads[Read.STRING].height,
         columns=tuple(
-            _column(column=first + place, reads=reads, name=each.name)
+            _column(
+                sheet=sheet,
+                form=workbook.format,
+                column=first + place,
+                reads=reads,
+                name=each.name,
+            )
             for place, each in enumerate(placed)
         ),
     )
+
+
+@contextmanager
+def _failing_build(*, sheet: str) -> Generator[None]:
+    # What fastexcel raises on a sheet it cannot read fails the build, not the
+    # run: calamine's error, as on a flag of 2 or a number of text, or a panic,
+    # neither saying which cell
+    try:
+        yield
+    except fastexcel.FastExcelError as error:
+        msg = f"sheet {sheet} does not read: {error}"
+        raise CleanError(msg) from error
+    except BaseException as error:
+        if not panicked(error=error):
+            raise
+        msg = (
+            f"sheet {sheet} does not read, as fastexcel panics on it, as on a date"
+            f" too far before 1900 to hold: {error}"
+        )
+        raise CleanError(msg) from error
 
 
 def _sheet(*, workbook: Workbook, sheet: str, dtype: Read) -> fastexcel.ExcelSheet:
@@ -101,40 +135,55 @@ def _sheet(*, workbook: Workbook, sheet: str, dtype: Read) -> fastexcel.ExcelShe
 
 
 def _column(
-    *, column: int, reads: dict[Read, pl.DataFrame], name: str
+    *,
+    sheet: str,
+    form: WorkbookFormat,
+    column: int,
+    reads: dict[Read, pl.DataFrame],
+    name: str,
 ) -> tuple[str | None, ...]:
+    # Of the duration read, only whether a cell is one is kept: a date too far
+    # from 1900 is longer than Python's timedelta holds
     cells = zip(
         reads[Read.STRING][name].to_list(),
         reads[Read.FLOAT][name].to_list(),
         reads[Read.BOOLEAN][name].to_list(),
-        reads[Read.DURATION][name].to_list(),
+        reads[Read.DURATION][name].is_not_null().to_list(),
         strict=True,
     )
     return tuple(
-        _text(column=column, row=row, text=text, number=number, flag=flag, time=time)
-        for row, (text, number, flag, time) in enumerate(cells, start=1)
+        _text(
+            sheet=sheet,
+            form=form,
+            column=column,
+            row=row,
+            text=text,
+            number=number,
+            flag=flag,
+            timed=timed,
+        )
+        for row, (text, number, flag, timed) in enumerate(cells, start=1)
     )
 
 
-def _text(  # noqa: PLR0913 - a cell's place, for a refusal to name, and its four reads
+def _text(  # noqa: PLR0913 - where a cell is and its file's format, for a refusal, and its four reads
     *,
+    sheet: str,
+    form: WorkbookFormat,
     column: int,
     row: int,
     text: str | None,
     number: float | None,
     flag: bool | None,
-    time: timedelta | None,
+    timed: bool,
 ) -> str | None:
     if number is not None and flag is not None and text not in FLAGS:
         return number_text(value=number)
-    if time is not None:
+    if timed:
         if text is None:
-            # An ODS file's time of day or duration, which fastexcel gives no text
-            msg = (
-                f"{Cell(row=row, column=column).reference()} holds a time of day or"
-                " a duration, which is not read"
+            raise _unread(
+                sheet=sheet, column=column, row=row, holds=_untexted(form=form)
             )
-            raise CleanError(msg)
         return _date_text(text=text)
     if text is None:
         return None
@@ -145,9 +194,31 @@ def _text(  # noqa: PLR0913 - a cell's place, for a refusal to name, and its fou
     if not trimmed:
         return None
     if _is_error(text=trimmed):
-        msg = f"{Cell(row=row, column=column).reference()} holds the error {trimmed}"
-        raise CleanError(msg)
+        raise _unread(sheet=sheet, column=column, row=row, holds=f"the error {trimmed}")
     return trimmed
+
+
+def _untexted(*, form: WorkbookFormat) -> str:
+    # What a cell holds that fastexcel reads as a duration and gives no text
+    match form:
+        case WorkbookFormat.XLSX | WorkbookFormat.XLS:
+            # A date outside the years chrono holds, some 262,000 either side
+            # of the year 0, a number styled as a date in either, which
+            # calamine reads alike
+            return "a date too far from 1900 to be written"
+        case _:
+            # A time of day or a duration. The type checker holds that no
+            # other format is left, so a format added must say here what such
+            # a cell of it holds
+            assert_type(form, Literal[WorkbookFormat.ODS])
+            return "a time of day or a duration, which is not read"
+
+
+def _unread(*, sheet: str, column: int, row: int, holds: str) -> CleanError:
+    # A cell that fails the build, named as its sheet shows it. Its Cell is
+    # made here alone, as making one for every cell read slows a sheet by half
+    msg = f"{Cell(row=row, column=column).reference()} of sheet {sheet} holds {holds}"
+    return CleanError(msg)
 
 
 def _is_error(*, text: str) -> bool:

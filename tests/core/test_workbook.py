@@ -8,6 +8,7 @@ from fryer.core.workbook import (
     WorkbookError,
     WorkbookFormat,
     open_workbook,
+    panicked,
 )
 from fryer.core.xls_records import DIMENSIONS
 from tests.core.workbooks import (
@@ -291,3 +292,17 @@ def test_an_xls_sheet_whose_records_do_not_read_is_refused() -> None:
     assert "not a readable XLS workbook, as its records do not read: error(" in str(
         raised.value
     )
+
+
+def test_a_panic_is_known_by_the_module_pyo3_gives_it_and_its_name() -> None:
+    # pyo3's class, which no import reaches, stood for by one made as it is;
+    # tests/clean/test_sheet_cells.py makes fastexcel raise the real one
+    pyo3 = type("PanicException", (BaseException,), {"__module__": "pyo3_runtime"})
+
+    class PanicException(BaseException):
+        # Of its name, but in another module
+        pass
+
+    assert panicked(error=pyo3())
+    assert not panicked(error=PanicException())
+    assert not panicked(error=KeyboardInterrupt())

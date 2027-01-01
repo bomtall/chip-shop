@@ -53,7 +53,17 @@ class Markup:
     xml: str
 
 
-Value = str | bool | int | float | date | Error | Formula | Duration | Markup
+@dataclass(frozen=True, kw_only=True)
+class Crafted:
+    # An XLSX cell as no writer writes one, as a crafted file may hold it: its
+    # attributes after its reference and the XML within it, as given, such as
+    # t="b" and <v>2</v> for a flag of 2, or s="1" and <v>1e10</v> for a
+    # number styled as a date too far from 1900 to be one
+    attributes: str
+    xml: str
+
+
+Value = str | bool | int | float | date | Error | Formula | Duration | Markup | Crafted
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -195,23 +205,29 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
             kind, inner = ' t="b"', f"<v>{int(value)}</v>"
         case int() | float():
             kind, inner = "", f"<v>{_number(value=value)}</v>"
-        case datetime():
-            days = (value - EPOCH).total_seconds() / 86_400
-            kind, inner = f' s="{DATETIME_STYLE}"', f"<v>{days!r}</v>"
         case date():
-            days = (value - EPOCH.date()).days
-            kind, inner = f' s="{DATE_STYLE}"', f"<v>{days}</v>"
+            style = DATETIME_STYLE if isinstance(value, datetime) else DATE_STYLE
+            kind, inner = f' s="{style}"', f"<v>{_days(value=value)!r}</v>"
         case Error():
             kind, inner = ' t="e"', f"<f>NA()</f><v>{escape(value.text)}</v>"
         case Formula():
             kept = "" if value.value is None else f"<v>{_number(value=value.value)}</v>"
             kind, inner = "", f"<f>{escape(value.formula)}</f>{kept}"
+        case Crafted():
+            kind, inner = f" {value.attributes}", value.xml
         case Duration() | Markup():
             # An ODS file's own forms: an XLSX file writes a time as a number
             # styled as one, and its text as characters
             msg = f"an XLSX file writes no {type(value).__name__}"
             raise ValueError(msg)
     return f'<c r="{reference}"{kind}>{inner}</c>'
+
+
+def _days(*, value: date) -> float:
+    # Since Excel's epoch, a time of day as a fraction of one
+    if isinstance(value, datetime):
+        return (value - EPOCH).total_seconds() / 86_400
+    return (value - EPOCH.date()).days
 
 
 # ODS
@@ -343,6 +359,10 @@ def _ods_cell(*, value: Value, extra: str) -> str:
                 f'<table:table-cell office:value-type="string"{extra}>{value.xml}'
                 "</table:table-cell>"
             )
+        case Crafted():
+            # An XLSX file's XML, which an ODS file does not write
+            msg = f"an ODS file writes no {type(value).__name__}"
+            raise ValueError(msg)
     return (
         f'<table:table-cell office:value-type="{kind}"{held}{extra}>'
         f"<text:p>{escape(shown)}</text:p></table:table-cell>"

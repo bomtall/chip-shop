@@ -1,6 +1,8 @@
 import math
 from datetime import date, datetime
+from typing import NoReturn
 
+import fastexcel
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -10,8 +12,11 @@ from fryer.clean.sheet_cells import SheetCells, number_text, sheet_cells
 from fryer.core.sheet_layout import cell_at
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from tests.core.workbooks import (
+    DATE_STYLE,
+    DATETIME_STYLE,
     FORMATS,
     RECORD_LIMIT,
+    Crafted,
     Duration,
     Error,
     Formula,
@@ -194,7 +199,7 @@ def test_the_text_of_an_error_fails_the_build(form: WorkbookFormat, text: str) -
     with pytest.raises(CleanError) as raised:
         _cells(form=form, cells={"A1": "Rate", "B2": text})
 
-    assert f"B2 holds the error {text}" in str(raised.value)
+    assert f"B2 of sheet {SHEET} holds the error {text}" in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -205,14 +210,14 @@ def test_the_text_of_an_error_with_whitespace_about_it_fails_the_build(
     with pytest.raises(CleanError) as raised:
         _cells(form=form, cells={"A1": "Rate", "B2": " #N/A\t"})
 
-    assert "B2 holds the error #N/A" in str(raised.value)
+    assert f"B2 of sheet {SHEET} holds the error #N/A" in str(raised.value)
 
 
 def test_an_ods_error_fails_the_build() -> None:
     with pytest.raises(CleanError) as raised:
         _cells(form=WorkbookFormat.ODS, cells={"C4": Error(text="#N/A")})
 
-    assert "C4 holds the error #N/A" in str(raised.value)
+    assert f"C4 of sheet {SHEET} holds the error #N/A" in str(raised.value)
 
 
 @pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
@@ -231,9 +236,83 @@ def test_an_ods_time_fails_the_build() -> None:
     with pytest.raises(CleanError) as raised:
         _cells(form=WorkbookFormat.ODS, cells={"B3": Duration(text="PT08H34M00S")})
 
-    assert "B3 holds a time of day or a duration, which is not read" in str(
-        raised.value
+    assert (
+        f"B3 of sheet {SHEET} holds a time of day or a duration, which is not read"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("style", [DATE_STYLE, DATETIME_STYLE], ids=["date", "time"])
+@pytest.mark.parametrize(
+    "days",
+    # Past the years chrono holds, some 95 million days either side of 1900,
+    # whose text fastexcel gives as none, then past the 999,999,999 days of
+    # Python's timedelta, which overflowed, and on towards the largest double
+    ["1e8", "1e9", "1e20", "1e308", "-1e8", "-1e9", "-1e11"],
+)
+def test_an_xlsx_date_too_far_from_1900_to_be_written_fails_the_build(
+    style: int, days: str
+) -> None:
+    # A number styled as a date, as a crafted file may hold it
+    cell = Crafted(attributes=f's="{style}"', xml=f"<v>{days}</v>")
+
+    with pytest.raises(CleanError) as raised:
+        _cells(form=WorkbookFormat.XLSX, cells={"A1": "Date", "B2": cell})
+
+    assert f"B2 of sheet {SHEET} holds a date too far from 1900 to be written" in (
+        str(raised.value)
     )
+
+
+@pytest.mark.parametrize("days", ["-1e12", "-1e308"])
+def test_an_xlsx_date_too_far_before_1900_to_hold_fails_the_build(days: str) -> None:
+    # Too many milliseconds for fastexcel to count, which it panics on, as
+    # Rust does, saying nothing of which cell
+    cell = Crafted(attributes=f's="{DATE_STYLE}"', xml=f"<v>{days}</v>")
+
+    with pytest.raises(CleanError) as raised:
+        _cells(form=WorkbookFormat.XLSX, cells={"A1": "Date", "B2": cell})
+
+    assert (
+        f"sheet {SHEET} does not read, as fastexcel panics on it, as on a date too"
+        " far before 1900 to hold: TimeDelta::milliseconds out of bounds"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("cell", "why"),
+    [
+        (Crafted(attributes='t="b"', xml="<v>2</v>"), "boolean cell value: 2"),
+        (Crafted(attributes='t="n"', xml="<v>many</v>"), "Parse float error"),
+        (
+            Crafted(attributes='t="s"', xml="<v>99</v>"),
+            "string index not found in shared strings table",
+        ),
+    ],
+    ids=["a flag of 2", "a number of text", "a text past the shared strings"],
+)
+def test_an_xlsx_cell_calamine_cannot_read_fails_the_build(
+    cell: Crafted, why: str
+) -> None:
+    # calamine refuses the sheet, in its own words, not saying which cell
+    with pytest.raises(CleanError) as raised:
+        _cells(form=WorkbookFormat.XLSX, cells={"A1": "Rate", "B2": cell})
+
+    assert f"sheet {SHEET} does not read: calamine error: " in str(raised.value)
+    assert why in str(raised.value)
+
+
+def test_an_interruption_while_a_sheet_is_read_is_no_failure_of_the_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only a panic, of the BaseExceptions, fails the build: the rest end the
+    # run, as they would anywhere else
+    def interrupted(*_: object, **__: object) -> NoReturn:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(fastexcel.ExcelReader, "load_sheet", interrupted)
+
+    with pytest.raises(KeyboardInterrupt):
+        _cells(form=WorkbookFormat.XLSX, cells={"A1": "Rate"})
 
 
 @given(value=st.floats(allow_nan=False, allow_infinity=False))
