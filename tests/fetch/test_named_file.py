@@ -7,7 +7,14 @@ from pydantic import Field
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
-from tests.core.declarations import AFTER, ELSEWHERE, KEYLESS, MONTHS, SUBTOTALS
+from tests.core.declarations import (
+    AFTER,
+    ELSEWHERE,
+    GROUPS,
+    KEYLESS,
+    MONTHS,
+    SUBTOTALS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -123,8 +130,9 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
         " params.title, params.footer, params.period_cells, params.keyless_rows,"
         " params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
-        " params.rows_elsewhere, params.rows_elsewhere_by and"
-        " params.month_periods, which may be left out"
+        " params.rows_elsewhere, params.rows_elsewhere_by, params.month_periods,"
+        " params.group_rows, params.group_rows_by and params.group_named_by,"
+        " which may be left out"
     ) in message
     assert "whether its periods are columns, true or false" in message
 
@@ -133,8 +141,8 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     # Its sheet's title, the line below its rows, its column of periods, its
     # rows with no key that carry nothing, its subtotals with no key, how
     # each column after its periods starts, which of its rows another
-    # declaration reads and how a period of a second kind is headed, which the
-    # build reads and the fetch does not
+    # declaration reads, how a period of a second kind is headed and which of
+    # its rows lead a group, which the build reads and the fetch does not
     params = {
         **PARAMS,
         "sheet": "1",
@@ -148,6 +156,9 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "rows_elsewhere_by": "area_name",
         "rows_elsewhere": ELSEWHERE,
         "month_periods": MONTHS,
+        "group_rows_by": "area_name",
+        "group_rows": GROUPS,
+        "group_named_by": "area_code",
     }
 
     wanted = wanted_of(
@@ -161,6 +172,11 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     assert (wanted.rows_elsewhere, wanted.rows_elsewhere_by) == (
         ELSEWHERE,
         "area_name",
+    )
+    assert (wanted.group_rows, wanted.group_rows_by, wanted.group_named_by) == (
+        GROUPS,
+        "area_name",
+        "area_code",
     )
 
 
@@ -248,8 +264,9 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             " params.keyless_subtotals,"
             " params.figure_commas, params.revision_marks,"
             " params.after_periods, params.rows_elsewhere,"
-            " params.rows_elsewhere_by and params.month_periods, which may be"
-            " left out: ",
+            " params.rows_elsewhere_by, params.month_periods, params.group_rows,"
+            " params.group_rows_by and params.group_named_by, which may be left"
+            " out: ",
             id="a file's table",
         ),
     ],

@@ -15,6 +15,7 @@ from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     FIGURE_COMMAS,
+    GROUP_NAME,
     HEADER,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
@@ -29,6 +30,7 @@ from fryer.core.sheet_layout import (
     VALUE,
     after_periods_of,
     cell_at,
+    group_rows_of,
     layout_of,
     month_periods_of,
     period_columns_of,
@@ -122,7 +124,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_one_hundred_and_seven_workbooks_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_nine_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -178,6 +180,7 @@ def test_the_one_hundred_and_seven_workbooks_a_govuk_page_attaches() -> None:
         "home_office.asylum_age_assessments",
         "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_claims",
@@ -208,6 +211,7 @@ def test_the_one_hundred_and_seven_workbooks_a_govuk_page_attaches() -> None:
         "home_office.sponsor_licence_applications",
         "home_office.ukraine_visa_schemes_by_quarter",
         "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
@@ -486,6 +490,9 @@ WIDE = [
 ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
 ]
+# The unaccompanied children's share of those claiming asylum, one row of
+# Asy_01a, whose change over the latest year the sheet gives as z
+UNACCOMPANIED_SHARE = "home_office.unaccompanied_children_share_of_asylum_claimants"
 # The wide tables that give periods of a second kind beside their own, which
 # 16.2r and 16.2u take up, and those of them that are the Home Office's
 # summary tables of calendar years followed alike by the years ending in the
@@ -917,18 +924,20 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
 
 
 # The wide tables whose first row read gives a number after its periods: all
-# of those followed by others but the asylum rates split from their counts,
-# whose rows give z there, as the real sheets do, as a test holds
+# of those followed by others but the asylum rates split from their counts
+# and the unaccompanied children's share, whose rows give z there, as the
+# real sheets do, as a test holds
 NOTHING_AFTER = [
     "home_office.asylum_appeal_success_rate",
     "home_office.asylum_summary_rates",
     "home_office.unaccompanied_children_asylum_grant_rate",
+    UNACCOMPANIED_SHARE,
 ]
 FIGURED_AFTER = [asset for asset in ENDED if asset not in NOTHING_AFTER]
 
 
 @pytest.mark.parametrize("asset", NOTHING_AFTER)
-def test_each_asylum_rate_gives_no_number_after_its_periods(
+def test_each_rate_gives_no_number_after_its_periods(
     tmp_path: Path, asset: str
 ) -> None:
     # Its change over the latest year and that change's percentage, so none
@@ -1084,7 +1093,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_seventy_five_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_seventy_seven_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -1122,6 +1131,7 @@ def test_the_seventy_five_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.asylum_age_assessments",
         "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_claims_awaiting_decision",
@@ -1146,6 +1156,7 @@ def test_the_seventy_five_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.ukraine_visa_schemes_by_quarter",
         "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
@@ -1164,7 +1175,7 @@ def test_the_seventy_five_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_thirty_five_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_thirty_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_tonnage_inwards_by_quarter",
@@ -1175,6 +1186,7 @@ def test_the_thirty_five_wide_tables_whose_periods_are_followed_by_others() -> N
         "home_office.asylum_age_assessments",
         "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_claims_awaiting_decision",
@@ -1197,6 +1209,7 @@ def test_the_thirty_five_wide_tables_whose_periods_are_followed_by_others() -> N
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.ukraine_visa_schemes_by_quarter",
         "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.council_tax_support_claimants_by_local_authority",
         "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
         "mhclg.council_tax_support_working_age_claimants_by_local_authority",
@@ -1267,6 +1280,7 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.asylum_age_assessments",
         "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_grants_by_type",
@@ -1284,6 +1298,7 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
     ]
     for asset in SUMMARIES:
         headed = next(
@@ -1294,10 +1309,16 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         assert params[MONTH_PERIODS] == sources[first].params[MONTH_PERIODS]
         for column in (PERIOD, PERIOD_MONTH, MONTH_NAMED):
             assert tables[asset].columns[column] == tables[first].columns[column]
-        # A row a label, its one id column, keyed by it, the kind and the year
-        label, *added = tables[asset].columns
-        assert added == [PERIOD, PERIOD_MONTH, MONTH_NAMED, VALUE]
-        assert tables[asset].primary_key == (label, MONTH_NAMED, PERIOD)
+        # A row a label, its one id column, keyed by it, the kind and the year,
+        # and by the group each row is read with first, where its rows come in
+        # groups, as Asy_01a's age bands do
+        grouped = (
+            (GROUP_NAME,) if group_rows_of(source=sources[asset]) is not None else ()
+        )
+        columns = list(tables[asset].columns)
+        label = columns[len(grouped)]
+        assert columns == [*grouped, label, PERIOD, PERIOD_MONTH, MONTH_NAMED, VALUE]
+        assert tables[asset].primary_key == (*grouped, label, MONTH_NAMED, PERIOD)
 
 
 def test_the_asylum_support_tables_head_their_percentage_alike() -> None:
@@ -1574,13 +1595,15 @@ def test_two_workbooks_laid_out_alike_are_declared_alike_but_for_their_bounds(
 
 # The tables one sheet is split into, each reading its own rows by the label
 # a column gives, as BUS08b gives counts of passes and the older people's
-# passes per hundred eligible older people in one column of figures, so each
-# table's figures are in one unit
+# passes per hundred eligible older people in one column of figures, and
+# Asy_01a counts of people claiming asylum and the unaccompanied children's
+# share of them, so each table's figures are in one unit
 SPLIT_SHEETS = [
     (
         "dft.concessionary_travel_passes_by_authority",
         "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
     ),
+    ("home_office.asylum_claimants_by_age", UNACCOMPANIED_SHARE),
     # The Home Office's summary tables that give rates among their counts,
     # each split as BUS08b is, its counts under its own name
     ("home_office.asylum_summary", "home_office.asylum_summary_rates"),
@@ -1632,12 +1655,13 @@ def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
 ) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the other: alike but for the
-    # rows each passes over and the labels it reads, and its figures
+    # rows each passes over, the labels it reads and the groups it reads them
+    # in, where its rows come in groups, and its figures
     sources = [declared_source(asset=asset) for asset in (first, second)]
     tables = [declared_table(asset=asset) for asset in (first, second)]
     elsewhere = rows_elsewhere_of(source=sources[0])
     assert elsewhere is not None
-    labelled = [table.columns[elsewhere.column] for table in tables]
+    mapped = {elsewhere.column, GROUP_NAME}
 
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
@@ -1650,11 +1674,13 @@ def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
     )
     assert list(tables[0].columns) == list(tables[1].columns)
     for name, column in tables[0].columns.items():
-        if name not in {elsewhere.column, VALUE}:
-            assert column == tables[1].columns[name], name
-    assert labelled[0].model_dump(exclude={"map"}) == labelled[1].model_dump(
-        exclude={"map"}
-    )
+        other = tables[1].columns[name]
+        if name in mapped:
+            assert column.model_dump(exclude={"map"}) == other.model_dump(
+                exclude={"map"}
+            ), name
+        elif name != VALUE:
+            assert column == other, name
 
 
 @pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
