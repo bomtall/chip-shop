@@ -226,14 +226,21 @@ def _control(
             label=label,
         )
     # Likewise a value the address asked, so it is shown, and refused, as asked
+    options = {
+        _shown_as(text=choice): choice
+        for choice in dict.fromkeys((*each.choices, *texts))
+    }
     return mo.ui.dropdown(
-        options={
-            EITHER: "",
-            **{choice: choice for choice in dict.fromkeys((*each.choices, *texts))},
-        },
-        value=next(iter(texts), EITHER),
+        options={EITHER: "", **options},
+        value=next((_shown_as(text=text) for text in texts), EITHER),
         label=label,
     )
+
+
+def _shown_as(*, text: str) -> str:
+    # An asked value named like the empty choice would replace it, leaving no
+    # way to clear the filter from the page
+    return f'"{text}"' if text == EITHER else text
 
 
 def set_filters(*, params: Params, values: Mapping[str, object]) -> None:
