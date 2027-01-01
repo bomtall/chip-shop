@@ -28,6 +28,10 @@ UNIT_OPENS = "("
 UNIT_CLOSES = ")"
 # What holds a period's header cell, for a refusal to name
 HEADER_HOLDER = "the table's header"
+# The number of each row of the sheet's table while it is turned long. It
+# starts with a space, which no header cell, read as one line less the spaces
+# at its ends, can, so it clashes with none
+_ROW = " row"
 
 
 def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.LazyFrame:
@@ -47,20 +51,30 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
     any period's cell, which would have no row at all, fails, as a header with
     no rows does. An id column missing, or renamed, fails in clean_table, as
     any declared column missing does; its header cell is read as a period
-    until then.
+    until then. The rows come in the order a person reads the sheet: row by
+    row, and within a row its periods left to right.
     """
     ids = id_headers(table=table)
     heading = raw.collect_schema().names()
     periods = _periods(heading=heading, ids=ids, unit=unit)
     _refuse_no_value(raw=raw, headers=list(periods))
+    places = {header: place for place, header in enumerate(periods)}
+    # Sorted, as polars leaves the order of an unpivot's rows unspecified:
+    # its in-memory engine gives a period at a time, and its streaming
+    # engine, the default, a morsel of rows at a time, so the order turns on
+    # the threads. So a number of repeated keys, and the first cell a
+    # refusal names, are each the sheet's own whatever the machine
     return (
-        raw.unpivot(
-            index=[name for name in heading if name in ids],
+        raw.with_row_index(name=_ROW)
+        .unpivot(
+            index=[_ROW, *(name for name in heading if name in ids)],
             on=list(periods),
             variable_name=PERIOD,
             value_name=VALUE,
         )
         .filter(pl.col(VALUE).is_not_null())
+        .sort(_ROW, pl.col(PERIOD).replace_strict(places))
+        .drop(_ROW)
         .with_columns(pl.col(PERIOD).replace_strict(periods))
     )
 
