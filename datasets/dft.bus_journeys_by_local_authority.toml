@@ -88,3 +88,11 @@ dtype = "f64"
 digits = 15
 nulls = ["[x]", "[z]"]
 bounds = { maximum = [1_000, 50_000] }
+
+# Whether the year's header cell marks its figures revised, [r], among its
+# notes, as the sheet's shorthand defines it, [r] = revision by more than 5%,
+# true for every figure of that year and false for every other. No year's
+# header gives it now, so each is false until a release writes it, which is
+# then kept, not left out
+[table.columns.marked_revised]
+dtype = "bool"

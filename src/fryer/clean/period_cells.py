@@ -4,7 +4,7 @@ import polars as pl
 
 from fryer.clean.cast import read_date, write_date
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_periods import marked, period_of
+from fryer.clean.sheet_periods import marked_column, period_of
 from fryer.core.days import day_of
 from fryer.core.declaration import Column, DType
 from fryer.core.frozen import FrozenModel
@@ -13,11 +13,9 @@ from fryer.core.period_marks import declared_marks
 from fryer.core.sheet_layout import PERIOD_CELLS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from datetime import date
 
     from fryer.core.declaration import Table
-    from fryer.core.period_marks import PeriodMark
 
 # Each month's name in full or as %b writes it, its first three letters, in
 # any case, by how %b writes it
@@ -119,7 +117,7 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
         periods = {text: cell.period for text, cell in cells.items()}
         replaced = [
             pl.col(header).replace_strict(periods),
-            *(_marked(header=header, texts=cells, mark=mark) for mark in marks),
+            *(marked_column(column=header, texts=cells, mark=mark) for mark in marks),
         ]
         if time_format is not None:
             days = {text: cell.day for text, cell in cells.items()}
@@ -131,15 +129,6 @@ def period_cells(*, table: Table, raw: pl.LazyFrame, column: str) -> pl.LazyFram
         # Each from the cell as the sheet gives it, in one step
         read = read.with_columns(replaced)
     return read
-
-
-def _marked(*, header: str, texts: Iterable[str], mark: PeriodMark) -> pl.Expr:
-    # Whether each cell gives the mark, in its column, read from the cell as
-    # the sheet gives it, once period_of has read each
-    flags = {text: marked(text=text, mark=mark) for text in texts}
-    return (
-        pl.col(header).replace_strict(flags, return_dtype=pl.String).alias(mark.column)
-    )
 
 
 def _cell(*, text: str, header: str, time_format: str | None) -> PeriodCell:

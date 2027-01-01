@@ -77,7 +77,10 @@ def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.Lazy
     # Each read from the period's header cell, before it is named its period
     read = [
         pl.col(PERIOD).replace_strict(periods),
-        *(_headed(headers=periods, mark=mark) for mark in declared_marks(table=table)),
+        *(
+            marked_column(column=PERIOD, texts=periods, mark=mark)
+            for mark in declared_marks(table=table)
+        ),
     ]
     # Sorted, as polars leaves the order of an unpivot's rows unspecified:
     # its in-memory engine gives a period at a time, and its streaming
@@ -166,14 +169,6 @@ def period_of(*, text: str, holder: str) -> str:
     return period
 
 
-def _headed(*, headers: Iterable[str], mark: PeriodMark) -> pl.Expr:
-    # Whether each period's header cell gives the mark, in its column
-    flags = {header: marked(text=header, mark=mark) for header in headers}
-    return (
-        pl.col(PERIOD).replace_strict(flags, return_dtype=pl.String).alias(mark.column)
-    )
-
-
 def marked(*, text: str, mark: PeriodMark) -> str:
     """Whether a period's text gives the mark among its notes, as a flag.
 
@@ -184,6 +179,20 @@ def marked(*, text: str, mark: PeriodMark) -> str:
     reader writes a flag, for clean_table to cast.
     """
     return WRITTEN[mark.note in text]
+
+
+def marked_column(*, column: str, texts: Iterable[str], mark: PeriodMark) -> pl.Expr:
+    """Read the column a mark is kept in from a column of periods' texts.
+
+    Whether each text of the column gives the mark, by marked, as a flag for
+    every row that holds it: a period's header cell, in a table of period
+    columns read long, or a cell of a column of periods, as the sheet gives
+    it. texts are the column's texts, each already read by period_of.
+    """
+    flags = {text: marked(text=text, mark=mark) for text in texts}
+    return (
+        pl.col(column).replace_strict(flags, return_dtype=pl.String).alias(mark.column)
+    )
 
 
 def _header_period(*, text: str, unit: str | None) -> str:

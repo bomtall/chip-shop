@@ -133,16 +133,40 @@ HEADED = [
     asset for asset in MARKED if period_columns_of(source=declared_source(asset=asset))
 ]
 CELLED = [asset for asset in MARKED if asset not in HEADED]
+# The tables whose sheet's shorthand defines the revision's mark, but whose
+# periods give it nowhere now, each keeping the mark a release may write, so
+# its fixture heads no period with it, as its real sheet heads none
+DEFINED = [
+    "dft.bus_journeys_by_local_authority",
+    "dft.concessionary_bus_journeys_by_local_authority",
+    "dft.concessionary_travel_passes_by_authority",
+    "dft.local_a_road_speeds_by_combined_authority",
+    "dft.local_a_road_speeds_by_local_authority",
+    "dft.local_a_road_speeds_by_transport_body",
+    "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
+    "dft.strategic_road_speeds_by_road",
+    "dft.strategic_road_speeds_by_transport_body",
+]
 
 
 def test_the_examples_that_keep_their_periods_marks() -> None:
     # Each declaration of main's that reads a source that writes [r] or [p]
-    # after a period, as the survey's files of it did on 2027-01-01
+    # after a period, or whose sheet or workbook defines either, as the
+    # surveys' files of it, downloaded from 2026-12-28 to 2026-12-31, do
     assert HEADED == [
         "dft.air_freight_by_airport",
         "dft.air_freight_by_service",
         "dft.air_transport_movements_by_airport",
         "dft.air_transport_movements_by_service",
+        "dft.bus_journeys_by_local_authority",
+        "dft.concessionary_bus_journeys_by_local_authority",
+        "dft.concessionary_travel_passes_by_authority",
+        "dft.local_a_road_speeds_by_combined_authority",
+        "dft.local_a_road_speeds_by_local_authority",
+        "dft.local_a_road_speeds_by_transport_body",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
+        "dft.strategic_road_speeds_by_road",
+        "dft.strategic_road_speeds_by_transport_body",
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
         "mhclg.dwelling_stock_by_local_authority",
@@ -150,6 +174,7 @@ def test_the_examples_that_keep_their_periods_marks() -> None:
         "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
     ]
+    assert set(DEFINED) <= set(HEADED)
     assert CELLED == [
         "dft.air_traffic_at_uk_airports",
         "ons.average_house_prices",
@@ -171,7 +196,8 @@ def test_an_example_flags_every_figure_of_a_period_its_header_marks(
 ) -> None:
     # True in a mark's column for every figure of a period whose header cell
     # gives the mark among its notes, and false for every other, each mark the
-    # table keeps given by a header of its fixture, as the real sheet gives it
+    # table keeps given by a header of its fixture where the real sheet gives
+    # it, and none where its sheet's shorthand alone defines it
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source) or ()
     ids = id_headers(table=declared_table(asset=asset))
@@ -188,7 +214,7 @@ def test_an_example_flags_every_figure_of_a_period_its_header_marks(
         for mark in _kept(asset=asset):
             marked = [mark.note in headed[str(period)] for period in built[PERIOD]]
             assert built[mark.column].to_list() == marked, mark.note
-            assert any(marked), mark.note
+            assert any(marked) == (asset not in DEFINED), mark.note
 
 
 @pytest.mark.parametrize("asset", CELLED)
