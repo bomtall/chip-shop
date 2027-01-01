@@ -25,6 +25,16 @@ def vte_risk_assessment_before_2020_latest(
     )
 
 
+def vte_risk_assessment_before_2017_latest(
+    *, vte_risk_assessment_before_2017: pl.LazyFrame
+) -> pl.LazyFrame:
+    # The same of the quarters of 2015-16 and 2016-17, whose revisions are
+    # dated by the day their headings say
+    return published_last(
+        frame=vte_risk_assessment_before_2017, period=QUARTER, revised_on=REVISED_ON
+    )
+
+
 def published_last(
     *, frame: pl.LazyFrame, period: str, revised_on: str
 ) -> pl.LazyFrame:

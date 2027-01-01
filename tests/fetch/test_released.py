@@ -112,3 +112,22 @@ def test_a_quarter_without_its_year_is_not_read() -> None:
     names = ("Assessments: Quarter {financial_quarter}",)
 
     assert released_on(name="Assessments: Quarter 2", names=names) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "day"),
+    [
+        ("Assessments-Quarter-1-2015-1-", date(2015, 4, 1)),
+        ("Assessments-Quarter-4-2015-1-", date(2016, 1, 1)),
+        ("Assessments-Quarter-1-2017-18", None),
+    ],
+    ids=["its first quarter", "its last quarter", "a financial year in full"],
+)
+def test_a_quarter_beside_its_years_first_alone_is_of_the_year_it_starts(
+    name: str, day: date | None
+) -> None:
+    # As NHS England links 2015-16's first quarter's revision as
+    # Quarter-1-2015-1-Revised, and no other link so
+    names = ("Assessments-Quarter-{financial_quarter}-%Y-1-",)
+
+    assert released_on(name=name, names=names) == day

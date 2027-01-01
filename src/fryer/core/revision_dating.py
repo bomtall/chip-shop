@@ -1,0 +1,38 @@
+from enum import StrEnum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fryer.core.declaration import Source
+
+
+class RevisionDating(StrEnum):
+    # What dates a revision a source of publications links to: the day the
+    # page linking to it was published, as a page a revision is put up on
+    # is; or the day the heading it is linked under says it was revised, as
+    # where a page was put up before the revisions it links to, or long
+    # after them
+    PAGE = auto()
+    HEADING = auto()
+
+
+# The param of a source of publications that says which, page where not given.
+# Here, not with the listing, so a declaration that gives another is refused as
+# it loads, and not in fryer.core.publications, which the build reads, as a
+# revision's key says its day however it was dated
+REVISIONS_DATED_BY = "revisions_dated_by"
+
+
+class RevisionDatingError(ValueError):
+    pass
+
+
+def revision_dating_of(*, source: Source) -> RevisionDating:
+    value = source.params.get(REVISIONS_DATED_BY, RevisionDating.PAGE)
+    try:
+        return RevisionDating(value)
+    except ValueError as error:
+        msg = (
+            f"params.{REVISIONS_DATED_BY} is {value!r}, which is none of"
+            f" {', '.join(RevisionDating)}"
+        )
+        raise RevisionDatingError(msg) from error
