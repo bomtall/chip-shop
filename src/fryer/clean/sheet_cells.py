@@ -2,13 +2,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, assert_type
 
 import fastexcel
 
 from fryer.clean.error import CleanError
 from fryer.core.sheet_layout import Cell
-from fryer.core.workbook import WorkbookFormat
+from fryer.core.workbook import WorkbookFormat, panicked
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -41,11 +41,6 @@ MIDNIGHT = "00:00:00"
 # number. It reads an XLSX file's errors as empty, so they are found apart
 ERRORS = frozenset({"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"})
 NUMBERED_ERROR = "Err:"
-# What pyo3, which fastexcel is built with, raises for a panic in its Rust, as
-# chrono's on a date too far before 1900 to hold: a BaseException, of a class
-# each module built with pyo3 makes its own, which fastexcel does not export,
-# so it is told by its name
-PANIC = "pyo3_runtime.PanicException"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -119,7 +114,7 @@ def _failing_build(*, sheet: str) -> Generator[None]:
         msg = f"sheet {sheet} does not read: {error}"
         raise CleanError(msg) from error
     except BaseException as error:
-        if f"{type(error).__module__}.{type(error).__qualname__}" != PANIC:
+        if not panicked(error=error):
             raise
         msg = (
             f"sheet {sheet} does not read, as fastexcel panics on it, as on a date"
@@ -158,7 +153,8 @@ def _column(
         _text(
             sheet=sheet,
             form=form,
-            cell=Cell(row=row, column=column),
+            column=column,
+            row=row,
             text=text,
             number=number,
             flag=flag,
@@ -168,11 +164,12 @@ def _column(
     )
 
 
-def _text(  # noqa: PLR0913 - where a cell is, for a refusal to name, and its four reads
+def _text(  # noqa: PLR0913 - where a cell is and its file's format, for a refusal, and its four reads
     *,
     sheet: str,
     form: WorkbookFormat,
-    cell: Cell,
+    column: int,
+    row: int,
     text: str | None,
     number: float | None,
     flag: bool | None,
@@ -182,15 +179,9 @@ def _text(  # noqa: PLR0913 - where a cell is, for a refusal to name, and its fo
         return number_text(value=number)
     if timed:
         if text is None:
-            # fastexcel gives no text to an ODS file's time of day or duration,
-            # nor to an XLSX file's date outside the years chrono holds, some
-            # 262,000 either side of the year 0
-            holds = (
-                "a date too far from 1900 to be written"
-                if form == WorkbookFormat.XLSX
-                else "a time of day or a duration, which is not read"
+            raise _unread(
+                sheet=sheet, column=column, row=row, holds=_untexted(form=form)
             )
-            raise _unread(sheet=sheet, cell=cell, holds=holds)
         return _date_text(text=text)
     if text is None:
         return None
@@ -201,13 +192,29 @@ def _text(  # noqa: PLR0913 - where a cell is, for a refusal to name, and its fo
     if not trimmed:
         return None
     if _is_error(text=trimmed):
-        raise _unread(sheet=sheet, cell=cell, holds=f"the error {trimmed}")
+        raise _unread(sheet=sheet, column=column, row=row, holds=f"the error {trimmed}")
     return trimmed
 
 
-def _unread(*, sheet: str, cell: Cell, holds: str) -> CleanError:
-    # A cell that fails the build, named as its sheet shows it
-    msg = f"{cell.reference()} of sheet {sheet} holds {holds}"
+def _untexted(*, form: WorkbookFormat) -> str:
+    # What a cell holds that fastexcel reads as a duration and gives no text
+    match form:
+        case WorkbookFormat.XLSX:
+            # A date outside the years chrono holds, some 262,000 either side
+            # of the year 0
+            return "a date too far from 1900 to be written"
+        case _:
+            # A time of day or a duration. The type checker holds that no
+            # other format is left, so a format added must say here what such
+            # a cell of it holds
+            assert_type(form, Literal[WorkbookFormat.ODS])
+            return "a time of day or a duration, which is not read"
+
+
+def _unread(*, sheet: str, column: int, row: int, holds: str) -> CleanError:
+    # A cell that fails the build, named as its sheet shows it. Its Cell is
+    # made here alone, as making one for every cell read slows a sheet by half
+    msg = f"{Cell(row=row, column=column).reference()} of sheet {sheet} holds {holds}"
     return CleanError(msg)
 
 

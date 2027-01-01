@@ -12,6 +12,11 @@ from fryer.core.zip_members import UNREADABLE
 # and the member saying an ODS file is one, beside its cells
 XLSX_WORKBOOK = "xl/workbook.xml"
 ODS_MEMBERS = frozenset({"mimetype", "content.xml"})
+# What pyo3, which fastexcel is built with, raises when its Rust panics, as
+# chrono does on an XLSX date too far before 1900 to hold: a BaseException,
+# not an Exception, of a class each module built with pyo3 makes its own and
+# none exports, so it is known by its module and name
+PANIC = "pyo3_runtime.PanicException"
 
 
 class WorkbookFormat(StrEnum):
@@ -61,3 +66,11 @@ def open_workbook(*, data: bytes) -> Workbook:
         msg = f"not a readable {form.upper()} workbook: {error}"
         raise WorkbookError(msg) from error
     return Workbook(format=form, reader=reader)
+
+
+def panicked(*, error: BaseException) -> bool:
+    # Whether fastexcel's Rust panicked, the fault of the file it read, so a
+    # build fails on it; what else is no Exception, as an interrupt, is not,
+    # and is left to end the run. Every catch of a panic asks here
+    kind = type(error)
+    return f"{kind.__module__}.{kind.__qualname__}" == PANIC
