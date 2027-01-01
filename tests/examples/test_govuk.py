@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
-from fryer.clean.sheet_periods import period_of
+from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
@@ -20,6 +20,7 @@ from fryer.core.sheet_layout import (
     MARKED_REVISED,
     PERIOD,
     REVISION_MARKS,
+    ROWS_ELSEWHERE,
     SHEET,
     VALUE,
     after_periods_of,
@@ -27,6 +28,7 @@ from fryer.core.sheet_layout import (
     layout_of,
     period_columns_of,
     revision_marks_of,
+    rows_elsewhere_of,
 )
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -115,7 +117,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
+def test_the_seventy_eight_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -151,6 +153,7 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "dft.local_bus_fares_index_quarterly",
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
         "dft.port_freight_by_port_route_and_cargo",
         "dft.public_ev_chargers_by_region",
         "dft.public_ev_charging_devices_by_local_authority",
@@ -375,6 +378,10 @@ FAKE_NAMED = {
     "dft.local_a_road_speeds_by_transport_body": ("transport_body",),
     "dft.major_port_tonnage_by_quarter": ("port",),
     "dft.major_port_units_by_quarter": ("port",),
+    "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority": (
+        "region",
+        "authority",
+    ),
     "dft.port_freight_by_port_route_and_cargo": ("port",),
     "dft.public_ev_chargers_by_region": ("area_name",),
     "dft.public_ev_charging_devices_by_local_authority": ("area_name",),
@@ -714,17 +721,35 @@ def _rows_written(*, text: str, at: int) -> int:
     return int(tag.partition(ODS_REPEATED)[2].partition('"')[0])
 
 
+def _rows_read_elsewhere_first(*, raw: Path, asset: str, into: Path) -> int:
+    # How many of the sheet's rows come before the first the table reads,
+    # each read by another declaration, as the passes per hundred's sheet
+    # gives the counts of passes first
+    source = declared_source(asset=asset)
+    elsewhere = rows_elsewhere_of(source=source)
+    if elsewhere is None:
+        return 0
+    header = declared_table(asset=asset).source_names()[elsewhere.column]
+    read = read_sheet_table(
+        path=served(raw=raw, into=into), layout=layout_of(source=source)
+    ).collect()
+    return next(
+        at for at, label in enumerate(read[header]) if label not in elsewhere.labels
+    )
+
+
 def _number_of_first_row(
-    *, raw: Path, asset: str, form: WorkbookFormat, last: bool
+    *, raw: Path, asset: str, form: WorkbookFormat, last: bool, skipped: int
 ) -> Written:
     # Its last number, or its first, a period's in a table whose last period
-    # is followed by columns that are no period
+    # is followed by columns that are no period, of the first row the table
+    # reads, past those skipped
     params = declared_source(asset=asset).params
     header = cell_at(reference=str(params[HEADER]))
     if form == WorkbookFormat.XLSX:
         part = raw / TABLE_SHEET
         text = part.read_text(encoding="utf-8")
-        row = text.index(f'<row r="{header.row + 1}">')
+        row = text.index(f'<row r="{header.row + 1 + skipped}">')
         opening, closing, row_end = "<v>", "</v>", "</row>"
         written = False
     else:
@@ -735,7 +760,7 @@ def _number_of_first_row(
         # each of them
         row = text.index(f'table:name="{params[SHEET]}"')
         counted = 0
-        while counted <= header.row:
+        while counted <= header.row + skipped:
             row = text.index("<table:table-row", row + 1)
             counted += _rows_written(text=text, at=row)
         opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
@@ -752,12 +777,16 @@ def _number_of_first_row(
 
 
 def _changed(*, asset: str, into: Path, last: bool) -> Path:
-    # A copy of the fixture with one number of its first row one more
+    # A copy of the fixture with one number of the first row it reads one more
     raw = fixtures(asset=asset)["all"]
     changed = into / raw.name
     shutil.copytree(raw, changed)
     number = _number_of_first_row(
-        raw=changed, asset=asset, form=_format_of(raw=raw, into=into), last=last
+        raw=changed,
+        asset=asset,
+        form=_format_of(raw=raw, into=into),
+        last=last,
+        skipped=_rows_read_elsewhere_first(raw=raw, asset=asset, into=into),
     )
     text = number.part.read_text(encoding="utf-8")
     old = text[number.start : number.end]
@@ -901,7 +930,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_forty_six_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -922,6 +951,7 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
         "dft.local_a_road_speeds_by_transport_body",
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
         "dft.public_ev_charging_devices_by_local_authority",
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
@@ -1082,6 +1112,106 @@ def test_two_workbooks_laid_out_alike_are_declared_alike_but_for_their_bounds(
     assert sources[0].params[FILENAME_PREFIX] != sources[1].params[FILENAME_PREFIX]
     assert _params_but(asset=first, param=FILENAME_PREFIX) == _params_but(
         asset=second, param=FILENAME_PREFIX
+    )
+
+
+# The tables one sheet is split into, each reading its own rows by the label
+# a column gives, as BUS08b gives counts of passes and the older people's
+# passes per hundred eligible older people in one column of figures, so each
+# table's figures are in one unit
+SPLIT_SHEETS = [
+    (
+        "dft.concessionary_travel_passes_by_authority",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
+    ),
+]
+
+
+# Every dataset that passes over rows another declaration reads, of any
+# pattern, as every dataset has an example
+PASSING_OVER = [
+    asset
+    for asset in ASSETS
+    if (source := declaration(asset=asset).source) is not None
+    and ROWS_ELSEWHERE in source.params
+]
+
+
+def test_every_table_that_passes_over_rows_is_of_a_split_sheet() -> None:
+    # So each is held to the table that reads the rows it passes over, a
+    # table added among them too
+    assert sorted(asset for pair in SPLIT_SHEETS for asset in pair) == PASSING_OVER
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def test_each_table_of_a_sheet_passes_over_the_rows_the_other_reads(
+    first: str, second: str
+) -> None:
+    # By the labels the other's map reads, so a label added is read by
+    # neither, and fails both builds, as each variant of a measure added shows
+    for reading, passing in ((first, second), (second, first)):
+        elsewhere = rows_elsewhere_of(source=declared_source(asset=passing))
+        assert elsewhere is not None
+        codes = declared_table(asset=reading).columns[elsewhere.column].map
+        assert codes is not None
+        assert set(elsewhere.labels) == set(codes), passing
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
+    first: str, second: str
+) -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the other: alike but for the
+    # rows each passes over and the labels it reads, and its figures
+    sources = [declared_source(asset=asset) for asset in (first, second)]
+    tables = [declared_table(asset=asset) for asset in (first, second)]
+    elsewhere = rows_elsewhere_of(source=sources[0])
+    assert elsewhere is not None
+    labelled = [table.columns[elsewhere.column] for table in tables]
+
+    assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
+        exclude={"params"}
+    )
+    assert _params_but(asset=first, param=ROWS_ELSEWHERE) == _params_but(
+        asset=second, param=ROWS_ELSEWHERE
+    )
+    assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
+        exclude={"columns"}
+    )
+    assert list(tables[0].columns) == list(tables[1].columns)
+    for name, column in tables[0].columns.items():
+        if name not in {elsewhere.column, VALUE}:
+            assert column == tables[1].columns[name], name
+    assert labelled[0].model_dump(exclude={"map"}) == labelled[1].model_dump(
+        exclude={"map"}
+    )
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
+    tmp_path: Path, first: str, second: str
+) -> None:
+    # From one fixture, as both read one sheet, every period's cell it gives
+    # built by one table or the other, so nothing is passed over by both
+    raws = [fixtures(asset=asset)[KEY] for asset in (first, second)]
+    parts = [
+        sorted(path.relative_to(raw) for path in raw.rglob("*") if path.is_file())
+        for raw in raws
+    ]
+    read = read_sheet_table(
+        path=served(raw=raws[0], into=tmp_path),
+        layout=layout_of(source=declared_source(asset=first)),
+    ).collect()
+    ids = id_headers(table=declared_table(asset=first))
+    periods = [name for name in read.columns if name not in ids]
+    given = read.select(periods).unpivot().drop_nulls()
+
+    assert parts[0] == parts[1]
+    for part in parts[0]:
+        assert (raws[0] / part).read_bytes() == (raws[1] / part).read_bytes(), part
+    assert every_key(asset=first).height + every_key(asset=second).height == (
+        given.height
     )
 
 
