@@ -8,6 +8,7 @@ from fryer.derive.house_prices import BAND
 from fryer.ui import house_prices as prices
 from fryer.ui.areas import OUTLINES, REGIONS, Area
 from fryer.ui.charts import (
+    PRICE_BANDS,
     Measure,
     Titled,
     Unit,
@@ -349,6 +350,7 @@ def _in_bands(
         ),
         band_bars(
             frame=bands,
+            banded=PRICE_BANDS,
             measure=Measure(column="share", title="Share of sales", unit=Unit.SHARE),
             counted=Measure(column="sales", title="Sales", unit=Unit.COUNT),
             titled=Titled(

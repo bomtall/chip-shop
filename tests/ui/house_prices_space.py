@@ -14,11 +14,11 @@ from tests.ui.dashboard_space import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
     from pathlib import Path
 
-    from fryer.core.declaration import Key
+    from fryer.core.declaration import AssetName, Key
 
 # The examples of both aggregates bring the same years of sales
 SOLD = input_fixtures(asset=BY_REGION, read=SALES)
@@ -27,7 +27,7 @@ SOLD = input_fixtures(asset=BY_REGION, read=SALES)
 def house_prices_space(*, folder: Path) -> Path:
     # The aggregates' examples, built from the sales they bring and the
     # directory example, in the tree fryer ui would name
-    _datasets(folder=folder / "datasets")
+    sales_datasets(folder=folder / "datasets", assets=(BY_REGION, BY_BAND))
     return _ran(
         folder=folder,
         sold={key: path.read_bytes() for key, path in SOLD.items()},
@@ -54,9 +54,10 @@ def _ran(*, folder: Path, sold: Mapping[Key, bytes], at: datetime) -> Path:
     )
 
 
-def _datasets(*, folder: Path) -> Path:
+def sales_datasets(*, folder: Path, assets: Sequence[AssetName]) -> Path:
     # The sales of the examples' years alone, as static keys, which changes
-    # nothing a key holds, and the rest as declared
+    # nothing a key holds, and the directory, the outlines and the assets
+    # given as declared
     folder.mkdir()
     sales = (DATASETS / f"{SALES}.toml").read_text(encoding="utf-8")
     assert RANGE in sales
@@ -65,7 +66,7 @@ def _datasets(*, folder: Path) -> Path:
         sales.replace(RANGE, f'kind = "static"\nvalues = [{listed}]\n'),
         encoding="utf-8",
     )
-    placed_datasets(folder=folder, assets=(BY_REGION, BY_BAND))
+    placed_datasets(folder=folder, assets=assets)
     return folder
 
 
