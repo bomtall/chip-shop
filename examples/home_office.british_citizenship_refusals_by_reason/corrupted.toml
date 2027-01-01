@@ -22,8 +22,9 @@ build_error = "incomplete mapping specified for `replace_strict`"
 name = "the_change_in_the_latest_year_renamed"
 key = "all"
 # Difference in the latest year, after the years ending in the latest
-# quarter, so neither read as a period nor passed over
-build_error = "the table's header has Difference in the latest year after Year ending September 2025, the first column after its periods, and it starts as none of params.after_periods says a column after them does"
+# quarter, which are read, and before the percentage, the first column after
+# the periods, so read as a period, which fails as a year
+build_error = "conversion from `str` to `i64` failed in column 'period'"
 
 # The built key
 

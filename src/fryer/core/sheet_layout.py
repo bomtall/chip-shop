@@ -1,11 +1,14 @@
+from enum import StrEnum, auto
 from string import ascii_uppercase
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import Field, model_validator
 
 from fryer.core.frozen import FrozenModel
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from fryer.core.declaration import Source
 
 # The parameters a pattern that reads a workbook's table reads: the name of
@@ -72,7 +75,36 @@ KEYLESS_SUBTOTALS = "keyless_subtotals"
 # period is passed over. Read only where its periods are columns, as nothing
 # else ends them
 AFTER_PERIODS = "after_periods"
-STARTS_PARTED_BY = ";"
+# What parts each text of a param that gives several, as a start of a column
+# after the periods from the next
+PARTED_BY = ";"
+# And, for a table of period columns that gives periods of a second kind
+# beside its own, each named by a month and a year, as the Home Office follows
+# its calendar years with the years ending in the latest quarter, Year ending
+# September 2026, or its stocks at each December's end with those at the end
+# of September, Sep 2026, how each such period's header cell reads once its
+# notes and unit are left out, as a time_format writes it: the words before
+# its month, if any, then its month in full, as %B writes it, or as its first
+# three letters, as %b does, then a space and its year, as %Y writes it, as
+# Year ending %B %Y or %b %Y. Each is read as a row whose period is its year,
+# the reader adding two columns of these names the table declares: the month
+# as the header writes it, null for a period of the table's own kind, and true
+# or false, whether the period is of the second kind, which keys the two kinds
+# apart, as a key's columns are never null and a calendar year and the year
+# ending in its December share a year. Read only where its periods are
+# columns, as no other table's header names a period
+MONTH_PERIODS = "month_periods"
+PERIOD_MONTH = "period_month"
+MONTH_NAMED = "month_named"
+MONTH_ADDED = (PERIOD_MONTH, MONTH_NAMED)
+# Every column the reader of period columns may add, so none is read from a
+# header cell: the period and the value, and the two beside them for a period
+# of a second kind
+PERIOD_ADDED = (*ADDED, *MONTH_ADDED)
+# What opens a code of a time_format, and the space and year that end the
+# pattern
+CODE_OPENS = "%"
+YEAR_CODE = " %Y"
 # And, for a table whose figures are written as text, as people write them:
 # whether a comma parts the thousands of each figure, as 5,566, each column
 # the table declares a number outside its key read less them, so a table that
@@ -81,9 +113,23 @@ FIGURE_COMMAS = "figure_commas"
 # And, for a table of period columns, whether a period's cell may carry a
 # revision's mark after its figure, as 51,995 [r], which the owners decided on
 # 2026-12-31 is read as the figure, the mark kept, true or false, in a column
-# of this name the reader adds beside the value: one figure a row, so one flag
+# of this name the reader adds beside the value: one figure a row, so one flag.
+# A period whose header carries the mark among its notes, as July - September
+# 2020 (Q2) [r], marks every figure of that period so, as step 16.2s settled
 REVISION_MARKS = "revision_marks"
 MARKED_REVISED = "marked_revised"
+# And, for a sheet whose rows are read by more than one declaration, each its
+# own, as one whose column of figures gives counts on some rows and a rate on
+# others, each row's told by a label, as BUS08b's measures are: the column
+# the table declares whose cell gives the label, which maps the labels the
+# table reads, and the labels of the rows another declaration reads, each
+# parted from the next by a semicolon, as Older passes per hundred eligible
+# older people (Number) [note 4]. Each row that gives one is passed over, and
+# no other, so a row of a label a release adds is read, for the column's map
+# to refuse. Read by the config-driven build alone, of the sheet's own rows,
+# before any is read as a row for each period
+ROWS_ELSEWHERE = "rows_elsewhere"
+ROWS_ELSEWHERE_BY = "rows_elsewhere_by"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -104,6 +150,24 @@ class Cell(FrozenModel):
 
 # A sheet's title is its first cell, as an accessible statistics table puts it
 TITLE_CELL = Cell(row=1, column=1)
+
+
+class MonthWritten(StrEnum):
+    # How the header cell of a period of the second kind writes its month: in
+    # full, as %B writes it, or as its first three letters, as %b does
+    IN_FULL = auto()
+    SHORT = auto()
+
+
+# Each by the code a time_format writes it with
+MONTH_CODES = {"%B": MonthWritten.IN_FULL, "%b": MonthWritten.SHORT}
+
+
+class MonthPeriods(FrozenModel):
+    # How the header cell of a period of the second kind reads: these words,
+    # then its month, written so, then a space and its year
+    words: str
+    month: MonthWritten
 
 
 class SheetLayout(FrozenModel):
@@ -130,6 +194,14 @@ class SheetLayout(FrozenModel):
         return self
 
 
+class RowsElsewhere(FrozenModel):
+    # The rows of a sheet another declaration reads, which the config-driven
+    # build passes over: those whose cell of the column the table declares of
+    # this name gives one of these labels, each as the sheet writes it
+    column: str = Field(min_length=1)
+    labels: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+
+
 def layout_of(*, source: Source) -> SheetLayout:
     sheet = source.params.get(SHEET)
     header = source.params.get(HEADER)
@@ -145,7 +217,7 @@ def layout_of(*, source: Source) -> SheetLayout:
         title=_title_of(source=source),
         header=cell,
         first_row=_first_row(source=source, header=cell),
-        footer=_text_of(
+        footer=text_of(
             source=source,
             name=FOOTER,
             says="how the line right below the table's rows starts",
@@ -156,7 +228,7 @@ def layout_of(*, source: Source) -> SheetLayout:
 def _title_of(*, source: Source) -> str | None:
     # Its start is what refuses a sheet given another table, so a title that
     # starts with a gap, which any title fits, is refused
-    title = _text_of(source=source, name=TITLE, says="how the sheet's title reads")
+    title = text_of(source=source, name=TITLE, says="how the sheet's title reads")
     if title is not None and not title.partition(GAP)[0].strip():
         msg = (
             f"params.{TITLE} starts with how the sheet's title starts, before any"
@@ -167,7 +239,7 @@ def _title_of(*, source: Source) -> str | None:
     return title
 
 
-def _text_of(*, source: Source, name: str, says: str) -> str | None:
+def text_of(*, source: Source, name: str, says: str) -> str | None:
     # None when not given, so a source that does not give it reads its table as
     # every one did before
     text = source.params.get(name)
@@ -238,7 +310,7 @@ def _flag_of(*, source: Source, name: str, says: str) -> bool:
 def period_unit_of(*, source: Source) -> str | None:
     # None when not given, so what stands in round brackets after a period is
     # left out whatever it is, as a footnote, 2020(3), is
-    unit = _text_of(
+    unit = text_of(
         source=source,
         name=PERIOD_UNIT,
         says="the unit the table's figures are in, as each period's header cell"
@@ -257,7 +329,7 @@ def period_unit_of(*, source: Source) -> str | None:
 
 def period_cells_of(*, source: Source) -> str | None:
     # None when not given, so every cell is read as it is written, as before
-    return _text_of(
+    return text_of(
         source=source,
         name=PERIOD_CELLS,
         says="the name of the column the table declares",
@@ -297,24 +369,15 @@ def _count_of(*, source: Source, name: str, says: str) -> int | None:
 
 def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
     # None when not given, so every header cell but the id columns is a
-    # period, as before. Each start as one line, as a header cell is read, so
-    # a start is declared as the cell reads
-    text = _text_of(
+    # period, as before
+    starts = parted_of(
         source=source,
         name=AFTER_PERIODS,
-        says="how each column after the periods starts, the starts parted by"
-        f" {STARTS_PARTED_BY}",
+        says="how each column after the periods starts, the starts",
+        empty="which every header cell starts with",
     )
-    if text is None:
+    if starts is None:
         return None
-    starts = tuple(" ".join(start.split()) for start in text.split(STARTS_PARTED_BY))
-    if not all(starts):
-        msg = (
-            f"params.{AFTER_PERIODS} is how each column after the periods starts,"
-            f" the starts parted by {STARTS_PARTED_BY}, and none of them empty,"
-            f" which every header cell starts with: {text}"
-        )
-        raise LayoutError(msg)
     if not period_columns_of(source=source):
         msg = (
             f"params.{AFTER_PERIODS} says where the periods of a table of period"
@@ -322,6 +385,110 @@ def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
         )
         raise LayoutError(msg)
     return starts
+
+
+def month_periods_of(*, source: Source) -> MonthPeriods | None:
+    # None when not given, so every period is of the table's own kind, as
+    # before. Read as one line, as a header cell is, so it is declared as the
+    # cell reads
+    text = text_of(
+        source=source,
+        name=MONTH_PERIODS,
+        says="how the header cell of a period of the second kind reads, as Year"
+        " ending %B %Y",
+    )
+    if text is None:
+        return None
+    pattern = one_line(text=text)
+    before = pattern.removesuffix(YEAR_CODE)
+    found = [
+        MonthPeriods(words=before.removesuffix(code), month=month)
+        for code, month in MONTH_CODES.items()
+        if pattern.endswith(YEAR_CODE) and before.endswith(code)
+    ]
+    # The year's code last, the month's right before it, and no other code
+    if not (found and CODE_OPENS not in found[0].words):
+        msg = (
+            f"params.{MONTH_PERIODS} reads as the header cell of a period of the"
+            " second kind does, as a time_format writes it: the words before its"
+            " month, if any, then %B or %b, then a space and %Y, as Year ending"
+            f" %B %Y or %b %Y, and no other code: {text}"
+        )
+        raise LayoutError(msg)
+    if not period_columns_of(source=source):
+        msg = (
+            f"params.{MONTH_PERIODS} says how a table of period columns heads its"
+            " periods of a second kind, so is given only beside"
+            f" params.{PERIOD_COLUMNS} = true"
+        )
+        raise LayoutError(msg)
+    return found[0]
+
+
+def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
+    # None when neither is given, so every row is read, as before. Each label
+    # less the spaces at its ends, as a text cell is read, so the spaces
+    # beside a semicolon are no part of it
+    column = text_of(
+        source=source,
+        name=ROWS_ELSEWHERE_BY,
+        says="the name of the column the table declares whose label tells the"
+        " rows another declaration reads",
+    )
+    text = text_of(
+        source=source,
+        name=ROWS_ELSEWHERE,
+        says=f"the labels of the rows another declaration reads, parted by {PARTED_BY}",
+    )
+    if column is None and text is None:
+        return None
+    if column is None or text is None:
+        msg = (
+            f"params.{ROWS_ELSEWHERE} and params.{ROWS_ELSEWHERE_BY} are given"
+            " together: the labels of the rows another declaration reads, and the"
+            " column the table declares that gives them"
+        )
+        raise LayoutError(msg)
+    labels = tuple(label.strip() for label in text.split(PARTED_BY))
+    if not all(labels):
+        msg = (
+            f"params.{ROWS_ELSEWHERE} is the labels of the rows another declaration"
+            f" reads, parted by {PARTED_BY}, and none of them empty: {text}"
+        )
+        raise LayoutError(msg)
+    return RowsElsewhere(column=column, labels=labels)
+
+
+def parted(*, texts: Sequence[str]) -> str:
+    # Several texts of a param, as a message names them, each parted from the
+    # next as the param parts them
+    return f"{PARTED_BY} ".join(texts)
+
+
+def parted_of(
+    *, source: Source, name: str, says: str, empty: str
+) -> tuple[str, ...] | None:
+    # A param of texts parted by semicolons, None when not given. Each part
+    # as one line, as a header cell is read, so a part is declared as the
+    # cell reads; says names the parts, and empty why none may be empty
+    text = text_of(source=source, name=name, says=f"{says} parted by {PARTED_BY}")
+    if text is None:
+        return None
+    parts = tuple(one_line(text=part) for part in text.split(PARTED_BY))
+    if not all(parts):
+        msg = (
+            f"params.{name} is {says} parted by {PARTED_BY}, and none of"
+            f" them empty, {empty}: {text}"
+        )
+        raise LayoutError(msg)
+    return parts
+
+
+def one_line(*, text: str) -> str:
+    # A header cell, or what a param says one reads, its runs of whitespace,
+    # line breaks among them, one space, so a header written over lines, or
+    # with spaces doubled, is declared as it reads
+    return " ".join(text.split())
 
 
 def cell_at(*, reference: str) -> Cell:

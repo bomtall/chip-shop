@@ -77,12 +77,14 @@ dtype = "i64"
 
 # Millions of journeys, written to six decimal places, [x] for a year an
 # authority was not one, as Bournemouth and Poole since the year ending March
-# 2021 and North and West Northamptonshire before 2022. Each is hashed to 15
-# significant digits, every digit a double holds for certain, so it is kept as
-# written. England's have been up to about 4,670 million a year, in the year
-# ending March 2014, so a file in thousands, or in billions, is caught
+# 2021 and North and West Northamptonshire before 2022, and [z] where none
+# applies, as the sheet's shorthand says, though no figure is so written now.
+# Each is hashed to 15 significant digits, every digit a double holds for
+# certain, so it is kept as written. England's have been up to about 4,670
+# million a year, in the year ending March 2014, so a file in thousands, or in
+# billions, is caught
 [table.columns.value]
 dtype = "f64"
 digits = 15
-nulls = ["[x]"]
+nulls = ["[x]", "[z]"]
 bounds = { maximum = [1_000, 50_000] }

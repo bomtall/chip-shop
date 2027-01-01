@@ -36,7 +36,8 @@ step = "quarter"
 # stopped after 2019-20's third: no quarter was published from 2019-20's
 # fourth to 2023-24's, a gap the listing refuses, and those of 2019-20 and
 # before are linked on the year pages themselves, under other names, each a
-# wide table of a column a month under rows of titles and England's total
+# wide table of a column a month under rows of titles and England's total,
+# which nhs_england.vte_risk_assessment_before_2020 reads
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&_fields=id", media_type = "application/json", names = ["VTE risk assessment {financial_year}: Quarter {financial_quarter}", "VTE risk assessment-{financial_year}: Quarter {financial_quarter}"], suffix = ".csv", start = "2024-Q2" }
 
 [table]

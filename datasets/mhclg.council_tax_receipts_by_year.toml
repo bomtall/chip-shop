@@ -26,8 +26,11 @@ header = "A8"
 # One key, all, as the sheet holds the whole series, which June's release
 # makes a year longer. The workbook is issued anew each quarter: the probe
 # finds it by its url, and the key is fetched and built again whole. The
-# receipts by quarter and by authority, on the workbook's other sheets, and the
-# page's other files are not read
+# claimants of local council tax support, from the page's workbook of them,
+# are mhclg.council_tax_support_claimants_by_local_authority and its two
+# parts, the pensioners and those of working age; the receipts by quarter and
+# by authority, on this workbook's other sheets, and the page's other files
+# are not read
 [keys]
 kind = "static"
 values = ["all"]

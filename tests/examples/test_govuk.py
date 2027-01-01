@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
-from fryer.clean.sheet_periods import period_of
+from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
@@ -18,15 +18,21 @@ from fryer.core.sheet_layout import (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     MARKED_REVISED,
+    MONTH_NAMED,
+    MONTH_PERIODS,
     PERIOD,
+    PERIOD_MONTH,
     REVISION_MARKS,
+    ROWS_ELSEWHERE,
     SHEET,
     VALUE,
     after_periods_of,
     cell_at,
     layout_of,
+    month_periods_of,
     period_columns_of,
     revision_marks_of,
+    rows_elsewhere_of,
 )
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -115,7 +121,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
+def test_the_eighty_seven_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -150,7 +156,12 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "dft.local_a_road_speeds_by_transport_body",
         "dft.local_bus_fares_index_quarterly",
         "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_inwards_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.major_port_units_inwards_by_quarter",
+        "dft.major_port_units_outwards_by_quarter",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
         "dft.port_freight_by_port_route_and_cargo",
         "dft.public_ev_chargers_by_region",
         "dft.public_ev_charging_devices_by_local_authority",
@@ -165,6 +176,7 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "home_office.actions_against_sponsors",
         "home_office.asylum_age_assessments",
         "home_office.asylum_claims",
+        "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_claims_by_prior_route",
         "home_office.asylum_grants_by_type",
         "home_office.asylum_initial_decisions",
@@ -179,6 +191,9 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
         "mhclg.council_tax_receipts_by_year",
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.dwellings_started_and_completed_by_quarter",
         "mhclg.fire_incidents_by_authority",
@@ -187,6 +202,7 @@ def test_the_seventy_seven_workbooks_a_govuk_page_attaches() -> None:
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_combined_authority",
         "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
         "mhclg.people_sleeping_rough_by_local_authority",
@@ -374,7 +390,15 @@ FAKE_NAMED = {
     "dft.local_a_road_speeds_by_local_authority": ("area_name",),
     "dft.local_a_road_speeds_by_transport_body": ("transport_body",),
     "dft.major_port_tonnage_by_quarter": ("port",),
+    "dft.major_port_tonnage_inwards_by_quarter": ("port",),
+    "dft.major_port_tonnage_outwards_by_quarter": ("port",),
     "dft.major_port_units_by_quarter": ("port",),
+    "dft.major_port_units_inwards_by_quarter": ("port",),
+    "dft.major_port_units_outwards_by_quarter": ("port",),
+    "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority": (
+        "region",
+        "authority",
+    ),
     "dft.port_freight_by_port_route_and_cargo": ("port",),
     "dft.public_ev_chargers_by_region": ("area_name",),
     "dft.public_ev_charging_devices_by_local_authority": ("area_name",),
@@ -391,6 +415,11 @@ FAKE_NAMED = {
         "region",
         "country",
     ),
+    "mhclg.council_tax_support_claimants_by_local_authority": ("area_name",),
+    "mhclg.council_tax_support_pensioner_claimants_by_local_authority": ("area_name",),
+    "mhclg.council_tax_support_working_age_claimants_by_local_authority": (
+        "area_name",
+    ),
     "mhclg.dwelling_stock_by_local_authority": ("area_name",),
     "mhclg.households_on_housing_registers_by_local_authority": (
         "local_authority",
@@ -400,6 +429,7 @@ FAKE_NAMED = {
     ),
     "mhclg.households_on_housing_registers_by_region": ("region", "country"),
     "mhclg.long_term_vacant_dwellings_by_local_authority": ("area_name",),
+    "mhclg.net_additional_dwellings_by_combined_authority": ("area_name",),
     "mhclg.net_additional_dwellings_by_local_authority": ("area_name",),
     "mhclg.people_sleeping_rough_by_local_authority": ("local_authority", "region"),
     "mhclg.vacant_dwellings_by_local_authority": ("area_name",),
@@ -422,25 +452,34 @@ CODED = {
     )
 }
 # The tables of a column a period, each read as a row for each period, which
-# 16.2f, 16.2i, 16.2j, 16.2k, 16.2l and 16.1k take up
+# 16.2f, 16.2i, 16.2j, 16.2k, 16.2l, 16.1k and 16.2p take up
 WIDE = [
     asset
     for asset in WORKBOOKS
     if period_columns_of(source=declared_source(asset=asset))
 ]
 # The wide tables whose last period is followed by columns that are no period,
-# each known by how it starts, which 16.2i takes up, and those of them that
-# are the Home Office's summary tables, whose years are followed alike
+# each known by how it starts, which 16.2i and 16.2p take up, and those of
+# them that are the Home Office's summary tables, whose years are followed
+# alike
 ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
 ]
-SUMMARIES = [asset for asset in ENDED if asset.startswith("home_office.")]
-# How a December release could head its latest calendar year, which a
-# summary table's starts must not leave out
-DECEMBER = "Year ending December 2026"
-# How each of the Home Office's starts of a year ending in a quarter begins,
-# one for each quarter's month, of which a release gives its own alone
-YEAR_ENDING = "Year ending "
+# The wide tables that give periods of a second kind beside their own, which
+# 16.2r takes up, and those of them that are the Home Office's summary tables
+# of calendar years followed alike by the years ending in the latest quarter
+MONTHS = [
+    asset for asset in WIDE if MONTH_PERIODS in declared_source(asset=asset).params
+]
+SUMMARIES = [
+    asset
+    for asset in MONTHS
+    if declared_source(asset=asset).params[MONTH_PERIODS] == "Year ending %B %Y"
+]
+# The summary table whose fixture is laid out as December's release could
+# give it, its years ending in December, and how it heads the latest
+DECEMBER_RELEASE = "home_office.british_citizenship_by_route"
+DECEMBER = "December"
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [
@@ -601,19 +640,47 @@ def test_the_net_additions_fixtures_recoded_districts_are_each_their_own_key() -
 
 # Where the net additions' codes of no GSS code put 99: the department's own
 # after its letter, as A9901, and those before the GSS codes first, as 99AA,
-# where no real one has it
+# where no real one has it; and the net additions by combined authority, the
+# workbook's sheet LT122_b, whose codes are given alike
 NET_ADDITIONS_CODES = {"dclg_code": 1, "former_area_code": 0}
+BY_COMBINED_AUTHORITY = "mhclg.net_additional_dwellings_by_combined_authority"
 
 
+@pytest.mark.parametrize("asset", [NET_ADDITIONS, BY_COMBINED_AUTHORITY])
 @pytest.mark.parametrize(("column", "at"), NET_ADDITIONS_CODES.items())
-def test_no_other_code_of_the_net_additions_fixture_is_real(
-    column: str, at: int
+def test_no_other_code_of_a_net_additions_fixture_is_real(
+    asset: str, column: str, at: int
 ) -> None:
-    # Each empty for England, the counties and the like, and fake where given
-    codes = every_key(asset=NET_ADDITIONS)[column].drop_nulls()
+    # Each empty for England, the counties, the combined authorities and the
+    # like, and fake where given
+    codes = every_key(asset=asset)[column].drop_nulls()
 
     assert not codes.is_empty()
     assert all(each[at : at + len(FAKE_CODE)] == FAKE_CODE for each in codes)
+
+
+def test_the_net_additions_by_combined_authority_are_declared_as_by_district() -> None:
+    # Two sheets of one workbook, found alike, whose columns are declared alike
+    # but for their bounds and the kinds of area, kept as written, as the
+    # owners settled on 2026-12-31 that labels are, where 16.2l keeps them in
+    # lower case; and no row a subtotal with no code
+    sources = [
+        declared_source(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
+    ]
+    kinds = declared_table(asset=BY_COMBINED_AUTHORITY).columns["geography_type"].map
+    assert kinds is not None
+
+    _alike_but(first=NET_ADDITIONS, second=BY_COMBINED_AUTHORITY, unlike=BOUNDS_AND_MAP)
+    assert all(label == kept for label, kept in kinds.items())
+    assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
+        exclude={"params"}
+    )
+    assert KEYLESS_SUBTOTALS not in sources[1].params
+    assert {
+        name: value
+        for name, value in sources[0].params.items()
+        if name not in {SHEET, KEYLESS_SUBTOTALS}
+    } == _params_but(asset=BY_COMBINED_AUTHORITY, param=SHEET)
 
 
 @pytest.mark.parametrize(("asset", "codes"), CODED.items())
@@ -714,17 +781,35 @@ def _rows_written(*, text: str, at: int) -> int:
     return int(tag.partition(ODS_REPEATED)[2].partition('"')[0])
 
 
+def _rows_read_elsewhere_first(*, raw: Path, asset: str, into: Path) -> int:
+    # How many of the sheet's rows come before the first the table reads,
+    # each read by another declaration, as the passes per hundred's sheet
+    # gives the counts of passes first
+    source = declared_source(asset=asset)
+    elsewhere = rows_elsewhere_of(source=source)
+    if elsewhere is None:
+        return 0
+    header = declared_table(asset=asset).source_names()[elsewhere.column]
+    read = read_sheet_table(
+        path=served(raw=raw, into=into), layout=layout_of(source=source)
+    ).collect()
+    return next(
+        at for at, label in enumerate(read[header]) if label not in elsewhere.labels
+    )
+
+
 def _number_of_first_row(
-    *, raw: Path, asset: str, form: WorkbookFormat, last: bool
+    *, raw: Path, asset: str, form: WorkbookFormat, last: bool, skipped: int
 ) -> Written:
     # Its last number, or its first, a period's in a table whose last period
-    # is followed by columns that are no period
+    # is followed by columns that are no period, of the first row the table
+    # reads, past those skipped
     params = declared_source(asset=asset).params
     header = cell_at(reference=str(params[HEADER]))
     if form == WorkbookFormat.XLSX:
         part = raw / TABLE_SHEET
         text = part.read_text(encoding="utf-8")
-        row = text.index(f'<row r="{header.row + 1}">')
+        row = text.index(f'<row r="{header.row + 1 + skipped}">')
         opening, closing, row_end = "<v>", "</v>", "</row>"
         written = False
     else:
@@ -735,7 +820,7 @@ def _number_of_first_row(
         # each of them
         row = text.index(f'table:name="{params[SHEET]}"')
         counted = 0
-        while counted <= header.row:
+        while counted <= header.row + skipped:
             row = text.index("<table:table-row", row + 1)
             counted += _rows_written(text=text, at=row)
         opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
@@ -752,12 +837,16 @@ def _number_of_first_row(
 
 
 def _changed(*, asset: str, into: Path, last: bool) -> Path:
-    # A copy of the fixture with one number of its first row one more
+    # A copy of the fixture with one number of the first row it reads one more
     raw = fixtures(asset=asset)["all"]
     changed = into / raw.name
     shutil.copytree(raw, changed)
     number = _number_of_first_row(
-        raw=changed, asset=asset, form=_format_of(raw=raw, into=into), last=last
+        raw=changed,
+        asset=asset,
+        form=_format_of(raw=raw, into=into),
+        last=last,
+        skipped=_rows_read_elsewhere_first(raw=raw, asset=asset, into=into),
     )
     text = number.part.read_text(encoding="utf-8")
     old = text[number.start : number.end]
@@ -898,10 +987,24 @@ WIDE_PAIRS = [
         "dft.air_freight_at_summary_airports",
     ),
     ("dft.major_port_tonnage_by_quarter", "dft.major_port_units_by_quarter"),
+    # PORT0502's sheets by direction, each declared as both directions' sheet
+    # of its measure
+    ("dft.major_port_tonnage_by_quarter", "dft.major_port_tonnage_inwards_by_quarter"),
+    (
+        "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
+    ),
+    ("dft.major_port_units_by_quarter", "dft.major_port_units_inwards_by_quarter"),
+    ("dft.major_port_units_by_quarter", "dft.major_port_units_outwards_by_quarter"),
+    # The council tax support claimants, all of them and those of working age
+    (
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
+    ),
 ]
 
 
-def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_fifty_five_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -921,7 +1024,12 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
         "dft.local_a_road_speeds_by_local_authority",
         "dft.local_a_road_speeds_by_transport_body",
         "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_inwards_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.major_port_units_inwards_by_quarter",
+        "dft.major_port_units_outwards_by_quarter",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
         "dft.public_ev_charging_devices_by_local_authority",
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
@@ -932,6 +1040,7 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_grants_by_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
@@ -940,10 +1049,14 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
         "mhclg.dwelling_stock_by_local_authority",
         "mhclg.households_on_housing_registers_by_local_authority",
         "mhclg.households_on_housing_registers_by_region",
         "mhclg.long_term_vacant_dwellings_by_local_authority",
+        "mhclg.net_additional_dwellings_by_combined_authority",
         "mhclg.net_additional_dwellings_by_local_authority",
         "mhclg.net_housing_supply_by_component",
         "mhclg.people_sleeping_rough_by_local_authority",
@@ -951,14 +1064,22 @@ def test_the_forty_five_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_fifteen_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "dft.major_port_tonnage_by_quarter",
+        "dft.major_port_tonnage_inwards_by_quarter",
+        "dft.major_port_tonnage_outwards_by_quarter",
         "dft.major_port_units_by_quarter",
+        "dft.major_port_units_inwards_by_quarter",
+        "dft.major_port_units_outwards_by_quarter",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_grants_by_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
+        "mhclg.council_tax_support_claimants_by_local_authority",
+        "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
+        "mhclg.council_tax_support_working_age_claimants_by_local_authority",
         "mhclg.net_housing_supply_by_component",
     ]
 
@@ -968,8 +1089,7 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
     tmp_path: Path, asset: str
 ) -> None:
     # Each start a header cell's, so the example reads each column it leaves
-    # out, as the real sheet gives it, but the years ending in a quarter, of
-    # which a release names its own quarter's month alone
+    # out, as the real sheet gives it
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source)
     assert starts is not None
@@ -977,21 +1097,45 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
         path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
         layout=layout_of(source=source),
     ).collect_schema()
-    months = tuple(start for start in starts if start.startswith(YEAR_ENDING))
 
     for start in starts:
-        if start not in months:
-            assert any(name.startswith(start) for name in header), start
-    if months:
-        assert any(name.startswith(months) for name in header)
+        assert any(name.startswith(start) for name in header), start
+
+
+@pytest.mark.parametrize("asset", MONTHS)
+def test_each_fixture_gives_periods_of_both_kinds_its_source_declares(
+    asset: str,
+) -> None:
+    # Two of the second kind, a year apart, each with its month, beside the
+    # table's own, as the real sheet gives them
+    built = every_key(asset=asset)
+    named = built.filter(pl.col(MONTH_NAMED)).select(PERIOD, PERIOD_MONTH).unique()
+    own = built.filter(~pl.col(MONTH_NAMED))
+
+    assert named[PERIOD].sort().to_list() == [2025, 2026]
+    assert named[PERIOD_MONTH].null_count() == 0
+    assert own[PERIOD_MONTH].null_count() == own.height > 0
+
+
+def test_a_year_ending_in_december_is_kept_beside_the_calendar_year_it_is() -> None:
+    # As December's release could give it, of the same figures, each a row of
+    # its own, keyed apart by its kind
+    built = every_key(asset=DECEMBER_RELEASE)
+    key = declared_table(asset=DECEMBER_RELEASE).primary_key
+    december = built.filter(pl.col(MONTH_NAMED)).drop(PERIOD_MONTH, MONTH_NAMED)
+    calendar = built.filter(~pl.col(MONTH_NAMED)).drop(PERIOD_MONTH, MONTH_NAMED)
+
+    assert set(built.filter(pl.col(MONTH_NAMED))[PERIOD_MONTH]) == {DECEMBER}
+    assert december.height > 0
+    assert december.join(calendar, on=list(december.columns), how="anti").is_empty()
+    assert not built.select(key).is_duplicated().any()
 
 
 def test_each_home_office_summary_table_ends_its_years_alike() -> None:
     # Each a calendar year, followed by the years ending in the latest
-    # quarter and the change between them, a copy in each declaration, as a
-    # declaration cannot leave its params to another; so a change to one is
-    # made to the others. No start fits a year ending in December, which is a
-    # calendar year, so one headed so is read as a period, not left out
+    # quarter, read as periods of a second kind, and the change between them,
+    # left out, a copy in each declaration, as a declaration cannot leave its
+    # params to another; so a change to one is made to the others
     sources = [declared_source(asset=asset) for asset in SUMMARIES]
     tables = [declared_table(asset=asset) for asset in SUMMARIES]
 
@@ -1001,43 +1145,70 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
     ]
-    starts = after_periods_of(source=sources[0])
-    assert starts is not None
-    assert not any(DECEMBER.startswith(start) for start in starts)
     for source, table in zip(sources, tables, strict=True):
-        assert source.params[AFTER_PERIODS] == sources[0].params[AFTER_PERIODS]
-        assert table.columns[PERIOD] == tables[0].columns[PERIOD]
-        assert table.primary_key == ("measure", PERIOD)
+        for param in (AFTER_PERIODS, MONTH_PERIODS):
+            assert source.params[param] == sources[0].params[param]
+        for column in (PERIOD, PERIOD_MONTH, MONTH_NAMED):
+            assert table.columns[column] == tables[0].columns[column]
+        assert table.primary_key == ("measure", MONTH_NAMED, PERIOD)
 
 
 @pytest.mark.parametrize("asset", WIDE)
 def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
     asset: str,
 ) -> None:
-    # Its id columns, then the period and the value the reader adds, and the
-    # flag of a revision's mark it adds beside the value where it reads one,
-    # so every wide table reads alike
+    # Its id columns, then the period, the month of a period of a second kind
+    # and whether it is of that kind where it reads them, and the value the
+    # reader adds, and the flag of a revision's mark it adds beside the value
+    # where it reads one, so every wide table reads alike
+    source = declared_source(asset=asset)
     table = declared_table(asset=asset)
-    marks = revision_marks_of(source=declared_source(asset=asset))
-    added = [PERIOD, VALUE, MARKED_REVISED] if marks else [PERIOD, VALUE]
+    months = month_periods_of(source=source) is not None
+    marks = revision_marks_of(source=source)
+    added = [
+        PERIOD,
+        *([PERIOD_MONTH, MONTH_NAMED] if months else []),
+        VALUE,
+        *([MARKED_REVISED] if marks else []),
+    ]
 
     assert table.primary_key[-1] == PERIOD
     assert list(table.columns)[-len(added) :] == added
 
 
-def _alike_but_for_bounds(*, first: str, second: str) -> None:
+# What two tables' columns may differ by: their bounds, each from its own
+# figures, and their markers of no figure, or their labels' map, where a
+# test says how
+BOUNDS = frozenset({"bounds"})
+BOUNDS_AND_NULLS = frozenset({"bounds", "nulls"})
+BOUNDS_AND_MAP = frozenset({"bounds", "map"})
+
+
+def _alike_but(*, first: str, second: str, unlike: frozenset[str]) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
-    # another; so a change to one is made to the other
+    # another; so a change to one is made to the other, but for the fields of
+    # each column named
     tables = [declared_table(asset=asset) for asset in (first, second)]
+    firsts, seconds = (table.columns for table in tables)
+    excluded = set(unlike)
 
     assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
         exclude={"columns"}
     )
-    assert list(tables[0].columns) == list(tables[1].columns)
-    for name, column in tables[0].columns.items():
-        assert column.model_dump(exclude={"bounds"}) == tables[1].columns[
-            name
-        ].model_dump(exclude={"bounds"}), name
+    assert list(firsts) == list(seconds)
+    for name, column in firsts.items():
+        assert column.model_dump(exclude=excluded) == seconds[name].model_dump(
+            exclude=excluded
+        ), name
+
+
+def _one_null_more(*, first: str, second: str, null: str) -> None:
+    # The first's values read one marker of no figure more, which its sheet
+    # writes and the second's does not
+    firsts, seconds = (declared_table(asset=asset).columns for asset in (first, second))
+
+    assert null not in seconds[VALUE].nulls
+    assert set(firsts[VALUE].nulls) == {*seconds[VALUE].nulls, null}
 
 
 def _params_but(*, asset: str, param: str) -> dict[str, str | int | float | bool]:
@@ -1045,13 +1216,10 @@ def _params_but(*, asset: str, param: str) -> dict[str, str | int | float | bool
     return {name: value for name, value in params.items() if name != param}
 
 
-@pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
-def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
-    first: str, second: str
-) -> None:
+def _sheets_of_one_workbook(*, first: str, second: str) -> None:
+    # Found alike, each read from a sheet of its own, laid out alike
     sources = [declared_source(asset=asset) for asset in (first, second)]
 
-    _alike_but_for_bounds(first=first, second=second)
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
     )
@@ -1059,6 +1227,56 @@ def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
     assert _params_but(asset=first, param=SHEET) == _params_but(
         asset=second, param=SHEET
     )
+
+
+@pytest.mark.parametrize(("first", "second"), WIDE_PAIRS)
+def test_two_sheets_of_a_workbook_are_declared_alike_but_for_their_bounds(
+    first: str, second: str
+) -> None:
+    _alike_but(first=first, second=second, unlike=BOUNDS)
+    _sheets_of_one_workbook(first=first, second=second)
+
+
+# The council tax support claimants who are pensioners, the workbook's table
+# 2, which alone writes .... where tables 3 and 4 write [z], in two quarters
+# after a district was merged, as its fixture does once
+PENSIONERS = "mhclg.council_tax_support_pensioner_claimants_by_local_authority"
+WORKING_AGE = "mhclg.council_tax_support_working_age_claimants_by_local_authority"
+STRAY = "...."
+
+
+def test_the_pensioners_are_declared_as_those_of_working_age_but_for_a_null() -> None:
+    raw = fixtures(asset=PENSIONERS)[KEY] / ODS_CONTENT
+    sheet = raw.read_text(encoding="utf-8").partition(
+        f'table:name="{declared_source(asset=PENSIONERS).params[SHEET]}"'
+    )[2]
+
+    _alike_but(first=PENSIONERS, second=WORKING_AGE, unlike=BOUNDS_AND_NULLS)
+    _one_null_more(first=PENSIONERS, second=WORKING_AGE, null=STRAY)
+    _sheets_of_one_workbook(first=PENSIONERS, second=WORKING_AGE)
+    assert sheet.count(f"<text:p>{STRAY}</text:p>") == 1
+
+
+# MHCLG's council tax support claimants, whose department's own code of an
+# authority puts 99 after its letter, as E9901, where no real one has it, and
+# gives England and each region as its Region writes it
+COUNCIL_TAX_SUPPORT = [
+    asset for asset in WIDE if asset.startswith("mhclg.council_tax_support_")
+]
+NOT_AN_AUTHORITY = "Eng"
+
+
+@pytest.mark.parametrize("asset", COUNCIL_TAX_SUPPORT)
+def test_no_code_of_a_council_tax_support_fixture_is_real(asset: str) -> None:
+    built = every_key(asset=asset)
+    authority = pl.col("class") != NOT_AN_AUTHORITY
+    authorities = built.filter(authority)
+    others = built.filter(~authority)
+
+    assert not authorities.is_empty()
+    assert all(each[1:3] == FAKE_CODE for each in authorities["e_code"])
+    assert not others.is_empty()
+    assert (others["e_code"] == others["region"]).all()
 
 
 # The tables of two workbooks, each on a page of its own, laid out alike, so
@@ -1077,11 +1295,111 @@ def test_two_workbooks_laid_out_alike_are_declared_alike_but_for_their_bounds(
 ) -> None:
     sources = [declared_source(asset=asset) for asset in (first, second)]
 
-    _alike_but_for_bounds(first=first, second=second)
+    _alike_but(first=first, second=second, unlike=BOUNDS)
     assert sources[0].url != sources[1].url
     assert sources[0].params[FILENAME_PREFIX] != sources[1].params[FILENAME_PREFIX]
     assert _params_but(asset=first, param=FILENAME_PREFIX) == _params_but(
         asset=second, param=FILENAME_PREFIX
+    )
+
+
+# The tables one sheet is split into, each reading its own rows by the label
+# a column gives, as BUS08b gives counts of passes and the older people's
+# passes per hundred eligible older people in one column of figures, so each
+# table's figures are in one unit
+SPLIT_SHEETS = [
+    (
+        "dft.concessionary_travel_passes_by_authority",
+        "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
+    ),
+]
+
+
+# Every dataset that passes over rows another declaration reads, of any
+# pattern, as every dataset has an example
+PASSING_OVER = [
+    asset
+    for asset in ASSETS
+    if (source := declaration(asset=asset).source) is not None
+    and ROWS_ELSEWHERE in source.params
+]
+
+
+def test_every_table_that_passes_over_rows_is_of_a_split_sheet() -> None:
+    # So each is held to the table that reads the rows it passes over, a
+    # table added among them too
+    assert sorted(asset for pair in SPLIT_SHEETS for asset in pair) == PASSING_OVER
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def test_each_table_of_a_sheet_passes_over_the_rows_the_other_reads(
+    first: str, second: str
+) -> None:
+    # By the labels the other's map reads, so a label added is read by
+    # neither, and fails both builds, as each variant of a measure added shows
+    for reading, passing in ((first, second), (second, first)):
+        elsewhere = rows_elsewhere_of(source=declared_source(asset=passing))
+        assert elsewhere is not None
+        codes = declared_table(asset=reading).columns[elsewhere.column].map
+        assert codes is not None
+        assert set(elsewhere.labels) == set(codes), passing
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
+    first: str, second: str
+) -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the other: alike but for the
+    # rows each passes over and the labels it reads, and its figures
+    sources = [declared_source(asset=asset) for asset in (first, second)]
+    tables = [declared_table(asset=asset) for asset in (first, second)]
+    elsewhere = rows_elsewhere_of(source=sources[0])
+    assert elsewhere is not None
+    labelled = [table.columns[elsewhere.column] for table in tables]
+
+    assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
+        exclude={"params"}
+    )
+    assert _params_but(asset=first, param=ROWS_ELSEWHERE) == _params_but(
+        asset=second, param=ROWS_ELSEWHERE
+    )
+    assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
+        exclude={"columns"}
+    )
+    assert list(tables[0].columns) == list(tables[1].columns)
+    for name, column in tables[0].columns.items():
+        if name not in {elsewhere.column, VALUE}:
+            assert column == tables[1].columns[name], name
+    assert labelled[0].model_dump(exclude={"map"}) == labelled[1].model_dump(
+        exclude={"map"}
+    )
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
+    tmp_path: Path, first: str, second: str
+) -> None:
+    # From one fixture, as both read one sheet, every period's cell it gives
+    # built by one table or the other, so nothing is passed over by both
+    raws = [fixtures(asset=asset)[KEY] for asset in (first, second)]
+    parts = [
+        sorted(path.relative_to(raw) for path in raw.rglob("*") if path.is_file())
+        for raw in raws
+    ]
+    read = read_sheet_table(
+        path=served(raw=raws[0], into=tmp_path),
+        layout=layout_of(source=declared_source(asset=first)),
+    ).collect()
+    ids = id_headers(table=declared_table(asset=first))
+    periods = [name for name in read.columns if name not in ids]
+    given = read.select(periods).unpivot().drop_nulls()
+
+    assert parts[0] == parts[1]
+    for part in parts[0]:
+        assert (raws[0] / part).read_bytes() == (raws[1] / part).read_bytes(), part
+    assert every_key(asset=first).height + every_key(asset=second).height == (
+        given.height
     )
 
 
@@ -1112,16 +1430,8 @@ BELOW_ONE = "[low]"
 
 
 def test_the_road_goods_are_declared_alike_but_for_bounds_and_figures_below_1() -> None:
-    lifted, moved = (declared_table(asset=asset).columns for asset in ROAD_GOODS)
-    unlike = {"bounds", "nulls"}
-
-    assert list(lifted) == list(moved)
-    for name, column in lifted.items():
-        assert column.model_dump(exclude=unlike) == moved[name].model_dump(
-            exclude=unlike
-        ), name
-    assert BELOW_ONE not in moved[VALUE].nulls
-    assert set(lifted[VALUE].nulls) == {*moved[VALUE].nulls, BELOW_ONE}
+    _alike_but(first=ROAD_GOODS[0], second=ROAD_GOODS[1], unlike=BOUNDS_AND_NULLS)
+    _one_null_more(first=ROAD_GOODS[0], second=ROAD_GOODS[1], null=BELOW_ONE)
 
 
 # The rough sleeping snapshot, whose totals give [z] for an authority's code
@@ -1153,6 +1463,10 @@ MUSEUM_VISITS = (
     "dcms.museum_and_gallery_visits_quarterly",
 )
 ACTIONS = "defra.agri_environment_area_by_action"
+# The quarter the visits' fixture heads revised, as the real sheet heads
+# July - September 2020 (Q2) [r], and how it heads it
+HEADED_REVISED = "April - June 2026"
+HEADED_REVISED_CELL = f"{HEADED_REVISED} (Q1) [r]"
 # How the actions' fixture writes its largest figure, and the number it is
 LARGEST_WRITTEN = "1,004,592"
 LARGEST = 1_004_592
@@ -1183,15 +1497,25 @@ def test_quarterly_visits_are_declared_as_the_monthly_but_for_their_period() -> 
 
 
 def test_the_visits_by_quarter_flag_each_figure_their_fixture_marks_revised() -> None:
-    # Two, as the real sheet marks two, each built as its number, and every
-    # other figure's flag false
+    # Two by their cells, as the real sheet marks two, each built as its
+    # number, one of them in the quarter whose header is marked, each of whose
+    # figures is flagged too; every other figure's flag false
+    content = (fixtures(asset=MUSEUM_VISITS[1])[KEY] / ODS_CONTENT).read_text(
+        encoding="utf-8"
+    )
     built = every_key(asset=MUSEUM_VISITS[1])
+    headed = pl.col(PERIOD) == HEADED_REVISED
     marked = built.filter(pl.col(MARKED_REVISED))
 
-    assert marked.select("museum", VALUE).rows() == [
+    assert HEADED_REVISED_CELL in content
+    assert marked.filter(~headed).select("museum", VALUE).rows() == [
         ("Synthetic museum [Note 3]", 61_995),
-        ("Synthetic museum [Note 3]", 55_253),
     ]
+    assert built.filter(headed).height > 1
+    assert marked.filter(headed).height == built.filter(headed).height
+    assert ("Synthetic museum [Note 3]", 55_253) in marked.filter(headed).select(
+        "museum", VALUE
+    ).rows()
     assert built[MARKED_REVISED].null_count() == 0
 
 

@@ -10,7 +10,7 @@
 [[variants]]
 name = "a_count_reweighted_to_a_fraction"
 key = "all"
-# 26583.4, as the reweighted counts the ONS publishes apart from these would be
+# 82243.4, as the reweighted counts the ONS publishes apart from these would be
 build_error = "conversion from `str` to `i64` failed in column 'east_midlands'"
 
 # The built key

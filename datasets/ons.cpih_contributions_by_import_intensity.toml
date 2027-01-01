@@ -51,6 +51,14 @@ kind = "event_date"
 source_name = "Date"
 time_format = "%Y %b"
 
+# The day a month's cell gives where it is a date on another day than the
+# month's first, as 2025-07-15, which params.period_cells adds and keeps as
+# published, the month read as the one the day falls in, so its key is the
+# same whatever day a release writes it as; empty where the cell names its
+# month, as every cell does now, in words or as its first day
+[table.columns.published_day]
+dtype = "date"
+
 # Each group's contribution to the 12-month rate of CPIH, in percentage points,
 # to two decimal places. Goods and services 0 to 10 per cent of whose final
 # household consumption is due to imports, directly or not
