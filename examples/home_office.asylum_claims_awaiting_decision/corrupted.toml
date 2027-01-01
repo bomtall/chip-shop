@@ -1,0 +1,48 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_wait_added"
+key = "all"
+# 24 months or more, a length the table has not had, before the total
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "the_share_renamed"
+key = "all"
+# Share of the total awaiting an initial decision, which starts as the
+# declaration says no column after the stocks does, so would be read as one
+build_error = "params.after_periods says how each column after the table's periods starts, % of total people awaiting an initial decision, and no header cell starts so"
+
+[[variants]]
+name = "a_stock_at_a_month_s_end_headed_with_its_month_in_full"
+key = "all"
+# September 2026, its month as %b does not write it, so read as a year, which
+# fails as one, rather than read as another month
+build_error = "conversion from `str` to `i64` failed in column 'period'"
+
+[[variants]]
+name = "two_stocks_at_a_month_s_end_in_one_year"
+key = "all"
+# Jun 2026 and Sep 2026, as a release that gave the stock at the end of each
+# quarter of the year would, which would share a key
+build_error = "the table's header names more than one period of the second kind in a year, which would share a key: 2026 from Jun 2026, Sep 2026"
+
+# The built key
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of people, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]

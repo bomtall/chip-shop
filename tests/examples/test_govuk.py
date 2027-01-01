@@ -18,7 +18,10 @@ from fryer.core.sheet_layout import (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     MARKED_REVISED,
+    MONTH_NAMED,
+    MONTH_PERIODS,
     PERIOD,
+    PERIOD_MONTH,
     REVISION_MARKS,
     ROWS_ELSEWHERE,
     SHEET,
@@ -26,6 +29,7 @@ from fryer.core.sheet_layout import (
     after_periods_of,
     cell_at,
     layout_of,
+    month_periods_of,
     period_columns_of,
     revision_marks_of,
     rows_elsewhere_of,
@@ -117,7 +121,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_eighty_six_workbooks_a_govuk_page_attaches() -> None:
+def test_the_eighty_seven_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -172,6 +176,7 @@ def test_the_eighty_six_workbooks_a_govuk_page_attaches() -> None:
         "home_office.actions_against_sponsors",
         "home_office.asylum_age_assessments",
         "home_office.asylum_claims",
+        "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_claims_by_prior_route",
         "home_office.asylum_grants_by_type",
         "home_office.asylum_initial_decisions",
@@ -460,13 +465,21 @@ WIDE = [
 ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
 ]
-SUMMARIES = [asset for asset in ENDED if asset.startswith("home_office.")]
-# How a December release could head its latest calendar year, which a
-# summary table's starts must not leave out
-DECEMBER = "Year ending December 2026"
-# How each of the Home Office's starts of a year ending in a quarter begins,
-# one for each quarter's month, of which a release gives its own alone
-YEAR_ENDING = "Year ending "
+# The wide tables that give periods of a second kind beside their own, which
+# 16.2r takes up, and those of them that are the Home Office's summary tables
+# of calendar years followed alike by the years ending in the latest quarter
+MONTHS = [
+    asset for asset in WIDE if MONTH_PERIODS in declared_source(asset=asset).params
+]
+SUMMARIES = [
+    asset
+    for asset in MONTHS
+    if declared_source(asset=asset).params[MONTH_PERIODS] == "Year ending %B %Y"
+]
+# The summary table whose fixture is laid out as December's release could
+# give it, its years ending in December, and how it heads the latest
+DECEMBER_RELEASE = "home_office.british_citizenship_by_route"
+DECEMBER = "December"
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [
@@ -991,7 +1004,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_fifty_four_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_fifty_five_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -1027,6 +1040,7 @@ def test_the_fifty_four_wide_tables_a_govuk_page_attaches() -> None:
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_grants_by_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
@@ -1050,7 +1064,7 @@ def test_the_fifty_four_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_fourteen_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_fifteen_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_tonnage_inwards_by_quarter",
@@ -1059,6 +1073,7 @@ def test_the_fourteen_wide_tables_whose_periods_are_followed_by_others() -> None
         "dft.major_port_units_inwards_by_quarter",
         "dft.major_port_units_outwards_by_quarter",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_grants_by_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
@@ -1074,8 +1089,7 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
     tmp_path: Path, asset: str
 ) -> None:
     # Each start a header cell's, so the example reads each column it leaves
-    # out, as the real sheet gives it, but the years ending in a quarter, of
-    # which a release names its own quarter's month alone
+    # out, as the real sheet gives it
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source)
     assert starts is not None
@@ -1083,21 +1097,45 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
         path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
         layout=layout_of(source=source),
     ).collect_schema()
-    months = tuple(start for start in starts if start.startswith(YEAR_ENDING))
 
     for start in starts:
-        if start not in months:
-            assert any(name.startswith(start) for name in header), start
-    if months:
-        assert any(name.startswith(months) for name in header)
+        assert any(name.startswith(start) for name in header), start
+
+
+@pytest.mark.parametrize("asset", MONTHS)
+def test_each_fixture_gives_periods_of_both_kinds_its_source_declares(
+    asset: str,
+) -> None:
+    # Two of the second kind, a year apart, each with its month, beside the
+    # table's own, as the real sheet gives them
+    built = every_key(asset=asset)
+    named = built.filter(pl.col(MONTH_NAMED)).select(PERIOD, PERIOD_MONTH).unique()
+    own = built.filter(~pl.col(MONTH_NAMED))
+
+    assert named[PERIOD].sort().to_list() == [2025, 2026]
+    assert named[PERIOD_MONTH].null_count() == 0
+    assert own[PERIOD_MONTH].null_count() == own.height > 0
+
+
+def test_a_year_ending_in_december_is_kept_beside_the_calendar_year_it_is() -> None:
+    # As December's release could give it, of the same figures, each a row of
+    # its own, keyed apart by its kind
+    built = every_key(asset=DECEMBER_RELEASE)
+    key = declared_table(asset=DECEMBER_RELEASE).primary_key
+    december = built.filter(pl.col(MONTH_NAMED)).drop(PERIOD_MONTH, MONTH_NAMED)
+    calendar = built.filter(~pl.col(MONTH_NAMED)).drop(PERIOD_MONTH, MONTH_NAMED)
+
+    assert set(built.filter(pl.col(MONTH_NAMED))[PERIOD_MONTH]) == {DECEMBER}
+    assert december.height > 0
+    assert december.join(calendar, on=list(december.columns), how="anti").is_empty()
+    assert not built.select(key).is_duplicated().any()
 
 
 def test_each_home_office_summary_table_ends_its_years_alike() -> None:
     # Each a calendar year, followed by the years ending in the latest
-    # quarter and the change between them, a copy in each declaration, as a
-    # declaration cannot leave its params to another; so a change to one is
-    # made to the others. No start fits a year ending in December, which is a
-    # calendar year, so one headed so is read as a period, not left out
+    # quarter, read as periods of a second kind, and the change between them,
+    # left out, a copy in each declaration, as a declaration cannot leave its
+    # params to another; so a change to one is made to the others
     sources = [declared_source(asset=asset) for asset in SUMMARIES]
     tables = [declared_table(asset=asset) for asset in SUMMARIES]
 
@@ -1107,25 +1145,32 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
     ]
-    starts = after_periods_of(source=sources[0])
-    assert starts is not None
-    assert not any(DECEMBER.startswith(start) for start in starts)
     for source, table in zip(sources, tables, strict=True):
-        assert source.params[AFTER_PERIODS] == sources[0].params[AFTER_PERIODS]
-        assert table.columns[PERIOD] == tables[0].columns[PERIOD]
-        assert table.primary_key == ("measure", PERIOD)
+        for param in (AFTER_PERIODS, MONTH_PERIODS):
+            assert source.params[param] == sources[0].params[param]
+        for column in (PERIOD, PERIOD_MONTH, MONTH_NAMED):
+            assert table.columns[column] == tables[0].columns[column]
+        assert table.primary_key == ("measure", MONTH_NAMED, PERIOD)
 
 
 @pytest.mark.parametrize("asset", WIDE)
 def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
     asset: str,
 ) -> None:
-    # Its id columns, then the period and the value the reader adds, and the
-    # flag of a revision's mark it adds beside the value where it reads one,
-    # so every wide table reads alike
+    # Its id columns, then the period, the month of a period of a second kind
+    # and whether it is of that kind where it reads them, and the value the
+    # reader adds, and the flag of a revision's mark it adds beside the value
+    # where it reads one, so every wide table reads alike
+    source = declared_source(asset=asset)
     table = declared_table(asset=asset)
-    marks = revision_marks_of(source=declared_source(asset=asset))
-    added = [PERIOD, VALUE, MARKED_REVISED] if marks else [PERIOD, VALUE]
+    months = month_periods_of(source=source) is not None
+    marks = revision_marks_of(source=source)
+    added = [
+        PERIOD,
+        *([PERIOD_MONTH, MONTH_NAMED] if months else []),
+        VALUE,
+        *([MARKED_REVISED] if marks else []),
+    ]
 
     assert table.primary_key[-1] == PERIOD
     assert list(table.columns)[-len(added) :] == added

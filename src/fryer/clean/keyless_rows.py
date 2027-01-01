@@ -6,7 +6,7 @@ from fryer.clean.error import CleanError
 from fryer.clean.figures import figures_of, headers_of
 from fryer.clean.sheet_cells import number_text
 from fryer.core.frozen import FrozenModel
-from fryer.core.sheet_layout import ADDED, KEYLESS_ROWS, KEYLESS_SUBTOTALS
+from fryer.core.sheet_layout import KEYLESS_ROWS, KEYLESS_SUBTOTALS, PERIOD_ADDED
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -78,13 +78,18 @@ def keyless_subtotals(
     Each such row is passed over, whatever it carries. The sheet's own rows
     are judged, before any is read as a row for each period, so where the
     periods are columns the key's period, which the reader adds then, is no
-    cell of theirs. The table holds as many as its source says, so one more
-    or one fewer, as a release that writes another, gives one a key or leaves
-    another row's key empty gives, fails the build, to be declared again.
+    cell of theirs, nor is whether a period is of a second kind, which it adds
+    beside it. The table holds as many as its source says, so one more or one
+    fewer, as a release that writes another, gives one a key or leaves another
+    row's key empty gives, fails the build, to be declared again.
     """
     present = raw.collect_schema().names()
     read = table.read_names()
-    own = [name for name in table.primary_key if not (period_columns and name in ADDED)]
+    own = [
+        name
+        for name in table.primary_key
+        if not (period_columns and name in PERIOD_ADDED)
+    ]
     if _lacks_key(read=read, names=own, present=present):
         return raw
     keys = headers_of(table=table, names=own, present=present)

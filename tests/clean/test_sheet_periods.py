@@ -21,6 +21,7 @@ from tests.clean.homes import (
 )
 from tests.core.declarations import (
     MARKED_SPREADSHEET,
+    MONTHS_SPREADSHEET,
     POUNDS_MILLION,
     WIDE_SPREADSHEET,
 )
@@ -564,6 +565,10 @@ def test_two_periods_of_one_name_once_their_units_are_left_out_fail_the_build(
         ("value", "value"),
         ("value [note 2]", "value"),
         ("value (£ million)", "value"),
+        # The two columns the reader adds beside them for a period of a second
+        # kind, which a table that declares them reads from no header cell
+        ("period_month", "period_month"),
+        ("month_named [p]", "month_named"),
     ],
 )
 def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
@@ -578,7 +583,7 @@ def test_a_period_named_as_a_column_the_reader_adds_fails_the_build(
             tmp_path=tmp_path,
             form=form,
             columns=(CODES, NAMES, named, NOTES),
-            table=_table(text=WIDE_SPREADSHEET),
+            table=_table(text=MONTHS_SPREADSHEET),
             unit=None,
         )
 
