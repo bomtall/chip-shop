@@ -573,7 +573,7 @@ def test_an_ods_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
         merged=NO_MERGES,
     )
 
-    assert "D7 holds the error #N/A" in message
+    assert f"D7 of sheet {SHEET} holds the error #N/A" in message
 
 
 def test_a_file_that_is_no_workbook_fails_the_build(tmp_path: Path) -> None:
