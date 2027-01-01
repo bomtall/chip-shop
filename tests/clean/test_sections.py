@@ -16,9 +16,10 @@ if TYPE_CHECKING:
 
 SECTIONS = Sections(
     labels=("Trusts", "Others"),
-    total="TOTAL",
+    totals=("TOTAL",),
     period_totals=("Quarter",),
     percentages=("percentage",),
+    marks=(),
 )
 TABLE = Table(
     primary_key=("code", "month"),
@@ -153,7 +154,11 @@ def test_each_column_is_read_by_the_name_the_table_declares(tmp_path: Path) -> N
 
 def test_every_group_is_read_where_no_period_totals_others(tmp_path: Path) -> None:
     sections = Sections(
-        labels=SECTIONS.labels, total=SECTIONS.total, period_totals=(), percentages=()
+        labels=SECTIONS.labels,
+        totals=SECTIONS.totals,
+        period_totals=(),
+        percentages=(),
+        marks=(),
     )
 
     read = _read(lines=LINES, tmp_path=tmp_path, sections=sections).collect()
@@ -181,6 +186,147 @@ def test_a_section_of_one_period_is_read_as_wide_as_its_header(tmp_path: Path) -
     built = _built(lines=lines, tmp_path=tmp_path)
 
     assert built.select("code", "assessed").rows() == [("0A1", 12), ("0D4", 1)]
+
+
+def test_a_sections_total_is_found_in_whichever_id_field_holds_it(
+    tmp_path: Path,
+) -> None:
+    # As 2014-15's files write it in the field of the name, and either way
+    sections = Sections(
+        labels=SECTIONS.labels,
+        totals=("TOTAL", "Total"),
+        period_totals=SECTIONS.period_totals,
+        percentages=SECTIONS.percentages,
+        marks=(),
+    )
+    lines = _replaced(
+        line=TRUSTS_TOTAL, by=TRUSTS_TOTAL.replace("TOTAL,,", ", Total ,")
+    )
+    read = _read(lines=lines, tmp_path=tmp_path, sections=sections)
+
+    built = clean_table(table=TABLE, raw=read, key="all").collect()
+
+    assert built.equals(_built(lines=LINES, tmp_path=tmp_path))
+
+
+def test_a_figure_padded_with_spaces_is_read_as_its_number(tmp_path: Path) -> None:
+    lines = _replaced(
+        line=NORTH, by=NORTH.replace('"1,200","1,250"', '" 1,200 ",1250 ')
+    )
+
+    built = _built(lines=lines, tmp_path=tmp_path)
+
+    assert built.equals(_built(lines=LINES, tmp_path=tmp_path))
+
+
+# A file whose providers' months may be marked in place of their figures, as
+# 2014-15's are, and a table that keeps each month's mark
+MARKED = Sections(
+    labels=SECTIONS.labels,
+    totals=SECTIONS.totals,
+    period_totals=SECTIONS.period_totals,
+    percentages=SECTIONS.percentages,
+    marks=("-", "Nil return", "No Data"),
+)
+MARKED_TABLE = Table(
+    primary_key=TABLE.primary_key,
+    header_row=True,
+    columns={
+        **{
+            name: Column(
+                dtype=column.dtype,
+                source_name=column.source_name,
+                also_named=column.also_named,
+                time_format=column.time_format,
+                digits=column.digits,
+            )
+            for name, column in TABLE.columns.items()
+        },
+        "marked": Column(dtype=DType.STR, source_name="mark"),
+    },
+)
+MARKED_VALLEY = (
+    " 0C3 , FIXTURE VALLEY , - , - ,-,Nil return , Nil return,Nil return,,,,"
+)
+
+
+def _marked(*, lines: list[str], tmp_path: Path) -> pl.DataFrame:
+    path = _written(lines=lines, tmp_path=tmp_path)
+    read = scan_sections(path=path, sections=MARKED, table=MARKED_TABLE)
+    return clean_table(table=MARKED_TABLE, raw=read, key="all").collect()
+
+
+def test_a_month_marked_in_place_of_its_figures_keeps_its_mark(
+    tmp_path: Path,
+) -> None:
+    # Its figures null and its mark beside them, trimmed as any field the
+    # params name is read; a month of figures marks nothing, and No Data is a
+    # mark as any other, not a null
+    lines = _replaced(line=VALLEY, by=MARKED_VALLEY)
+
+    built = _marked(lines=lines, tmp_path=tmp_path)
+
+    assert built.columns[-1] == "marked"
+    assert built.select("code", "month", "assessed", "marked").rows() == [
+        ("0A1", APRIL, 1200, None),
+        ("0A1", MAY, 1210, None),
+        ("0C3", APRIL, None, "-"),
+        ("0C3", MAY, None, "Nil return"),
+        ("0D4", APRIL, 100, None),
+        ("0D4", MAY, 10, None),
+    ]
+    assert set(_marked(lines=LINES, tmp_path=tmp_path)["marked"]) == {"No Data", None}
+
+
+@pytest.mark.parametrize(
+    ("valley", "expected"),
+    [
+        (
+            " 0C3 , FIXTURE VALLEY , - ,90,100.00%,90,90,100.00%,,,,",
+            (
+                "row 10 of the file gives -, 90, 100.00% under April 2026, neither"
+                " its figures nor one of params.marks, -; Nil return; No Data, in"
+                " each field in place of them"
+            ),
+        ),
+        (
+            " 0C3 , FIXTURE VALLEY , - ,Nil return, - ,90,90,100.00%,,,,",
+            "row 10 of the file gives -, Nil return, - under April 2026",
+        ),
+        (
+            " 0C3 , FIXTURE VALLEY , - , - ,,90,90,100.00%,,,,",
+            "row 10 of the file gives -, -, a blank field under April 2026",
+        ),
+        (
+            " 0C3 , FIXTURE VALLEY ,,,,90,90,100.00%,,,,",
+            (
+                "row 10 of the file gives a blank field, a blank field, a blank"
+                " field under April 2026, neither its figures nor one of"
+                " params.marks"
+            ),
+        ),
+        (
+            " 0C3 , FIXTURE VALLEY ,88,,97.00%,90,90,100.00%,,,,",
+            "row 10 of the file gives 88, a blank field, 97.00% under April 2026",
+        ),
+    ],
+    ids=[
+        "beside a figure",
+        "beside another mark",
+        "beside a blank field",
+        "a month left blank",
+        "a count left blank beside figures",
+    ],
+)
+def test_a_month_neither_given_nor_marked_whole_is_refused(
+    tmp_path: Path, valley: str, expected: str
+) -> None:
+    lines = _replaced(line=VALLEY, by=valley)
+
+    with pytest.raises(CleanError) as raised:
+        _marked(lines=lines, tmp_path=tmp_path)
+
+    assert expected in str(raised.value)
 
 
 @pytest.mark.parametrize(
@@ -300,6 +446,10 @@ def test_a_section_of_one_period_is_read_as_wide_as_its_header(tmp_path: Path) -
             ),
         ),
         (
+            [*LINES[:4], ",TOTAL,1,1,100.00%,1,1,100.00%,2,2,100.00%,", *LINES[5:]],
+            "row 5 of the file is a total, TOTAL, before the first section",
+        ),
+        (
             [
                 "Trusts,, April 2026 ,,",
                 " Code , Assessed , Assessed ,,",
@@ -334,6 +484,7 @@ def test_a_section_of_one_period_is_read_as_wide_as_its_header(tmp_path: Path) -
         "a comma that parts no thousands",
         "a column one section names otherwise",
         "a section before the first",
+        "a total in the name's field before the first section",
         "an id column named as a figure",
     ],
 )

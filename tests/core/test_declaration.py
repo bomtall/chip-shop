@@ -1003,7 +1003,10 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
                 fetch="http_publications",
                 header_row=True,
             ),
-            "source.params: params.section_total is the first field of the row",
+            (
+                "source.params: params.section_total is the labels the row that"
+                " ends each section's rows, its total, gives"
+            ),
         ),
         (
             _sectioned(params=IN_SECTIONS, fetch="http_publications", header_row=False),
@@ -1050,6 +1053,78 @@ def test_a_file_in_sections_that_would_not_be_read_as_it_says_is_refused(
     assert expected in _problems(path=path)
 
 
+# A file in sections whose rows may give a mark in place of a period's
+# figures, and the column the table reads each mark into
+MARKED = IN_SECTIONS.replace(" }", ', marks = "-; Nil return" }')
+MARK = """
+[table.columns.marked_as]
+dtype = "str"
+source_name = "mark"
+"""
+
+
+def _marked(*, params: str, columns: str) -> str:
+    return (
+        _sectioned(params=params, fetch="http_publications", header_row=True) + columns
+    )
+
+
+def test_a_file_in_sections_of_marks_loads_with_a_column_of_them(
+    tmp_path: Path,
+) -> None:
+    text = _marked(params=MARKED, columns=MARK)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.table is not None
+    assert declaration.table.source_names()["marked_as"] == "mark"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _marked(params=MARKED, columns=""),
+            (
+                "table: params.marks reads each group's mark into mark, so the"
+                " table declares one column of text read from it by its name alone"
+            ),
+        ),
+        (
+            _marked(params=MARKED, columns=MARK.replace('"str"', '"i64"')),
+            "table: params.marks reads each group's mark into mark",
+        ),
+        (
+            _marked(params=IN_SECTIONS, columns=MARK),
+            (
+                "table: marked_as is read from mark, which the reader adds where"
+                " params.marks says what a group may give in place of its figures,"
+                " and the source gives none"
+            ),
+        ),
+        (
+            _marked(
+                params=MARKED,
+                columns=MARK
+                + '\n[table.columns.count]\ndtype = "i64"\nnulls = ["Nil return"]\n',
+            ),
+            (
+                "source.params: params.marks names Nil return, which a column reads"
+                " as null too, so the text would be read two ways"
+            ),
+        ),
+    ],
+    ids=["no column of marks", "marks not text", "a column of no marks", "a null"],
+)
+def test_a_file_in_sections_whose_marks_would_not_be_kept_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 # A source of publications whose revisions are dated by the headings they are
 # linked under, not by their pages
 BY_HEADING = 'params = { revisions_dated_by = "heading" }\n'
@@ -1062,18 +1137,20 @@ def _dated_by(*, params: str, fetch: str, url: str) -> str:
 
 
 @pytest.mark.parametrize("url", [PARTLY, DATED], ids=["undated", "dated"])
+@pytest.mark.parametrize("dating", ["heading", "heading_last_day"])
 def test_a_source_of_publications_dated_by_headings_loads(
-    tmp_path: Path, url: str
+    tmp_path: Path, url: str, dating: str
 ) -> None:
     # Its pages need not be asked when they were published, as no revision is
     # dated by it
-    text = _dated_by(params=BY_HEADING, fetch="http_publications", url=url)
+    params = BY_HEADING.replace('"heading"', f'"{dating}"')
+    text = _dated_by(params=params, fetch="http_publications", url=url)
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     declaration = load_declaration(path=path)
 
     assert declaration.source is not None
-    assert declaration.source.params == {"revisions_dated_by": "heading"}
+    assert declaration.source.params == {"revisions_dated_by": dating}
 
 
 @pytest.mark.parametrize(
@@ -1112,6 +1189,114 @@ def test_a_source_of_publications_dated_by_headings_loads(
 def test_a_source_whose_revisions_could_not_be_dated_as_it_says_is_refused(
     tmp_path: Path, text: str, expected: str
 ) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+# A source of publications that passes over a revision its file cannot be
+# read in, by its key and its file's url
+PASSED = "2026-Q1-revised-2026-06-01 at https://data.example.org/q4-revised.csv"
+PASSED_OVER = f'params = {{ revisions_passed_over = "{PASSED}" }}\n'
+
+
+def test_a_source_of_publications_passing_over_a_revision_loads(
+    tmp_path: Path,
+) -> None:
+    text = _dated_by(params=PASSED_OVER, fetch="http_publications", url=DATED)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params == {"revisions_passed_over": PASSED}
+
+
+@pytest.mark.parametrize(
+    ("fetch", "passed_over", "expected"),
+    [
+        (
+            "http_file",
+            PASSED,
+            (
+                "source.params: params.revisions_passed_over names revisions"
+                " http_publications would key, so a source of another pattern"
+                " gives none"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1 at https://data.example.org/q4.csv",
+            (
+                "source.params: params.revisions_passed_over names 2026-Q1 at"
+                " https://data.example.org/q4.csv, which is no revision's key, as"
+                " 2014-Q4-revised-2015-12-04 is, then at and its file's url, and a"
+                " period's first file is never passed over"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q2-revised-2026-13-01 at https://data.example.org/q1-revised.csv",
+            (
+                "names 2026-Q2-revised-2026-13-01 at"
+                " https://data.example.org/q1-revised.csv, which is no revision's key"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01",
+            "names 2026-Q1-revised-2026-06-01, which is no revision's key",
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01 at http://data.example.org/q4-revised.csv",
+            (
+                "source.params: params.revisions_passed_over names"
+                " http://data.example.org/q4-revised.csv as the file of"
+                " 2026-Q1-revised-2026-06-01, which is no url of the source's hosts,"
+                " data.example.org"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01 at https://other.example.org/q4-revised.csv",
+            "which is no url of the source's hosts, data.example.org",
+        ),
+        (
+            "http_publications",
+            f"{PASSED}; {PASSED.replace('q4-', 'q4-again-')}",
+            (
+                "source.params: params.revisions_passed_over names"
+                " 2026-Q1-revised-2026-06-01 more than once"
+            ),
+        ),
+        (
+            "http_publications",
+            f"{PASSED};",
+            (
+                "source.params: params.revisions_passed_over is each revision the"
+                " listing passes over, its key, at, and the url of its file, the"
+                " revisions parted by ;, and none of them empty, as a blank field"
+                " names no revision"
+            ),
+        ),
+    ],
+    ids=[
+        "another pattern",
+        "a first file",
+        "a key of no day",
+        "no url",
+        "a url not of https",
+        "a url of another host",
+        "a revision twice",
+        "an empty part",
+    ],
+)
+def test_a_source_passing_over_what_is_no_revision_is_refused(
+    tmp_path: Path, fetch: str, passed_over: str, expected: str
+) -> None:
+    params = PASSED_OVER.replace(PASSED, passed_over)
+    text = _dated_by(params=params, fetch=fetch, url=DATED)
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert expected in _problems(path=path)
