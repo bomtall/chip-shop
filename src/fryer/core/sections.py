@@ -3,13 +3,7 @@ from typing import TYPE_CHECKING
 from pydantic import Field
 
 from fryer.core.frozen import FrozenModel
-from fryer.core.sheet_layout import (
-    PERIOD,
-    LayoutError,
-    one_line,
-    parted_of,
-    text_of,
-)
+from fryer.core.sheet_layout import PERIOD, LayoutError, parted_of
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Source
@@ -19,11 +13,13 @@ if TYPE_CHECKING:
 # trusts apart from its independent providers. Each section is led by a row
 # whose first field is its label, and which names a period over each group of
 # columns in the group's first field, then a row naming the columns, each
-# group's alike, then its rows, and last a row of its total. The labels are
+# group's alike, then its rows, and last a row of its total, whose label is
+# in any of the fields before the first group, its id fields. The labels are
 # given as those rows write them, parted by a semicolon, as Acute Trusts;
 # Independent Providers
 SECTIONS = "sections"
-# And the first field of the row that ends each section's rows, as TOTAL:
+# And how the row that ends each section's rows writes its label, in any of
+# its id fields, as TOTAL, or TOTAL; Total where files write it either way:
 # the section's total, passed over, as it is the sum of the rows kept
 SECTION_TOTAL = "section_total"
 # And how the period of each group of columns that totals the others starts,
@@ -35,23 +31,32 @@ PERIOD_TOTALS = "period_totals"
 # figure is read as the number before its sign, as the source gives it
 PERCENTAGES = "percentages"
 PERCENT_SIGN = "%"
+# And the texts a provider's row may give in place of a period's figures, as
+# - or Nil return, parted by a semicolon: a group whose fields each give the
+# same one is read with its figures null and that text beside them, so what
+# the file says of the period is kept, not read as a figure missing
+MARKS = "marks"
 # The columns the reader adds: the label of each row's section, and each
 # figure's period, as its group's heading names it, by the name a spreadsheet
-# of period columns gives its period too
+# of period columns gives its period too; and where the source gives marks,
+# the mark each group gives in place of its figures, null where it gives them
 SECTION = "section"
 SECTION_COLUMNS = (SECTION, PERIOD)
+MARK = "mark"
 # Each param, for a refusal to name where none is read
-PARAMS = (SECTIONS, SECTION_TOTAL, PERIOD_TOTALS, PERCENTAGES)
+PARAMS = (SECTIONS, SECTION_TOTAL, PERIOD_TOTALS, PERCENTAGES, MARKS)
 
 
 class Sections(FrozenModel):
     # How a file in sections is read: the label leading each section, the
-    # first field of the row of each section's total, how the period of each
-    # group of columns of totals starts, and the columns written as percentages
+    # labels of the row of each section's total, how the period of each group
+    # of columns of totals starts, the columns written as percentages, and
+    # the texts written in place of a period's figures
     labels: tuple[str, ...] = Field(min_length=1)
-    total: str = Field(min_length=1)
+    totals: tuple[str, ...] = Field(min_length=1)
     period_totals: tuple[str, ...]
     percentages: tuple[str, ...]
+    marks: tuple[str, ...]
 
 
 def sections_of(*, source: Source) -> Sections | None:
@@ -78,15 +83,21 @@ def sections_of(*, source: Source) -> Sections | None:
         msg = f"params.{SECTIONS} names {', '.join(repeated)} more than once"
         raise LayoutError(msg)
     says = (
-        "the first field of the row that ends each section's rows, its total, as TOTAL"
+        "the labels the row that ends each section's rows, its total, gives in"
+        " any of its id fields, as TOTAL"
     )
-    total = text_of(source=source, name=SECTION_TOTAL, says=says)
-    if total is None or not one_line(text=total):
+    totals = parted_of(
+        source=source,
+        name=SECTION_TOTAL,
+        says=says,
+        empty="as a blank field ends no section",
+    )
+    if totals is None:
         msg = f"params.{SECTION_TOTAL} is {says}, which a file in sections gives"
         raise LayoutError(msg)
     return Sections(
         labels=labels,
-        total=one_line(text=total),
+        totals=totals,
         period_totals=parted_of(
             source=source,
             name=PERIOD_TOTALS,
@@ -99,6 +110,13 @@ def sections_of(*, source: Source) -> Sections | None:
             name=PERCENTAGES,
             says="the name of each column written as percentages, the names",
             empty="as no column is named so",
+        )
+        or (),
+        marks=parted_of(
+            source=source,
+            name=MARKS,
+            says="each text written in place of a period's figures, the texts",
+            empty="as a blank field is no figure",
         )
         or (),
     )
