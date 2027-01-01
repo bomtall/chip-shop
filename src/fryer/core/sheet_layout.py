@@ -33,6 +33,14 @@ PERIOD_UNIT = "period_unit"
 # the row its rows start in: the rows between its header and that row are its
 # totals, then the blank row. Right below the header when not given
 FIRST_ROW = "first_row"
+# And whether the row right below the header gives the unit of each column's
+# figures, as the ONS writes (year), (£) or (%) under each header cell, so
+# each column is named by its header cell and the unit below it, as one line,
+# Entry rate (%), as a header cell that gives its unit on a line of its own
+# is read, and a release that gives a column in another unit names no column
+# the table declares; the header then takes both rows, so its rows, and any
+# totals, start below the units
+UNITS_ROW = "units_row"
 # And, for a sheet named by its number, which a release may number otherwise
 # under the same header, how its title reads, so a sheet holding another
 # table fails: how it starts, then, after each gap, text that follows in
@@ -190,25 +198,43 @@ class MonthPeriods(FrozenModel):
 class SheetLayout(FrozenModel):
     # Where the config-driven build finds a key's table in its workbook: on the
     # sheet of this name, whose title reads so where one is given, its header
-    # starting at this cell, and its rows starting in the row of this number,
+    # starting at this cell, with the units of its columns in the row below
+    # where the source says, and its rows starting in the row of this number,
     # ending before a row blank across the table, or one that starts with the
     # footer where one is given
     sheet: str = Field(min_length=1)
     title: str | None = Field(min_length=1)
     header: Cell
+    units_row: bool
     first_row: int
     footer: str | None = Field(min_length=1)
 
+    def header_end(self) -> int:
+        return _header_end(header=self.header, units_row=self.units_row)
+
     @model_validator(mode="after")
     def _rows_below_header(self) -> Self:
-        # Below the header, so neither it nor what is above it is read as a row
-        if self.first_row <= self.header.row:
+        # Below the header, and its units, so neither they nor what is above
+        # them is read as a row
+        if self.first_row <= self.header_end():
+            units = _units_below(header=self.header, units_row=self.units_row)
             msg = (
                 f"the first row, {self.first_row}, is not below the header in row"
-                f" {self.header.row}"
+                f" {self.header.row}{units}"
             )
             raise ValueError(msg)
         return self
+
+
+def _header_end(*, header: Cell, units_row: bool) -> int:
+    # The last row a header takes: its own, or the row of units below it
+    return header.row + 1 if units_row else header.row
+
+
+def _units_below(*, header: Cell, units_row: bool) -> str:
+    # What a message says of a header's row of units, if it has one
+    end = _header_end(header=header, units_row=units_row)
+    return f" and its units in row {end}" if units_row else ""
 
 
 class RowsElsewhere(FrozenModel):
@@ -240,11 +266,13 @@ def layout_of(*, source: Source) -> SheetLayout:
         )
         raise LayoutError(msg)
     cell = cell_at(reference=header)
+    units = _units_row_of(source=source)
     return SheetLayout(
         sheet=sheet,
         title=_title_of(source=source),
         header=cell,
-        first_row=_first_row(source=source, header=cell),
+        units_row=units,
+        first_row=_first_row(source=source, header=cell, units_row=units),
         footer=text_of(
             source=source,
             name=FOOTER,
@@ -277,20 +305,33 @@ def text_of(*, source: Source, name: str, says: str) -> str | None:
     return text
 
 
-def _first_row(*, source: Source, header: Cell) -> int:
-    # Right below the header when not given, so a source that does not give it
-    # reads its table as every one did before
+def _units_row_of(*, source: Source) -> bool:
+    # False when not given, so a source that does not give it reads its header
+    # from its own row alone, as every one did before
+    return _flag_of(
+        source=source,
+        name=UNITS_ROW,
+        says="whether the row right below the header gives the unit of each"
+        " column, as (£)",
+    )
+
+
+def _first_row(*, source: Source, header: Cell, units_row: bool) -> int:
+    # Right below the header, and its units, when not given, so a source that
+    # does not give it reads its table as every one did before
+    end = _header_end(header=header, units_row=units_row)
     if FIRST_ROW not in source.params:
-        return header.row + 1
+        return end + 1
     first = source.params[FIRST_ROW]
     # Past the blank row below the header at least, so a row is passed over;
     # true is no number, though Python takes it for 1
-    if isinstance(first, bool) or not isinstance(first, int) or first < header.row + 2:
+    if isinstance(first, bool) or not isinstance(first, int) or first < end + 2:
+        units = _units_below(header=header, units_row=units_row)
         msg = (
             f"params.{FIRST_ROW} is the number of the row the table's rows start"
             " in, below its totals and the blank row that parts them from its"
-            f" rows: a whole number, from {header.row + 2} for a header in row"
-            f" {header.row}"
+            f" rows: a whole number, from {end + 2} for a header in row"
+            f" {header.row}{units}"
         )
         raise LayoutError(msg)
     return first

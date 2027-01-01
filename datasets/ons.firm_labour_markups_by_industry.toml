@@ -1,0 +1,121 @@
+name = "ons.firm_labour_markups_by_industry"
+description = "The labour markups of the UK's non-financial businesses each year since 1997, the elasticity of their output to labour times their value added over their labour costs, as note 11 says, as a ratio: their mean, standard deviation and 10th, 25th, 50th, 75th and 90th percentiles, with the gross value added of their firms, in all and by broad industry sector, industry section and two-digit industry, from the ONS's firm-level profit margins, intermediate consumption markups and labour markups from the Annual Business Survey, its table 3, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for its month, as
+# december2026, holding one file named for the years it covers, as
+# absmarkupsandprofitmargins19972024.xlsx, where the release before held
+# absmarkupsandprofitmargins19972023.xlsx, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/estimatesofmarkupsmarketpowerproductivitygrowthandbusinessdynamismfromtheannualbusinesssurvey"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/economy/economicoutputandproductivity/productivitymeasures/datasets/estimatesofmarkupsmarketpowerproductivitygrowthandbusinessdynamismfromtheannualbusinesssurvey"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "absmarkupsandprofitmargins"
+filename_suffix = ".xlsx"
+# Its table 3, headed in row 4 below its title, its line on the notes and a
+# link back to the contents, a row for each level, group and year and a column
+# a measure, with a row of units right below the header, (type), (years), (£
+# thousands) and (ratio), each read as part of its column's name, as one line,
+# so a column given in another unit is no column declared and fails the build
+sheet = "Table 3"
+header = "A4"
+units_row = true
+
+# One key, all, as the file holds the whole series, from 1997, and each release
+# replaces it with one a year longer, as a new edition: the probe finds the new
+# file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["aggregation_level", "industry_group", "year"]
+
+# How finely the industries are grouped, as written: ALL for every industry the
+# survey covers, then broad industry sectors, industry sections and two-digit
+# industries
+[table.columns.aggregation_level]
+dtype = "str"
+source_name = "Aggregation Level (type)"
+map = { "ALL" = "ALL", "Broad Industry Sector" = "Broad Industry Sector", "Industry Section" = "Industry Section", "2 digit industry" = "2 digit industry" }
+
+# The group, as written and kept so, as a code is, with no map: ALL, a sector
+# by its name, as Construction, a section by its letter, or a two-digit
+# industry by its number, as 01, as how the ONS groups them is its own
+[table.columns.industry_group]
+dtype = "str"
+source_name = "Industry Group (type)"
+
+# The calendar year the survey's figures are of
+[table.columns.year]
+dtype = "i64"
+source_name = "Year (years)"
+
+# The gross value added of the group's firms, in thousands of pounds; [x] where
+# the ONS has no figure and [c] where it suppresses one, so no business can be
+# told, as its notes 4 and 5 say, each null. The largest, of ALL, has run from
+# £0.5 trillion, in 1997, to £1.6 trillion, in 2024, so a file in pounds, or
+# millions, is caught
+[table.columns.total_gva]
+dtype = "i64"
+source_name = "Total GVA £000s (£ thousands)"
+nulls = ["[x]", "[c]"]
+bounds = { maximum = [200_000_000, 10_000_000_000] }
+
+# The labour markups of the group's firms, the elasticity of their output to
+# labour times their value added over their labour costs, as note 11 says, as a
+# ratio: their weighted mean and standard deviation, and the 10th, 25th, 50th,
+# 75th and 90th percentiles, the top and bottom one per cent of firms left out,
+# as note 2 says, each the double nearest the ratio the ONS writes, hashed to
+# 15 significant digits; each marker null as above. The mean has reached 7.542,
+# in one two-digit industry in 2022, so a file in per cent is caught
+[table.columns.mean_labour_markup]
+dtype = "f64"
+source_name = "Mean Labour Markup (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]
+bounds = { maximum = [1, 50] }
+
+[table.columns.standard_deviation]
+dtype = "f64"
+source_name = "Standard Deviation (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.p10_labour_markup]
+dtype = "f64"
+source_name = "P10 Labour Markup (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.p25_labour_markup]
+dtype = "f64"
+source_name = "P25 Labour Markup (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.p50_labour_markup]
+dtype = "f64"
+source_name = "P50 Labour Markup (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.p75_labour_markup]
+dtype = "f64"
+source_name = "P75 Labour Markup (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]
+
+[table.columns.p90_labour_markup]
+dtype = "f64"
+source_name = "P90 Labour Markup (ratio)"
+digits = 15
+nulls = ["[x]", "[c]"]

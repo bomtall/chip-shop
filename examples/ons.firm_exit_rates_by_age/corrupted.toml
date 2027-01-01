@@ -1,0 +1,45 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_rate_in_another_unit"
+key = "all"
+# The exit rate headed over (per 1,000), as a release in another unit would
+# head it, refused rather than read as the share the fixture's is
+build_error = "Exit rate (%) not in the table"
+
+[[variants]]
+name = "an_age_added"
+key = "all"
+# The last row's age written as one the table does not list, as a release that
+# bands ages otherwise would write it, refused until it is declared
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "a_year_given_twice"
+key = "all"
+# The first row's year given on the second row too, as a release that repeats a
+# row would give it
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count a thousandth of the fixture's, whole, still headed (number), as a
+# file in thousands that did not say so would give them
+caught_by = [{ validator = "maximum", column_name = "exiting_businesses" }]
+
+[[variants]]
+name = "every_rate_in_per_cent"
+key = "all"
+# Each rate a hundred times the fixture's, as a file in per cent would give
+# them, as their heading, (%), invites
+caught_by = [{ validator = "maximum", column_name = "exit_rate" }]
