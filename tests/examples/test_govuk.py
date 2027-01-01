@@ -122,7 +122,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_one_hundred_and_three_workbooks_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_seven_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -176,6 +176,7 @@ def test_the_one_hundred_and_three_workbooks_a_govuk_page_attaches() -> None:
         "dft.terminal_passengers_by_service",
         "home_office.actions_against_sponsors",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
@@ -187,6 +188,7 @@ def test_the_one_hundred_and_three_workbooks_a_govuk_page_attaches() -> None:
         "home_office.asylum_initial_decisions_on_children",
         "home_office.asylum_section_4_support_grants",
         "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
         "home_office.asylum_support_by_accommodation",
         "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
@@ -196,6 +198,7 @@ def test_the_one_hundred_and_three_workbooks_a_govuk_page_attaches() -> None:
         "home_office.citizenship_grants",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
         "home_office.extension_grants_by_category",
         "home_office.foreign_national_offender_returns_by_nationality",
         "home_office.illegal_entry_arrivals_by_method",
@@ -204,6 +207,7 @@ def test_the_one_hundred_and_three_workbooks_a_govuk_page_attaches() -> None:
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.sponsor_licence_applications",
         "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.unaccompanied_children_asylum_grant_rate",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
@@ -504,6 +508,7 @@ DECEMBER = "December"
 # September 2025, whose periods are quarters, so text
 LATEST_YEARS = [2025, 2026]
 FROZEN_YEARS = {
+    "home_office.asylum_appeal_success_rate": [2022, 2023],
     "home_office.asylum_appeals": [2022, 2023],
     "home_office.ukraine_visa_schemes_by_quarter": ["2024", "2025"],
 }
@@ -911,7 +916,42 @@ def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     assert content != read_golden(asset=asset).content[KEY]
 
 
-@pytest.mark.parametrize("asset", ENDED)
+# The wide tables whose first row read gives a number after its periods: all
+# of those followed by others but the asylum rates split from their counts,
+# whose rows give z there, as the real sheets do, as a test holds
+NOTHING_AFTER = [
+    "home_office.asylum_appeal_success_rate",
+    "home_office.asylum_summary_rates",
+    "home_office.unaccompanied_children_asylum_grant_rate",
+]
+FIGURED_AFTER = [asset for asset in ENDED if asset not in NOTHING_AFTER]
+
+
+@pytest.mark.parametrize("asset", NOTHING_AFTER)
+def test_each_asylum_rate_gives_no_number_after_its_periods(
+    tmp_path: Path, asset: str
+) -> None:
+    # Its change over the latest year and that change's percentage, so none
+    # is there to change
+    source = declared_source(asset=asset)
+    starts = after_periods_of(source=source)
+    assert starts is not None
+    read = read_sheet_table(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect()
+    table = declared_table(asset=asset)
+    label = table.source_names()["measure"]
+    codes = table.columns["measure"].map
+    assert codes is not None
+    after = [name for name in read.columns if name.startswith(tuple(starts))]
+    rows = read.filter(pl.col(label).is_in(list(codes))).select(after).rows()
+
+    assert rows
+    assert set(rows) == {("z", "z")}
+
+
+@pytest.mark.parametrize("asset", FIGURED_AFTER)
 def test_a_change_to_a_column_after_the_periods_leaves_the_hash_as_it_is(
     tmp_path: Path, asset: str
 ) -> None:
@@ -1044,7 +1084,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_seventy_one_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_seventy_five_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -1080,6 +1120,7 @@ def test_the_seventy_one_wide_tables_a_govuk_page_attaches() -> None:
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
@@ -1088,6 +1129,7 @@ def test_the_seventy_one_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.asylum_initial_decisions_on_children",
         "home_office.asylum_section_4_support_grants",
         "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
         "home_office.asylum_support_by_accommodation",
         "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
@@ -1095,6 +1137,7 @@ def test_the_seventy_one_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.british_citizenship_refusals_by_reason",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
         "home_office.extension_grants_by_category",
         "home_office.foreign_national_offender_returns_by_nationality",
         "home_office.illegal_entry_arrivals_by_method",
@@ -1102,6 +1145,7 @@ def test_the_seventy_one_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.unaccompanied_children_asylum_grant_rate",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
@@ -1120,7 +1164,7 @@ def test_the_seventy_one_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_thirty_one_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_thirty_five_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_tonnage_inwards_by_quarter",
@@ -1129,6 +1173,7 @@ def test_the_thirty_one_wide_tables_whose_periods_are_followed_by_others() -> No
         "dft.major_port_units_inwards_by_quarter",
         "dft.major_port_units_outwards_by_quarter",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
@@ -1137,18 +1182,21 @@ def test_the_thirty_one_wide_tables_whose_periods_are_followed_by_others() -> No
         "home_office.asylum_initial_decisions_on_children",
         "home_office.asylum_section_4_support_grants",
         "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
         "home_office.asylum_support_by_accommodation",
         "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
         "home_office.extension_grants_by_category",
         "home_office.foreign_national_offender_returns_by_nationality",
         "home_office.illegal_entry_arrivals_by_method",
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.unaccompanied_children_asylum_grant_rate",
         "mhclg.council_tax_support_claimants_by_local_authority",
         "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
         "mhclg.council_tax_support_working_age_claimants_by_local_authority",
@@ -1217,6 +1265,7 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
 
     assert SUMMARIES == [
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
         "home_office.asylum_claimants_by_nationality",
         "home_office.asylum_claimants_by_prior_route_by_year",
@@ -1224,14 +1273,17 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.asylum_initial_decisions_on_children",
         "home_office.asylum_section_4_support_grants",
         "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
         "home_office.extension_grants_by_category",
         "home_office.illegal_entry_arrivals_by_method",
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
+        "home_office.unaccompanied_children_asylum_grant_rate",
     ]
     for asset in SUMMARIES:
         headed = next(
@@ -1529,6 +1581,18 @@ SPLIT_SHEETS = [
         "dft.concessionary_travel_passes_by_authority",
         "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
     ),
+    # The Home Office's summary tables that give rates among their counts,
+    # each split as BUS08b is, its counts under its own name
+    ("home_office.asylum_summary", "home_office.asylum_summary_rates"),
+    (
+        "home_office.asylum_initial_decisions_on_children",
+        "home_office.unaccompanied_children_asylum_grant_rate",
+    ),
+    ("home_office.asylum_appeals", "home_office.asylum_appeal_success_rate"),
+    (
+        "home_office.extension_grants_by_category",
+        "home_office.extension_grant_rates_by_category",
+    ),
 ]
 
 
@@ -1597,19 +1661,23 @@ def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
 def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
     tmp_path: Path, first: str, second: str
 ) -> None:
-    # From one fixture, as both read one sheet, every period's cell it gives
-    # built by one table or the other, so nothing is passed over by both
+    # From one fixture, as both read one sheet, every period's cell it gives,
+    # less those of the columns after its periods, built by one table or the
+    # other, so nothing is passed over by both
     raws = [fixtures(asset=asset)[KEY] for asset in (first, second)]
     parts = [
         sorted(path.relative_to(raw) for path in raw.rglob("*") if path.is_file())
         for raw in raws
     ]
+    source = declared_source(asset=first)
     read = read_sheet_table(
-        path=served(raw=raws[0], into=tmp_path),
-        layout=layout_of(source=declared_source(asset=first)),
+        path=served(raw=raws[0], into=tmp_path), layout=layout_of(source=source)
     ).collect()
     ids = id_headers(table=declared_table(asset=first))
-    periods = [name for name in read.columns if name not in ids]
+    after = tuple(after_periods_of(source=source) or ())
+    periods = [
+        name for name in read.columns if name not in ids and not name.startswith(after)
+    ]
     given = read.select(periods).unpivot().drop_nulls()
 
     assert parts[0] == parts[1]

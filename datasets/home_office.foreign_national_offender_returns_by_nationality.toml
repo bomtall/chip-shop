@@ -34,9 +34,10 @@ period_columns = true
 # Year ending September 2026, is read as a calendar year, and fails as one
 month_periods = "year ending %B %Y"
 # Then the change between them and its percentage, which each quarter renames,
-# and which December's release, whose latest year is a calendar year, may give
-# alone; each is worked out again from the years it is of, so is left out, and
-# a column after them that starts otherwise fails the build
+# each worked out again from the years it is of, so left out, and a column
+# after them that starts otherwise fails the build; December's release is
+# expected to head its two years alike, as year ending December 2026 [p], as
+# the table gives no calendar year
 after_periods = "Change in the latest year; Percentage change in the latest year"
 
 # One key, all, as the sheet holds the whole series and each release replaces

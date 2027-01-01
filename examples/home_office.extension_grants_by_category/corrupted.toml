@@ -23,5 +23,5 @@ build_error = "incomplete mapping specified for `replace_strict`"
 [[variants]]
 name = "every_count_in_thousands"
 key = "all"
-# Each count in thousands, rounded, the grant rates as they are
+# Each count in thousands, rounded
 caught_by = [{ validator = "maximum", column_name = "value" }]

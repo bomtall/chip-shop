@@ -1,5 +1,5 @@
 name = "home_office.asylum_appeals"
-description = "Asylum appeals in the United Kingdom, lodged and decided, and of those decided, allowed, dismissed and withdrawn, and the success rate, each year from 2010 to 2022 and in the two years ending in March 2022 and March 2023, where the table stops, as the data since April 2023 is not to hand, from the Home Office's immigration system statistics, its asylum summary table Asy_06_07; one key holding the calendar years and the two years ending in March, each as last published, the change between them left out."
+description = "Asylum appeals in the United Kingdom, lodged and decided, and of those decided, allowed, dismissed and withdrawn, each year from 2010 to 2022 and in the two years ending in March 2022 and March 2023, where the table stops, as the data since April 2023 is not to hand, from the Home Office's immigration system statistics, its asylum summary table Asy_06_07, whose success rate is home_office.asylum_appeal_success_rate; one key holding the calendar years and the two years ending in March, each as last published, the change between them left out."
 licence = "OGL-3.0"
 attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
 
@@ -39,6 +39,12 @@ month_periods = "Year ending %B %Y"
 # the years it is of, so left out, and a column after them that starts
 # otherwise fails the build
 after_periods = "Change in the latest year; Percentage change in the latest year"
+# Its figures are counts on most rows and rates on the last, the appeal success
+# rate, so, as the owners decided on 2026-12-31 that a table's figures be in
+# one unit, the rates' rows are passed over here, by their measure as the sheet
+# writes it, and read by home_office.asylum_appeal_success_rate
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Appeal success rate"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
@@ -54,16 +60,15 @@ values = ["all"]
 header_row = true
 primary_key = ["measure", "month_named", "period"]
 
-# What the row counts or rates, its header cell Date, as the years are the
-# columns, kept as published, so a measure added fails the build: appeals
-# lodged, by the date each was lodged, and decided, by the date of the
-# decision, which may be on an appeal of a year before, as note 47 says, those
-# decided allowed or dismissed; those withdrawn, by the Home Office or the
-# appellant, as note 48 says; and the success rate
+# What the row counts, its header cell Date, as the years are the columns, kept
+# as published, so a measure added fails the build: appeals lodged, by the date
+# each was lodged, and decided, by the date of the decision, which may be on an
+# appeal of a year before, as note 47 says, those decided allowed or dismissed;
+# and those withdrawn, by the Home Office or the appellant, as note 48 says
 [table.columns.measure]
 dtype = "str"
 source_name = "Date"
-map = { "Appeals lodged" = "Appeals lodged", "Appeal decisions" = "Appeal decisions", "Allowed" = "Allowed", "Dismissed" = "Dismissed", "Withdrawn" = "Withdrawn", "Appeal success rate" = "Appeal success rate" }
+map = { "Appeals lodged" = "Appeals lodged", "Appeal decisions" = "Appeal decisions", "Allowed" = "Allowed", "Dismissed" = "Dismissed", "Withdrawn" = "Withdrawn" }
 
 # The calendar year of the appeal or its decision, or the year a year ending in
 # March ends in
@@ -79,14 +84,10 @@ dtype = "str"
 [table.columns.month_named]
 dtype = "bool"
 
-# Appeals, a whole number, or the success rate, a fraction from 0 to 1 of the
-# appeals allowed among those decided less those withdrawn, as note 49 says, so
-# each a float: z where a figure does not apply, as the sheet's shorthand says,
-# as the rate's change. Each is hashed to 15 significant digits, every digit a
-# double holds for certain, so it is kept as written. Appeals lodged have been
-# up to about 14,200 a year, in 2015, so a file in thousands is caught
+# Appeals: z where a figure does not apply, as the sheet's shorthand says,
+# though no year's cell writes it. Appeals lodged have been up to about 14,200
+# a year, in 2015, so a file in thousands is caught
 [table.columns.value]
-dtype = "f64"
-digits = 15
+dtype = "i64"
 nulls = ["z"]
 bounds = { maximum = [3_000, 1_000_000] }

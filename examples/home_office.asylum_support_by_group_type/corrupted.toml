@@ -18,6 +18,14 @@ key = "all"
 # Synthetic group type, a group type the table has not had
 build_error = "incomplete mapping specified for `replace_strict`"
 
+[[variants]]
+name = "a_december_release_naming_two_decembers_again"
+key = "all"
+# Dec 2022 to Dec 2026, then Dec 2025 and Dec 2026 again, as December's release
+# would head its months if it named its latest two Decembers as it names its
+# latest quarters now
+build_error = "the table's header names more than one column"
+
 # The built key
 
 [[variants]]

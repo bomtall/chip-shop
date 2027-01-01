@@ -1,5 +1,5 @@
 name = "home_office.asylum_summary"
-description = "Asylum in the United Kingdom each year since 2010, as the Home Office sums it up: people claiming asylum, receiving an initial decision, granted protection or other leave, refused and withdrawn, and the grant rate at initial decision; people and cases awaiting an initial decision at the year's end; appeals lodged and decided and their success rate, to 2022; asylum seekers in receipt of support at the year's end and those of them in hotels; and asylum-related returns, enforced and voluntary, from the Home Office's immigration system statistics, its asylum summary table Asy_00a; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+description = "Asylum in the United Kingdom each year since 2010, as the Home Office sums it up: people claiming asylum, receiving an initial decision, granted protection or other leave, refused and withdrawn; people and cases awaiting an initial decision at the year's end; appeals lodged and decided, to 2022; asylum seekers in receipt of support at the year's end and those of them in hotels; and asylum-related returns, enforced and voluntary, from the Home Office's immigration system statistics, its asylum summary table Asy_00a, whose rates are home_office.asylum_summary_rates; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
 licence = "OGL-3.0"
 attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
 
@@ -38,6 +38,13 @@ month_periods = "Year ending %B %Y"
 # alone; each is worked out again from the years it is of, so is left out, and
 # a column after them that starts otherwise fails the build
 after_periods = "Change in the latest year; Percentage change in the latest year"
+# Its figures are counts on most rows and rates on two, the grant rate at
+# initial decision and the appeal success rate, so, as the owners decided on
+# 2026-12-31 that a table's figures be in one unit, the rates' rows are passed
+# over here, by their measure as the sheet writes it, and read by
+# home_office.asylum_summary_rates
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Grant rate at initial decision; Appeal success rate"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
@@ -57,19 +64,17 @@ values = ["all"]
 header_row = true
 primary_key = ["measure", "month_named", "period"]
 
-# What the row counts or rates, its header cell Date / As at the end of..., as
-# the years are the columns, kept as published, so a measure added fails the
-# build: people, main applicants and their dependants, and cases, main
-# applicants alone, as note 4 says; each over the year, but those awaiting a
-# decision and on support, at its end, as note 6 says; the grant rate, of the
-# initial decisions on main applicants, and the appeal success rate, of the
-# appeals decided less those withdrawn, as notes 12 and 49 say; appeals to 2022
-# alone, as notice 1 says those since April 2023 were not to hand; and the
-# returns enforced and voluntary, as note 10 says
+# What the row counts, its header cell Date / As at the end of..., as the years
+# are the columns, kept as published, so a measure added fails the build:
+# people, main applicants and their dependants, and cases, main applicants
+# alone, as note 4 says; each over the year, but those awaiting a decision and
+# on support, at its end, as note 6 says; appeals to 2022 alone, as notice 1
+# says those since April 2023 were not to hand; and the returns enforced and
+# voluntary, as note 10 says
 [table.columns.measure]
 dtype = "str"
 source_name = "Date / As at the end of..."
-map = { "People claiming asylum" = "People claiming asylum", "People receiving initial decisions" = "People receiving initial decisions", "Grants of protection or other leave" = "Grants of protection or other leave", "Refusals" = "Refusals", "Withdrawals" = "Withdrawals", "Grant rate at initial decision" = "Grant rate at initial decision", "People awaiting an initial decision" = "People awaiting an initial decision", "Cases awaiting an initial decision" = "Cases awaiting an initial decision", "Appeals lodged" = "Appeals lodged", "Appeal decisions" = "Appeal decisions", "Appeal success rate" = "Appeal success rate", "Asylum seekers in receipt of support" = "Asylum seekers in receipt of support", "Of which accommodated in hotels" = "Of which accommodated in hotels", "Asylum-related returns" = "Asylum-related returns", "Enforced" = "Enforced", "Voluntary" = "Voluntary" }
+map = { "People claiming asylum" = "People claiming asylum", "People receiving initial decisions" = "People receiving initial decisions", "Grants of protection or other leave" = "Grants of protection or other leave", "Refusals" = "Refusals", "Withdrawals" = "Withdrawals", "People awaiting an initial decision" = "People awaiting an initial decision", "Cases awaiting an initial decision" = "Cases awaiting an initial decision", "Appeals lodged" = "Appeals lodged", "Appeal decisions" = "Appeal decisions", "Asylum seekers in receipt of support" = "Asylum seekers in receipt of support", "Of which accommodated in hotels" = "Of which accommodated in hotels", "Asylum-related returns" = "Asylum-related returns", "Enforced" = "Enforced", "Voluntary" = "Voluntary" }
 
 # The calendar year of the event, or at whose end the stock is, or the year a
 # year ending in the latest quarter ends in
@@ -86,14 +91,11 @@ dtype = "str"
 [table.columns.month_named]
 dtype = "bool"
 
-# People or cases, a whole number, or a rate, a fraction from 0 to 1, so each a
-# float: z where a figure does not apply and : where it is not available, as
-# the sheet's shorthand says, as every appeal's since 2023. Each is hashed to
-# 15 significant digits, every digit a double holds for certain, so it is kept
-# as written. The people awaiting an initial decision have been up to about
-# 160,900, at the end of 2022, so a file in thousands is caught
+# People or cases: z where a figure does not apply and : where it is not
+# available, as the sheet's shorthand says, as every appeal's since 2023. The
+# people awaiting an initial decision have been up to about 160,900, at the end
+# of 2022, so a file in thousands is caught
 [table.columns.value]
-dtype = "f64"
-digits = 15
+dtype = "i64"
 nulls = ["z", ":"]
 bounds = { maximum = [50_000, 2_000_000] }

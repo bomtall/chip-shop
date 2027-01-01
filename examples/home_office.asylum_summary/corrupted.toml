@@ -23,12 +23,12 @@ name = "a_marker_the_sheet_does_not_give"
 key = "all"
 # [x] where the sheet's shorthand writes : for a figure not available, which no
 # null names, so fails as a figure
-build_error = "conversion from `str` to `f64` failed in column 'value'"
+build_error = "conversion from `str` to `i64` failed in column 'value'"
 
 # The built key
 
 [[variants]]
 name = "every_count_in_thousands"
 key = "all"
-# Each count in thousands, rounded, its rates as they are
+# Each count in thousands, rounded
 caught_by = [{ validator = "maximum", column_name = "value" }]

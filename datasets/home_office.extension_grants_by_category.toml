@@ -1,5 +1,5 @@
 name = "home_office.extension_grants_by_category"
-description = "Grants of an extension of stay in the United Kingdom each year since 2010, by the category of the extension, work, study, family, family and private life and other, and in all, each with its grant rate, from the Home Office's immigration system statistics, its extensions summary table Exe_01; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+description = "Grants of an extension of stay in the United Kingdom each year since 2010, by the category of the extension, work, study, family, family and private life and other, and in all, from the Home Office's immigration system statistics, its extensions summary table Exe_01, whose grant rates are home_office.extension_grant_rates_by_category; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
 licence = "OGL-3.0"
 attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
 
@@ -39,6 +39,12 @@ month_periods = "Year ending %B %Y"
 # alone; each is worked out again from the years it is of, so is left out, and
 # a column after them that starts otherwise fails the build
 after_periods = "Change in the latest year; Percentage change in the latest year"
+# Its figures are counts on most rows and rates on every other, each category's
+# grant rate, so, as the owners decided on 2026-12-31 that a table's figures be
+# in one unit, the rates' rows are passed over here, by their measure as the
+# sheet writes it, and read by home_office.extension_grant_rates_by_category
+rows_elsewhere_by = "measure"
+rows_elsewhere = "Work - Grant rate (%); Study - Grant rate (%); Family - Grant rate (%); Family & Private Life - Grant rate (%); Other - Grant rate (%); Total Extensions - Grant rate (%)"
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
@@ -57,14 +63,13 @@ primary_key = ["measure", "month_named", "period"]
 
 # The category of the extension and what the row gives of it, its header cell
 # Year, as the years are the columns, kept as published, so a row added fails
-# the build: each category's grants, then its grant rate, of its decisions,
-# though headed (%) written as a fraction; to main applicants and their
-# dependants, as note 6 says, as the category the extension was granted in, as
-# note 16 says
+# the build: each category's grants, to main applicants and their dependants,
+# as note 6 says, as the category the extension was granted in, as note 16
+# says, and in all
 [table.columns.measure]
 dtype = "str"
 source_name = "Year"
-map = { "Work - Grants" = "Work - Grants", "Work - Grant rate (%)" = "Work - Grant rate (%)", "Study - Grants" = "Study - Grants", "Study - Grant rate (%)" = "Study - Grant rate (%)", "Family - Grants" = "Family - Grants", "Family - Grant rate (%)" = "Family - Grant rate (%)", "Family & Private Life - Grants" = "Family & Private Life - Grants", "Family & Private Life - Grant rate (%)" = "Family & Private Life - Grant rate (%)", "Other - Grants" = "Other - Grants", "Other - Grant rate (%)" = "Other - Grant rate (%)", "Total Extensions - Grants" = "Total Extensions - Grants", "Total Extensions - Grant rate (%)" = "Total Extensions - Grant rate (%)" }
+map = { "Work - Grants" = "Work - Grants", "Study - Grants" = "Study - Grants", "Family - Grants" = "Family - Grants", "Family & Private Life - Grants" = "Family & Private Life - Grants", "Other - Grants" = "Other - Grants", "Total Extensions - Grants" = "Total Extensions - Grants" }
 
 # The calendar year of the grant, or the year a year ending in the latest
 # quarter ends in
@@ -81,14 +86,10 @@ dtype = "str"
 [table.columns.month_named]
 dtype = "bool"
 
-# Grants, a whole number, or a grant rate, a fraction from 0 to 1 rounded to
-# two places, so each a float: z where a figure does not apply, as the sheet's
-# note says, as family and private life before 2012. Each is hashed to 15
-# significant digits, every digit a double holds for certain, so it is kept as
-# written. Grants of every category have been up to about 1,105,200 a year, in
-# 2025, so a file in thousands is caught
+# Grants: z where a figure does not apply, as the sheet's note says, as family
+# and private life's before 2012. Grants of every category have been up to
+# about 1,105,200 a year, in 2025, so a file in thousands is caught
 [table.columns.value]
-dtype = "f64"
-digits = 15
+dtype = "i64"
 nulls = ["z"]
 bounds = { maximum = [200_000, 50_000_000] }

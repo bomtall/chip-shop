@@ -64,7 +64,12 @@ map = { "Total in receipt of support" = "Total in receipt of support", "Single a
 # the latest quarter's and the same quarter's a year before, as Sep 2025 and
 # Sep 2026, so two of a year, as Dec 2025 and Sep 2025, each read as the month
 # it is, not as a year with its month beside it, which params.month_periods,
-# keying a period of a second kind by its year, could not key apart
+# keying a period of a second kind by its year, could not key apart. December's
+# release, of which no edition could be read, is expected to give each
+# December's end alone, its latest quarter the last of them, as the December
+# editions the page still attaches follow their years by the change alone; one
+# that named the latest two Decembers again after the run of them would head
+# two columns alike, which fails the build, as a variant shows
 [table.columns.period]
 dtype = "date"
 kind = "event_date"
