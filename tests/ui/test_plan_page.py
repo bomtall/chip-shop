@@ -77,7 +77,7 @@ def test_the_page_counts_the_keys_in_each_state(tmp_path: Path) -> None:
         asked=EVERY_KEY,
     )
 
-    assert states(plan=plan) == html_table(
+    assert states(keys=plan.output.keys) == html_table(
         header=("State", "Keys"),
         rows=[("missing", "1"), ("failed", "1"), ("current", "2")],
     )
