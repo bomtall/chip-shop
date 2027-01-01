@@ -20,11 +20,13 @@ from tests.clean.homes import (
     NAMES,
     NOTES,
     YEARS,
+    YEARS_ENDING,
     Column,
     homes,
 )
 from tests.clean.visits import ABOVE, CELLS, COVER, HEADING, ROWS, visits
 from tests.core.declarations import (
+    AFTER,
     AFTER_SPREADSHEET,
     AFTER_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
@@ -35,8 +37,10 @@ from tests.core.declarations import (
     KEYLESS,
     KEYLESS_SPREADSHEET,
     MARKED_SPREADSHEET,
+    MONTHS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     SPREADSHEET,
+    SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
     WIDE_SPREADSHEET,
@@ -97,6 +101,39 @@ HOMES = pl.DataFrame(
     },
 )
 
+# The homes with their years ending in a month after the calendar years: each
+# area's calendar years, then its years ending in a month, each read as its
+# year, keyed apart by its kind and with its month beside it, the year ending
+# in December among them, of the year and the figures of a calendar year. Each
+# row's month and kind
+OWN = (None, False)
+SEPTEMBER, DECEMBER = ("September", True), ("December", True)
+AREA_KINDS = [OWN, OWN, OWN, SEPTEMBER, DECEMBER]
+KINDS = [*AREA_KINDS, *AREA_KINDS, OWN, OWN, DECEMBER]
+HOMES_ENDING = pl.DataFrame(
+    {
+        "area_code": ["E99000001"] * 5 + ["E99000002"] * 5 + ["E99000003"] * 3,
+        "area_name": ["Fixtureland"] * 5
+        + ["Fixture-on-Sea"] * 5
+        + ["Fixture Vale"] * 3,
+        "notes": ["[note 1]"] * 5 + [None] * 5 + ["[note 2]"] * 3,
+        "period": [2015, 2016, 2017, 2016, 2017] * 2 + [2016, 2017, 2017],
+        "period_month": [month for month, _ in KINDS],
+        "month_named": [named for _, named in KINDS],
+        "value": [1200, 1250, 1300, 1240, 1300, None, None, 655, None, 655]
+        + [None] * 3,
+    },
+    schema={
+        "area_code": pl.String,
+        "area_name": pl.String,
+        "notes": pl.String,
+        "period": pl.Int64,
+        "period_month": pl.String,
+        "month_named": pl.Boolean,
+        "value": pl.Int64,
+    },
+)
+
 # Rows of the homes' subtotals with no code, as many as SUBTOTALS_SPREADSHEET
 # counts, one leading the first two areas and one the third, each one's cells
 # by column, a figure, a marker or nothing
@@ -107,6 +144,11 @@ SUBTOTAL_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
     (1250, "[c]"),
     (1955, "[z]"),
     (None, "[note 2]"),
+)
+# And their cells of the years ending in a month after the calendar years
+ENDING_SUBTOTALS: tuple[tuple[Value | None, Value | None], ...] = (
+    (1240, None),
+    (1955, "[z]"),
 )
 
 # Rows below the visits with no site, as many as KEYLESS_SPREADSHEET counts,
@@ -488,6 +530,50 @@ def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_periods_of_a_second_kind_are_read_where_its_source_says_how(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Before the columns after the periods, which are left out, and the
+    # notes, so the calendar years build as they would alone
+    data = homes(
+        form=form, columns=(CODES, NAMES, *YEARS, *YEARS_ENDING, *AFTER_YEARS, NOTES)
+    )
+    declared = Declaration.model_validate(
+        tomllib.loads(
+            MONTHS_SPREADSHEET.replace(
+                "period_columns = true\n",
+                f'period_columns = true\nafter_periods = "{AFTER}"\n',
+                1,
+            )
+        )
+    )
+
+    built = _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert_frame_equal(built, HOMES_ENDING)
+    assert_frame_equal(
+        built.filter(~pl.col("month_named")).drop("period_month", "month_named"),
+        HOMES,
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_of_a_second_kind_its_source_does_not_declare_fails_as_a_year(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is a period of the table's own
+    # kind, the year ending in December among them
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS, YEARS_ENDING[1], NOTES))
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert "conversion from `str` to `i64` failed in column 'period'" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_column_after_the_periods_its_source_does_not_declare_is_a_period(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -764,13 +850,7 @@ def test_subtotals_with_no_code_are_passed_over_before_periods_are_read(
     # As MHCLG's live table 122 leads its districts of each kind with their
     # sum: each row with no code passed over, as many as the source counts,
     # whatever it carries, so only the areas are read as a row for each period
-    led = tuple(
-        Column(
-            header=column.header,
-            cells=(first, *column.cells[:2], second, *column.cells[2:]),
-        )
-        for column, (first, second) in zip(COLUMNS, SUBTOTAL_CELLS, strict=True)
-    )
+    led = _led(columns=COLUMNS, subtotals=SUBTOTAL_CELLS)
     declared = Declaration.model_validate(tomllib.loads(SUBTOTALS_SPREADSHEET))
 
     built = _built(
@@ -793,6 +873,55 @@ def test_rows_another_declaration_reads_are_passed_over_before_periods_are_read(
     )
 
     assert_frame_equal(built, HOMES.filter(pl.col("area_name") == "Fixtureland"))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_subtotals_are_passed_over_where_periods_of_a_second_kind_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Whether a period is of the second kind, which the key holds, is no cell
+    # of the sheet's own rows, as the period is not, so each subtotal is found
+    # by its code alone and the source's count of them checked
+    led = _led(
+        columns=(CODES, NAMES, *YEARS, *YEARS_ENDING, NOTES),
+        subtotals=(*SUBTOTAL_CELLS[:-1], *ENDING_SUBTOTALS, SUBTOTAL_CELLS[-1]),
+    )
+    data = homes(form=form, columns=led)
+
+    def declared(*, count: int) -> Declaration:
+        text = MONTHS_SPREADSHEET.replace(
+            "period_columns = true\n",
+            f"period_columns = true\nkeyless_subtotals = {count}\n",
+            1,
+        )
+        return Declaration.model_validate(tomllib.loads(text))
+
+    built = _built(tmp_path=tmp_path, data=data, declared=declared(count=SUBTOTALS))
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared(count=SUBTOTALS + 1))
+
+    assert_frame_equal(built, HOMES_ENDING)
+    assert (
+        f"params.keyless_subtotals is {SUBTOTALS + 1}, the rows of the table that"
+        " have an empty cell in their key, each a subtotal of others, and"
+        f" {SUBTOTALS} do"
+    ) in str(raised.value)
+
+
+def _led(
+    *,
+    columns: Sequence[Column],
+    subtotals: Sequence[tuple[Value | None, Value | None]],
+) -> tuple[Column, ...]:
+    # The homes, the first two areas led by a subtotal with no code and the
+    # third by another, each subtotal's cells by column
+    return tuple(
+        Column(
+            header=column.header,
+            cells=(first, *column.cells[:2], second, *column.cells[2:]),
+        )
+        for column, (first, second) in zip(columns, subtotals, strict=True)
+    )
 
 
 @pytest.mark.parametrize("form", FORMATS)

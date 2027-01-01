@@ -1,0 +1,92 @@
+name = "home_office.asylum_claims_awaiting_decision"
+description = "People whose claim for asylum awaited an initial decision at the end of each year since 2010, and at the end of the latest quarter and of the same quarter a year before, by how long they had waited, less than 3 months, 3 months to less than 6, 6 months to less than 12 and 12 months or more, and in all, in the United Kingdom, from the Home Office's immigration system statistics, its asylum summary table Asy_03; one key holding the stocks at each December's end and at the end of the latest quarter, each as last revised, their shares of the total left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as asylum-summary-sep-2026-tables.ods,
+# so the file is found by its name's start and end, which no other file the
+# page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Asy_03 holds the table under its title and four lines
+# of links, its key and its source, a row a length of wait and a column a
+# calendar year, each the stock at December's end, which each February's
+# release adds one to, so a release that adds a line moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "asylum-summary-"
+filename_suffix = ".ods"
+sheet = "Asy_03"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the stocks at
+# the end of the latest quarter and of the same quarter a year before, as Sep
+# 2026, which no year's stock gives, so each is read, as the owners decided on
+# 2026-12-31 for the years ending in it: as a period of a second kind, its
+# year, with its month beside it, keyed apart from the stock at the end of
+# December of that year, as one at the end of December, which December's
+# release could give, is. One headed otherwise, as September 2026, is read as
+# a year, and fails as one
+month_periods = "%b %Y"
+# Then the share of the total each length of wait is at the end of the latest
+# quarter, which each quarter renames and is worked out again from the stocks
+# it is of, so is left out, and a column after it that starts otherwise fails
+# the build
+after_periods = "% of total people awaiting an initial decision"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The initial decisions by quarter are
+# home_office.asylum_initial_decisions, from Asy_D02, and the grants by type
+# home_office.asylum_grants_by_type, from Asy_02a; the workbook's other summary
+# tables are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each length of wait, kind of
+# stock and year
+header_row = true
+primary_key = ["wait", "month_named", "period"]
+
+# How long the people had waited, its header cell As at end of..., as the
+# stocks are the columns, kept in lower case, so a length added fails the
+# build: people, main applicants and their dependants, as note 4 says, whose
+# claims were still under consideration at the end of the period, lodged since
+# 1 April 2006 to December 2022 and since 5 March 2007 after, as note 7 says;
+# and the total of every length
+[table.columns.wait]
+dtype = "str"
+source_name = "As at end of..."
+map = { "Less than 3 months" = "less than 3 months", "3 months to less than 6 months" = "3 months to less than 6 months", "6 months to less than 12 months" = "6 months to less than 12 months", "12 months or more" = "12 months or more", "Total" = "total" }
+
+# The year whose December's end the stock is at, or the year of the month it
+# is at the end of
+[table.columns.period]
+dtype = "i64"
+
+# The month a stock at the end of the latest quarter is at the end of, as its
+# header names it, as Sep; null for one at the end of December
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the stock is one at the end of the latest quarter, false for one at
+# December's end
+[table.columns.month_named]
+dtype = "bool"
+
+# People, z where a figure does not apply, as the sheet's shorthand gives it,
+# though no cell writes it now. The total awaiting a decision has been up to
+# about 160,900, at the end of 2022, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z"]
+bounds = { maximum = [50_000, 2_000_000] }

@@ -230,6 +230,30 @@ AFTER = "Change; Percentage change"
 AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
     "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
 )
+# How the header cell of each period of a second kind after the same table's
+# years reads, a year ending in a month, as tests.clean.homes lays them out;
+# and the table whose source says so, which declares the month and whether a
+# period is of that kind, and keys by the second
+MONTHS = "Year ending %B %Y"
+MONTHS_SPREADSHEET = (
+    WIDE_SPREADSHEET.replace(
+        "period_columns = true\n",
+        f'period_columns = true\nmonth_periods = "{MONTHS}"\n',
+        1,
+    )
+    .replace(
+        'primary_key = ["area_code", "period"]',
+        'primary_key = ["area_code", "month_named", "period"]',
+        1,
+    )
+    .replace(
+        "[table.columns.value]\n",
+        '[table.columns.period_month]\ndtype = "str"\n\n'
+        '[table.columns.month_named]\ndtype = "bool"\n\n'
+        "[table.columns.value]\n",
+        1,
+    )
+)
 # The same table, but that another declaration reads two of its areas' rows,
 # each told by the area's name, as a sheet of figures in two units is read, a
 # declaration a unit; the map of the area it reads, its name kept as written,

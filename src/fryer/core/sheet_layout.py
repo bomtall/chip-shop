@@ -1,3 +1,4 @@
+from enum import StrEnum, auto
 from string import ascii_uppercase
 from typing import TYPE_CHECKING, Annotated, Self
 
@@ -77,6 +78,33 @@ AFTER_PERIODS = "after_periods"
 # What parts each text of a param that gives several, as a start of a column
 # after the periods from the next
 PARTED_BY = ";"
+# And, for a table of period columns that gives periods of a second kind
+# beside its own, each named by a month and a year, as the Home Office follows
+# its calendar years with the years ending in the latest quarter, Year ending
+# September 2026, or its stocks at each December's end with those at the end
+# of September, Sep 2026, how each such period's header cell reads once its
+# notes and unit are left out, as a time_format writes it: the words before
+# its month, if any, then its month in full, as %B writes it, or as its first
+# three letters, as %b does, then a space and its year, as %Y writes it, as
+# Year ending %B %Y or %b %Y. Each is read as a row whose period is its year,
+# the reader adding two columns of these names the table declares: the month
+# as the header writes it, null for a period of the table's own kind, and true
+# or false, whether the period is of the second kind, which keys the two kinds
+# apart, as a key's columns are never null and a calendar year and the year
+# ending in its December share a year. Read only where its periods are
+# columns, as no other table's header names a period
+MONTH_PERIODS = "month_periods"
+PERIOD_MONTH = "period_month"
+MONTH_NAMED = "month_named"
+MONTH_ADDED = (PERIOD_MONTH, MONTH_NAMED)
+# Every column the reader of period columns may add, so none is read from a
+# header cell: the period and the value, and the two beside them for a period
+# of a second kind
+PERIOD_ADDED = (*ADDED, *MONTH_ADDED)
+# What opens a code of a time_format, and the space and year that end the
+# pattern
+CODE_OPENS = "%"
+YEAR_CODE = " %Y"
 # And, for a table whose figures are written as text, as people write them:
 # whether a comma parts the thousands of each figure, as 5,566, each column
 # the table declares a number outside its key read less them, so a table that
@@ -122,6 +150,24 @@ class Cell(FrozenModel):
 
 # A sheet's title is its first cell, as an accessible statistics table puts it
 TITLE_CELL = Cell(row=1, column=1)
+
+
+class MonthWritten(StrEnum):
+    # How the header cell of a period of the second kind writes its month: in
+    # full, as %B writes it, or as its first three letters, as %b does
+    IN_FULL = auto()
+    SHORT = auto()
+
+
+# Each by the code a time_format writes it with
+MONTH_CODES = {"%B": MonthWritten.IN_FULL, "%b": MonthWritten.SHORT}
+
+
+class MonthPeriods(FrozenModel):
+    # How the header cell of a period of the second kind reads: these words,
+    # then its month, written so, then a space and its year
+    words: str
+    month: MonthWritten
 
 
 class SheetLayout(FrozenModel):
@@ -339,6 +385,44 @@ def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
         )
         raise LayoutError(msg)
     return starts
+
+
+def month_periods_of(*, source: Source) -> MonthPeriods | None:
+    # None when not given, so every period is of the table's own kind, as
+    # before. Read as one line, as a header cell is, so it is declared as the
+    # cell reads
+    text = text_of(
+        source=source,
+        name=MONTH_PERIODS,
+        says="how the header cell of a period of the second kind reads, as Year"
+        " ending %B %Y",
+    )
+    if text is None:
+        return None
+    pattern = one_line(text=text)
+    before = pattern.removesuffix(YEAR_CODE)
+    found = [
+        MonthPeriods(words=before.removesuffix(code), month=month)
+        for code, month in MONTH_CODES.items()
+        if pattern.endswith(YEAR_CODE) and before.endswith(code)
+    ]
+    # The year's code last, the month's right before it, and no other code
+    if not (found and CODE_OPENS not in found[0].words):
+        msg = (
+            f"params.{MONTH_PERIODS} reads as the header cell of a period of the"
+            " second kind does, as a time_format writes it: the words before its"
+            " month, if any, then %B or %b, then a space and %Y, as Year ending"
+            f" %B %Y or %b %Y, and no other code: {text}"
+        )
+        raise LayoutError(msg)
+    if not period_columns_of(source=source):
+        msg = (
+            f"params.{MONTH_PERIODS} says how a table of period columns heads its"
+            " periods of a second kind, so is given only beside"
+            f" params.{PERIOD_COLUMNS} = true"
+        )
+        raise LayoutError(msg)
+    return found[0]
 
 
 def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
