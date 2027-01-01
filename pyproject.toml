@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 fryer = "fryer.cli.main:entry"
+fryer-machine = "fryer.cli.machine_test:entry"
 
 [dependency-groups]
 dev = [
