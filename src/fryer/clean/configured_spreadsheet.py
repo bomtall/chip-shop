@@ -30,7 +30,8 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
     # source names read as text by its header, less the subtotals that name
     # no key where its source counts them, each cell of a column of periods as
-    # the period it names where its source says, as a row for each id and
+    # the period it names where its source says, the day of a date on another
+    # day than its period's first kept beside it, as a row for each id and
     # period where its source says its periods are columns, less the columns
     # after them where its source says how they start, each period's header in
     # the unit its source says, if it says, each figure written as text read
