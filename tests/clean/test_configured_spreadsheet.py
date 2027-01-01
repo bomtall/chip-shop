@@ -35,6 +35,8 @@ from tests.core.declarations import (
     ELSEWHERE_SPREADSHEET,
     FLAGGED_PERIOD_SPREADSHEET,
     FLAGGED_SPREADSHEET,
+    GROUPED_MAP,
+    GROUPED_SPREADSHEET,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
@@ -887,6 +889,92 @@ def test_rows_another_declaration_reads_are_passed_over_before_periods_are_read(
     )
 
     assert_frame_equal(built, HOMES.filter(pl.col("area_name") == "Fixtureland"))
+
+
+# The homes' regions, each a row of its own before its areas, the first
+# two's and the third's, each region's cells by column, its figures its own
+REGION_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
+    ("E99000010", "E99000020"),
+    ("Fixture Region", "Other Region"),
+    (1250, 40),
+    (1300, "[x]"),
+    (1955, None),
+    (None, "[note 3]"),
+)
+# The homes by region, a row for each area or region and year, in the order
+# the sheet reads, each with its region's code, a region's row with its own
+IN_REGIONS = (
+    pl.concat(
+        [
+            pl.DataFrame(
+                {
+                    "area_code": ["E99000010"] * 3,
+                    "area_name": ["Fixture Region"] * 3,
+                    "notes": [None] * 3,
+                    "period": [2015, 2016, 2017],
+                    "value": [1250, 1300, 1955],
+                },
+                schema=HOMES.schema,
+            ),
+            HOMES.head(6),
+            pl.DataFrame(
+                {
+                    "area_code": ["E99000020"] * 2,
+                    "area_name": ["Other Region"] * 2,
+                    "notes": ["[note 3]"] * 2,
+                    "period": [2015, 2016],
+                    "value": [40, None],
+                },
+                schema=HOMES.schema,
+            ),
+            HOMES.tail(2),
+        ]
+    )
+    .with_columns(pl.Series("group_name", ["E99000010"] * 9 + ["E99000020"] * 4))
+    .select("area_code", "area_name", "group_name", "notes", "period", "value")
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_each_row_is_built_with_its_group_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a table of districts puts each combined authority's row before its
+    # districts: each row read with the group the row at or above it leads,
+    # a region's row kept with its own, so each of its periods' rows is too
+    led = _led(columns=COLUMNS, subtotals=REGION_CELLS)
+    declared = Declaration.model_validate(tomllib.loads(GROUPED_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, IN_REGIONS)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_group_row_another_declaration_reads_still_names_its_group(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As each row is read with its group before the rows another declaration
+    # reads are passed over, so a table may read a group's rows without its
+    # group row, or its group row without them
+    led = _led(columns=COLUMNS, subtotals=REGION_CELLS)
+    text = GROUPED_SPREADSHEET.replace(
+        'group_named_by = "area_code"\n',
+        'group_named_by = "area_code"\nrows_elsewhere_by = "area_name"\n'
+        'rows_elsewhere = "Other Region"\n',
+        1,
+    ).replace(
+        GROUPED_MAP, GROUPED_MAP.replace(' "Other Region" = "Other Region",', ""), 1
+    )
+    declared = Declaration.model_validate(tomllib.loads(text))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, IN_REGIONS.filter(pl.col("area_name") != "Other Region"))
 
 
 @pytest.mark.parametrize("form", FORMATS)

@@ -691,6 +691,7 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
 SPREADSHEET_READERS = frozenset(
     {
         "fryer.clean.after_periods",
+        "fryer.clean.group_rows",
         "fryer.clean.keyless_rows",
         "fryer.clean.month_periods",
         "fryer.clean.period_cells",
