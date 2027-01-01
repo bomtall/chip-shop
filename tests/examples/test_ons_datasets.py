@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 
 from fryer.clean.sheet_cells import sheet_cells
+from fryer.clean.sheet_periods import UNIT_CLOSES, UNIT_OPENS
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.sheet_layout import (
     PERIOD,
@@ -87,6 +88,10 @@ STUDENTS = ("11", "12", "13", "14", "17", "18", "19", "20")
 # the table read, which the real ones follow with their other tables, and the
 # list of the countries in each area
 DIRECT_INVESTMENT = Sheets(first=("Cover_sheet", "Contents", "Notes"), after=1)
+# The workbooks of firm-level labour productivity, margins and markups, and
+# business dynamism: a cover, contents and notes, then the table read, the
+# real ones' other tables left out
+UNITS = Sheets(first=("Cover sheet", "Contents", "Notes"), after=0)
 # The housing analysis team's affordability workbooks: contents, metadata and
 # terms, then a table a sheet, the last read
 AFFORDABILITY = ("Contents", "Metadata", "Terms and Conditions")
@@ -103,7 +108,32 @@ LAYOUTS = {
     "ons.cpih_contributions_by_import_intensity": Sheets(first=("Contents",), after=1),
     "ons.direct_debit_failure_rates": REAL_TIME,
     "ons.dwelling_stock_by_tenure": Sheets(first=("Contents", "Notes"), after=1),
+    "ons.employees_by_firm_labour_productivity_constant_prices": UNITS,
+    "ons.employees_by_firm_labour_productivity_current_prices": UNITS,
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
+    "ons.firm_entry_and_exit_rates": UNITS,
+    "ons.firm_entry_and_exit_rates_by_industry": UNITS,
+    "ons.firm_exit_rates_by_age": UNITS,
+    "ons.firm_intermediate_consumption_markups_by_industry": UNITS,
+    "ons.firm_labour_markups_by_industry": UNITS,
+    "ons.firm_labour_productivity": UNITS,
+    "ons.firm_labour_productivity_by_age_band": UNITS,
+    "ons.firm_labour_productivity_by_broad_industry": UNITS,
+    "ons.firm_labour_productivity_by_employment_band": UNITS,
+    "ons.firm_labour_productivity_by_eu_ownership": UNITS,
+    "ons.firm_labour_productivity_by_industry_section": UNITS,
+    "ons.firm_labour_productivity_by_industry_section_and_employment_band": UNITS,
+    "ons.firm_labour_productivity_by_ownership": UNITS,
+    "ons.firm_labour_productivity_by_three_digit_industry": UNITS,
+    "ons.firm_labour_productivity_by_two_digit_industry": UNITS,
+    "ons.firm_labour_productivity_by_two_digit_industry_and_employment_band": UNITS,
+    "ons.firm_labour_productivity_distribution_employment_weighted": UNITS,
+    "ons.firm_labour_productivity_distribution_firm_weighted": UNITS,
+    "ons.firm_profit_margins_by_industry": UNITS,
+    "ons.firm_survival_by_birth_cohort": UNITS,
+    "ons.firm_survival_by_industry_and_birth_cohort": UNITS,
+    "ons.firms_by_labour_productivity_constant_prices": UNITS,
+    "ons.firms_by_labour_productivity_current_prices": UNITS,
     "ons.gas_system_average_price": REAL_TIME,
     "ons.house_price_annual_change": _numbered(cover=HPI, numbers=("3", "7"), read="3"),
     "ons.house_price_annual_change_cash_and_mortgage": _numbered(
@@ -271,6 +301,36 @@ WHOLE = "All"
 INWARD_FLOWS = "ons.inward_direct_investment_flows_by_area_and_country"
 NO_SPACE, NO_UNIT = f"2025({POUNDS_MILLION})", "2025"
 FIXTURE_YEARS = {2022, 2023, 2024, 2025}
+# The tables headed over a row of units: the firm-level labour productivity
+# workbook's seventeen, the margins and markups workbook's three and the
+# business dynamism workbook's five
+OVER_UNITS = [
+    asset
+    for asset in DATASETS
+    if layout_of(source=declared_source(asset=asset)).units_row
+]
+# The productivity workbook's eleven tables of averages and percentiles, a row
+# for each year and whatever else it is by and a column a measure, and the two
+# columns each bounds
+PRODUCTIVITY = "ons.firm_labour_productivity"
+BY_MEASURE = [
+    asset
+    for asset in OVER_UNITS
+    if asset.startswith(PRODUCTIVITY) and "_distribution_" not in asset
+]
+BOUNDED = ["employees", "p50_cp_ew"]
+# Its four tables of employees and firms by band of productivity, a column a
+# year, and its two distributions, a column a percentile, each a pair headed
+# alike, so known apart by their titles
+BY_BAND = [asset for asset in OVER_UNITS if "labour_productivity_c" in asset]
+DISTRIBUTIONS = [asset for asset in OVER_UNITS if "_distribution_" in asset]
+# The dynamism workbook's tables of survival, a column a birth cohort; the
+# one by cohort alone, its last cohort, as its fixture heads it, and that
+# cohort headed with a provisional mark, as a release may head it
+SURVIVAL = [asset for asset in OVER_UNITS if "_survival_" in asset]
+BY_COHORT = "ons.firm_survival_by_birth_cohort"
+LAST_COHORT = '<c r="E5"><v>2021</v></c>'
+MARKED_COHORT = "2021 [p]"
 
 
 def _workbook(*, asset: str, tmp_path: Path) -> Workbook:
@@ -306,7 +366,32 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.cpih_contributions_by_import_intensity",
         "ons.direct_debit_failure_rates",
         "ons.dwelling_stock_by_tenure",
+        "ons.employees_by_firm_labour_productivity_constant_prices",
+        "ons.employees_by_firm_labour_productivity_current_prices",
         "ons.energy_performance_certificates_for_existing_homes",
+        "ons.firm_entry_and_exit_rates",
+        "ons.firm_entry_and_exit_rates_by_industry",
+        "ons.firm_exit_rates_by_age",
+        "ons.firm_intermediate_consumption_markups_by_industry",
+        "ons.firm_labour_markups_by_industry",
+        "ons.firm_labour_productivity",
+        "ons.firm_labour_productivity_by_age_band",
+        "ons.firm_labour_productivity_by_broad_industry",
+        "ons.firm_labour_productivity_by_employment_band",
+        "ons.firm_labour_productivity_by_eu_ownership",
+        "ons.firm_labour_productivity_by_industry_section",
+        "ons.firm_labour_productivity_by_industry_section_and_employment_band",
+        "ons.firm_labour_productivity_by_ownership",
+        "ons.firm_labour_productivity_by_three_digit_industry",
+        "ons.firm_labour_productivity_by_two_digit_industry",
+        "ons.firm_labour_productivity_by_two_digit_industry_and_employment_band",
+        "ons.firm_labour_productivity_distribution_employment_weighted",
+        "ons.firm_labour_productivity_distribution_firm_weighted",
+        "ons.firm_profit_margins_by_industry",
+        "ons.firm_survival_by_birth_cohort",
+        "ons.firm_survival_by_industry_and_birth_cohort",
+        "ons.firms_by_labour_productivity_constant_prices",
+        "ons.firms_by_labour_productivity_current_prices",
         "ons.gas_system_average_price",
         "ons.house_price_annual_change",
         "ons.house_price_annual_change_cash_and_mortgage",
@@ -596,3 +681,143 @@ def test_a_year_headed_with_no_space_before_its_unit_or_with_none_is_the_year(
 
     assert set(every_key(asset=INWARD_FLOWS)[PERIOD]) == FIXTURE_YEARS
     assert content == read_golden(asset=INWARD_FLOWS).content[KEY]
+
+
+def test_the_tables_headed_over_a_row_of_units() -> None:
+    assert OVER_UNITS == [
+        "ons.employees_by_firm_labour_productivity_constant_prices",
+        "ons.employees_by_firm_labour_productivity_current_prices",
+        "ons.firm_entry_and_exit_rates",
+        "ons.firm_entry_and_exit_rates_by_industry",
+        "ons.firm_exit_rates_by_age",
+        "ons.firm_intermediate_consumption_markups_by_industry",
+        "ons.firm_labour_markups_by_industry",
+        "ons.firm_labour_productivity",
+        "ons.firm_labour_productivity_by_age_band",
+        "ons.firm_labour_productivity_by_broad_industry",
+        "ons.firm_labour_productivity_by_employment_band",
+        "ons.firm_labour_productivity_by_eu_ownership",
+        "ons.firm_labour_productivity_by_industry_section",
+        "ons.firm_labour_productivity_by_industry_section_and_employment_band",
+        "ons.firm_labour_productivity_by_ownership",
+        "ons.firm_labour_productivity_by_three_digit_industry",
+        "ons.firm_labour_productivity_by_two_digit_industry",
+        "ons.firm_labour_productivity_by_two_digit_industry_and_employment_band",
+        "ons.firm_labour_productivity_distribution_employment_weighted",
+        "ons.firm_labour_productivity_distribution_firm_weighted",
+        "ons.firm_profit_margins_by_industry",
+        "ons.firm_survival_by_birth_cohort",
+        "ons.firm_survival_by_industry_and_birth_cohort",
+        "ons.firms_by_labour_productivity_constant_prices",
+        "ons.firms_by_labour_productivity_current_prices",
+    ]
+    assert (len(BY_MEASURE), len(BY_BAND), len(DISTRIBUTIONS), len(SURVIVAL)) == (
+        11,
+        4,
+        2,
+        2,
+    )
+
+
+@pytest.mark.parametrize("asset", OVER_UNITS)
+def test_each_column_over_a_row_of_units_is_declared_with_its_unit(asset: str) -> None:
+    # By its header cell and the unit below it, in round brackets, as the
+    # reader names it, so a column given in another unit fails the build; the
+    # period and value of a table of period columns, which the reader adds,
+    # by their own names, each period's unit checked as its source says
+    for name, column in declared_table(asset=asset).columns.items():
+        if name in (PERIOD, VALUE):
+            assert column.source_name is None, name
+            continue
+        assert column.source_name is not None, name
+        header, opens, unit = column.source_name.rpartition(f" {UNIT_OPENS}")
+        assert header, name
+        assert opens, name
+        assert unit.endswith(UNIT_CLOSES), name
+
+
+def test_each_productivity_table_by_measure_declares_them_alike() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the others. Each bounds the same
+    # two, the employees and the median, as large as its rows are, so its
+    # bounds are its own
+    first = declared_table(asset=BY_MEASURE[0]).columns
+    measures = list(first)[1:]
+    for asset in BY_MEASURE:
+        columns = declared_table(asset=asset).columns
+        assert list(columns)[-len(measures) :] == measures, asset
+        for name in measures:
+            assert columns[name].model_dump(exclude={"bounds"}) == first[
+                name
+            ].model_dump(exclude={"bounds"}), (asset, name)
+        assert [name for name, each in columns.items() if each.bounds] == BOUNDED, asset
+
+
+@pytest.mark.parametrize(
+    "tables",
+    [
+        pytest.param(BY_BAND, id="by band"),
+        pytest.param(DISTRIBUTIONS, id="distributions"),
+    ],
+)
+def test_each_pair_headed_alike_declares_its_columns_alike(tables: list[str]) -> None:
+    # Each table of a pair, as of employees at current and at constant
+    # prices, reads the same columns alike but for its bounds, in the unit
+    # the other does, from a sheet it knows by its own title
+    first = declared_table(asset=tables[0]).columns
+    titles = set()
+    for asset in tables:
+        source = declared_source(asset=asset)
+        columns = declared_table(asset=asset).columns
+        assert list(columns) == list(first), asset
+        for name, column in columns.items():
+            assert column.model_dump(exclude={"bounds"}) == first[name].model_dump(
+                exclude={"bounds"}
+            ), (asset, name)
+        assert source.params.get(PERIOD_UNIT) == (
+            declared_source(asset=tables[0]).params.get(PERIOD_UNIT)
+        )
+        title = layout_of(source=source).title
+        assert title is not None
+        assert title.startswith(f"{_sheet_read(asset=asset)}: "), asset
+        titles.add(title)
+    assert len(titles) == len(tables)
+
+
+def test_each_survival_table_reads_its_cohorts_alike() -> None:
+    # A cohort a column, each in the unit its units cell gives, (%), though
+    # each share is written as a fraction, read as the value is
+    first = declared_table(asset=SURVIVAL[0]).columns
+    for asset in SURVIVAL:
+        columns = declared_table(asset=asset).columns
+        assert declared_source(asset=asset).params[PERIOD_UNIT] == "%", asset
+        assert columns[PERIOD] == first[PERIOD], asset
+        assert columns[VALUE] == first[VALUE], asset
+
+
+def test_a_cohort_headed_with_a_mark_over_its_unit_is_the_cohort(
+    tmp_path: Path,
+) -> None:
+    # 2021 [p] over (%) reads 2021 (%) [p], its unit before its notes, so it
+    # builds as the cohort 2021 in the unit its source says, its mark left out
+    # as its table keeps none, to the same content
+    raw = fixtures(asset=BY_COHORT)[KEY]
+    changed = tmp_path / raw.name
+    shutil.copytree(raw, changed)
+    sheet = changed / f"xl/worksheets/sheet{len(LAYOUTS[BY_COHORT].first) + 1}.xml"
+    strings = changed / "xl/sharedStrings.xml"
+    text = sheet.read_text(encoding="utf-8")
+    shared = strings.read_text(encoding="utf-8")
+    assert LAST_COHORT in text
+    marked = LAST_COHORT.replace("<c ", '<c t="s" ', 1).replace(
+        "2021", str(shared.count("<si>")), 1
+    )
+    sheet.write_text(text.replace(LAST_COHORT, marked, 1), encoding="utf-8")
+    strings.write_text(
+        shared.replace("</sst>", f"<si><t>{MARKED_COHORT}</t></si>\n</sst>", 1),
+        encoding="utf-8",
+    )
+
+    content = build(asset=BY_COHORT, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert content == read_golden(asset=BY_COHORT).content[KEY]

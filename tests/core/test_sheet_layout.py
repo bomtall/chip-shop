@@ -52,8 +52,9 @@ FETCH = {
 }
 NEEDS = "http_spreadsheet needs params.sheet and params.header"
 # The first row of a table headed in row 6, below a row of totals and a blank
-# row
+# row, and below its units too where they are in row 7
 BELOW_TOTALS = 9
+BELOW_UNITS_AND_TOTALS = 10
 # How a sheet named by its number is titled, and the source line right below
 # its rows
 TITLE = "Table 11: Synthetic visits by site"
@@ -118,6 +119,7 @@ def test_a_layout_is_the_sheet_and_the_header_its_source_names() -> None:
         sheet="Table 1",
         title=None,
         header=Cell(row=6, column=2),
+        units_row=False,
         first_row=7,
         footer=None,
     )
@@ -135,6 +137,7 @@ def test_a_layout_whose_rows_are_not_below_its_header_is_refused(first: int) -> 
             sheet="Table 1",
             title=None,
             header=Cell(row=6, column=2),
+            units_row=False,
             first_row=first,
             footer=None,
         )
@@ -176,6 +179,82 @@ def test_a_first_row_that_passes_no_row_over_or_is_no_number_is_refused(
         "params.first_row is the number of the row the table's rows start in, below"
         " its totals and the blank row that parts them from its rows: a whole"
         " number, from 8 for a header in row 6"
+    ) in str(raised.value)
+
+
+def test_a_layout_reads_its_header_over_a_row_of_units_where_its_source_says() -> None:
+    # Its rows right below the units, as the source names no first row
+    units = _source(params={"sheet": "Table 1", "header": "A4", "units_row": True})
+    # Its header on its own row, as before, when the source does not say
+    alone = _source(params={"sheet": "Table 1", "header": "A4"})
+
+    layout = layout_of(source=units)
+    assert (layout.units_row, layout.header_end(), layout.first_row) == (True, 5, 6)
+    layout = layout_of(source=alone)
+    assert (layout.units_row, layout.header_end(), layout.first_row) == (False, 4, 5)
+
+
+@pytest.mark.parametrize("units", ["true", 1, "(£)"])
+def test_whether_a_row_of_units_is_below_the_header_is_a_flag(
+    *, units: str | int
+) -> None:
+    source = _source(params={"sheet": "Table 1", "header": "A4", "units_row": units})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert (
+        "params.units_row is true or false: whether the row right below the header"
+        " gives the unit of each column"
+    ) in str(raised.value)
+
+
+def test_a_first_row_below_a_row_of_units_starts_below_its_totals() -> None:
+    # Below the header, its units, a row of totals and the blank row that
+    # parts them
+    params = {"sheet": "Table 1", "header": "B6", "units_row": True}
+    source = _source(params={**params, "first_row": BELOW_UNITS_AND_TOTALS})
+
+    assert layout_of(source=source).first_row == BELOW_UNITS_AND_TOTALS
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        pytest.param(8, id="right below the units"),
+        pytest.param(7, id="the units' own row"),
+    ],
+)
+def test_a_first_row_that_passes_no_row_below_the_units_over_is_refused(
+    *, first: int
+) -> None:
+    params = {"sheet": "Table 1", "header": "B6", "units_row": True}
+    source = _source(params={**params, "first_row": first})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert (
+        "params.first_row is the number of the row the table's rows start in, below"
+        " its totals and the blank row that parts them from its rows: a whole"
+        " number, from 9 for a header in row 6 and its units in row 7"
+    ) in str(raised.value)
+
+
+def test_a_layout_whose_rows_start_at_its_units_is_refused() -> None:
+    # As a record, so none built directly reads its units as a row
+    with pytest.raises(ValidationError) as raised:
+        SheetLayout(
+            sheet="Table 1",
+            title=None,
+            header=Cell(row=6, column=2),
+            units_row=True,
+            first_row=7,
+            footer=None,
+        )
+
+    assert (
+        "the first row, 7, is not below the header in row 6 and its units in row 7"
     ) in str(raised.value)
 
 

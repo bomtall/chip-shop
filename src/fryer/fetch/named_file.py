@@ -22,6 +22,7 @@ from fryer.core.sheet_layout import (
     ROWS_ELSEWHERE_BY,
     SHEET,
     TITLE,
+    UNITS_ROW,
 )
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import MEDIA_TYPE
@@ -63,22 +64,23 @@ class Wanted(FrozenModel):
 class WantedTable(Wanted):
     # As Wanted, and how the build reads the file's table, which the fetch does
     # not: where it is, which a source of a workbook's table may not leave out;
-    # whether its periods are columns, false when left out, as the build reads
-    # it; and the unit its periods' header cells give, how its sheet's title
-    # reads, how the line below its rows starts, which column's cells are
-    # periods, how many rows name no key and carry nothing, how many name no
-    # key and are subtotals, how each column after its periods starts, which
-    # rows another declaration reads, by the labels a column gives, how a
-    # period of a second kind is headed, and which rows lead a group of the
-    # rows below them, by the labels a column gives, and which column names
-    # each group, where the source says; and whether a comma parts its
-    # figures' thousands and a revision's mark may follow a figure, false when
-    # left out. Said once, for every pattern that finds its workbook by its
-    # name
+    # whether the row below its header gives its columns' units and whether its
+    # periods are columns, each false when left out, as the build reads it; and
+    # the unit its periods' header cells give, how its sheet's title reads, how
+    # the line below its rows starts, which column's cells are periods, how
+    # many rows name no key and carry nothing, how many name no key and are
+    # subtotals, how each column after its periods starts, which rows another
+    # declaration reads, by the labels a column gives, how a period of a second
+    # kind is headed, and which rows lead a group of the rows below them, by
+    # the labels a column gives, and which column names each group, where the
+    # source says; and whether a comma parts its figures' thousands and a
+    # revision's mark may follow a figure, false when left out. Said once, for
+    # every pattern that finds its workbook by its name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
-        " sheet and first header cell of its table, whether its periods are"
-        " columns, true or false, and the unit its periods' header cells give,"
+        " sheet and first header cell of its table, whether the row below its"
+        " header gives its columns' units and whether its periods are columns,"
+        " each true or false, and the unit its periods' header cells give,"
         " how its sheet's title reads, how the line below its rows starts, its"
         " column of periods written as people write them, how many of its rows"
         " have an empty cell in their key and carry nothing, how many have one"
@@ -92,6 +94,7 @@ class WantedTable(Wanted):
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
+    units_row: bool = Field(alias=UNITS_ROW, default=False, strict=True)
     period_columns: bool = Field(alias=PERIOD_COLUMNS, default=False, strict=True)
     period_unit: str | None = Field(
         default=None, alias=PERIOD_UNIT, min_length=1, strict=True
