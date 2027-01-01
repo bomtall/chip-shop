@@ -37,12 +37,12 @@ with app.setup:
         brushable,
     )
     from fryer.ui.conditions import filtered
-    from fryer.ui.relation import SESSION, columns_of, connected, relation_of
+    from fryer.ui.relation import SESSION, columns_of, connected, counted, relation_of
     from fryer.ui.root import console_root
     from fryer.ui.rows import (
         order_of,
         page_picker,
-        pages_of,
+        pages_in,
         rows_page,
         rows_table,
         sort_picker,
@@ -90,7 +90,8 @@ def _(bands, prices, relation):
         ),
     )
     page = page_picker(
-        params=mo.query_params(), pages=pages_of(relation=narrowed, size=SIZE)
+        params=mo.query_params(),
+        pages=pages_in(rows=counted(relation=narrowed), size=SIZE),
     )
     return narrowed, page
 
@@ -103,8 +104,8 @@ def _(narrowed, page, prices, relation, sort):
         number=int(page.value),
         size=SIZE,
     )
-    counted = mo.md(f"{shown.rows} sales")
-    mo.vstack([prices, sort, page, counted, mo.Html(rows_table(page=shown))])
+    total = mo.md(f"{shown.rows} sales")
+    mo.vstack([prices, sort, page, total, mo.Html(rows_table(page=shown))])
     return
 """
 
