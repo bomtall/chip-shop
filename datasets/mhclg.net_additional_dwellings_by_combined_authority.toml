@@ -79,8 +79,9 @@ dtype = "str"
 source_name = "Authority data"
 
 # April to March, as each column is headed, 2001-02, its notes left out, as
-# 2024-25 [r], revised, or 2025-26 [p], provisional. Text, as no dtype reads a
-# financial year
+# 2024-25 [r], revised, or 2025-26 [p], provisional, their marks kept in
+# marked_revised and marked_provisional. Text, as no dtype reads a financial
+# year
 [table.columns.period]
 dtype = "str"
 
@@ -96,3 +97,13 @@ dtype = "f64"
 digits = 15
 nulls = ["[x]"]
 bounds = { maximum = [5_000, 100_000] }
+
+# Whether the year's header cell marks its figures revised, [r], or
+# provisional, [p], among its notes, as 2024-25 [r] and 2025-26 [p] do, as
+# the workbook's notes say, each true for every figure of that year and false
+# for every other
+[table.columns.marked_revised]
+dtype = "bool"
+
+[table.columns.marked_provisional]
+dtype = "bool"

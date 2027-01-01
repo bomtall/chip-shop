@@ -2,6 +2,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
+from fryer.core.period_marks import MARK_COLUMNS, declared_marks
 from fryer.core.publications import KEY_REVISED_ON
 from fryer.core.revision_dating import (
     REVISIONS_DATED_BY,
@@ -367,6 +368,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         _paired_param_problems(source=source, periods=periods)
         or _period_cell_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
+        or _period_mark_problems(source=source, table=table)
         or _month_problems(source=source, table=table)
         or _elsewhere_problems(source=source, table=table)
         or _group_problems(source=source, table=table)
@@ -439,12 +441,7 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
             f" params.{PERIOD_COLUMNS}"
         )
         return [msg]
-    flag = table.columns.get(MARKED_REVISED)
-    if (
-        flag is None
-        or flag.dtype != DType.BOOL
-        or table.read_names()[MARKED_REVISED] != (MARKED_REVISED,)
-    ):
+    if not _is_flag(table=table, column=MARKED_REVISED):
         msg = (
             f"table: params.{REVISION_MARKS} adds {MARKED_REVISED} beside"
             f" {VALUE}, true where a period's cell marks its figure revised, so the"
@@ -452,6 +449,56 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
         )
         return [msg]
     return []
+
+
+def _period_mark_problems(*, source: Source, table: Table) -> list[str]:
+    # A period's mark is kept where the table declares its column, which the
+    # reader of its periods adds under the column's own name, a flag a row,
+    # so no header cell is read into it. A table of period columns whose id
+    # column of periods is read as people write them gives two periods a
+    # figure, each of which may be marked, so keeps no mark until one needs it
+    reading = _periods_param(source=source)
+    declared = [mark.column for mark in declared_marks(table=table)]
+    if reading is None or not declared:
+        return []
+    if period_columns_of(source=source) and period_cells_of(source=source) is not None:
+        msg = (
+            f"table: params.{PERIOD_COLUMNS} and params.{PERIOD_CELLS} give each"
+            " figure two periods, its column's and its row's, either of which may"
+            f" be marked, so the table keeps no period's mark, as {declared[0]}"
+            " would, until one needs it"
+        )
+        return [msg]
+    unread = [column for column in declared if not _is_flag(table=table, column=column)]
+    if unread:
+        msg = (
+            f"table: params.{reading} adds {unread[0]}, true for each figure of"
+            " a period whose cell or header gives its mark where the table"
+            " declares it, so the table declares it a bool read by its own name"
+            " alone"
+        )
+        return [msg]
+    return []
+
+
+def _is_flag(*, table: Table, column: str) -> bool:
+    # Declared as the reader adds it: a bool, read by its own name alone
+    flag = table.columns.get(column)
+    return (
+        flag is not None
+        and flag.dtype == DType.BOOL
+        and table.read_names()[column] == (column,)
+    )
+
+
+def _periods_param(*, source: Source) -> str | None:
+    # The param whose reader reads the table's periods, and adds the columns
+    # of their marks, if any
+    if period_columns_of(source=source):
+        return PERIOD_COLUMNS
+    if period_cells_of(source=source) is not None:
+        return PERIOD_CELLS
+    return None
 
 
 def _month_problems(*, source: Source, table: Table) -> list[str]:
@@ -487,11 +534,11 @@ def _month_problems(*, source: Source, table: Table) -> list[str]:
 
 def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     # The rows another declaration reads are told by a column the table
-    # declares and the sheet holds: a table of period columns gains its
-    # period and value, the flag of a revision's mark and the month and kind
-    # of a period of a second kind where it reads them, and a table of group
-    # rows the name of each row's group, once the sheet's own rows are read,
-    # so none of them tells one.
+    # declares and the sheet holds: a table of period columns gains its period
+    # and value, the columns of a period's marks and the month and kind of a
+    # period of a second kind where it reads them, and a table of group rows
+    # the name of each row's group, once the sheet's own rows are read, so none
+    # of them tells one.
     # The column maps the labels the table reads, so a row of a label a
     # release adds, which neither declaration names, fails the build rather
     # than being read unseen; and a label its map reads is this table's, so
@@ -598,8 +645,8 @@ def _adding_param(*, source: Source, column: str) -> str | None:
     # rows are read, if any
     if period_columns_of(source=source) and column in ADDED:
         return PERIOD_COLUMNS
-    if revision_marks_of(source=source) and column == MARKED_REVISED:
-        return REVISION_MARKS
+    if column in MARK_COLUMNS:
+        return _periods_param(source=source)
     if month_periods_of(source=source) is not None and column in MONTH_ADDED:
         return MONTH_PERIODS
     if group_rows_of(source=source) is not None and column == GROUP_NAME:

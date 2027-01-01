@@ -109,9 +109,9 @@ def read_homes(
 
 
 def long_rows(
-    *, table: Table, raw: pl.LazyFrame, unit: str | None, marks: bool
+    *, table: Table, raw: pl.LazyFrame, unit: str | None
 ) -> list[dict[str, str | None]]:
     # Read as a row for each id and period, each a record, in the unit given,
-    # with the revision's mark of its period's header where marks is true
-    read = period_rows(table=table, raw=raw, unit=unit, marks=marks)
+    # with the marks of its period's header the table declares columns of
+    read = period_rows(table=table, raw=raw, unit=unit)
     return read.collect().to_dicts()

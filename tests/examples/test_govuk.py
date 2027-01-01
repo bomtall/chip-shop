@@ -12,6 +12,7 @@ from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.period_marks import declared_marks
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     FIGURE_COMMAS,
@@ -34,7 +35,6 @@ from fryer.core.sheet_layout import (
     layout_of,
     month_periods_of,
     period_columns_of,
-    revision_marks_of,
     rows_elsewhere_of,
 )
 from fryer.core.vocabulary import ColumnKind
@@ -1443,17 +1443,16 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
 ) -> None:
     # Its id columns, then the period, the month of a period of a second kind
     # and whether it is of that kind where it reads them, and the value the
-    # reader adds, and the flag of a revision's mark it adds beside the value
-    # where it reads one, so every wide table reads alike
+    # reader adds, and the columns of its periods' marks it adds beside the
+    # value where the table declares them, so every wide table reads alike
     source = declared_source(asset=asset)
     table = declared_table(asset=asset)
     months = month_periods_of(source=source) is not None
-    marks = revision_marks_of(source=source)
     added = [
         PERIOD,
         *([PERIOD_MONTH, MONTH_NAMED] if months else []),
         VALUE,
-        *([MARKED_REVISED] if marks else []),
+        *(mark.column for mark in declared_marks(table=table)),
     ]
 
     assert table.primary_key[-1] == PERIOD

@@ -4,23 +4,23 @@ import polars as pl
 
 from fryer.clean.cast import BOOLEANS
 from fryer.clean.error import CleanError
-from fryer.core.sheet_layout import MARKED_REVISED, PERIOD, PERIOD_ADDED, VALUE
+from fryer.core.period_marks import MARK_COLUMNS, declared_marks
+from fryer.core.sheet_layout import PERIOD, PERIOD_ADDED, VALUE
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
     from fryer.core.declaration import Table
+    from fryer.core.period_marks import PeriodMark
 
 # A period's header cell may give notes after the period, each in square
 # brackets, as 2015 [r] [note 5], which come and go between releases as a
 # figure is revised or a note renumbered, so the period is read without them;
-# as is a cell of a column of periods that gives them, as Aug 2026 [r]
+# as is a cell of a column of periods that gives them, as Aug 2026 [r]. Where
+# the table declares the column of a mark among them, as [r] or [p], it is
+# kept there, for every figure of the period
 NOTE_OPENS = "["
 NOTE_CLOSES = "]"
-# A revision's mark, a note of a period's header cell, as July - September
-# 2020 (Q2) [r], or after a figure, as 51,995 [r]; where the source says its
-# figures may carry it, one in a header marks every figure of its period
-REVISED = "[r]"
 # How the reader writes a flag, as clean_table casts one
 WRITTEN = {flag: text for text, flag in BOOLEANS.items()}
 # A period's header cell may give, between the period and any notes, one
@@ -41,9 +41,7 @@ HEADER_HOLDER = "the table's header"
 _ROW = " row"
 
 
-def period_rows(
-    *, table: Table, raw: pl.LazyFrame, unit: str | None, marks: bool
-) -> pl.LazyFrame:
+def period_rows(*, table: Table, raw: pl.LazyFrame, unit: str | None) -> pl.LazyFrame:
     """Read a table of a column per period as a row for each id and period.
 
     The id columns are those the table declares, but its period and value,
@@ -61,14 +59,15 @@ def period_rows(
     no rows does. An id column missing, or renamed, fails in clean_table, as
     any declared column missing does; its header cell is read as a period
     until then. The rows come in the order a person reads the sheet: row by
-    row, and within a row its periods left to right. Where marks is true, as
-    the source says its figures may carry the revision's mark, a row holds
-    marked_revised too, after the value, true where its period's header cell
-    gives the mark among its notes, as July - September 2020 (Q2) [r] does,
-    so every figure of that period is marked, and false elsewhere, as text
-    for clean_table to cast; figure_cells makes it true too where the value's
-    own cell gives the mark. Every other note is left out, as where marks is
-    false.
+    row, and within a row its periods left to right. Where the table declares
+    the column of a period's mark, marked_revised for [r] or
+    marked_provisional for [p], a row holds it too, after the value, true
+    where its period's header cell gives the mark among its notes, as July -
+    September 2020 (Q2) [r] or 2024 [r] [p] does, so every figure of that
+    period is marked, and false elsewhere, as text for clean_table to cast;
+    figure_cells makes marked_revised true too where the value's own cell
+    gives the mark. Every other note is left out, as in a table that declares
+    neither.
     """
     ids = id_headers(table=table)
     heading = raw.collect_schema().names()
@@ -76,9 +75,13 @@ def period_rows(
     _refuse_no_value(raw=raw, headers=list(periods))
     places = {header: place for place, header in enumerate(periods)}
     # Each read from the period's header cell, before it is named its period
-    read = [pl.col(PERIOD).replace_strict(periods)]
-    if marks:
-        read.append(_headed_revised(headers=periods))
+    read = [
+        pl.col(PERIOD).replace_strict(periods),
+        *(
+            marked_column(column=PERIOD, texts=periods, mark=mark)
+            for mark in declared_marks(table=table)
+        ),
+    ]
     # Sorted, as polars leaves the order of an unpivot's rows unspecified:
     # its in-memory engine gives a period at a time, and its streaming
     # engine, the default, a morsel of rows at a time, so the order turns on
@@ -103,13 +106,14 @@ def id_headers(*, table: Table) -> frozenset[str]:
     """Each header cell an id column may be read from, by any of its names.
 
     Every column the table declares but the period and value the reader adds,
-    and the month and kind of a period of a second kind it adds beside them,
-    so a table of period columns reads every other header cell as a period.
+    the month and kind of a period of a second kind it adds beside them, and
+    the columns of a period's marks, so a table of period columns reads every
+    other header cell as a period.
     """
     return frozenset(
         each
         for name, names in table.read_names().items()
-        if name not in PERIOD_ADDED
+        if name not in PERIOD_ADDED and name not in MARK_COLUMNS
         for each in names
     )
 
@@ -165,15 +169,29 @@ def period_of(*, text: str, holder: str) -> str:
     return period
 
 
-def _headed_revised(*, headers: Iterable[str]) -> pl.Expr:
-    # Whether each period's header cell gives the revision's mark: as
-    # period_of has read each square bracket in it as opening a note of its
-    # own, closed before the next, the mark is in the cell only as a note
-    flags = {header: WRITTEN[REVISED in header] for header in headers}
+def marked(*, text: str, mark: PeriodMark) -> str:
+    """Whether a period's text gives the mark among its notes, as a flag.
+
+    As a period's header cell or a cell of a column of periods gives it, once
+    period_of has read it: each square bracket in it opens a note of its own,
+    closed before the next, so the mark is in it only as a note, the mark
+    alone, among other notes, or with no space before it. Written as the
+    reader writes a flag, for clean_table to cast.
+    """
+    return WRITTEN[mark.note in text]
+
+
+def marked_column(*, column: str, texts: Iterable[str], mark: PeriodMark) -> pl.Expr:
+    """Read the column a mark is kept in from a column of periods' texts.
+
+    Whether each text of the column gives the mark, by marked, as a flag for
+    every row that holds it: a period's header cell, in a table of period
+    columns read long, or a cell of a column of periods, as the sheet gives
+    it. texts are the column's texts, each already read by period_of.
+    """
+    flags = {text: marked(text=text, mark=mark) for text in texts}
     return (
-        pl.col(PERIOD)
-        .replace_strict(flags, return_dtype=pl.String)
-        .alias(MARKED_REVISED)
+        pl.col(column).replace_strict(flags, return_dtype=pl.String).alias(mark.column)
     )
 
 

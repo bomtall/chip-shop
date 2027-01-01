@@ -33,6 +33,8 @@ from tests.core.declarations import (
     COMMAS_SPREADSHEET,
     DAY_COLUMN,
     ELSEWHERE_SPREADSHEET,
+    FLAGGED_PERIOD_SPREADSHEET,
+    FLAGGED_SPREADSHEET,
     GROUPED_MAP,
     GROUPED_SPREADSHEET,
     HOMES_UNIT,
@@ -41,6 +43,7 @@ from tests.core.declarations import (
     MARKED_SPREADSHEET,
     MONTHS_SPREADSHEET,
     PERIOD_SPREADSHEET,
+    PROVISIONAL_FLAG,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
@@ -172,6 +175,17 @@ MARKED = [False, True, False, False, False, False, False, False]
 # is: each of that year's too, its marker's among them
 HEADED_YEARS = (*TEXT_YEARS[:2], Column(header="2017 [r]", cells=TEXT_YEARS[2].cells))
 HEADED_MARKED = [False, True, True, False, False, True, False, True]
+# The homes' years headed with a period's marks, revised, provisional or both,
+# beside a note that is neither, and which rows each marks: every figure of
+# its year, a marker's too
+MARKED_YEARS = tuple(
+    Column(header=header, cells=year.cells)
+    for header, year in zip(
+        ("2015 [r] [Note 5]", "2016 [note 1]", "2017 [p] [r]"), YEARS, strict=True
+    )
+)
+HEADED_REVISED = [True, False, True, True, False, True, False, True]
+HEADED_PROVISIONAL = [False, False, True, False, False, True, False, True]
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
@@ -1053,14 +1067,121 @@ def test_a_wide_tables_period_headed_revised_is_built_with_each_figure_flagged(
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_period_headed_revised_is_built_as_before_where_its_source_says_no_marks(
+def test_a_period_headed_revised_is_built_as_before_where_its_table_keeps_no_mark(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # Its mark a note left out, as every other is, and no flag added
+    # Its mark a note left out, as every other is, and no flag added, where the
+    # table declares the column of neither mark
     years = (*YEARS[:2], Column(header="2017 [r]", cells=YEARS[2].cells))
     data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
 
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+def _flagged(
+    *, frame: pl.DataFrame, revised: Sequence[bool], provisional: Sequence[bool]
+) -> pl.DataFrame:
+    # Beside the columns of a period's marks, as a table that declares both
+    return frame.with_columns(
+        pl.Series("marked_revised", revised, dtype=pl.Boolean),
+        pl.Series("marked_provisional", provisional, dtype=pl.Boolean),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_periods_headed_with_marks_are_built_with_each_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each figure of a year whose header gives the mark, in the column of each
+    # mark the table declares, whatever note stands beside it, and every other
+    # figure false, though its source says nothing of its figures' marks
+    data = homes(form=form, columns=(CODES, NAMES, *MARKED_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(FLAGGED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(frame=HOMES, revised=HEADED_REVISED, provisional=HEADED_PROVISIONAL),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_release_that_marks_no_period_builds_each_marks_column_false(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # On every build, whether or not a release writes a mark, in a table of
+    # period columns and in one of period cells
+    wide = _built(
+        tmp_path=tmp_path,
+        data=homes(form=form, columns=COLUMNS),
+        declared=Declaration.model_validate(tomllib.loads(FLAGGED_SPREADSHEET)),
+    )
+    cells = _periods(
+        header="Time period", cells=("Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026")
+    )
+    monthly = _built(
+        tmp_path=tmp_path,
+        data=workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)]),
+        declared=Declaration.model_validate(tomllib.loads(FLAGGED_PERIOD_SPREADSHEET)),
+    )
+
+    for built in (wide, monthly):
+        assert built["marked_revised"].to_list() == [False] * built.height
+        assert built["marked_provisional"].to_list() == [False] * built.height
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_figures_own_revision_mark_still_marks_it_beside_its_periods_marks(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As 16.2k reads it, where its source says its figures may carry it, the
+    # provisional mark of its period's header in a column of its own
+    years = (
+        TEXT_YEARS[0],
+        Column(header="2016 [p]", cells=TEXT_YEARS[1].cells),
+        TEXT_YEARS[2],
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+    declared = Declaration.model_validate(
+        tomllib.loads(MARKED_SPREADSHEET + PROVISIONAL_FLAG)
+    )
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(
+            frame=HOMES,
+            revised=MARKED,
+            provisional=[False, True, False, False, True, False, True, False],
+        ),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_months_marks_are_built_in_the_columns_the_table_declares(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each row's month as before, and its marks beside it, whatever note
+    # stands beside them, so every figure of the month is marked
+    cells = _periods(
+        header="Time period",
+        cells=("July 2026", "Aug 2026 [r]", "Sep 2026 [note 5]", "Oct 2026 [p]"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(FLAGGED_PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
+    assert_frame_equal(
+        built,
+        _flagged(
+            frame=_monthly_prices(months=months, days=[None] * 4),
+            revised=[False, True, False, False],
+            provisional=[False, False, False, True],
+        ),
+    )
 
 
 @pytest.mark.parametrize(

@@ -25,7 +25,8 @@ header = "A8"
 # Some years' cells give notes after the year, each in square brackets, [r]
 # where the year's figures are revised since the last release, or a note's
 # number, as 1990 [Note 3] and 1994 [r] [Note 4]; each year is read less its
-# notes, so a release that marks a year revised builds as the one before it
+# notes, so a release that marks a year revised builds the same year, its mark
+# kept in marked_revised
 period_cells = "year"
 
 # One key, all, as the sheet holds the whole series and each year's release
@@ -50,6 +51,13 @@ primary_key = ["year"]
 dtype = "i64"
 source_name = "Year"
 bounds = { minimum = [1950, 1950], maximum = [2025, 2100] }
+
+# Whether the year's cell marks its figures revised since the last release,
+# [r], among its notes, as 1994 [r] [Note 4] does, as the sheet's shorthand
+# says, true for every figure of that year and false for every other; the
+# sheet gives no other mark
+[table.columns.marked_revised]
+dtype = "bool"
 
 # In thousands, written as whole numbers to 1989 and to three decimal places
 # from 1990, when the figures start to come from the Civil Aviation
