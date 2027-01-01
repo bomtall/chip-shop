@@ -40,11 +40,13 @@ class Page(StrEnum):
     GRAPH = "graph.py"
     VALIDATION = "validation.py"
     PLAN = "plan.py"
+    ASSET = "asset.py"
     RUNS = "runs.py"
     SOURCES = "sources.py"
     PROMOTION = "promotion.py"
     VERSION = "version.py"
     LOOKUP = "lookup.py"
+    EXPLORE = "explore.py"
     # The subject dashboards, in a folder of their own within the console's
     HOUSE_PRICES = "dashboards/house_prices.py"
     CRIME = "dashboards/crime.py"
