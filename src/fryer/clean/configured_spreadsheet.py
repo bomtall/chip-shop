@@ -34,23 +34,24 @@ if TYPE_CHECKING:
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
-    # source names read as text by its header, each row with the group the row
-    # at or above it leads where its source says which rows lead one, less the
-    # rows another declaration reads where its source names them by their
-    # label, less the subtotals that name no key where its source counts them,
-    # each cell of a column of periods as the period it names where its source
-    # says, the day of a date on another day than its period's first kept
-    # beside it, as a row for each id and period where its source says its
-    # periods are columns, less the columns after them where its source says
-    # how they start, each period's header in the unit its source says, if it
-    # says, each mark of a period's cell or header, revised or provisional,
-    # kept where the table declares its column, whether a period's header
-    # says it covers part of its year only, and its last quarter, kept where
-    # the table declares their columns, each period of a second kind
-    # read as its year beside its month where its source says how one is
-    # headed, each figure written as text read less the commas between its
-    # thousands and the revision's mark after it where its source says it may
-    # have them, the mark kept, less the rows that name no key and carry
+    # source names read as text by its header, each column named by its unit
+    # too where its source says a row of them is below the header, each row
+    # with the group the row at or above it leads where its source says which
+    # rows lead one, less the rows another declaration reads where its source
+    # names them by their label, less the subtotals that name no key where its
+    # source counts them, each cell of a column of periods as the period it
+    # names where its source says, the day of a date on another day than its
+    # period's first kept beside it, as a row for each id and period where its
+    # source says its periods are columns, less the columns after them where
+    # its source says how they start, each period's header in the unit its
+    # source says, if it says, each mark of a period's cell or header, revised
+    # or provisional, kept where the table declares its column, whether a
+    # period's header says it covers part of its year only, and its last
+    # quarter, kept where the table declares their columns, each period of a
+    # second kind read as its year beside its month where its source says how
+    # one is headed, each figure written as text read less the commas between
+    # its thousands and the revision's mark after it where its source says it
+    # may have them, the mark kept, less the rows that name no key and carry
     # nothing where its source counts them, then cleaned as its columns
     # declare. One module, as for a file of rows, so the code hash follows the
     # reader as well as the cleaning

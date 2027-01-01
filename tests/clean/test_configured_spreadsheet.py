@@ -35,6 +35,7 @@ from tests.core.declarations import (
     ELSEWHERE_SPREADSHEET,
     FLAGGED_PERIOD_SPREADSHEET,
     FLAGGED_SPREADSHEET,
+    FLAGGED_UNITS_ROW_SPREADSHEET,
     GROUPED_MAP,
     GROUPED_SPREADSHEET,
     HOMES_UNIT,
@@ -49,6 +50,7 @@ from tests.core.declarations import (
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
+    UNITS_ROW_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -64,6 +66,7 @@ DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
 PART_YEARS = Declaration.model_validate(tomllib.loads(PART_YEARS_SPREADSHEET))
+UNITS_ROW = Declaration.model_validate(tomllib.loads(UNITS_ROW_SPREADSHEET))
 # The homes' years, each headed with their unit, with no space before it, or
 # none, as a release may head them
 UNIT_YEARS = tuple(
@@ -491,6 +494,47 @@ def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
 
     assert (
         f"the table's header has a period {other} in thousand {HOMES_UNIT}, where the"
+        f" source says its figures are in {HOMES_UNIT}"
+    ) in str(raised.value)
+
+
+def _over_units(*, years: Sequence[Column], last: str) -> tuple[Column, ...]:
+    # The homes, their years headed so, with a row of units below their
+    # header, as the ONS writes one: each id column's, and each year's, in
+    # round brackets, the last year's in the unit given
+    year_units = (*(f"({HOMES_UNIT})" for _ in years[:-1]), f"({last})")
+    units = ("(code)", "(name)", *year_units, "(text)")
+    return tuple(
+        Column(header=column.header, cells=(unit, *column.cells))
+        for column, unit in zip((CODES, NAMES, *years, NOTES), units, strict=True)
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_table_of_periods_over_a_row_of_units_is_built_in_its_unit(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each id column by its header and its unit, and each year's unit read
+    # after it, as if its header cell gave it, so checked as the source says
+    data = homes(form=form, columns=_over_units(years=YEARS, last=HOMES_UNIT))
+
+    built = _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
+
+    assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_over_another_unit_than_its_source_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    other = f"thousand {HOMES_UNIT}"
+    data = homes(form=form, columns=_over_units(years=YEARS, last=other))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
+
+    assert (
+        f"the table's header has a period 2017 ({other}) in {other}, where the"
         f" source says its figures are in {HOMES_UNIT}"
     ) in str(raised.value)
 
@@ -1123,6 +1167,23 @@ def test_a_wide_tables_periods_headed_with_marks_are_built_with_each_flagged(
     # figure false, though its source says nothing of its figures' marks
     data = homes(form=form, columns=(CODES, NAMES, *MARKED_YEARS, NOTES))
     declared = Declaration.model_validate(tomllib.loads(FLAGGED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(frame=HOMES, revised=HEADED_REVISED, provisional=HEADED_PROVISIONAL),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_periods_headed_with_marks_over_a_row_of_units_are_built_with_each_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each year's unit read before its header cell's notes, as 2017 [p] [r]
+    # over (dwellings) reads 2017 (dwellings) [p] [r], so its unit is checked
+    # as its source says and its marks kept as the table declares, as where
+    # its header cell gives both
+    data = homes(form=form, columns=_over_units(years=MARKED_YEARS, last=HOMES_UNIT))
+    declared = Declaration.model_validate(tomllib.loads(FLAGGED_UNITS_ROW_SPREADSHEET))
 
     assert_frame_equal(
         _built(tmp_path=tmp_path, data=data, declared=declared),

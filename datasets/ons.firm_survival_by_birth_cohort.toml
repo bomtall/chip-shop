@@ -1,0 +1,67 @@
+name = "ons.firm_survival_by_birth_cohort"
+description = "The share of the UK's firms born in 2001, 2011, 2016 and 2021 still active each year after, by Kaplan-Meier's estimate, from the ONS's firm-level business dynamism from the Longitudinal Business Database, its table 4, official statistics in development; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. The use of the ONS statistical data in this work does not imply the endorsement of the ONS in relation to the interpretation or analysis of the statistical data."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to each edition's file, newest first. Each
+# year's release is an edition of its own, named for the years it covers, as
+# 2001to2025, holding one file named for them too, as
+# annualbusinessdynamism20012025.xlsx, where the release before held
+# annualbusinessdynamism20012024.xlsx, so the file is found by how its name
+# starts and ends, in the newest edition
+url = "https://www.ons.gov.uk/businessindustryandtrade/changestobusiness/businessbirthsdeathsandsurvivalrates/datasets/firmlevelbusinessdynamismestimatesfromthelongitudinalbusinessdatabasesummarystatisticsuk"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/businessindustryandtrade/changestobusiness/businessbirthsdeathsandsurvivalrates/datasets/firmlevelbusinessdynamismestimatesfromthelongitudinalbusinessdatabasesummarystatisticsuk"
+
+[source.params]
+media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+filename_prefix = "annualbusinessdynamism"
+filename_suffix = ".xlsx"
+# Its table 4, headed in row 5 below its title, its line on the notes, a link
+# back to the contents and, above the cohorts, a line naming them Birth cohort,
+# a row a duration and a column a cohort, each named by its year, with a row of
+# units right below the header, each read as part of its column's name, as one
+# line, so each cohort's is read after it, as 2021 (%), and left out of the
+# year as a unit in its header cell is
+sheet = "Table 4"
+header = "A5"
+units_row = true
+period_columns = true
+# The unit each cohort's units cell gives, left out of its year, so a release
+# that gives a cohort in another fails the build rather than be read as a share
+period_unit = "%"
+
+# One key, all, as the file holds the whole series, from 2001, and each release
+# replaces it with one a year longer, as a new edition, its latest year's
+# figures preliminary until the next, as its notes 5 and 11 say: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["duration", "period"]
+
+# The years since the firms' birth, 0 the year they were born, as the
+# workbook's note 12 says
+[table.columns.duration]
+dtype = "i64"
+source_name = "Duration (years)"
+
+# The birth cohort, the year the firms were born in
+[table.columns.period]
+dtype = "i64"
+
+# The share of the cohort's firms still active so many years after their birth,
+# by Kaplan-Meier's estimate, as the workbook's note 10 says, headed (%) though
+# written as a fraction, 1 in the year of their birth, the double nearest the
+# share the ONS writes, hashed to 15 significant digits; a cohort not yet seen
+# so long is blank, so has no row, as its note 11 says. As a share it is at
+# most 1, so a file in per cent is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { maximum = [0.5, 1] }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>25</v></c></row>
+<row r="2"><c r="A2" t="s"><v>26</v></c></row>
+<row r="3"><c r="A3" t="s"><v>16</v></c></row>
+<row r="4"><c r="A4" t="s"><v>27</v></c><c r="B4"><v>2022</v></c><c r="C4"><v>2023</v></c><c r="D4"><v>2024</v></c></row>
+<row r="5"><c r="A5" t="s"><v>28</v></c><c r="B5" t="s"><v>29</v></c><c r="C5" t="s"><v>29</v></c><c r="D5" t="s"><v>29</v></c></row>
+<row r="6"><c r="A6" t="s"><v>30</v></c><c r="B6"><v>149</v></c><c r="C6"><v>220</v></c><c r="D6"><v>158</v></c></row>
+<row r="7"><c r="A7" t="s"><v>31</v></c><c r="B7"><v>264</v></c><c r="C7"><v>346</v></c><c r="D7"><v>228</v></c></row>
+<row r="8"><c r="A8" t="s"><v>32</v></c><c r="B8"><v>421</v></c><c r="C8"><v>489</v></c><c r="D8"><v>380</v></c></row>
+<row r="9"><c r="A9" t="s"><v>33</v></c><c r="B9"><v>555</v></c><c r="C9"><v>787</v></c><c r="D9"><v>479</v></c></row>
+<row r="10"><c r="A10" t="s"><v>34</v></c><c r="B10"><v>681</v></c><c r="C10"><v>919</v></c><c r="D10"><v>681</v></c></row>
+<row r="11"><c r="A11" t="s"><v>35</v></c><c r="B11"><v>879</v></c><c r="C11"><v>1362</v></c><c r="D11"><v>889</v></c></row>
+<row r="12"><c r="A12" t="s"><v>36</v></c><c r="B12"><v>1081</v></c><c r="C12"><v>1401</v></c><c r="D12"><v>1045</v></c></row>
+<row r="13"><c r="A13" t="s"><v>37</v></c><c r="B13"><v>1184</v></c><c r="C13"><v>1746</v></c><c r="D13"><v>1145</v></c></row>
+<row r="14"><c r="A14" t="s"><v>38</v></c><c r="B14"><v>1418</v></c><c r="C14"><v>1887</v></c><c r="D14"><v>1111</v></c></row>
+<row r="15"><c r="A15" t="s"><v>39</v></c><c r="B15"><v>1346</v></c><c r="C15"><v>1996</v></c><c r="D15"><v>1204</v></c></row>
+<row r="16"><c r="A16" t="s"><v>40</v></c><c r="B16"><v>1319</v></c><c r="C16"><v>1879</v></c><c r="D16"><v>1121</v></c></row>
+<row r="17"><c r="A17" t="s"><v>41</v></c><c r="B17"><v>1053</v></c><c r="C17"><v>1652</v></c><c r="D17"><v>912</v></c></row>
+<row r="18"><c r="A18" t="s"><v>42</v></c><c r="B18"><v>936</v></c><c r="C18"><v>1292</v></c><c r="D18"><v>932</v></c></row>
+<row r="19"><c r="A19" t="s"><v>43</v></c><c r="B19"><v>756</v></c><c r="C19"><v>1032</v></c><c r="D19"><v>643</v></c></row>
+<row r="20"><c r="A20" t="s"><v>44</v></c><c r="B20"><v>616</v></c><c r="C20"><v>830</v></c><c r="D20"><v>556</v></c></row>
+<row r="21"><c r="A21" t="s"><v>45</v></c><c r="B21"><v>399</v></c><c r="C21"><v>580</v></c><c r="D21"><v>408</v></c></row>
+<row r="22"><c r="A22" t="s"><v>46</v></c><c r="B22"><v>281</v></c><c r="C22"><v>385</v></c><c r="D22"><v>261</v></c></row>
+<row r="23"><c r="A23" t="s"><v>47</v></c><c r="B23"><v>185</v></c><c r="C23"><v>252</v></c><c r="D23"><v>158</v></c></row>
+<row r="24"><c r="A24" t="s"><v>48</v></c><c r="B24"><v>113</v></c><c r="C24"><v>150</v></c><c r="D24"><v>100</v></c></row>
+<row r="25"><c r="A25" t="s"><v>49</v></c><c r="B25"><v>64</v></c><c r="C25"><v>86</v></c><c r="D25"><v>57</v></c></row>
+<row r="26"><c r="A26" t="s"><v>50</v></c><c r="B26"><v>35</v></c><c r="C26"><v>52</v></c><c r="D26"><v>30</v></c></row>
+<row r="27"><c r="A27" t="s"><v>51</v></c><c r="B27"><v>20</v></c><c r="C27"><v>25</v></c><c r="D27"><v>15</v></c></row>
+<row r="28"><c r="A28" t="s"><v>52</v></c><c r="B28"><v>11</v></c><c r="C28"><v>18</v></c><c r="D28"><v>10</v></c></row>
+<row r="29"><c r="A29" t="s"><v>53</v></c><c r="B29"><v>7</v></c><c r="C29"><v>7</v></c><c r="D29"><v>5</v></c></row>
+<row r="30"><c r="A30" t="s"><v>54</v></c><c r="B30"><v>3</v></c><c r="C30"><v>3</v></c><c r="D30"><v>3</v></c></row>
+<row r="31"><c r="A31" t="s"><v>55</v></c><c r="B31"><v>4</v></c><c r="C31"><v>6</v></c><c r="D31"><v>3</v></c></row>
+<row r="32"><c r="A32" t="s"><v>56</v></c><c r="B32"><v>3</v></c><c r="C32"><v>2</v></c><c r="D32"><v>2</v></c></row>
+<row r="33"><c r="A33" t="s"><v>57</v></c><c r="B33"><v>2</v></c><c r="C33"><v>2</v></c><c r="D33"><v>2</v></c></row>
+<row r="34"><c r="A34" t="s"><v>58</v></c><c r="B34"><v>1</v></c><c r="C34"><v>1</v></c><c r="D34"><v>3</v></c></row>
+<row r="35"><c r="A35" t="s"><v>59</v></c><c r="B35"><v>3</v></c><c r="C35"><v>4</v></c><c r="D35"><v>1</v></c></row>
+<row r="36"><c r="A36" t="s"><v>60</v></c><c r="B36"><v>2</v></c><c r="C36"><v>2</v></c><c r="D36"><v>1</v></c></row>
+<row r="37"><c r="A37" t="s"><v>61</v></c><c r="B37"><v>2</v></c><c r="C37"><v>3</v></c><c r="D37"><v>2</v></c></row>
+<row r="38"><c r="A38" t="s"><v>62</v></c><c r="B38"><v>2</v></c><c r="C38"><v>5</v></c><c r="D38"><v>2</v></c></row>
+<row r="39"><c r="A39" t="s"><v>63</v></c><c r="B39"><v>2</v></c><c r="C39"><v>4</v></c><c r="D39"><v>3</v></c></row>
+<row r="40"><c r="A40" t="s"><v>64</v></c><c r="B40"><v>3</v></c><c r="C40"><v>4</v></c><c r="D40"><v>2</v></c></row>
+<row r="41"><c r="A41" t="s"><v>65</v></c><c r="B41"><v>2</v></c><c r="C41"><v>4</v></c><c r="D41"><v>2</v></c></row>
+</sheetData>
+</worksheet>
