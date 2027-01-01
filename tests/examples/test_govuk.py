@@ -12,6 +12,12 @@ from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.part_years import (
+    LAST_QUARTER,
+    PART_YEAR,
+    PART_YEAR_COLUMNS,
+    keeps_part_years,
+)
 from fryer.core.period_marks import MARKED_PROVISIONAL, declared_marks
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
@@ -124,7 +130,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_one_hundred_and_nine_workbooks_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_fifteen_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -197,6 +203,7 @@ def test_the_one_hundred_and_nine_workbooks_a_govuk_page_attaches() -> None:
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
         "home_office.citizenship_applications",
         "home_office.citizenship_grants",
         "home_office.detention_leavers_by_length",
@@ -206,10 +213,15 @@ def test_the_one_hundred_and_nine_workbooks_a_govuk_page_attaches() -> None:
         "home_office.foreign_national_offender_returns_by_nationality",
         "home_office.illegal_entry_arrivals_by_method",
         "home_office.other_british_nationality_grants_by_year",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.sponsor_licence_applications",
         "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.ukraine_visa_schemes_by_year",
         "home_office.unaccompanied_children_asylum_grant_rate",
         "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.affordable_homes_by_tenure",
@@ -1093,7 +1105,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_seventy_seven_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_eighty_three_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -1145,6 +1157,7 @@ def test_the_seventy_seven_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
         "home_office.extension_grant_rates_by_category",
@@ -1152,9 +1165,14 @@ def test_the_seventy_seven_wide_tables_a_govuk_page_attaches() -> None:
         "home_office.foreign_national_offender_returns_by_nationality",
         "home_office.illegal_entry_arrivals_by_method",
         "home_office.other_british_nationality_grants_by_year",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.ukraine_visa_schemes_by_year",
         "home_office.unaccompanied_children_asylum_grant_rate",
         "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.affordable_homes_by_tenure",
@@ -1175,7 +1193,7 @@ def test_the_seventy_seven_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_thirty_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_forty_three_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_tonnage_inwards_by_quarter",
@@ -1199,15 +1217,21 @@ def test_the_thirty_seven_wide_tables_whose_periods_are_followed_by_others() -> 
         "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
         "home_office.extension_grant_rates_by_category",
         "home_office.extension_grants_by_category",
         "home_office.foreign_national_offender_returns_by_nationality",
         "home_office.illegal_entry_arrivals_by_method",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
         "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.ukraine_visa_schemes_by_year",
         "home_office.unaccompanied_children_asylum_grant_rate",
         "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.council_tax_support_claimants_by_local_authority",
@@ -1290,13 +1314,19 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
         "home_office.asylum_summary_rates",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
         "home_office.detention_leavers_by_length",
         "home_office.entry_clearance_visas_by_type",
         "home_office.extension_grant_rates_by_category",
         "home_office.extension_grants_by_category",
         "home_office.illegal_entry_arrivals_by_method",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
         "home_office.settlement_grants_by_nationality",
         "home_office.small_boat_arrivals_by_nationality",
+        "home_office.ukraine_visa_schemes_by_year",
         "home_office.unaccompanied_children_asylum_grant_rate",
         "home_office.unaccompanied_children_share_of_asylum_claimants",
     ]
@@ -1311,13 +1341,24 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
             assert tables[asset].columns[column] == tables[first].columns[column]
         # A row a label, its one id column, keyed by it, the kind and the year,
         # and by the group each row is read with first, where its rows come in
-        # groups, as Asy_01a's age bands do
+        # groups, as Asy_01a's age bands do; and whether a year is part of it
+        # only, and its last quarter, after the value, where its latest year
+        # is headed so
         grouped = (
             (GROUP_NAME,) if group_rows_of(source=sources[asset]) is not None else ()
         )
+        parts = PART_YEAR_COLUMNS if keeps_part_years(table=tables[asset]) else ()
         columns = list(tables[asset].columns)
         label = columns[len(grouped)]
-        assert columns == [*grouped, label, PERIOD, PERIOD_MONTH, MONTH_NAMED, VALUE]
+        assert columns == [
+            *grouped,
+            label,
+            PERIOD,
+            PERIOD_MONTH,
+            MONTH_NAMED,
+            VALUE,
+            *parts,
+        ]
         assert tables[asset].primary_key == (*grouped, label, MONTH_NAMED, PERIOD)
 
 
@@ -1378,6 +1419,10 @@ SUMMARY_NATIONALITIES = {
         "Other nationalities",
         "Total",
     },
+    "home_office.refugee_family_reunion_visas_by_nationality": {
+        "Other",
+        "Total grants",
+    },
     "home_office.settlement_grants_by_nationality": {"Other", "Total"},
     "home_office.small_boat_arrivals_by_nationality": {
         "All other nationalities",
@@ -1404,6 +1449,53 @@ def test_no_nationality_of_a_home_office_summary_fixture_is_real(
 
     assert rest <= named
     assert all(each.startswith(FAKE_NAME) for each in named - rest)
+
+
+# The safe and legal routes summary tables, whose latest calendar year is
+# headed as the part of it its figures cover, as their real sheets head it
+# until December's release gives it whole, and the year and its last quarter
+PART_YEARS = [
+    asset for asset in WIDE if keeps_part_years(table=declared_table(asset=asset))
+]
+PART_HEADER = "<text:p>2026 (Q1 - Q3 only)</text:p>"
+PART = 2026
+PART_LAST_QUARTER = 3
+
+
+def test_the_tables_that_keep_a_part_year() -> None:
+    assert PART_YEARS == [
+        "home_office.british_national_overseas_route_by_year",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
+        "home_office.ukraine_visa_schemes_by_year",
+    ]
+    first = declared_table(asset=PART_YEARS[0]).columns
+    for asset in PART_YEARS:
+        columns = declared_table(asset=asset).columns
+        for column in PART_YEAR_COLUMNS:
+            assert columns[column] == first[column], asset
+
+
+@pytest.mark.parametrize("asset", PART_YEARS)
+def test_each_part_year_fixture_flags_its_latest_calendar_year_alone(
+    asset: str,
+) -> None:
+    # Every figure of the year its header says it covers part of, a marker's
+    # too, with the last quarter it covers, and no other, a year ending in the
+    # latest quarter of the same year among them
+    built = every_key(asset=asset)
+    part = built.filter(pl.col(PART_YEAR))
+    whole = built.filter(~pl.col(PART_YEAR))
+    latest = built.filter(~pl.col(MONTH_NAMED) & (pl.col(PERIOD) == PART))
+
+    assert PART_HEADER in _sheet_of(asset=asset)
+    assert part.height > 0
+    assert part.equals(latest)
+    assert set(part[LAST_QUARTER]) == {PART_LAST_QUARTER}
+    assert whole[LAST_QUARTER].null_count() == whole.height
+    assert PART in whole.filter(pl.col(MONTH_NAMED))[PERIOD].to_list()
 
 
 # The visas granted, whose sheet writes each figure to 2021 as text, and the
@@ -1444,8 +1536,9 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
 ) -> None:
     # Its id columns, then the period, the month of a period of a second kind
     # and whether it is of that kind where it reads them, and the value the
-    # reader adds, and the columns of its periods' marks it adds beside the
-    # value where the table declares them, so every wide table reads alike
+    # reader adds, and the columns of its periods' marks and of a part year it
+    # adds beside the value where the table declares them, so every wide
+    # table reads alike
     source = declared_source(asset=asset)
     table = declared_table(asset=asset)
     months = month_periods_of(source=source) is not None
@@ -1454,6 +1547,7 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
         *([PERIOD_MONTH, MONTH_NAMED] if months else []),
         VALUE,
         *(mark.column for mark in declared_marks(table=table)),
+        *(PART_YEAR_COLUMNS if keeps_part_years(table=table) else ()),
     ]
 
     assert table.primary_key[-1] == PERIOD

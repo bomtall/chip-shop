@@ -43,6 +43,7 @@ from tests.core.declarations import (
     KEYLESS_SPREADSHEET,
     MARKED_SPREADSHEET,
     MONTHS_SPREADSHEET,
+    PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
     SPREADSHEET,
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
+PART_YEARS = Declaration.model_validate(tomllib.loads(PART_YEARS_SPREADSHEET))
 UNITS_ROW = Declaration.model_validate(tomllib.loads(UNITS_ROW_SPREADSHEET))
 # The homes' years, each headed with their unit, with no space before it, or
 # none, as a release may head them
@@ -451,6 +453,30 @@ def test_a_period_whose_header_gives_a_footnote_is_built_without_it(
     )
     data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
 
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_part_year_is_built_as_its_year_flagged_where_the_table_keeps_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The homes' latest year headed as part of it only, as the Home Office
+    # heads its latest calendar year until December's release gives it whole:
+    # each of its figures flagged a part year, with the last quarter it
+    # covers, cast as declared, and every other year whole, with none; and a
+    # table that does not keep part years builds as before
+    latest = 2017
+    part = Column(header=f"{latest} (Q1 - Q3 only)", cells=YEARS[2].cells)
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS[:2], part, NOTES))
+    in_part = pl.col("period") == latest
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=PART_YEARS),
+        HOMES.with_columns(
+            in_part.alias("part_year"),
+            pl.when(in_part).then(pl.lit(3, dtype=pl.Int64)).alias("last_quarter"),
+        ),
+    )
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
 
 
