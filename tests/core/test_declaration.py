@@ -2290,6 +2290,22 @@ GROUP_DECLARED = (
             id="the group itself",
         ),
         pytest.param(
+            'group_rows_by = "area_name"\n',
+            'group_rows_by = "group_name"\n',
+            "source.params: params.group_rows_by names group_name, which"
+            " params.group_rows adds once the sheet's own rows are read, so it"
+            " tells none of the group rows",
+            id="the group telling its rows",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "area_code"\nperiod_cells = "group_name"\n',
+            "source.params: params.period_cells names group_name, which"
+            " params.group_rows adds once the sheet's own rows are read, so none"
+            " of its cells would be read as a period",
+            id="the group as a column of periods",
+        ),
+        pytest.param(
             GROUPED_MAP,
             "",
             "source.params: params.group_rows_by names area_name, which has no map"

@@ -68,11 +68,15 @@ header_row = true
 primary_key = ["group_name", "measure", "month_named", "period"]
 
 # The group the row counts, as the sheet names it on the row that leads it:
-# every person claiming, main applicants and their dependants, as note 4
-# says; the main applicants alone; and the unaccompanied asylum-seeking
-# children, main applicants each, as note 19 says
+# the unaccompanied asylum-seeking children, main applicants each, as note 19
+# says, whose bands the share follows. The share is the one row of its label
+# on the sheet, so no other row of it clashes with it where a release moves
+# it, as a band moved clashes with its own group's; so its group is mapped,
+# and a share moved under another group fails the build rather than being
+# read as that group's
 [table.columns.group_name]
 dtype = "str"
+map = { "Unaccompanied asylum-seeking children (UASC)" = "Unaccompanied asylum-seeking children (UASC)" }
 
 # What the row gives, kept as the sheet writes it, so a row added fails the
 # build, as it is neither read nor passed over: the unaccompanied children's

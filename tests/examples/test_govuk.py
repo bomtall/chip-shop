@@ -1398,12 +1398,13 @@ def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
 ) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the other: alike but for the
-    # rows each passes over and the labels it reads, and its figures
+    # rows each passes over, the labels it reads and the groups it reads them
+    # in, where its rows come in groups, and its figures
     sources = [declared_source(asset=asset) for asset in (first, second)]
     tables = [declared_table(asset=asset) for asset in (first, second)]
     elsewhere = rows_elsewhere_of(source=sources[0])
     assert elsewhere is not None
-    labelled = [table.columns[elsewhere.column] for table in tables]
+    mapped = {elsewhere.column, GROUP_NAME}
 
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
@@ -1416,11 +1417,13 @@ def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
     )
     assert list(tables[0].columns) == list(tables[1].columns)
     for name, column in tables[0].columns.items():
-        if name not in {elsewhere.column, VALUE}:
-            assert column == tables[1].columns[name], name
-    assert labelled[0].model_dump(exclude={"map"}) == labelled[1].model_dump(
-        exclude={"map"}
-    )
+        other = tables[1].columns[name]
+        if name in mapped:
+            assert column.model_dump(exclude={"map"}) == other.model_dump(
+                exclude={"map"}
+            ), name
+        elif name != VALUE:
+            assert column == other, name
 
 
 @pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
