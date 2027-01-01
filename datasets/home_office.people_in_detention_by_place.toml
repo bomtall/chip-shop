@@ -1,0 +1,111 @@
+name = "home_office.people_in_detention_by_place"
+description = "People in immigration detention in the United Kingdom at the end of each December since 2010, and at the end of the latest quarter and of the same quarter a year before, by the place of detention, each immigration removal centre, short-term holding facility and pre-departure accommodation under its kind, HM Prisons and in all, from the Home Office's immigration system statistics, its immigration detention summary table Det_03a; one key holding the people at each day's end, each as last revised, the change between the latest two left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# immigration-detention-summary-sep-2026-tables.ods, so the file is found by
+# its name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Det_03a holds the table under its title and four lines,
+# two of links, its shorthand and its source, a row a kind of place or a place
+# of detention and a column the end of a day, each December's last, which each
+# February's release adds one to, and then the latest quarter's and the same
+# quarter's a year before, so a release that adds a line moves the header and
+# fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "immigration-detention-summary-"
+filename_suffix = ".ods"
+sheet = "Det_03a"
+header = "A6"
+period_columns = true
+# The last day is followed, with no blank column between, by the change between
+# the latest quarter's end and the same quarter's a year before and its
+# percentage, which each quarter renames; each is worked out again from the
+# days it is of, so is left out, and a column after them that starts otherwise
+# fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+# The places of detention are listed under each kind of place, the removal
+# centres, the short-term holding facilities and the pre-departure
+# accommodation, each kind led by a row of its own, its total, which names it,
+# so a place is read with its kind, the kind's name kept as the sheet writes
+# it, as Colnbrook and Yarl's Wood are each under two kinds, having been both,
+# as note 13 says of Yarl's Wood; HM Prisons and the total of every place lead
+# groups of their own row alone. Each group row is kept, each kind's total the
+# sum of its places and the total of every place the sum of the kinds', each
+# kept as a row no other declaration reads is. A group row dropped, renamed or
+# moved, or a row above the first, fails the build, and a kind of place a
+# release adds fails the place's map
+group_rows_by = "place"
+group_rows = "Immigration removal centre (IRC); Short-term holding facility (STHF); Pre-departure accommodation (PDA); HM Prisons; Total in detention"
+group_named_by = "place"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The people leaving detention by how long they were held
+# are home_office.detention_leavers_by_length, from Det_04b, and by place
+# home_office.detention_leavers_by_place, from Det_04c, the entries by place
+# home_office.detention_entries_by_place, from Det_02a, and the people in
+# detention by place home_office.people_in_detention_by_place, from Det_03a;
+# the workbook's tables of a row a year or a nationality are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each kind of place, place and
+# day
+header_row = true
+primary_key = ["group_name", "place", "period"]
+
+# The kind of place the row counts, as the sheet names it on the row that leads
+# it: an immigration removal centre, a short-term holding facility or
+# pre-departure accommodation, HM Prisons, or every place in all
+[table.columns.group_name]
+dtype = "str"
+
+# The place of detention, where the people were on the day, or a kind's total,
+# on the row that leads it, its header cell As at end of…, as the days are the
+# columns, each kept as the sheet writes it, so a place or a kind added fails
+# the build. HM Prisons are counted since July 2017, as the workbook's
+# definitions say, those of England and Wales alone since the end of 2022, as
+# note 8 says
+[table.columns.place]
+dtype = "str"
+source_name = "As at end of…"
+map = { "Immigration removal centre (IRC)" = "Immigration removal centre (IRC)", "Brook House" = "Brook House", "Campsfield House" = "Campsfield House", "Colnbrook" = "Colnbrook", "Derwentside" = "Derwentside", "Dover" = "Dover", "Dungavel" = "Dungavel", "Harmondsworth" = "Harmondsworth", "Haslar" = "Haslar", "Lindholme" = "Lindholme", "Morton Hall" = "Morton Hall", "Oakington" = "Oakington", "The Verne" = "The Verne", "Tinsley House" = "Tinsley House", "Yarl's Wood" = "Yarl's Wood", "Short-term holding facility (STHF)" = "Short-term holding facility (STHF)", "Larne House" = "Larne House", "Manchester" = "Manchester", "Pennine House" = "Pennine House", "Swinderby" = "Swinderby", "Pre-departure accommodation (PDA)" = "Pre-departure accommodation (PDA)", "Cedars" = "Cedars", "Gatwick" = "Gatwick", "HM Prisons" = "HM Prisons", "Total in detention" = "Total in detention" }
+
+# The day at whose end the people were in detention, as each column is headed,
+# 31 Dec 2010, written back to be checked, so a day headed otherwise fails the
+# build: each December's last, then the latest quarter's and the same quarter's
+# a year before, as 30 Sep 2025 and 30 Sep 2026, so two of a year, as 31 Dec
+# 2025 and 30 Sep 2025, each read as the day it is, as
+# home_office.asylum_support_by_accommodation reads its months, not as a year
+# with its month beside it, which params.month_periods, keying a period of a
+# second kind by its year, could not key apart. December's release, of which no
+# edition could be read, is expected to give each December's end alone, its
+# latest quarter the last of them; one that named the latest two Decembers
+# again after the run of them would head two columns alike, which fails the
+# build, as a variant shows
+[table.columns.period]
+dtype = "date"
+kind = "event_date"
+time_format = "%d %b %Y"
+
+# People in detention on the day, as note 9 says: z where a figure does not
+# apply, as at a place not open then, and : where it is not available, as HM
+# Prisons' before 2017, as the sheet's shorthand says. Those in detention in
+# all have been up to about 3,460, at the end of 2014, so a file in thousands
+# is caught
+[table.columns.value]
+dtype = "i64"
+nulls = [":", "z"]
+bounds = { maximum = [1_000, 100_000] }

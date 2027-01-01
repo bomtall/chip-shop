@@ -1,5 +1,5 @@
 name = "mhclg.net_additional_dwellings_by_combined_authority"
-description = "The net additional dwellings in each combined authority of England and each local authority district in one, each financial year since 2001-02, the change in its dwelling stock, new homes built, conversions, changes of use and other gains less demolitions, from the Ministry of Housing, Communities and Local Government's live tables on net supply of housing, its table 122 by combined authority, calibrated to the censuses of 2011 and 2021 to 2020-21 and provisional for the latest year; one key holding the whole series as last revised."
+description = "The net additional dwellings in each combined authority of England and each local authority district in one, with the combined authority each is in, each financial year since 2001-02, the change in its dwelling stock, new homes built, conversions, changes of use and other gains less demolitions, from the Ministry of Housing, Communities and Local Government's live tables on net supply of housing, its table 122 by combined authority, calibrated to the censuses of 2011 and 2021 to 2020-21 and provisional for the latest year; one key holding the whole series as last revised."
 licence = "OGL-3.0"
 attribution = "Contains Ministry of Housing, Communities and Local Government data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures rest on local authorities' returns and on the Office for National Statistics's censuses of 2011 and 2021."
 
@@ -19,9 +19,7 @@ terms = "https://www.gov.uk/government/statistical-data-sets/live-tables-on-net-
 # followed by those of its districts, and is their sum, as in every year of
 # the sheet of 2026-12-31 to within a billionth of a dwelling; each has a
 # code, so it is read as an area, as LT_122 reads a county, and no row is
-# passed over. Which combined authority a district is in, which the sheet
-# gives only by the row it follows, is not kept, as the table is read by its
-# columns
+# passed over
 [source.params]
 media_type = "application/vnd.oasis.opendocument.spreadsheet"
 filename_prefix = "Live_Table_122"
@@ -29,6 +27,18 @@ filename_suffix = ".ods"
 sheet = "LT122_b"
 header = "A5"
 period_columns = true
+# Which combined authority a district is in the sheet gives only by the row it
+# follows, so each row is read with the combined authority at or above it, as
+# the owners approved on 2027-01-01, told by its kind and named by its code,
+# the one kind of row that leads each group, so a district is read with its
+# combined authority's code and a combined authority with its own. Each
+# combined authority's row is kept, as an area of its own. A row above the
+# first combined authority, or one whose code is empty, fails the build; a
+# district a release moves under another combined authority is read with it,
+# as the sheet then says it is in it
+group_rows_by = "geography_type"
+group_rows = "Combined authority"
+group_named_by = "area_code"
 
 # One key, all, as the sheet holds the whole series and each year's release
 # replaces it with one a year longer: the probe finds the new workbook by its
@@ -46,6 +56,12 @@ values = ["all"]
 # and E08000039 since, each [x] in the other's years, so each is its own key
 header_row = true
 primary_key = ["area_code", "period"]
+
+# The GSS code of the combined authority the area is in, as E47000001, as the
+# row that leads its group gives it, a combined authority's its own
+[table.columns.group_name]
+dtype = "str"
+kind = "gss_code"
 
 # A combined authority or a kind of district, kept as written, so a kind
 # added, as a county a combined authority takes in would be, fails the build

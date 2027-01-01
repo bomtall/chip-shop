@@ -48,9 +48,10 @@ rows_elsewhere = "Work - Grants; Study - Grants; Family - Grants; Family & Priva
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
-# built again whole. The workbook's extensions to main applicants by their
-# previous category of leave, Exe_02, name each previous category only by the
-# row of its category above, so are not read
+# built again whole. The extensions to main applicants by their previous
+# category of leave are home_office.extension_grants_by_previous_category,
+# from Exe_02, and the share of them in the same category as before
+# home_office.same_category_share_of_extension_grants
 [keys]
 kind = "static"
 values = ["all"]

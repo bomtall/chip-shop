@@ -8,7 +8,7 @@
 # The defects every GOV.UK workbook could have are shown once, on
 # desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
 # own way on dft.bus_journeys_by_region; these are this table's own, read as a
-# row for each of its periods
+# row for each of its periods, each area with the combined authority it is in
 
 # The build
 
@@ -17,6 +17,20 @@ name = "a_kind_of_area_added"
 key = "all"
 # A county a combined authority takes in, a kind the sheet has not had
 build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "a_district_above_the_first_combined_authority"
+key = "all"
+# The first district before its combined authority, so of no combined
+# authority
+build_error = "the table's first row gives Metropolitan district in geography_type, which is none of the group rows params.group_rows names, so it is of no group: a row a release added above the first group row"
+
+[[variants]]
+name = "a_combined_authority_s_code_left_empty"
+key = "all"
+# The second combined authority's code left empty, so its districts would be
+# read with no combined authority
+build_error = "the group row that gives Combined authority in geography_type gives nothing in area_code, which names its group, so its rows would be read with no group"
 
 # The built key
 

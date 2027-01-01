@@ -1,0 +1,111 @@
+name = "home_office.settlement_grants_by_category"
+description = "Grants of settlement in the United Kingdom each year since 2012, by their main category, family, other, refugee and work, those of refugees and of work each to main applicants and to dependants, and in all, and the refusals of settlement in all, from the Home Office's immigration system statistics, its settlement summary table Se_01; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# settlement-summary-sep-2026-tables.ods, so the file is found by its name's
+# start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Se_01 holds the table under its title, two lines of
+# links, a note that the latest quarters are provisional and its source, a row
+# a category, an applicant type or a total and a column a calendar year, which
+# each February's release adds one to, so a release that adds a line moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "settlement-summary-"
+filename_suffix = ".ods"
+sheet = "Se_01"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its month
+# beside it, keyed apart from the calendar year of that year, as a year ending
+# in December, which December's release could give, is. One headed otherwise is
+# read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+# Main applicant and Dependant repeat under the refugees' and work's grants,
+# each category led by a row of its own, its grants in all, which names it, so
+# an applicant type is read with its category, the category's name kept as the
+# sheet writes it. Family and Other, the grants in all and the refusals lead
+# groups of their own row alone. Each group row is kept: family's and other's
+# are given by no other row, and the refugees' and work's, the sums of their
+# applicant types, and the grants in all, the sum of the categories', are kept
+# as a row no other declaration reads is. A group row dropped, renamed or
+# moved, or a row above the first, fails the build, and a category a release
+# adds fails the measure's map
+group_rows_by = "measure"
+group_rows = "Family; Other; Refugee; Work; Total Grants of settlement; Total Refusals"
+group_named_by = "measure"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The grants by nationality are
+# home_office.settlement_grants_by_nationality, from Se_02, and those to a
+# spouse or partner home_office.settlement_grants_to_partners, from Se_04; the
+# workbook's table of the latest year by age and sex, Se_03, is not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each category, applicant type,
+# kind of year and year
+header_row = true
+primary_key = ["group_name", "measure", "month_named", "period"]
+
+# The category the row counts, as the sheet names it on the row that leads it:
+# family, other, refugee and work, the grants in all and the refusals in all
+[table.columns.group_name]
+dtype = "str"
+
+# The category's grants in all, on the row that leads it, or its applicant
+# type, Main applicant or Dependant, its header cell Year, as the years are the
+# columns, each kept as the sheet writes it, so a category or an applicant type
+# added fails the build. Other grants combine those of unknown category,
+# private life, BN(O) and others, as note 9 says; Refugee was headed Asylum
+# before August 2025, as note 10 says; and the refusals are of settlement in
+# the country, as note 11 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Year"
+map = { "Family" = "Family", "Other" = "Other", "Refugee" = "Refugee", "Work" = "Work", "Main applicant" = "Main applicant", "Dependant" = "Dependant", "Total Grants of settlement" = "Total Grants of settlement", "Total Refusals" = "Total Refusals" }
+
+# The calendar year of the decision, or the year a year ending in the latest
+# quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# Grants or refusals, z where a figure does not apply and : where it is not
+# available, as note 16 says, though no cell writes either now. The grants in
+# all have been up to about 240,900, in the year ending September 2026, so a
+# file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z", ":"]
+bounds = { maximum = [50_000, 10_000_000] }

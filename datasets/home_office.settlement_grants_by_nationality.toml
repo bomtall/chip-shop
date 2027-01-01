@@ -41,10 +41,10 @@ after_periods = "Change in the latest year; Percentage change in the latest year
 
 # One key, all, as the sheet holds the whole series and each release replaces
 # it: the probe finds the new workbook by its url, and the key is fetched and
-# built again whole. The workbook's grants by category, Se_01, and to a spouse
-# or partner, Se_04, name some rows only by the row above them, as Main
-# applicant under each category, so are not read; nor is its table of the
-# latest year by age and sex, Se_03
+# built again whole. The grants by category are
+# home_office.settlement_grants_by_category, from Se_01, and those to a
+# spouse or partner home_office.settlement_grants_to_partners, from Se_04;
+# the workbook's table of the latest year by age and sex, Se_03, is not read
 [keys]
 kind = "static"
 values = ["all"]

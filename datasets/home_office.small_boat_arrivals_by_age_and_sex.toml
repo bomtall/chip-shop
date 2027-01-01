@@ -1,0 +1,100 @@
+name = "home_office.small_boat_arrivals_by_age_and_sex"
+description = "People detected arriving in the United Kingdom by small boat each year since 2018, by age group, 17 and under, 18 to 24, 25 to 39 and 40 and over, each by sex, male, female and unknown, those of no age recorded yet and in all, from the Home Office's immigration system statistics, its illegal entry routes summary table IER_02c; one key holding the calendar years and the two years ending in the latest quarter, each as last revised."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# illegal-entry-routes-to-the-uk-summary-sep-2026-tables.ods, so the file is
+# found by its name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet IER_02c holds the table under its title and three lines
+# of links and its source, a row an age group or a sex and a column a calendar
+# year, which each February's release adds one to, so a release that adds a
+# line moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "illegal-entry-routes-to-the-uk-summary-"
+filename_suffix = ".ods"
+sheet = "IER_02c"
+header = "A5"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its month
+# beside it, keyed apart from the calendar year of that year, as a year ending
+# in December, which December's release could give, is. One headed otherwise is
+# read as a calendar year, and fails as one. They end the sheet, with no change
+# between them, as note 16 says ages may be revised, so a column a release adds
+# after them is read as a year, and fails as one
+month_periods = "Year ending %B %Y"
+# Male, Female and Unknown repeat under each age group, each group led by a row
+# of its own, its total, which names it, so a sex is read with its age group,
+# the group's name kept as the sheet writes it. Those whose age is not recorded
+# yet, as note 11 says, and the total lead groups of their own row alone. Each
+# group row is kept: the total of those not recorded yet is given by no other
+# row, and the age groups', the sums of their sexes, and the total, the sum of
+# the groups', are kept as a row no other declaration reads is. A group row
+# dropped, renamed or moved, or a row above the first, fails the build, and an
+# age group a release adds fails the measure's map
+group_rows_by = "measure"
+group_rows = "17 and under; 18 to 24; 25 to 39; 40 and over; Not currently recorded; Total"
+group_named_by = "measure"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The arrivals by every method are
+# home_office.illegal_entry_arrivals_by_method, from IER_01, and those by small
+# boat by nationality home_office.small_boat_arrivals_by_nationality, from
+# IER_02b
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each age group, sex, kind of
+# year and year
+header_row = true
+primary_key = ["group_name", "measure", "month_named", "period"]
+
+# The age group the row counts, as the sheet names it on the row that leads it,
+# those of no age recorded yet, or every arrival in all
+[table.columns.group_name]
+dtype = "str"
+
+# The age group's total, on the row that leads it, or the sex, its header cell
+# Age group and sex, as the years are the columns, each kept as the sheet
+# writes it, so an age group or a sex added fails the build; each from the
+# latest information when the data were drawn, as note 12 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Age group and sex"
+map = { "17 and under" = "17 and under", "18 to 24" = "18 to 24", "25 to 39" = "25 to 39", "40 and over" = "40 and over", "Male" = "Male", "Female" = "Female", "Unknown" = "Unknown", "Not currently recorded" = "Not currently recorded", "Total" = "Total" }
+
+# The calendar year of arrival, or the year a year ending in the latest quarter
+# ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# People, every cell a figure, as the sheet gives no shorthand. The total has
+# been up to about 45,800 a year, in 2022, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+bounds = { maximum = [10_000, 1_000_000] }
