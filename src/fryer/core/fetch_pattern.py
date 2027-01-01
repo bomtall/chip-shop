@@ -4,6 +4,12 @@ from typing import TYPE_CHECKING
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.period_marks import MARK_COLUMNS, declared_marks
 from fryer.core.publications import KEY_REVISED_ON
+from fryer.core.revision_dating import (
+    REVISIONS_DATED_BY,
+    RevisionDating,
+    RevisionDatingError,
+    revision_dating_of,
+)
 from fryer.core.sections import (
     PERCENTAGES,
     SECTION_COLUMNS,
@@ -158,10 +164,13 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source = declaration.source
-    # A source of publications that could not tell them apart is refused first,
-    # then one whose file in sections would not be read as it says
-    problems = _publication_problems(declaration=declaration) or _sections_problems(
-        declaration=declaration
+    # A source of publications that could not date or tell them apart is
+    # refused first, then one whose file in sections would not be read as it
+    # says
+    problems = (
+        _revision_dating_problems(declaration=declaration)
+        or _publication_problems(declaration=declaration)
+        or _sections_problems(declaration=declaration)
     )
     if source is None or problems:
         return problems
@@ -217,11 +226,31 @@ def _unread_problems(*, declaration: Declaration, source: Source) -> list[str]:
     ]
 
 
+def _revision_dating_problems(*, declaration: Declaration) -> list[str]:
+    # How a revision is dated is said of a source of publications alone
+    source = declaration.source
+    if source is None or REVISIONS_DATED_BY not in source.params:
+        return []
+    pattern = FetchPattern.HTTP_PUBLICATIONS
+    if source.fetch != pattern:
+        msg = (
+            f"source.params: params.{REVISIONS_DATED_BY} says how {pattern} dates"
+            " each revision it keys, so a source of another pattern gives none"
+        )
+        return [msg]
+    try:
+        revision_dating_of(source=source)
+    except RevisionDatingError as error:
+        return [f"source.params: {error}"]
+    return []
+
+
 def _publication_problems(*, declaration: Declaration) -> list[str]:
     # A revision is keyed by the day the page linking to it was published,
-    # which a listing of WordPress pages alone reads, where it asks for it,
-    # and its rows are told from the first file's by that day, without which
-    # the rows of a period's files would be given alike
+    # which a listing of WordPress pages alone reads, where it asks for it, or
+    # by the day the heading it is linked under says, which such a listing
+    # reads too, and its rows are told from the first file's by that day,
+    # without which the rows of a period's files would be given alike
     pattern = FetchPattern.HTTP_PUBLICATIONS
     source, keys, table = declaration.source, declaration.keys, declaration.table
     if source is None or source.fetch != pattern:
@@ -233,7 +262,8 @@ def _publication_problems(*, declaration: Declaration) -> list[str]:
             " listing"
         )
         return [msg]
-    if not asks_when_published(listing=keys.listing):
+    dated_by_page = revision_dating_of(source=source) == RevisionDating.PAGE
+    if dated_by_page and not asks_when_published(listing=keys.listing):
         msg = (
             f"keys.listing.url: {pattern} keys each revision by when the page"
             " linking to it was published, so the listing asks for each page's"

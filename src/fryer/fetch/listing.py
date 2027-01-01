@@ -10,6 +10,7 @@ from fryer.core.declaration import (
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.keys import ALL_KEY
 from fryer.core.period import KeyFormatError, first_day
+from fryer.core.revision_dating import revision_dating_of
 from fryer.core.wordpress_fields import lists_parents
 from fryer.fetch.arcgis_items import items_offered
 from fryer.fetch.errors import FetchError
@@ -95,13 +96,19 @@ def offered(
         return found
     if isinstance(listing, PageListing):
         # A source whose pattern keys each publication of a period has every
-        # file of one listed, not one alone
-        files = (
-            publications_offered
-            if source.fetch == FetchPattern.HTTP_PUBLICATIONS
-            else files_offered
-        )
-        found = files(text=text, listing=listing, step=keys.step, asked=asked)
+        # file of one listed, not one alone, each revision dated as it says
+        if source.fetch == FetchPattern.HTTP_PUBLICATIONS:
+            found = publications_offered(
+                text=text,
+                listing=listing,
+                step=keys.step,
+                asked=asked,
+                dated_by=revision_dating_of(source=source),
+            )
+        else:
+            found = files_offered(
+                text=text, listing=listing, step=keys.step, asked=asked
+            )
         if not found:
             msg = f"{listing.url} links to no file named as a {keys.step} key"
             raise FetchError(msg)

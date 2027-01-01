@@ -1050,15 +1050,89 @@ def test_a_file_in_sections_that_would_not_be_read_as_it_says_is_refused(
     assert expected in _problems(path=path)
 
 
+# A source of publications whose revisions are dated by the headings they are
+# linked under, not by their pages
+BY_HEADING = 'params = { revisions_dated_by = "heading" }\n'
+
+
+def _dated_by(*, params: str, fetch: str, url: str) -> str:
+    pages = _pages(replace=("pages?parent=7", url))
+    text = pages.replace('fetch = "http_file"', f'fetch = "{fetch}"', 1)
+    return text.replace(TERMS, TERMS + params, 1) + REVISED_ON
+
+
+@pytest.mark.parametrize("url", [PARTLY, DATED], ids=["undated", "dated"])
+def test_a_source_of_publications_dated_by_headings_loads(
+    tmp_path: Path, url: str
+) -> None:
+    # Its pages need not be asked when they were published, as no revision is
+    # dated by it
+    text = _dated_by(params=BY_HEADING, fetch="http_publications", url=url)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params == {"revisions_dated_by": "heading"}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(
+            _dated_by(params=BY_HEADING, fetch="http_file", url=DATED),
+            "source.params: params.revisions_dated_by says how http_publications"
+            " dates each revision it keys, so a source of another pattern gives"
+            " none",
+            id="another pattern",
+        ),
+        pytest.param(
+            _dated_by(
+                params='params = { revisions_dated_by = "link" }\n',
+                fetch="http_publications",
+                url=DATED,
+            ),
+            "source.params: params.revisions_dated_by is 'link', which is none of"
+            " page, heading",
+            id="another way",
+        ),
+        pytest.param(
+            _dated_by(
+                params='params = { revisions_dated_by = "page" }\n',
+                fetch="http_publications",
+                url=PARTLY,
+            ),
+            "keys.listing.url: http_publications keys each revision by when the"
+            " page linking to it was published, so the listing asks for each"
+            " page's date_gmt",
+            id="by pages not asked when published",
+        ),
+    ],
+)
+def test_a_source_whose_revisions_could_not_be_dated_as_it_says_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     "name",
     [
         "Sales-{financial_year}-%B",
         "Sales {financial_year}: Quarter {financial_quarter}",
+        "Sales-Quarter-{financial_quarter}-%Y-1-",
         "Sales of 100%% {financial_year}",
         "Sales %d %B %Y",
     ],
-    ids=["a month", "a quarter", "a percent sign", "strftime alone"],
+    ids=[
+        "a month",
+        "a quarter",
+        "a quarter of its first year",
+        "a percent sign",
+        "strftime alone",
+    ],
 )
 def test_a_name_a_listing_can_read_loads(tmp_path: Path, name: str) -> None:
     text = _pages(replace=("Monthly sales %B %Y", name))
@@ -1094,8 +1168,14 @@ def test_a_name_a_listing_can_read_loads(tmp_path: Path, name: str) -> None:
         pytest.param(
             "Sales: Quarter {financial_quarter}",
             "has {financial_quarter} without {financial_year}, the year it is a"
-            " quarter of",
+            " quarter of, or %Y and no other code, the first of its two",
             id="a quarter without its year",
+        ),
+        pytest.param(
+            "Sales: Quarter {financial_quarter}, %B %Y",
+            "has {financial_quarter} without {financial_year}, the year it is a"
+            " quarter of, or %Y and no other code",
+            id="a quarter of its first year and a month",
         ),
     ],
 )

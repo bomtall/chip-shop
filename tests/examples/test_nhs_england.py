@@ -1019,29 +1019,39 @@ def test_the_latest_vte_passes_every_check_against_its_inputs(
 
 
 # VTE risk assessment's quarters before the collection stopped in 2020, each
-# file in two sections and linked from its year's page itself
+# file in two sections and linked from its year's page itself: those of
+# 2017-18 to 2019-20, each revision dated by its year's page, and those of
+# 2015-16 and 2016-17, each dated by its heading
 BEFORE_2020 = "nhs_england.vte_risk_assessment_before_2020"
 BEFORE_2020_LATEST = "derived.vte_risk_assessment_before_2020_latest"
+BEFORE_2017 = "nhs_england.vte_risk_assessment_before_2017"
+BEFORE_2017_LATEST = "derived.vte_risk_assessment_before_2017_latest"
+IN_SECTIONS = [BEFORE_2020, BEFORE_2017]
+LATEST_IN_SECTIONS = {BEFORE_2020_LATEST: BEFORE_2020, BEFORE_2017_LATEST: BEFORE_2017}
 SECTIONS = {"Acute Trusts", "Independent Providers"}
 # The first file of 2018-19's fourth quarter, whose independent providers are
 # headed with the third's months, as the real one's are
 MISHEADED = "2019-Q1"
 
 
-def test_the_vte_fixture_before_2020_holds_no_real_provider() -> None:
-    built = every_key(asset=BEFORE_2020)
+@pytest.mark.parametrize("asset", IN_SECTIONS)
+def test_the_vte_fixtures_in_sections_hold_no_real_provider(asset: str) -> None:
+    built = every_key(asset=asset)
 
     assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
     for name in ("org_name", "region"):
         assert all(FAKE_NAME in each for each in built[name]), name
 
 
-def test_each_vte_file_before_2020_gives_a_row_for_each_provider_and_month() -> None:
+@pytest.mark.parametrize("asset", IN_SECTIONS)
+def test_each_vte_file_in_sections_gives_a_row_for_each_provider_and_month(
+    asset: str,
+) -> None:
     # Its section's label as the file writes it, and each month its
     # section's heading names: those of its quarter, but for the independent
     # providers of the first file of 2018-19's fourth quarter
-    for key, raw in fixtures(asset=BEFORE_2020).items():
-        built = collected(asset=BEFORE_2020, key=key, raw=raw)
+    for key, raw in fixtures(asset=asset).items():
+        built = collected(asset=asset, key=key, raw=raw)
         first = publication_of(key=key).first_day
         months = {date(first.year, first.month + each, 1) for each in range(3)}
 
@@ -1147,41 +1157,120 @@ def test_each_vte_key_before_2020_says_the_day_its_year_page_was_put_up() -> Non
     }
 
 
-def test_the_latest_vte_before_2020_holds_each_quarters_file_published_last(
-    tmp_path: Path,
+@pytest.mark.parametrize(("latest", "asset"), LATEST_IN_SECTIONS.items())
+def test_the_latest_vte_in_sections_holds_each_quarters_file_published_last(
+    tmp_path: Path, latest: str, asset: str
 ) -> None:
-    every = fixtures(asset=BEFORE_2020)
+    # Each of the fixtures' quarters has one revision at most
+    every = fixtures(asset=asset)
     last = [
         key
         for key in every
         if "revised" in key or f"{key}-revised" not in " ".join(every)
     ]
     expected = pl.concat(
-        collected(asset=BEFORE_2020, key=key, raw=every[key]) for key in last
+        collected(asset=asset, key=key, raw=every[key]) for key in last
     )
-    inputs = derived_inputs(asset=BEFORE_2020_LATEST, key=ALL_KEY, location=tmp_path)
-    build = derived_build(declaration=declaration(asset=BEFORE_2020_LATEST))
+    inputs = derived_inputs(asset=latest, key=ALL_KEY, location=tmp_path)
+    build = derived_build(declaration=declaration(asset=latest))
 
-    latest = build.frame(inputs=inputs).collect()
+    held = build.frame(inputs=inputs).collect()
 
     order = ["quarter", "org_code", "month"]
     assert len(last) == len({key.partition("-revised")[0] for key in every})
-    assert derived_keys(asset=BEFORE_2020_LATEST) == {
-        ALL_KEY: {BEFORE_2020: tuple(every)}
-    }
-    assert latest.sort(order).equals(expected.sort(order))
+    assert derived_keys(asset=latest) == {ALL_KEY: {asset: tuple(every)}}
+    assert held.sort(order).equals(expected.sort(order))
 
 
-def test_the_latest_vte_before_2020_passes_every_check_against_its_inputs(
-    tmp_path: Path,
+@pytest.mark.parametrize("latest", LATEST_IN_SECTIONS)
+def test_the_latest_vte_in_sections_passes_every_check_against_its_inputs(
+    tmp_path: Path, latest: str
 ) -> None:
     checks = derived_checks(
-        subject=derived_subject(
-            asset=BEFORE_2020_LATEST, key=ALL_KEY, location=tmp_path
-        )
+        subject=derived_subject(asset=latest, key=ALL_KEY, location=tmp_path)
     )
 
     assert [check for check in checks if not check.passed] == []
+
+
+def test_a_vte_figure_before_2017_is_read_as_its_file_writes_it() -> None:
+    # A provider's month as a whole percentage in 2015-16, its quarter's
+    # passed over; a code as written, with the mark the first file of
+    # 2015-16's third quarter gives it and its revision does not; No Data as
+    # null; and a month of no admissions as 0%
+    every = fixtures(asset=BEFORE_2017)
+    figures = ["assessed_admissions", "total_admissions", "assessed_percentage"]
+
+    def first_month(*, key: Key, code: str) -> tuple[object, ...]:
+        built = collected(asset=BEFORE_2017, key=key, raw=every[key])
+        rows = built.filter(pl.col("org_code") == code).sort("month")
+        return rows.select(figures).row(0)
+
+    assert first_month(key="2015-Q2", code="0P1") == (23_044, 23_964, 96.0)
+    assert first_month(key="2016-Q1", code="0P1") == (23_492, 24_498, 95.89)
+    assert first_month(key="2015-Q4", code="0R2*") == (12_636, 13_531, 93.0)
+    assert first_month(key="2015-Q4-revised-2016-05-04", code="0R2") == (
+        12_636,
+        13_531,
+        93.0,
+    )
+    assert first_month(key="2015-Q3", code="0S3") == (None, None, None)
+    assert first_month(key="2015-Q3", code="0V5W6") == (0, 0, 0.0)
+
+
+def test_the_vte_listing_before_2017_offers_each_csv_of_2015_16_and_2016_17() -> None:
+    # Each first file and each revision linked as a CSV, however its link
+    # writes the quarter and the year, 2015-16's first quarter's revision by
+    # its first year alone; the workbooks, the files of 2014-15, before the
+    # start, and those of 2017-18, which no name reads, are passed over
+    offers = _offers(asset=BEFORE_2017, text=_listing(asset=BEFORE_2017))
+
+    file = "VTE-Risk-Assessment-Quarter"
+    may, december = f"{UPLOADS}/2015/05/{file}", f"{UPLOADS}/2015/12/{file}"
+    june, year = f"{UPLOADS}/2016/06/{file}", f"{UPLOADS}/2016/09/{file}"
+    since = f"{UPLOADS}/2021/04/{file}_-"
+    assert offers == {
+        "2015-Q2": f"{may}-1-2015-16-CSV-44KB-fixture.csv",
+        "2015-Q2-revised-2015-12-05": (
+            f"{december}-1-2015-1-Revised-CSV-44KB-fixture.csv"
+        ),
+        "2015-Q3": f"{may}-2-2015-16-CSV-44KB-fixture.csv",
+        "2015-Q4": f"{december}-3-2015-16-CSV-44KB-fixture.csv",
+        "2015-Q4-revised-2016-05-04": (
+            f"{december}-3-2015-16-Revised-CSV-45KB-fixture.csv"
+        ),
+        "2016-Q1": f"{june}-4-2015-16-CSV-44KB-fixture.csv",
+        "2016-Q2": f"{year}-1-2016-17-CSV-48KB-fixture.csv",
+        "2016-Q2-revised-2017-05-23": f"{year}-1-2016-17-Revised-CSV-48KB-fixture.csv",
+        "2016-Q3": f"{year}-2-2016-17-CSV-42KB-fixture.csv",
+        "2016-Q3-revised-2017-05-23": f"{year}-2-2016-17-Revised-CSV-42KB-fixture.csv",
+        "2016-Q4": f"{year}-3-2016-17-CSV-46KB-fixture.csv",
+        "2016-Q4-revised-2018-11-20": (
+            f"{since}_3_-2016-17-Revised-CSV-46KB-fixture.csv"
+        ),
+        "2017-Q1": f"{year}-4-2016-17-CSV-47KB-fixture.csv",
+        "2017-Q1-revised-2018-11-20": (
+            f"{since}_4_-2016-17-Revised-CSV-47KB-fixture.csv"
+        ),
+    }
+
+
+def test_each_vte_revision_before_2017_says_the_day_its_heading_gives() -> None:
+    # Not the day its year's page was put up, before the revisions it links to
+    revised = {
+        key: set(collected(asset=BEFORE_2017, key=key, raw=raw)["revised_on"])
+        for key, raw in fixtures(asset=BEFORE_2017).items()
+        if "revised" in key
+    }
+
+    assert revised == {
+        "2015-Q2-revised-2015-12-05": {date(2015, 12, 5)},
+        "2015-Q4-revised-2016-05-04": {date(2016, 5, 4)},
+        "2016-Q2-revised-2017-05-23": {date(2017, 5, 23)},
+        "2016-Q3-revised-2017-05-23": {date(2017, 5, 23)},
+        "2016-Q4-revised-2018-11-20": {date(2018, 11, 20)},
+        "2017-Q1-revised-2018-11-20": {date(2018, 11, 20)},
+    }
 
 
 def _invented(*, text: str) -> bool:
