@@ -61,6 +61,7 @@ def _rows(
         table=table,
         raw=after_periods(table=table, raw=read, starts=starts),
         unit=None,
+        marks=False,
     )
 
 

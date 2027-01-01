@@ -23,7 +23,7 @@ filename_suffix = ".xlsx"
 # is named by its number, as are the tables of flows, positions and earnings
 # by area and main country headed alike, so it is known by its title too.
 # The workbook's other tables, of the components and industries of each
-# since 2022, are not read here
+# over the last four years, are read by declarations of their own
 sheet = "4.1"
 header = "A4"
 title = "4.1 Outward foreign direct investment earnings by area and main country (directional)"
