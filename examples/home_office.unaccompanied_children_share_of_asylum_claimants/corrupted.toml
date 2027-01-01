@@ -1,0 +1,37 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each period, less the columns after them, from the one sheet it and
+# home_office.asylum_claimants_by_age read, so one fixture, whose counts are
+# passed over here
+
+# The build
+
+[[variants]]
+name = "the_share_renamed"
+key = "all"
+# UASC as a share of all claimants, a row the table has not had, which neither
+# table reads nor passes over
+build_error = "incomplete mapping specified for `replace_strict`"
+
+[[variants]]
+name = "the_groups_in_another_order"
+key = "all"
+# The unaccompanied children's group, its row and its bands, before the main
+# applicants', as the groups are read before the counts are passed over
+build_error = "the table's group rows give Main applicants after Unaccompanied asylum-seeking children (UASC), where params.group_rows gives them in the order Total people; Main applicants; Unaccompanied asylum-seeking children (UASC): a group row a release moved, or added out of place"
+
+# The built key
+
+[[variants]]
+name = "every_share_a_percentage"
+key = "all"
+# Each share as a percentage, as 11.9 for 0.119
+caught_by = [{ validator = "maximum", column_name = "value" }]

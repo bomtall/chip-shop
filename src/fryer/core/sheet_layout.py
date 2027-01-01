@@ -130,6 +130,23 @@ MARKED_REVISED = "marked_revised"
 # before any is read as a row for each period
 ROWS_ELSEWHERE = "rows_elsewhere"
 ROWS_ELSEWHERE_BY = "rows_elsewhere_by"
+# And, for a sheet whose rows come in groups, each led by a row of its own
+# that names its group, as a table of people by age repeats its age bands
+# under each group of people it counts, or a table of districts puts each
+# combined authority's row before its districts, so no row's label is a key,
+# nor says which group it is of, until it is read with its group: the column
+# the table declares whose cell tells each group row, the labels that cell
+# gives on them, in the order the groups come, each parted from the next by
+# a semicolon, and the column the table declares whose cell of a group row
+# names its group. Each row is read with the name of the group row at or
+# above it, in a column of this name the reader adds and the table declares,
+# a group row with its own, as it carries figures of its own. Read by the
+# config-driven build alone, of the sheet's own rows, before any is passed
+# over or read as a row for each period
+GROUP_ROWS = "group_rows"
+GROUP_ROWS_BY = "group_rows_by"
+GROUP_NAMED_BY = "group_named_by"
+GROUP_NAME = "group_name"
 # A cell is named as a sheet shows it: its column's letters, A to Z, then AA,
 # AB and on, then its row's number, counting from 1
 LETTERS = ascii_uppercase
@@ -200,6 +217,17 @@ class RowsElsewhere(FrozenModel):
     # this name gives one of these labels, each as the sheet writes it
     column: str = Field(min_length=1)
     labels: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+
+
+class GroupRows(FrozenModel):
+    # The rows of a sheet that each lead a group of the rows below them, which
+    # the config-driven build reads each row with: those whose cell of the
+    # column the table declares of this name gives one of these labels, each
+    # as the sheet writes them, the groups coming in their order, each group
+    # named by its row's cell of the column the table declares of that name
+    column: str = Field(min_length=1)
+    labels: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+    named_by: str = Field(min_length=1)
 
 
 def layout_of(*, source: Source) -> SheetLayout:
@@ -426,37 +454,87 @@ def month_periods_of(*, source: Source) -> MonthPeriods | None:
 
 
 def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
-    # None when neither is given, so every row is read, as before. Each label
-    # less the spaces at its ends, as a text cell is read, so the spaces
-    # beside a semicolon are no part of it
+    # None when neither is given, so every row is read, as before
     column = text_of(
         source=source,
         name=ROWS_ELSEWHERE_BY,
         says="the name of the column the table declares whose label tells the"
         " rows another declaration reads",
     )
-    text = text_of(
+    labels = _labels_of(
         source=source,
         name=ROWS_ELSEWHERE,
-        says=f"the labels of the rows another declaration reads, parted by {PARTED_BY}",
+        says="the labels of the rows another declaration reads",
     )
-    if column is None and text is None:
+    if column is None and labels is None:
         return None
-    if column is None or text is None:
+    if column is None or labels is None:
         msg = (
             f"params.{ROWS_ELSEWHERE} and params.{ROWS_ELSEWHERE_BY} are given"
             " together: the labels of the rows another declaration reads, and the"
             " column the table declares that gives them"
         )
         raise LayoutError(msg)
+    return RowsElsewhere(column=column, labels=labels)
+
+
+def group_rows_of(*, source: Source) -> GroupRows | None:
+    # None when none is given, so no row leads a group, as before
+    column = text_of(
+        source=source,
+        name=GROUP_ROWS_BY,
+        says="the name of the column the table declares whose label tells each"
+        " group row",
+    )
+    labels = _labels_of(
+        source=source,
+        name=GROUP_ROWS,
+        says="the labels of the group rows, in the order the groups come",
+    )
+    named_by = text_of(
+        source=source,
+        name=GROUP_NAMED_BY,
+        says="the name of the column the table declares whose cell of a group row"
+        " names its group",
+    )
+    if column is None and labels is None and named_by is None:
+        return None
+    if column is None or labels is None or named_by is None:
+        msg = (
+            f"params.{GROUP_ROWS}, params.{GROUP_ROWS_BY} and params.{GROUP_NAMED_BY}"
+            " are given together: the labels of the group rows, the column the"
+            " table declares that gives them, and the column whose cell of a"
+            " group row names its group"
+        )
+        raise LayoutError(msg)
+    # The groups come in the labels' order, which a label given twice leaves
+    # unsaid
+    repeated = sorted({label for label in labels if labels.count(label) > 1})
+    if repeated:
+        msg = (
+            f"params.{GROUP_ROWS} gives {parted(texts=repeated)} more than once,"
+            " where it gives the labels of the group rows in the order the groups"
+            " come"
+        )
+        raise LayoutError(msg)
+    return GroupRows(column=column, labels=labels, named_by=named_by)
+
+
+def _labels_of(*, source: Source, name: str, says: str) -> tuple[str, ...] | None:
+    # A param of labels parted by semicolons, None when not given. Each label
+    # less the spaces at its ends, as a text cell is read, so the spaces
+    # beside a semicolon are no part of it; says names the labels
+    text = text_of(source=source, name=name, says=f"{says}, parted by {PARTED_BY}")
+    if text is None:
+        return None
     labels = tuple(label.strip() for label in text.split(PARTED_BY))
     if not all(labels):
         msg = (
-            f"params.{ROWS_ELSEWHERE} is the labels of the rows another declaration"
-            f" reads, parted by {PARTED_BY}, and none of them empty: {text}"
+            f"params.{name} is {says}, parted by {PARTED_BY}, and none of them"
+            f" empty: {text}"
         )
         raise LayoutError(msg)
-    return RowsElsewhere(column=column, labels=labels)
+    return labels
 
 
 def parted(*, texts: Sequence[str]) -> str:

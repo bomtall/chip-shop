@@ -7,6 +7,9 @@ from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     FIGURE_COMMAS,
     FOOTER,
+    GROUP_NAMED_BY,
+    GROUP_ROWS,
+    GROUP_ROWS_BY,
     HEADER,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
@@ -65,11 +68,13 @@ class WantedTable(Wanted):
     # reads, how the line below its rows starts, which column's cells are
     # periods, how many rows name no key and carry nothing, how many name no
     # key and are subtotals, how each column after its periods starts, which
-    # rows another declaration reads, by the labels a column gives, and how a
-    # period of a second kind is headed, where the source says; and whether a
-    # comma parts its figures' thousands and a revision's mark may follow a
-    # figure, false when left out. Said once, for every pattern that finds its
-    # workbook by its name
+    # rows another declaration reads, by the labels a column gives, how a
+    # period of a second kind is headed, and which rows lead a group of the
+    # rows below them, by the labels a column gives, and which column names
+    # each group, where the source says; and whether a comma parts its
+    # figures' thousands and a revision's mark may follow a figure, false when
+    # left out. Said once, for every pattern that finds its workbook by its
+    # name
     SAYS: ClassVar[str] = (
         "the type its file is served as, how the file's name starts and ends, the"
         " sheet and first header cell of its table, whether its periods are"
@@ -79,9 +84,11 @@ class WantedTable(Wanted):
         " have an empty cell in their key and carry nothing, how many have one"
         " and are subtotals of others, how each column after its periods"
         " starts, the labels of the rows another declaration reads and the"
-        " column that gives them, and how a period of a second kind is headed,"
-        " if it says, and whether a comma parts its figures' thousands and a"
-        " revision's mark may follow a figure, true or false"
+        " column that gives them, how a period of a second kind is headed, and"
+        " the labels of the rows that lead a group, the column that gives them"
+        " and the column that names each group, if it says, and whether a comma"
+        " parts its figures' thousands and a revision's mark may follow a"
+        " figure, true or false"
     )
     sheet: str = Field(alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
@@ -113,6 +120,15 @@ class WantedTable(Wanted):
     )
     month_periods: str | None = Field(
         default=None, alias=MONTH_PERIODS, min_length=1, strict=True
+    )
+    group_rows: str | None = Field(
+        default=None, alias=GROUP_ROWS, min_length=1, strict=True
+    )
+    group_rows_by: str | None = Field(
+        default=None, alias=GROUP_ROWS_BY, min_length=1, strict=True
+    )
+    group_named_by: str | None = Field(
+        default=None, alias=GROUP_NAMED_BY, min_length=1, strict=True
     )
 
 

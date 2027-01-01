@@ -34,6 +34,10 @@ from tests.core.declarations import (
     ELSEWHERE_SPREADSHEET,
     FEED_ITEMS,
     GOVUK_SPREADSHEET,
+    GROUP_COLUMN,
+    GROUPED_MAP,
+    GROUPED_SPREADSHEET,
+    GROUPS,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
@@ -2216,6 +2220,126 @@ def test_the_month_of_a_period_of_a_second_kind_tells_no_rows_elsewhere(
         f"source.params: params.rows_elsewhere_by names {column}, which"
         " params.month_periods adds once the sheet's own rows are read, so it"
         " tells none of them"
+    ) in _problems(path=path)
+
+
+def test_a_table_that_says_which_rows_lead_a_group_loads(tmp_path: Path) -> None:
+    # As a table of districts puts each combined authority's row before its
+    # districts
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=GROUPED_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["group_rows"] == GROUPS
+
+
+GROUP_DECLARED = (
+    "table: params.group_rows reads each row with the name of the group row at"
+    " or above it, adding group_name, so the table declares it, a str read by"
+    " its own name alone"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(GROUP_COLUMN, "", GROUP_DECLARED, id="the group not declared"),
+        pytest.param(
+            GROUP_COLUMN,
+            GROUP_COLUMN.replace('"str"', '"i64"'),
+            GROUP_DECLARED,
+            id="the group as a number",
+        ),
+        pytest.param(
+            GROUP_COLUMN,
+            f'{GROUP_COLUMN.rstrip()}\nsource_name = "Group"\n\n',
+            GROUP_DECLARED,
+            id="the group read from a header cell",
+        ),
+        pytest.param(
+            'group_rows_by = "area_name"\n',
+            'group_rows_by = "area"\n',
+            "source.params: params.group_rows_by names area, which the table does"
+            " not declare",
+            id="a column that tells them not declared",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "code"\n',
+            "source.params: params.group_named_by names code, which the table does"
+            " not declare",
+            id="a column that names them not declared",
+        ),
+        pytest.param(
+            'group_rows_by = "area_name"\n',
+            'group_rows_by = "period"\n',
+            "source.params: params.group_rows_by names period, which"
+            " params.period_columns adds once the sheet's own rows are read, so it"
+            " tells none of the group rows",
+            id="a column the reader of periods adds",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "group_name"\n',
+            "source.params: params.group_named_by names group_name, which"
+            " params.group_rows adds once the sheet's own rows are read, so it"
+            " names none of their groups",
+            id="the group itself",
+        ),
+        pytest.param(
+            GROUPED_MAP,
+            "",
+            "source.params: params.group_rows_by names area_name, which has no map"
+            " of the labels the table reads, so a group row a release adds would be"
+            " read unseen as a row of the group above it rather than fail the"
+            " build",
+            id="a column of no map",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            "",
+            "source.params: params.group_rows, params.group_rows_by and"
+            " params.group_named_by are given together",
+            id="no column names them",
+        ),
+        pytest.param(
+            'fetch = "http_spreadsheet"\n',
+            'fetch = "http_file"\n',
+            "source.params: params.group_rows is read by the config-driven build of"
+            " a workbook's table alone, so a source of no table, of one with a"
+            " build of its own, or of no workbook, gives none",
+            id="no build reads them",
+        ),
+    ],
+)
+def test_the_rows_that_lead_a_group_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in GROUPED_SPREADSHEET
+    text = GROUPED_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_the_name_of_a_rows_group_tells_no_rows_elsewhere(tmp_path: Path) -> None:
+    # As the reader adds it once the sheet's own rows are read, as it does the
+    # period and the value
+    old = 'group_named_by = "area_code"\n'
+    assert old in GROUPED_SPREADSHEET
+    text = GROUPED_SPREADSHEET.replace(
+        old, f'{old}rows_elsewhere_by = "group_name"\nrows_elsewhere = "Other"\n', 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.rows_elsewhere_by names group_name, which"
+        " params.group_rows adds once the sheet's own rows are read, so it tells"
+        " none of them"
     ) in _problems(path=path)
 
 

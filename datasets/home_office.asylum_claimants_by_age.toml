@@ -1,0 +1,115 @@
+name = "home_office.asylum_claimants_by_age"
+description = "People claiming asylum in the United Kingdom each year since 2010, by their age when they claimed, 13 and under, 14 to 15, 16 to 17 and 18 and over, and in all, those of no known age among them, for each of three groups: every person claiming, main applicants and their dependants; the main applicants; and the unaccompanied asylum-seeking children, from the Home Office's immigration system statistics, its asylum summary table Asy_01a; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out. The children's share of every person claiming, on the same sheet, is home_office.unaccompanied_children_share_of_asylum_claimants."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as asylum-summary-sep-2026-tables.ods,
+# so the file is found by its name's start and end, which no other file the
+# page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet Asy_01a holds the table under its title and four lines
+# of links, its shorthand and its source, a row a group or an age band and a
+# column a calendar year, which each February's release adds one to, so a
+# release that adds a line moves the header and fails the build, to be
+# declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "asylum-summary-"
+filename_suffix = ".ods"
+sheet = "Asy_01a"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its
+# month beside it, keyed apart from the calendar year of that year, as a year
+# ending in December, which December's release could give, is. One headed
+# otherwise is read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+# The age bands repeat under each group of people, each group led by a row of
+# its own, its total, which names it, so a band is read with its group, the
+# group's name kept as the sheet writes it. Each group row is kept, as its
+# total counts those of no known age, whom no band does, as note 18 says, so it
+# is worked out from no rows kept. A group row dropped, renamed or moved, or a
+# row above the first, fails the build, and a group a release adds fails the
+# measure's map
+group_rows_by = "measure"
+group_rows = "Total people; Main applicants; Unaccompanied asylum-seeking children (UASC)"
+group_named_by = "measure"
+# The unaccompanied children's share of every person claiming, the sheet's
+# last row, a share where the rest are counts, is read by
+# home_office.unaccompanied_children_share_of_asylum_claimants, as each
+# table's figures are in one unit
+rows_elsewhere_by = "measure"
+rows_elsewhere = "UASC as a % of all claimants"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The claims by quarter and nationality are
+# home_office.asylum_claims, from Asy_D01; the workbook's other summary
+# tables but those named in the declarations of its other sheets are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each group, age band, kind of
+# year and year
+header_row = true
+primary_key = ["group_name", "measure", "month_named", "period"]
+
+# The group the row counts, as the sheet names it on the row that leads it:
+# every person claiming, main applicants and their dependants, as note 4
+# says; the main applicants alone; and the unaccompanied asylum-seeking
+# children, main applicants each, as note 19 says
+[table.columns.group_name]
+dtype = "str"
+
+# The age band, at the time of the claim, as note 17 says, or the group's own
+# label on its total's row, each kept as the sheet writes it, so a band or a
+# group added fails the build. A group's total counts those of no known age
+# too, whom no band does, as note 18 says. Before 2020 an unaccompanied child
+# may be counted 18 and over, as some were found adults once their age was
+# assessed, as note 19 says
+[table.columns.measure]
+dtype = "str"
+source_name = "Date of claim"
+map = { "Total people" = "Total people", "Main applicants" = "Main applicants", "Unaccompanied asylum-seeking children (UASC)" = "Unaccompanied asylum-seeking children (UASC)", "13 and under" = "13 and under", "14 to 15" = "14 to 15", "16 to 17" = "16 to 17", "18 and over" = "18 and over" }
+
+# The calendar year the claims were made, or the year a year ending in the
+# latest quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# People, z where a figure does not apply, as the unaccompanied children's 18
+# and over are since 2020, and : where it is not available, as the sheet's
+# shorthand gives them, though no cell writes : now. Every person claiming has
+# been up to about 109,700, in the year ending September 2025, so a file in
+# thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = [":", "z"]
+bounds = { maximum = [20_000, 1_000_000] }

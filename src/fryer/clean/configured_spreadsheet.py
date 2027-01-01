@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 from fryer.clean.after_periods import after_periods
 from fryer.clean.figure_cells import figure_cells
+from fryer.clean.group_rows import group_rows
 from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
 from fryer.clean.month_periods import month_periods
 from fryer.clean.period_cells import period_cells
@@ -12,6 +13,7 @@ from fryer.clean.table import clean_table
 from fryer.core.sheet_layout import (
     after_periods_of,
     figure_commas_of,
+    group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
@@ -32,9 +34,11 @@ if TYPE_CHECKING:
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
-    # source names read as text by its header, less the rows another
-    # declaration reads where its source names them by their label, less the
-    # subtotals that name no key where its source counts them, each cell of a
+    # source names read as text by its header, each row with the group the
+    # row at or above it leads where its source says which rows lead one,
+    # less the rows another declaration reads where its source names them by
+    # their label, less the subtotals that name no key where its source
+    # counts them, each cell of a
     # column of periods as the period it names where its source says, the day
     # of a date on another day than its period's first kept beside it, as a
     # row for each id and period where its source says its periods are
@@ -49,6 +53,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # for a file of rows, so the code hash follows the reader as well as the
     # cleaning
     read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
+    groups = group_rows_of(source=raw.source)
+    if groups is not None:
+        read = group_rows(table=table, raw=read, groups=groups)
     elsewhere = rows_elsewhere_of(source=raw.source)
     if elsewhere is not None:
         read = rows_elsewhere(table=table, raw=read, elsewhere=elsewhere)
