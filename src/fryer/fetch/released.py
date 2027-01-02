@@ -3,20 +3,18 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from fryer.core.period import MONTHS, QUARTERS
-from fryer.core.release_names import (
+from fryer.core.financial_years import (
     FINANCIAL_QUARTER,
     FINANCIAL_YEAR,
-    FIRST_YEAR,
-    MONTH_CODES,
+    FIRST_MONTH,
+    last_two,
 )
+from fryer.core.period import MONTHS, QUARTERS
+from fryer.core.release_names import FIRST_YEAR, MONTH_CODES
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-# The month a financial year starts in, so January to March are in the second
-# of the two years it names
-FIRST_MONTH = 4
 # A financial year as written: its first year's four digits, a hyphen and the
 # next year's last two
 WRITTEN = len("2025-26")
@@ -74,20 +72,16 @@ def _first_years(*, text: str) -> Iterator[int]:
             year.isascii()
             and year.isdigit()
             and hyphen == "-"
-            and next_year == _last_two(year=int(year) + 1)
+            and next_year == last_two(year=int(year) + 1)
         ):
             yield int(year)
-
-
-def _last_two(*, year: int) -> str:
-    return f"{year % 100:02d}"
 
 
 def _in_financial_year(*, name: str, written: str, first: int) -> date | None:
     # The financial year is read as its first year, by strptime, followed by
     # the next year's last two digits, so a name that writes another year
     # there is not read as this one
-    as_first = written.replace(FINANCIAL_YEAR, f"%Y-{_last_two(year=first + 1)}")
+    as_first = written.replace(FINANCIAL_YEAR, f"%Y-{last_two(year=first + 1)}")
     if FINANCIAL_QUARTER in written:
         read = _quarter(name=name, written=as_first)
         if read is None or read.year != first:

@@ -1,0 +1,47 @@
+# The workbook's sheets in its order, each with its cells in the CSV file
+# of its name, and the cells each merges, as the real workbook merges
+# each id column's name over its row and the next, each period over its
+# group, each mark over its month's and each total's label over the id
+# columns
+[[sheets]]
+name = "Frontpage"
+merged = []
+
+[[sheets]]
+name = "Q2 2010-11 VTE risk assessments"
+merged = [
+    "A5:A6",
+    "B5:B6",
+    "C5:E5",
+    "F5:H5",
+    "I5:K5",
+    "L5:N5",
+    "C10:E10",
+    "F10:H10",
+    "I10:K10",
+    "L10:N10",
+    "C12:E12",
+    "F13:H13",
+    "A16:B16",
+    "A19:A20",
+    "B19:B20",
+    "C19:E19",
+    "F19:H19",
+    "I19:K19",
+    "L19:N19",
+    "I22:K22",
+    "A24:B24",
+    "A27:A28",
+    "B27:B28",
+    "C27:E27",
+    "F27:H27",
+    "I27:K27",
+    "L27:N27",
+    "C30:E30",
+    "F30:H30",
+    "A33:B33",
+]
+
+[[sheets]]
+name = "Providers not submitting data"
+merged = []

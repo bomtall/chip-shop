@@ -1,9 +1,10 @@
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.core.declaration import Source
-from fryer.core.sections import Block, Sections, sections_of
+from fryer.core.sections import Block, Sections, sections_of, sheet_of
 from fryer.core.sheet_layout import Cell, LayoutError
 
 if TYPE_CHECKING:
@@ -53,6 +54,8 @@ def test_a_file_in_sections_is_read_as_its_params_say() -> None:
         marks=("-", "Nil return"),
         sheet=None,
         periods_below=False,
+        ids_beside_periods=False,
+        months_without_year=False,
         untotalled=(),
         after=(),
         beside=None,
@@ -85,6 +88,51 @@ def test_a_workbooks_sections_are_read_as_their_params_say() -> None:
     assert sections.beside.reference() == "AA7:AB16"
 
 
+def test_a_workbook_of_2010_11s_layout_is_read_as_its_params_say() -> None:
+    # As NHS England's VTE risk assessment of 2010-11 lays out its sheets: its
+    # id columns named beside its periods, each month named alone, on a sheet
+    # named by each quarter
+    params = {
+        "sections": "NHS acute providers(1); PCT Providers(1); IS Providers(1)",
+        "section_total": "Total",
+        "sheet": "Q{financial_quarter} {financial_year} VTE risk assessments",
+        "periods_below": True,
+        "ids_beside_periods": True,
+        "months_without_year": True,
+    }
+
+    sections = sections_of(source=_source(params=params))
+
+    assert sections is not None
+    assert (sections.ids_beside_periods, sections.months_without_year) == (
+        True,
+        True,
+    )
+    assert sheet_of(sections=sections, first_day=date(2010, 7, 1)) == (
+        "Q2 2010-11 VTE risk assessments"
+    )
+    assert sheet_of(sections=sections, first_day=date(2011, 1, 1)) == (
+        "Q4 2010-11 VTE risk assessments"
+    )
+
+
+def test_a_sheet_named_without_codes_is_the_same_sheet_for_every_key() -> None:
+    params = {**SECTIONED, "sheet": "Q2 2011-12 VTE Risk Assessments"}
+    sections = sections_of(source=_source(params=params))
+
+    assert sections is not None
+    assert {
+        sheet_of(sections=sections, first_day=date(year, 7, 1)) for year in (2010, 2011)
+    } == {"Q2 2011-12 VTE Risk Assessments"}
+
+
+def test_a_file_of_text_is_on_no_sheet() -> None:
+    sections = sections_of(source=_source(params=SECTIONED))
+
+    assert sections is not None
+    assert sheet_of(sections=sections, first_day=date(2010, 7, 1)) is None
+
+
 def test_a_block_of_one_cell_is_beside_the_sections() -> None:
     sections = sections_of(
         source=_source(params={**SECTIONED, "beside_sections": "C3:C3"})
@@ -105,12 +153,17 @@ def test_a_section_needs_no_total_of_its_periods_a_percentage_nor_a_mark() -> No
         (),
         (),
     )
-    # Nor a sheet, periods below its label, a section of no total, a row after
-    # the last nor a block beside, so a file of text is read as before
+    # Nor a sheet, periods below its label, id columns beside them, months
+    # named alone, a section of no total, a row after the last nor a block
+    # beside, so a file of text is read as before
     assert (sections.sheet, sections.periods_below, sections.untotalled) == (
         None,
         False,
         (),
+    )
+    assert (sections.ids_beside_periods, sections.months_without_year) == (
+        False,
+        False,
     )
     assert (sections.after, sections.beside) == ((), None)
 
@@ -246,6 +299,35 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
             ),
         ),
         (
+            {"months_without_year": True},
+            (
+                "params.months_without_year says how a file in sections is read, so"
+                " is given only beside params.sections"
+            ),
+        ),
+        (
+            {**SECTIONED, "ids_beside_periods": True},
+            (
+                "params.ids_beside_periods says the id columns are named on the row"
+                " of the periods, below a section's label, so is true only beside"
+                " params.periods_below"
+            ),
+        ),
+        (
+            {**SECTIONED, "periods_below": True, "ids_beside_periods": 1},
+            (
+                "params.ids_beside_periods is true or false: whether the id columns"
+                " are named on the row of the periods"
+            ),
+        ),
+        (
+            {**SECTIONED, "months_without_year": "July"},
+            (
+                "params.months_without_year is true or false: whether each group's"
+                " period names its month alone, as July"
+            ),
+        ),
+        (
             {**SECTIONED, "untotalled_sections": "Independent Providers; Others"},
             (
                 "params.untotalled_sections names Others, which leads no section"
@@ -314,6 +396,10 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         "params of a workbook without sections",
         "a sheet empty",
         "periods below not a flag",
+        "months without a year without sections",
+        "id columns beside periods not below a label",
+        "id columns beside periods not a flag",
+        "months without a year not a flag",
         "a section of no total that no label leads",
         "an empty section of no total",
         "a row after the sections read as a total",

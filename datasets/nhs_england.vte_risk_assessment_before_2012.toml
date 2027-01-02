@@ -56,10 +56,12 @@ step = "quarter"
 # is its link of the quarter and the financial year, to an XLS workbook, as
 # VTE data Q2 2011-12. Passed over: the commentaries and 2011-12's third and
 # fourth quarters, linked as CSVs and workbooks named otherwise, of another
-# step. The start is 2011-12's second quarter: each quarter before it, linked
-# alike, names its months without their year, as July, its acute providers'
-# columns otherwise before 2011-12, and that year's first quarter's figures
-# for the quarter, passed over here, are not its months' sum in six rows
+# step. The start is 2011-12's second quarter: 2010-11's quarters, linked
+# alike but laid out otherwise, are
+# nhs_england.vte_risk_assessment_before_2011's, and 2011-12's first, which
+# names its months without their year, as April, and gives no SHAs' codes
+# beside its sections, and whose figures for the quarter, passed over here,
+# are not its months' sum in six rows, waits for a step of its own
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&include=45994&_fields=link,content", media_type = "application/json", names = ["VTE data Q{financial_quarter} {financial_year}"], suffix = ".xls", start = "2011-Q3" }
 
 [table]
