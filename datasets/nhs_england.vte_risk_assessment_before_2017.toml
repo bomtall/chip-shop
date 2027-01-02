@@ -22,11 +22,16 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # of which any provider's month is written as, or on a mark one code carries,
 # and England's figures, the sum of both sections', are passed over. Its
 # counts are written with commas between their thousands, as 7,916, and its
-# share as a percentage, as 92.33% or 96%. Each revision is dated by the
-# heading over its link, as Quarter 1 2016/17 Data (April, May, June 2016;
-# released 5 September 2016; originally revised 23 May 2017), not by its
-# year's page, which was put up before the revisions it links to
-params = { media_type = "application/octet-stream", sections = "Acute Trusts; Independent Providers", section_total = "TOTAL", period_totals = "Quarter", percentages = "assessed_percentage", revisions_dated_by = "heading" }
+# share as a percentage, as 92.33% or 96%. A provider's code may end with *,
+# which the first file of 2015-16's third quarter says, in its second line,
+# marks a provider whose data has quality issues after a recent change of its
+# local IT system, as it writes one trust's, RWW*, where that quarter's
+# revision and every other file write RWW: so the code is read less it, and
+# the mark kept beside it, as the owners decided on 2027-01-01. Each revision
+# is dated by the heading over its link, as Quarter 1 2016/17 Data (April,
+# May, June 2016; released 5 September 2016; originally revised 23 May 2017),
+# not by its year's page, which was put up before the revisions it links to
+params = { media_type = "application/octet-stream", sections = "Acute Trusts; Independent Providers", section_total = "TOTAL", period_totals = "Quarter", percentages = "assessed_percentage", key_marks = "org_code: *", revisions_dated_by = "heading" }
 
 # A key is a quarter's first file, keyed by the quarter, of the calendar, as
 # 2016-Q4 for October to December 2016, the third quarter of 2016-17; or a
@@ -73,13 +78,21 @@ source_name = "section"
 
 # The provider's ODS code, three letters and digits for an NHS trust and some
 # independent providers and five for a site, some with a space at either end,
-# and as written: one trust's carries a * in the first file of 2015-16's
-# third quarter, whose note says its data are of doubtful quality after a
-# change of its IT system, as RWW*, which matches the trust's code in no other
-# file, that quarter's revision among them, where it is RWW
+# read less the * one trust's carries in the first file of 2015-16's third
+# quarter, as RWW*, so it matches the trust's code in every other file, that
+# quarter's revision among them, where it is RWW
 [table.columns.org_code]
 dtype = "str"
 source_name = "Org Code"
+
+# Whether the file writes the provider's code with the * after it that its
+# note says marks data with quality issues after a recent change of the
+# provider's local IT system: true in that trust's rows of the first file of
+# 2015-16's third quarter and false in every other, as no other file writes
+# or defines the mark
+[table.columns.marked_quality_issues]
+dtype = "bool"
+source_name = "key_marked"
 
 # The provider's NHS England region and name, as the source writes them: one
 # of four regions, as North of England or London

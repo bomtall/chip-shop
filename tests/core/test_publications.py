@@ -71,11 +71,13 @@ def test_a_key_of_no_publication_is_refused(key: str) -> None:
     )
 
 
-def test_a_files_fields_are_its_columns_but_those_its_key_gives() -> None:
+def test_a_files_fields_are_its_columns_but_those_the_reader_adds() -> None:
+    # What its key gives, and the flag of a key's mark
     table = Table(
         primary_key=("code",),
         columns={
             "code": TEXT,
+            "marked": Column(dtype=DType.BOOL, source_name="key_marked"),
             "quarter": Column(dtype=DType.DATE, source_name="key_period"),
             "count": Column(dtype=DType.I64, source_name="Count"),
             "revised_on": Column(dtype=DType.DATE, source_name="key_revised_on"),

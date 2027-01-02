@@ -20,6 +20,11 @@ REVISED = "-revised-"
 KEY_PERIOD = "key_period"
 KEY_REVISED_ON = "key_revised_on"
 FROM_KEY = (KEY_PERIOD, KEY_REVISED_ON)
+# And the source name of the flag it adds beside a key column whose fields may
+# end with a mark, as fryer.core.key_marks says, true where the field does
+KEY_MARKED = "key_marked"
+# Every name the reader adds, which no field of a file is read by
+ADDED = (*FROM_KEY, KEY_MARKED)
 
 
 class PublicationError(ValueError):
@@ -64,5 +69,5 @@ def file_fields(*, table: Table, key: Key) -> list[str]:
     # names, but for those the reader adds. Here, not with the reader, so the
     # raw checks count the same fields without the build
     return [
-        name for name in table.source_names_in(key=key).values() if name not in FROM_KEY
+        name for name in table.source_names_in(key=key).values() if name not in ADDED
     ]

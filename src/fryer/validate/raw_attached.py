@@ -79,10 +79,10 @@ def _publication(
     if table is None:
         return ()
     # Read as http_file's is, a field for each declared column the key's file
-    # has, but for those the build adds from its key; or in sections, a group
-    # of columns a period, as many as the file has, so the width of its first
-    # row is every row's; or in sections on a workbook's sheet, so another
-    # kind of file, or a workbook without the sheet, would not build
+    # has, but for those the reader adds; or in sections, a group of columns a
+    # period, as many as the file has, so the width of its first row is every
+    # row's; or in sections on a workbook's sheet, so another kind of file, or
+    # a workbook without the sheet, would not build
     sections = sections_of(source=source)
     if sections is None:
         fields = len(file_fields(table=table, key=key))
