@@ -239,6 +239,17 @@ AFTER = "Change; Percentage change"
 AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
     "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
 )
+# How each column before the same table's years reads, the latest year's
+# figure again, headed by the year, its share of all the areas' homes and its
+# change since the first year, as tests.clean.homes lays them out after its
+# id columns, each renamed by a release as the year moves on; and the table
+# whose source says so
+BEFORE = "... emphasised; Share of all homes; Percentage change"
+BEFORE_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nbefore_periods = "{BEFORE}"\n',
+    1,
+)
 # How the header cell of each period of a second kind after the same table's
 # years reads, a year ending in a month, as tests.clean.homes lays them out;
 # and the table whose source says so, which declares the month and whether a
@@ -312,6 +323,14 @@ GROUPED_SPREADSHEET = (
 # each year's header may give in round brackets, as the percentage change's
 # header gives its own, (%), after the years
 AFTER_UNIT_SPREADSHEET = AFTER_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
+    1,
+)
+# And the same table, its source saying how the columns before its years
+# read instead, and the unit its figures are in, as the percentage change's
+# header gives its own, (%), before the years
+BEFORE_UNIT_SPREADSHEET = BEFORE_SPREADSHEET.replace(
     "period_columns = true\n",
     f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
     1,
@@ -441,6 +460,22 @@ CAPITALS_SPREADSHEET = PERIOD_SPREADSHEET.replace(
     '[table.columns.month]\ndtype = "date"\nsource_name = "Date"\n'
     'time_format = "%Y %b"\n',
     1,
+)
+# The same of a row a period of three months running, as the ONS's Labour
+# Force Survey writes each, Jan-Mar 2026, under the header of its column of
+# series identifiers, each kept as text as the sheet writes it
+ROLLING = 'rolling_periods = "period"'
+ROLLING_PERIOD = """\
+[table.columns.period]
+dtype = "str"
+source_name = "Dataset identifier code"
+"""
+ROLLING_SPREADSHEET = (
+    PERIOD_SPREADSHEET.replace('period_cells = "month"', ROLLING, 1)
+    .replace(DAY_COLUMN, "", 1)
+    .replace(PERIOD_MONTH, ROLLING_PERIOD, 1)
+    .replace('primary_key = ["month"]', 'primary_key = ["period"]', 1)
+    .replace("a month a row", "three months running a row", 1)
 )
 # The same table on a sheet of a workbook a GOV.UK page attaches, found by how
 # its filename starts and ends

@@ -1,0 +1,461 @@
+name = "ons.economic_activity_by_age_of_men"
+description = "Employment, unemployment, economic activity and inactivity of men in the UK by age group, each a level and a rate, over three months running, seasonally adjusted, a period each month since March to May 1992, each overlapping the last, from the ONS's A05 SA table of the Labour Force Survey, its sheet Men; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to its one edition's file, current, and to
+# each version before it, each release renaming the file for its month, as
+# a05sadec2026.xls, so the file is found by how its name starts and ends,
+# the versions passed over
+url = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/employmentunemploymentandeconomicinactivitybyagegroupseasonallyadjusteda05sa"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/employmentunemploymentandeconomicinactivitybyagegroupseasonallyadjusteda05sa"
+
+[source.params]
+# Published as XLS alone, which the ONS serves as application/vnd.ms-excel
+media_type = "application/vnd.ms-excel"
+filename_prefix = "a05sa"
+filename_suffix = ".xls"
+# Its sheet Men, of the levels and rates by age of men; its sheets of people
+# and women are read by ons.economic_activity_by_age_of_people and
+# ons.economic_activity_by_age_of_women. Headed by its row of series
+# identifiers, in row 8 below the rows that name each column's group, measure
+# and unit, then a blank row, and its periods from row 10
+sheet = "Men"
+header = "A8"
+first_row = 10
+# Each period three months running, as Jan-Mar 1971, kept as the sheet writes
+# it, less the number of a note run on after its year, as Jun-Aug 20111 gives
+# note 1, that the periods from then to Dec-Feb 2019 were modelled to agree
+# with the populations of 2019; each ends in the month after the one above it,
+# the year turning where one ends in January, so a period dropped or repeated,
+# or given its first month's year, fails the build
+rolling_periods = "period"
+
+# One key, all, as the file holds the whole series, and each month's release
+# replaces it with one a period longer, revised, under a new name: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["period"]
+
+# The three months, as the sheet writes them, in the column headed by the
+# words that name the row of series identifiers
+[table.columns.period]
+dtype = "str"
+source_name = "Dataset identifier code"
+
+# Each column by its series identifier, its CDID, as the ONS's time series name
+# it, so a column moved or given another series fails the build; each figure
+# hashed to 15 significant digits, every digit a double holds for certain, so
+# each is kept as the file keeps it. Each level a count of people, as the file
+# keeps it, though the sheet's title says thousands, as its cells show each,
+# and each rate per cent. A figure suppressed on disclosure grounds is *, as
+# the sheet's notes say, and null
+
+# Each age group's employment, unemployment, activity and inactivity, each
+# a level and a rate: those aged 16 and over
+# Bounded from every period of the real file, which ran from 13.80 million, in
+# February to April 1993, to 17.82 million, in July to September 2026, so a
+# file in thousands, as its cells show them, is caught
+[table.columns.aged_16_and_over_employment_level]
+dtype = "f64"
+source_name = "MGSA"
+nulls = ["*"]
+digits = 15
+bounds = { minimum = [5_000_000, 15_000_000], maximum = [10_000_000, 25_000_000] }
+
+# Bounded from every period of the real file, which ran from 63.2 per cent, in
+# July to September 2011, to 67.3, in April to June 2003, so a file of shares
+# of one is caught
+[table.columns.aged_16_and_over_employment_rate]
+dtype = "f64"
+source_name = "MGSS"
+nulls = ["*"]
+digits = 15
+bounds = { minimum = [20, 80], maximum = [40, 100] }
+
+[table.columns.aged_16_and_over_unemployment_level]
+dtype = "f64"
+source_name = "MGSD"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_and_over_unemployment_rate]
+dtype = "f64"
+source_name = "MGSY"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_and_over_activity_level]
+dtype = "f64"
+source_name = "MGSG"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_and_over_activity_rate]
+dtype = "f64"
+source_name = "MGWH"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_and_over_inactivity_level]
+dtype = "f64"
+source_name = "MGSJ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_and_over_inactivity_rate]
+dtype = "f64"
+source_name = "YBTD"
+nulls = ["*"]
+digits = 15
+
+# Those aged 16 to 64
+[table.columns.aged_16_to_64_employment_level]
+dtype = "f64"
+source_name = "YBSF"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_employment_rate]
+dtype = "f64"
+source_name = "MGSV"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_unemployment_level]
+dtype = "f64"
+source_name = "YBSI"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_unemployment_rate]
+dtype = "f64"
+source_name = "YBTJ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_activity_level]
+dtype = "f64"
+source_name = "YBSL"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_activity_rate]
+dtype = "f64"
+source_name = "MGSP"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_inactivity_level]
+dtype = "f64"
+source_name = "YBSO"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_64_inactivity_rate]
+dtype = "f64"
+source_name = "YBTM"
+nulls = ["*"]
+digits = 15
+
+# Those aged 16 to 17
+[table.columns.aged_16_to_17_employment_level]
+dtype = "f64"
+source_name = "YBTP"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_employment_rate]
+dtype = "f64"
+source_name = "YBUB"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_unemployment_level]
+dtype = "f64"
+source_name = "YBVI"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_unemployment_rate]
+dtype = "f64"
+source_name = "YBVL"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_activity_level]
+dtype = "f64"
+source_name = "YBZM"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_activity_rate]
+dtype = "f64"
+source_name = "YCAH"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_inactivity_level]
+dtype = "f64"
+source_name = "YCAT"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_16_to_17_inactivity_rate]
+dtype = "f64"
+source_name = "LWEY"
+nulls = ["*"]
+digits = 15
+
+# Those aged 18 to 24
+[table.columns.aged_18_to_24_employment_level]
+dtype = "f64"
+source_name = "YBTS"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_employment_rate]
+dtype = "f64"
+source_name = "YBUE"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_unemployment_level]
+dtype = "f64"
+source_name = "YBVO"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_unemployment_rate]
+dtype = "f64"
+source_name = "YBVR"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_activity_level]
+dtype = "f64"
+source_name = "YBZP"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_activity_rate]
+dtype = "f64"
+source_name = "YCAK"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_inactivity_level]
+dtype = "f64"
+source_name = "YCAW"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_18_to_24_inactivity_rate]
+dtype = "f64"
+source_name = "LWFB"
+nulls = ["*"]
+digits = 15
+
+# Those aged 25 to 34
+[table.columns.aged_25_to_34_employment_level]
+dtype = "f64"
+source_name = "YBTV"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_employment_rate]
+dtype = "f64"
+source_name = "YBUH"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_unemployment_level]
+dtype = "f64"
+source_name = "YCGN"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_unemployment_rate]
+dtype = "f64"
+source_name = "YCGQ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_activity_level]
+dtype = "f64"
+source_name = "YBZS"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_activity_rate]
+dtype = "f64"
+source_name = "YCAN"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_inactivity_level]
+dtype = "f64"
+source_name = "YCAZ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_25_to_34_inactivity_rate]
+dtype = "f64"
+source_name = "LWFE"
+nulls = ["*"]
+digits = 15
+
+# Those aged 35 to 49
+[table.columns.aged_35_to_49_employment_level]
+dtype = "f64"
+source_name = "YBTY"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_employment_rate]
+dtype = "f64"
+source_name = "YBUK"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_unemployment_level]
+dtype = "f64"
+source_name = "YCGT"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_unemployment_rate]
+dtype = "f64"
+source_name = "YCGW"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_activity_level]
+dtype = "f64"
+source_name = "YBZV"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_activity_rate]
+dtype = "f64"
+source_name = "YCAQ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_inactivity_level]
+dtype = "f64"
+source_name = "YCBC"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_35_to_49_inactivity_rate]
+dtype = "f64"
+source_name = "LWFH"
+nulls = ["*"]
+digits = 15
+
+# Those aged 50 to 64
+[table.columns.aged_50_to_64_employment_level]
+dtype = "f64"
+source_name = "MGUX"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_employment_rate]
+dtype = "f64"
+source_name = "YBUN"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_unemployment_level]
+dtype = "f64"
+source_name = "MGVM"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_unemployment_rate]
+dtype = "f64"
+source_name = "MGXF"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_activity_level]
+dtype = "f64"
+source_name = "YBZY"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_activity_rate]
+dtype = "f64"
+source_name = "MGWQ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_inactivity_level]
+dtype = "f64"
+source_name = "MGWB"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_50_to_64_inactivity_rate]
+dtype = "f64"
+source_name = "LWFK"
+nulls = ["*"]
+digits = 15
+
+# Those aged 65 and over
+[table.columns.aged_65_and_over_employment_level]
+dtype = "f64"
+source_name = "MGVA"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_employment_rate]
+dtype = "f64"
+source_name = "YBUQ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_unemployment_level]
+dtype = "f64"
+source_name = "MGVP"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_unemployment_rate]
+dtype = "f64"
+source_name = "MGXI"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_activity_level]
+dtype = "f64"
+source_name = "YCAE"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_activity_rate]
+dtype = "f64"
+source_name = "MGWT"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_inactivity_level]
+dtype = "f64"
+source_name = "MGWE"
+nulls = ["*"]
+digits = 15
+
+[table.columns.aged_65_and_over_inactivity_rate]
+dtype = "f64"
+source_name = "LWFN"
+nulls = ["*"]
+digits = 15

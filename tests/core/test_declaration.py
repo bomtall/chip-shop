@@ -25,6 +25,8 @@ from tests.core.declarations import (
     AFTER,
     AFTER_SPREADSHEET,
     ARTICLE_PAGES,
+    BEFORE,
+    BEFORE_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     DATASETS,
     DERIVED,
@@ -55,6 +57,8 @@ from tests.core.declarations import (
     PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
+    ROLLING,
+    ROLLING_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
@@ -2094,6 +2098,81 @@ def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
     assert expected in _problems(path=path)
 
 
+def test_a_table_whose_cells_of_a_column_are_three_months_running_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.prices", text=ROLLING_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["rolling_periods"] == "period"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            ROLLING,
+            'rolling_periods = "periods"',
+            "source.params: params.rolling_periods names periods, which the table"
+            " does not declare",
+            id="undeclared",
+        ),
+        pytest.param(
+            ROLLING,
+            "rolling_periods = 3",
+            "source.params: params.rolling_periods is text: the name of the column",
+            id="no text",
+        ),
+        pytest.param(
+            ROLLING,
+            f'{ROLLING}\nperiod_cells = "period"',
+            "source.params: params.period_cells and params.rolling_periods both"
+            " name period, whose cells would be read as periods of two kinds",
+            id="periods of another kind too",
+        ),
+        pytest.param(
+            'dtype = "str"\nsource_name = "Dataset identifier code"',
+            'dtype = "date"\nsource_name = "Dataset identifier code"',
+            "table: params.rolling_periods keeps each cell of period as the sheet"
+            " writes it, a period of three months running, which no time_format"
+            ' reads, so the table declares it as dtype = "str"',
+            id="a date",
+        ),
+    ],
+)
+def test_a_column_of_three_months_running_is_text_the_table_declares(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a column misnamed is not read as it is written,
+    # nor one of them read as a period no time_format reads
+    assert old in ROLLING_SPREADSHEET
+    text = ROLLING_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_column_of_three_months_running_that_a_reader_adds_is_refused(
+    tmp_path: Path,
+) -> None:
+    # A table of period columns gains its period once the sheet's own rows
+    # are read, so none of its cells would be read as one
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f'{old}rolling_periods = "period"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.rolling_periods names period, which"
+        " params.period_columns adds once the sheet's own rows are read, so none"
+        " of its cells would be read as a period"
+    ) in _problems(path=path)
+
+
 def test_a_table_that_counts_its_rows_with_no_key_loads(tmp_path: Path) -> None:
     declaration = load_declaration(
         path=write_declaration(
@@ -2410,6 +2489,64 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
     # Before anything is fetched, as each layout parameter is
     assert old in AFTER_SPREADSHEET
     text = AFTER_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_table_that_says_how_the_columns_before_its_periods_read_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=BEFORE_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["before_periods"] == BEFORE
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.before_periods says where the periods of a"
+            " table of period columns start, so is given only beside"
+            " params.period_columns = true",
+            id="periods not columns",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = ["... emphasised", "Share of all homes"]\n',
+            "source.params.before_periods.str: Input should be a valid string",
+            id="a list, which no param is",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... emphasised;"\n',
+            "source.params: params.before_periods is how each column before the"
+            " periods reads, as a title does, around each ..., parted by ;, and"
+            " none of them empty",
+            id="an empty part",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... ; Share of all homes"\n',
+            "source.params: params.before_periods gives a part with no letter"
+            " outside its ...",
+            id="a gap alone",
+        ),
+    ],
+)
+def test_parts_of_the_columns_before_the_periods_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in BEFORE_SPREADSHEET
+    text = BEFORE_SPREADSHEET.replace(old, new, 1)
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)

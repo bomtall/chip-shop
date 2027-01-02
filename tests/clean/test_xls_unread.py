@@ -1,9 +1,12 @@
+import math
 import struct
+from datetime import date
 
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.xls_unread import xls_unread
+from fryer.clean.unread_cells import NAN
+from fryer.clean.xls_unread import UNKEPT, xls_unread
 from tests.core.workbooks import (
     BOOLERR,
     ERROR_CODES,
@@ -11,6 +14,7 @@ from tests.core.workbooks import (
     Error,
     Formula,
     Sheet,
+    days_since_epoch,
     xls,
 )
 
@@ -33,11 +37,19 @@ SHEETS = [
         },
     ),
 ]
+DAY = date(2024, 1, 31)
+
+
+def _found(*, data: bytes) -> list[str]:
+    return [each.reference for each in xls_unread(data=data, sheet=SHEET)]
 
 
 def test_an_error_or_a_formula_kept_as_no_text_is_found() -> None:
     # In the sheet read alone, not the cover's, row by row
-    assert xls_unread(data=xls(sheets=SHEETS), sheet=SHEET) == ["A2", "C3", "B4"]
+    found = xls_unread(data=xls(sheets=SHEETS), sheet=SHEET)
+
+    assert [each.reference for each in found] == ["A2", "C3", "B4"]
+    assert {each.holds for each in found} == {UNKEPT}
 
 
 def test_an_error_held_as_a_value_is_found() -> None:
@@ -48,15 +60,33 @@ def test_an_error_held_as_a_value_is_found() -> None:
     assert data.count(flag) == 1
     error = flag[:-2] + struct.pack("<2B", ERROR_CODES["#N/A"], 1)
 
-    found = xls_unread(data=data.replace(flag, error), sheet=SHEET)
-
-    assert found == ["A2", "C3", "A4", "B4"]
+    assert _found(data=data.replace(flag, error)) == ["A2", "C3", "A4", "B4"]
 
 
 def test_a_sheet_with_neither_has_none() -> None:
     data = xls(sheets=[Sheet(name=SHEET, cells={"A1": "Rate", "A2": 1.5, "B2": True})])
 
-    assert xls_unread(data=data, sheet=SHEET) == []
+    assert _found(data=data) == []
+
+
+@pytest.mark.parametrize(
+    ("kept", "written"),
+    [(DAY, days_since_epoch(value=DAY)), (7.25, 7.25)],
+    ids=["a date", "a number"],
+)
+def test_a_date_or_a_number_of_nan_is_found(kept: date | float, written: float) -> None:
+    # Which fastexcel reads as the date 1899-12-30 where it is styled as one,
+    # its number given as NaN, as a crafted file may hold it
+    data = xls(sheets=[Sheet(name=SHEET, cells={"A1": "Day", "B3": kept, "C3": 1.5})])
+    number = struct.pack("<d", written)
+    assert data.count(number) == 1
+
+    found = xls_unread(
+        data=data.replace(number, struct.pack("<d", math.nan)), sheet=SHEET
+    )
+
+    assert [each.reference for each in found] == ["B3"]
+    assert found[0].holds == NAN
 
 
 def test_a_sheet_the_file_does_not_have_fails_the_build() -> None:

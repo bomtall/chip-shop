@@ -9,6 +9,7 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
 from tests.core.declarations import (
     AFTER,
+    BEFORE,
     ELSEWHERE,
     GROUPS,
     KEYLESS,
@@ -139,11 +140,13 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.units_row, params.period_columns,"
+        "and no others but params.units_row, params.first_row,"
+        " params.period_columns,"
         " params.period_unit, params.title, params.footer, params.period_cells,"
-        " params.keyless_rows, params.keyless_subtotals,"
+        " params.rolling_periods, params.keyless_rows, params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
-        " params.rows_elsewhere, params.rows_elsewhere_by, params.month_periods,"
+        " params.before_periods, params.rows_elsewhere, params.rows_elsewhere_by,"
+        " params.month_periods,"
         " params.group_rows, params.group_rows_by, params.group_named_by and"
         " params.group_members, which may be left out"
     ) in message
@@ -153,10 +156,10 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
     # Its sheet's title, the line below its rows, its column of periods, its
     # rows with no key that carry nothing, its subtotals with no key, how
-    # each column after its periods starts, which of its rows another
-    # declaration reads, how a period of a second kind is headed, which of its
-    # rows lead a group and which rows each leads, which the build reads and
-    # the fetch does not
+    # each column after its periods starts and each before them reads, which
+    # of its rows another declaration reads, how a period of a second kind is
+    # headed, which of its rows lead a group and which rows each leads, which
+    # the build reads and the fetch does not
     params = {
         **PARAMS,
         "sheet": "1",
@@ -167,6 +170,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "keyless_rows": KEYLESS,
         "keyless_subtotals": SUBTOTALS,
         "after_periods": AFTER,
+        "before_periods": BEFORE,
         "rows_elsewhere_by": "area_name",
         "rows_elsewhere": ELSEWHERE,
         "month_periods": MONTHS,
@@ -184,6 +188,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     assert (wanted.period_cells, wanted.keyless_rows) == ("month", KEYLESS)
     assert wanted.keyless_subtotals == SUBTOTALS
     assert (wanted.after_periods, wanted.month_periods) == (AFTER, MONTHS)
+    assert wanted.before_periods == BEFORE
     assert (wanted.rows_elsewhere, wanted.rows_elsewhere_by) == (
         ELSEWHERE,
         "area_name",
@@ -194,6 +199,32 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "area_code",
     )
     assert wanted.group_members == MEMBERS
+
+
+def test_a_source_may_say_where_its_rows_start_and_its_three_months_running() -> None:
+    # Below a blank row under the header, and a column of periods of three
+    # months running, which the build reads and the fetch does not
+    params = {**PARAMS, "sheet": "People", "header": "A8"}
+
+    wanted = wanted_of(
+        source=_source(
+            fetch="ons_dataset",
+            params={**params, "first_row": 10, "rolling_periods": "period"},
+        ),
+        model=WantedTable,
+    )
+
+    assert (wanted.first_row, wanted.rolling_periods) == (10, "period")
+
+
+@pytest.mark.parametrize("first", [0, True, "10"])
+def test_a_first_row_of_no_row_is_refused(*, first: int | bool | str) -> None:
+    params = {**PARAMS, "sheet": "People", "header": "A8", "first_row": first}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    assert "the number of the row its rows start in" in str(raised.value)
 
 
 def test_a_source_may_say_its_figures_are_written_as_text() -> None:
@@ -230,20 +261,6 @@ def test_how_figures_are_written_is_refused_unless_a_flag(param: str) -> None:
     ) in message
 
 
-def test_a_first_row_is_refused_as_no_param_a_file_found_by_its_name_reads() -> None:
-    # The build would read it, but a page's file of a table so laid out is not
-    # yet taken up, so it is refused as any param the model does not know is
-    params = {**PARAMS, "sheet": "Table_1", "header": "A5", "first_row": 8}
-
-    with pytest.raises(FetchError) as raised:
-        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
-
-    assert "params.sheet and params.header, each text, and no others" in str(
-        raised.value
-    )
-    assert "first_row" in str(raised.value)
-
-
 class WantedSheet(Wanted):
     # A file and one param more it may give, as no pattern's model has yet
     SAYS: ClassVar[str] = "the type its file is served as, and its sheet"
@@ -275,12 +292,13 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.units_row, params.period_columns, params.period_unit,"
+            " params.units_row, params.first_row, params.period_columns,"
+            " params.period_unit,"
             " params.title,"
-            " params.footer, params.period_cells, params.keyless_rows,"
-            " params.keyless_subtotals,"
+            " params.footer, params.period_cells, params.rolling_periods,"
+            " params.keyless_rows, params.keyless_subtotals,"
             " params.figure_commas, params.revision_marks,"
-            " params.after_periods, params.rows_elsewhere,"
+            " params.after_periods, params.before_periods, params.rows_elsewhere,"
             " params.rows_elsewhere_by, params.month_periods, params.group_rows,"
             " params.group_rows_by, params.group_named_by and"
             " params.group_members, which may be left out: ",

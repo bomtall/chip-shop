@@ -45,11 +45,13 @@ from fryer.core.sheet_layout import (
     PERIOD_MONTH,
     PERIOD_UNIT,
     REVISION_MARKS,
+    ROLLING_PERIODS,
     ROWS_ELSEWHERE,
     ROWS_ELSEWHERE_BY,
     VALUE,
     LayoutError,
     after_periods_of,
+    before_periods_of,
     figure_commas_of,
     group_rows_of,
     keyless_rows_of,
@@ -61,6 +63,7 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     period_unit_of,
     revision_marks_of,
+    rolling_periods_of,
     rows_elsewhere_of,
 )
 from fryer.core.wordpress_fields import (
@@ -495,6 +498,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
     return (
         _paired_param_problems(source=source, periods=periods)
         or _period_cell_problems(source=source, table=table)
+        or _rolling_period_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
         or _period_mark_problems(source=source, table=table)
         or _part_year_problems(source=source, table=table)
@@ -552,6 +556,41 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
         column=column,
         why="so none of its cells would be read as a period",
     )
+
+
+def _rolling_period_problems(*, source: Source, table: Table) -> list[str]:
+    # A column of periods of three months running is one the table declares
+    # and the sheet holds, as a column of periods written as people write them
+    # is, and text, as each is kept as the sheet writes it, a period no
+    # time_format reads; and not one whose cells are read as periods of
+    # another kind too, which would read each two ways
+    column = rolling_periods_of(source=source)
+    if column is None:
+        return []
+    problems = _sheet_column_problems(
+        source=source,
+        table=table,
+        param=ROLLING_PERIODS,
+        column=column,
+        why="so none of its cells would be read as a period",
+    )
+    if problems:
+        return problems
+    if column == period_cells_of(source=source):
+        msg = (
+            f"source.params: params.{PERIOD_CELLS} and params.{ROLLING_PERIODS}"
+            f" both name {column}, whose cells would be read as periods of two"
+            " kinds, so a source names a column in one of them"
+        )
+        return [msg]
+    if table.columns[column].dtype != DType.STR:
+        msg = (
+            f"table: params.{ROLLING_PERIODS} keeps each cell of {column} as the"
+            " sheet writes it, a period of three months running, which no"
+            ' time_format reads, so the table declares it as dtype = "str"'
+        )
+        return [msg]
+    return []
 
 
 def _mark_problems(*, source: Source, table: Table) -> list[str]:
@@ -861,9 +900,11 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_columns_of(source=source)
         period_unit_of(source=source)
         period_cells_of(source=source)
+        rolling_periods_of(source=source)
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)
         after_periods_of(source=source)
+        before_periods_of(source=source)
         month_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)
