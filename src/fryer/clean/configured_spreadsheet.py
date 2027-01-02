@@ -6,6 +6,7 @@ from fryer.clean.group_rows import group_rows
 from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
 from fryer.clean.month_periods import month_periods
 from fryer.clean.period_cells import period_cells
+from fryer.clean.rolling_periods import rolling_periods
 from fryer.clean.rows_elsewhere import rows_elsewhere
 from fryer.clean.sheet_periods import period_rows
 from fryer.clean.sheet_table import read_sheet_table
@@ -22,6 +23,7 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     period_unit_of,
     revision_marks_of,
+    rolling_periods_of,
     rows_elsewhere_of,
 )
 
@@ -29,7 +31,7 @@ if TYPE_CHECKING:
     import polars as pl
 
     from fryer.clean.raw_key import RawKey
-    from fryer.core.declaration import Table
+    from fryer.core.declaration import Source, Table
 
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
@@ -41,20 +43,21 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # names them by their label, less the subtotals that name no key where its
     # source counts them, each cell of a column of periods as the period it
     # names where its source says, the day of a date on another day than its
-    # period's first kept beside it, as a row for each id and period where its
-    # source says its periods are columns, less the columns after them where
-    # its source says how they start, each period's header in the unit its
-    # source says, if it says, each mark of a period's cell or header, revised
-    # or provisional, kept where the table declares its column, whether a
-    # period's header says it covers part of its year only, and its last
-    # quarter, kept where the table declares their columns, each period of a
-    # second kind read as its year beside its month where its source says how
-    # one is headed, each figure written as text read less the commas between
-    # its thousands and the revision's mark after it where its source says it
-    # may have them, the mark kept, less the rows that name no key and carry
-    # nothing where its source counts them, then cleaned as its columns
-    # declare. One module, as for a file of rows, so the code hash follows the
-    # reader as well as the cleaning
+    # period's first kept beside it, each cell of a column of periods of three
+    # months running as the sheet writes it, less a note's number, where its
+    # source says, as a row for each id and period where its source says its
+    # periods are columns, less the columns after them where its source says
+    # how they start, each period's header in the unit its source says, if it
+    # says, each mark of a period's cell or header, revised or provisional,
+    # kept where the table declares its column, whether a period's header says
+    # it covers part of its year only, and its last quarter, kept where the
+    # table declares their columns, each period of a second kind read as its
+    # year beside its month where its source says how one is headed, each
+    # figure written as text read less the commas between its thousands and the
+    # revision's mark after it where its source says it may have them, the mark
+    # kept, less the rows that name no key and carry nothing where its source
+    # counts them, then cleaned as its columns declare. One module, as for a
+    # file of rows, so the code hash follows the reader as well as the cleaning
     read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
     groups = group_rows_of(source=raw.source)
     if groups is not None:
@@ -68,9 +71,7 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
         read = keyless_subtotals(
             table=table, raw=read, count=subtotals, period_columns=period_columns
         )
-    periods = period_cells_of(source=raw.source)
-    if periods is not None:
-        read = period_cells(table=table, raw=read, column=periods)
+    read = _periods_read(table=table, raw=read, source=raw.source)
     if period_columns:
         starts = after_periods_of(source=raw.source)
         if starts is not None:
@@ -89,3 +90,17 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     if keyless is not None:
         read = keyless_rows(table=table, raw=read, count=keyless)
     return clean_table(table=table, raw=read, key=raw.key)
+
+
+def _periods_read(*, table: Table, raw: pl.LazyFrame, source: Source) -> pl.LazyFrame:
+    # Each cell of a column of periods as the period it names, and of one of
+    # periods of three months running as the sheet writes it, where the
+    # source says, before any period column is read as rows
+    read = raw
+    periods = period_cells_of(source=source)
+    if periods is not None:
+        read = period_cells(table=table, raw=read, column=periods)
+    rolling = rolling_periods_of(source=source)
+    if rolling is not None:
+        read = rolling_periods(table=table, raw=read, column=rolling)
+    return read

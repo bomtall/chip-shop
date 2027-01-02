@@ -55,6 +55,8 @@ from tests.core.declarations import (
     PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
+    ROLLING,
+    ROLLING_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
@@ -2006,6 +2008,81 @@ def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
     path = write_declaration(directory=tmp_path, name="example.prices", text=text)
 
     assert expected in _problems(path=path)
+
+
+def test_a_table_whose_cells_of_a_column_are_three_months_running_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.prices", text=ROLLING_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["rolling_periods"] == "period"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            ROLLING,
+            'rolling_periods = "periods"',
+            "source.params: params.rolling_periods names periods, which the table"
+            " does not declare",
+            id="undeclared",
+        ),
+        pytest.param(
+            ROLLING,
+            "rolling_periods = 3",
+            "source.params: params.rolling_periods is text: the name of the column",
+            id="no text",
+        ),
+        pytest.param(
+            ROLLING,
+            f'{ROLLING}\nperiod_cells = "period"',
+            "source.params: params.period_cells and params.rolling_periods both"
+            " name period, whose cells would be read as periods of two kinds",
+            id="periods of another kind too",
+        ),
+        pytest.param(
+            'dtype = "str"\nsource_name = "Dataset identifier code"',
+            'dtype = "date"\nsource_name = "Dataset identifier code"',
+            "table: params.rolling_periods keeps each cell of period as the sheet"
+            " writes it, a period of three months running, which no time_format"
+            ' reads, so the table declares it as dtype = "str"',
+            id="a date",
+        ),
+    ],
+)
+def test_a_column_of_three_months_running_is_text_the_table_declares(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a column misnamed is not read as it is written,
+    # nor one of them read as a period no time_format reads
+    assert old in ROLLING_SPREADSHEET
+    text = ROLLING_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_column_of_three_months_running_that_a_reader_adds_is_refused(
+    tmp_path: Path,
+) -> None:
+    # A table of period columns gains its period once the sheet's own rows
+    # are read, so none of its cells would be read as one
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f'{old}rolling_periods = "period"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.rolling_periods names period, which"
+        " params.period_columns adds once the sheet's own rows are read, so none"
+        " of its cells would be read as a period"
+    ) in _problems(path=path)
 
 
 def test_a_table_that_counts_its_rows_with_no_key_loads(tmp_path: Path) -> None:
