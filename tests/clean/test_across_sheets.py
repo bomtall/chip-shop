@@ -288,8 +288,12 @@ def test_a_file_that_is_no_workbook_fails_the_build(tmp_path: Path) -> None:
     path = tmp_path / "book.ods"
     path.write_bytes(b"Area code,2015\nE99000001,1200\n")
 
-    with pytest.raises(CleanError):
+    with pytest.raises(CleanError) as raised:
         read_sheets(path=path, source=_source(declared=ACROSS))
+
+    assert (
+        "not an XLSX, ODS or XLS workbook, as neither a zip nor a compound file"
+    ) in str(raised.value)
 
 
 def test_a_table_on_one_sheet_is_read_as_before(tmp_path: Path) -> None:

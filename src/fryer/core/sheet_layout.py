@@ -310,7 +310,7 @@ def layout_of(*, source: Source) -> SheetLayout:
             " key's table is on, and the first cell of the table's header, as A6"
         )
         raise LayoutError(msg)
-    return layout_on(source=source, sheet=sheet)
+    return _layout(source=source, sheet=sheet, header=header)
 
 
 def layout_on(*, source: Source, sheet: str) -> SheetLayout:
@@ -323,6 +323,11 @@ def layout_on(*, source: Source, sheet: str) -> SheetLayout:
             " header, as A6"
         )
         raise LayoutError(msg)
+    return _layout(source=source, sheet=sheet, header=header)
+
+
+def _layout(*, source: Source, sheet: str, header: str) -> SheetLayout:
+    # Each caller has checked the header is given, so each path checks it once
     cell = cell_at(reference=header)
     units = _units_row_of(source=source)
     return SheetLayout(
