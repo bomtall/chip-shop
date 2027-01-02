@@ -44,6 +44,11 @@ LAND_REGISTRY = "publicdata.landregistry.gov.uk.s3-website-eu-west-1.amazonaws.c
 
 
 def _fetch(*, base: str, key: str, into: Path) -> Download:
+    declared = source(url=f"{base}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=True)
+    return _fetched(declared=declared, key=key, into=into)
+
+
+def _fetched(*, declared: Source, key: str, into: Path) -> Download:
     sleep = sleeper()
     with HttpClient(
         transport=httpx.HTTPTransport(),
@@ -51,7 +56,6 @@ def _fetch(*, base: str, key: str, into: Path) -> Download:
         clock=sleep.clock,
         sleep=sleep,
     ) as client:
-        declared = source(url=f"{base}/pp-{{key}}.csv", hosts=(HOST,), obey_robots=True)
         return http_file.fetch(
             client=client,
             source=declared,
@@ -173,8 +177,25 @@ def _bare(*, params: dict[str, str | int | float | bool], url: str | None) -> So
             _bare(params={"media_type": 1}, url=f"http://{HOST}/a.csv"),
             "needs params.media_type",
         ),
+        (
+            _bare(params={"media_type": ""}, url=f"http://{HOST}/a.csv"),
+            "needs params.media_type",
+        ),
+        (
+            _bare(params={"media_type": f"{CSV};"}, url=f"http://{HOST}/a.csv"),
+            (
+                "needs params.media_type: params.media_type is the type the file"
+                " is served as, or the types it may be served as parted by ;, and"
+                " none of them empty"
+            ),
+        ),
     ],
-    ids=["no media type", "a media type that is not text"],
+    ids=[
+        "no media type",
+        "a media type that is not text",
+        "an empty media type",
+        "an empty one of its types",
+    ],
 )
 def test_a_source_without_what_http_file_reads_is_refused(
     declared: Source, problem: str, tmp_path: Path
@@ -200,6 +221,37 @@ def test_a_source_without_what_http_file_reads_is_refused(
 
     assert problem in str(raised.value)
     assert routes.seen == []
+
+
+# As a source that serves some keys' files as XLSX and some as XLS
+TWO_TYPES = f"{CSV}; text/plain"
+
+
+@pytest.mark.parametrize("served", [CSV, "text/plain"])
+def test_a_file_served_as_any_of_its_types_is_fetched(
+    served: str, tmp_path: Path
+) -> None:
+    reply = Reply(status=200, headers={"content-type": served}, body=DATA)
+    routes = Routes(replies={PATH: [reply]})
+
+    with local_server(routes=routes) as base:
+        declared = _bare(params={"media_type": TWO_TYPES}, url=f"{base}/pp-{{key}}.csv")
+        download = _fetched(declared=declared, key="2024", into=tmp_path)
+
+    assert download.path.read_bytes() == DATA
+
+
+def test_a_file_served_as_none_of_its_types_is_refused(tmp_path: Path) -> None:
+    reply = Reply(status=200, headers={"content-type": "text/html"}, body=ERROR_PAGE)
+    routes = Routes(replies={PATH: [reply]})
+
+    with local_server(routes=routes) as base:
+        declared = _bare(params={"media_type": TWO_TYPES}, url=f"{base}/pp-{{key}}.csv")
+        with pytest.raises(FetchError) as raised:
+            _fetched(declared=declared, key="2024", into=tmp_path)
+
+    assert f"served text/html, not {CSV} or text/plain" in str(raised.value)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_land_registry_moving_its_file_to_prod1_is_followed(tmp_path: Path) -> None:

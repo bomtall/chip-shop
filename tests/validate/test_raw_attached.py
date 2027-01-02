@@ -260,6 +260,19 @@ def test_a_publication_in_sections_is_judged_by_the_width_of_its_first_row(
     ) == (*EVERY, RawNotHtml(), RawFieldCount(fields=None))
 
 
+def test_a_publication_in_sections_on_a_sheet_is_judged_as_holding_the_sheet() -> None:
+    # A workbook, so an error page, another kind of file or a workbook without
+    # the sheet would not build
+    assert raw_validators(
+        declaration=declaration(asset="nhs_england.vte_risk_assessment_before_2012"),
+        key="2011-Q3",
+    ) == (
+        *EVERY,
+        RawNotHtml(),
+        RawWorkbook(sheet="Q2 2011-12 VTE Risk Assessments"),
+    )
+
+
 def test_a_publication_no_table_is_read_from_is_judged_by_size_alone() -> None:
     source = {**FETCH, "fetch": "http_publications"}
     declared = Declaration.model_validate({**SOURCE, "source": source})

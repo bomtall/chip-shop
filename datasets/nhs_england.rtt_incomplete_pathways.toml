@@ -12,8 +12,10 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # A workbook whose sheet Provider holds the table, its header in row 14 from
 # column B, below the title, the period and the source's other notes; its
 # other sheets, of those with a decision to admit, of the independent sector's
-# providers, notes and guidance, are passed over
-params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet = "Provider", header = "B14" }
+# providers, notes and guidance, are passed over. An XLSX workbook, but for
+# September 2022 and April 2023, which are XLS workbooks laid out alike, each
+# served as its own type
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; application/vnd.ms-excel", sheet = "Provider", header = "B14" }
 
 [keys]
 kind = "discovered"
@@ -23,12 +25,14 @@ step = "month"
 # is its link of Incomplete Provider and the month, as Incomplete Provider
 # Oct26, to a spreadsheet; the other measures, the commissioners' files and
 # the zip of CSV files are passed over. A revised month's file replaces its
-# link, so the key moves to the new file. The start is May 2023, the month
-# after April 2023, whose file is an XLS workbook, which the reader reads
-# since step 16.0f but this source does not take: the listing's suffix and
-# the source's media type are XLSX's, and the XLS file's layout is not
-# checked; whether to go further back is the owners' to say
-listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39788&_fields=link,content", media_type = "application/json", names = ["Incomplete Provider %b%y"], suffix = ".xlsx", start = "2023-05" }
+# link, so the key moves to the new file. Its url ends .xlsx or, for an XLS
+# workbook, .xls. The start is September 2022, the XLS month before October
+# 2022's XLSX, as an XLS file writes a median or a percentile past the last
+# band as the text 104+, which an XLSX file holds as the number 104 under a
+# format that shows 104+, so no declaration reads it: September 2022's and
+# April 2023's write it on the independent sector's sheet alone, and the XLS
+# months before are not checked for it
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39788&_fields=link,content", media_type = "application/json", names = ["Incomplete Provider %b%y"], suffix = ".xlsx; .xls", start = "2022-09" }
 
 [table]
 # The sheet names its columns in its header row
@@ -488,11 +492,12 @@ source_name = ">103-104"
 dtype = "i64"
 source_name = "104 plus"
 
-# The largest provider's total, on its row C_999, was 165,733 to 202,521 in
-# the months read, May 2023, April and October 2024, January to April 2025
-# and April and October 2026, and every provider's together 6.6 to 7.2
-# million, which no row holds, so the bounds catch a count below nought, a
-# month in thousands and a row of a total of every provider
+# The largest provider's total, on its row C_999, was 160,757 to 204,846 in
+# the months read, September and October 2022, April and May 2023, April and
+# October 2024, January to April 2025 and April and October 2026, and every
+# provider's together 6.52 to 7.19 million, which no row holds, so the bounds
+# catch a count below nought, a month in thousands and a row of a total of
+# every provider
 [table.columns.total_pathways]
 dtype = "i64"
 source_name = "Total number of incomplete pathways"
@@ -510,7 +515,8 @@ source_name = "% within 18 weeks"
 digits = 15
 bounds = { minimum = [0, 0.5], maximum = [0.5, 1] }
 
-# In weeks, and - where fewer than 20 wait
+# In weeks, 104 where past the last band, which the cell's format shows as
+# 104+, and - where fewer than 20 wait
 [table.columns.median_weeks]
 dtype = "f64"
 source_name = "Average (median) waiting time (in weeks)"
@@ -532,9 +538,11 @@ source_name = "Total 52 plus weeks"
 dtype = "i64"
 source_name = "Total 78 plus weeks"
 
+# Added in October 2022, so null in the months before
 [table.columns.over_65_weeks]
 dtype = "i64"
 source_name = "Total 65 plus weeks"
+first_key = "2022-10"
 
 # Added in March 2025, so null in the months before
 [table.columns.share_over_52_weeks]

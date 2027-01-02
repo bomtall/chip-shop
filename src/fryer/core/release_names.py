@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from fryer.core.declaration import ItemListing, ListedKeys, WordPressListing
 
 if TYPE_CHECKING:
-    from fryer.core.declaration import Keys
+    from fryer.core.declaration import Keys, Source
 
 # Codes of fryer's own beside strftime's, for a name of a release that gives a
 # period of a financial year, April to March, which no strftime code reads:
@@ -23,6 +23,14 @@ MONTH_CODES = ("%b", "%B", "%m")
 # 2015-16's first quarter
 FIRST_YEAR = "%Y"
 WHERE = "keys.listing.names"
+# How a file's name writes the day of its edition, in strftime codes, where a
+# page offers each edition beside those before it, as %d%b%y for
+# UKHHcons_17Sep26.ods: a source's params.filename_date, read by
+# fryer.fetch.named_file, whose year is checked here as a declaration loads
+FILENAME_DATE = "filename_date"
+# The codes by which strftime reads a year, one of which, or a financial year,
+# such a day holds, as strptime reads a day of no year as one of 1900
+YEAR_CODES = ("%Y", "%y")
 
 
 def name_problems(*, keys: Keys | None) -> list[str]:
@@ -39,6 +47,24 @@ def name_problems(*, keys: Keys | None) -> list[str]:
         for name in listing.names
         if (problem := _problem(name=name)) is not None
     ]
+
+
+def filename_date_problems(*, source: Source | None) -> list[str]:
+    # A day of an edition that writes no year, refused as it loads rather than
+    # choosing the newest of a page's editions by its day of the year alone;
+    # what is no text, the fetch's model refuses
+    written = None if source is None else source.params.get(FILENAME_DATE)
+    if not isinstance(written, str) or FINANCIAL_YEAR in written:
+        return []
+    if any(code in YEAR_CODES for code in _codes(name=written)):
+        return []
+    msg = (
+        f"source.params.{FILENAME_DATE}: {written} writes no year, by"
+        f" {' or '.join(YEAR_CODES)} or {FINANCIAL_YEAR}, so each edition's day"
+        " would be read as one of 1900, and the newest chosen by its day of the"
+        " year alone"
+    )
+    return [msg]
 
 
 def _problem(*, name: str) -> str | None:

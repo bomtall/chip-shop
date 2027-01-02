@@ -1,8 +1,12 @@
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self
+from urllib.parse import unquote
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from fryer.core.frozen import FrozenModel
+from fryer.core.period import Step, key_of, period_on
+from fryer.core.release_names import FILENAME_DATE
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     BEFORE_PERIODS,
@@ -30,9 +34,11 @@ from fryer.core.sheet_layout import (
 )
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import MEDIA_TYPE
+from fryer.fetch.released import released_on
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from datetime import date
 
     from fryer.core.declaration import Source
 
@@ -42,6 +48,11 @@ if TYPE_CHECKING:
 # elec_region_stacked_2005-2025.csv
 FILENAME_PREFIX = "filename_prefix"
 FILENAME_SUFFIX = "filename_suffix"
+# How many months before the clock's the newest file may be named for, as a
+# source publishes its figures some weeks or months after they end. A file
+# named for none of them fails, so a source that stops, or names its file
+# anew, is not read from an older file without a word
+MONTHS_BACK = "months_back"
 
 
 class Wanted(FrozenModel):
@@ -220,3 +231,193 @@ def chosen[File: Named](
 
 def _names(*, of: Sequence[Named]) -> str:
     return ", ".join(each.filename for each in of) or "none"
+
+
+class Dated(FrozenModel):
+    # How a page dates each edition of a file it offers beside those before it,
+    # each under a name of the day it was published: how that day is written
+    # between the name's start and end, in strftime codes, and how many months
+    # before the clock's the newest may be of
+    written: str
+    months_back: int
+
+
+# What a source says of how its page dates each edition, for a refusal to name
+DATED_SAYS = (
+    "how the day between the start and end of the file's name is written, in"
+    " strftime codes, and how many months before the clock's the newest may be"
+    " of, a whole number, if the page offers each edition beside those before it"
+)
+
+
+class WantedOffered(Wanted):
+    # As Wanted, of a file chosen among those a page offers, and how the page
+    # dates each edition, where it offers each beside those before it, so the
+    # newest is chosen, each given with the other; None where the page offers
+    # one file so named
+    SAYS: ClassVar[str] = (
+        "the type its file is served as, how the file's name starts and ends, and"
+        f" {DATED_SAYS}"
+    )
+    written: str | None = Field(
+        default=None, alias=FILENAME_DATE, min_length=1, strict=True
+    )
+    months_back: int | None = Field(default=None, alias=MONTHS_BACK, ge=0, strict=True)
+
+    @model_validator(mode="after")
+    def _dated_whole(self) -> Self:
+        if (self.written is None) != (self.months_back is None):
+            msg = (
+                f"params.{FILENAME_DATE} and params.{MONTHS_BACK} are given together,"
+                " how a page dates each edition and how old its newest may be"
+            )
+            raise ValueError(msg)
+        return self
+
+    def dated(self) -> Dated | None:
+        if self.written is None or self.months_back is None:
+            return None
+        return Dated(written=self.written, months_back=self.months_back)
+
+
+class WantedOfferedTable(WantedTable, WantedOffered):
+    # As WantedTable, of a workbook chosen among those a page offers, as
+    # WantedOffered is, so the newest edition of one is read; ons_dataset's is
+    # the newest edition its page names, so it reads WantedTable alone
+    SAYS: ClassVar[str] = f"{WantedTable.SAYS}, and {DATED_SAYS}"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Held:
+    # What the newest of a page's editions is judged by: where the key was last
+    # fetched from, None if it never was, and the day the page is read, by the
+    # run's clock
+    fetched: str | None
+    today: date
+
+
+@dataclass(frozen=True, kw_only=True)
+class _Edition[File: Named]:
+    # A file so named, and the day its name gives, None where it gives none
+    # written so
+    file: File
+    day: date | None
+
+
+def newest[File: Named](
+    *,
+    offered: Sequence[File],
+    wanted: WantedOffered,
+    holder: str,
+    verb: str,
+    held: Held,
+) -> list[File]:
+    """Keep, of the files so named, the editions of the newest day.
+
+    Where the source says how the page dates each edition, as it names each
+    beside those before it, by the day it was published, UKHHcons_17Sep26.ods
+    by %d%b%y, the files so named are read as editions, and those of the
+    newest day kept, for chosen to choose the one among; otherwise, or where
+    none is so named, the files offered are kept as they are. holder and verb
+    name what offers them, as chosen's do. A file so named whose name gives no
+    day so written is refused, naming it, as which edition it is is not known.
+    So is a newest of a month after the clock's, as a day mistyped would be;
+    one older than the file the key was last fetched from, where that file is
+    so named, so an edition withdrawn never puts readers back on the one
+    before it without a word; and one more months before the clock's than the
+    source allows, as an edition named otherwise would leave those
+    before it so named, to be read without a word, as newest_month_file
+    refuses an older month and a late one.
+    """
+    dated = wanted.dated()
+    if dated is None:
+        return list(offered)
+    editions = [
+        _Edition(
+            file=each, day=_day(filename=each.filename, wanted=wanted, dated=dated)
+        )
+        for each in offered
+        if wanted.fits(filename=each.filename)
+    ]
+    if not editions:
+        return list(offered)
+    undated = [each.file for each in editions if each.day is None]
+    if undated:
+        msg = (
+            f"{holder} {verb} {_names(of=undated)}, named"
+            f" {wanted.prefix}...{wanted.suffix} but with no day written as"
+            f" {dated.written} between, so which edition each is, and which is"
+            " newest, is not known"
+        )
+        raise FetchError(msg)
+    latest = max(each.day for each in editions if each.day is not None)
+    refused = (
+        _ahead(latest=latest, held=held)
+        or _older(latest=latest, wanted=wanted, dated=dated, held=held)
+        or _late(latest=latest, dated=dated, held=held)
+    )
+    if refused is not None:
+        msg = (
+            f"{holder} {verb} no file named {wanted.prefix}...{wanted.suffix} {refused}"
+        )
+        raise FetchError(msg)
+    return [each.file for each in editions if each.day == latest]
+
+
+def _day(*, filename: str, wanted: Wanted, dated: Dated) -> date | None:
+    # The day between a name's start and end, read whole, so a name that
+    # gives more after it, as a file marked revised would, gives none
+    between = filename.removeprefix(wanted.prefix).removesuffix(wanted.suffix)
+    return released_on(name=between, names=(dated.written,))
+
+
+def _older(*, latest: date, wanted: Wanted, dated: Dated, held: Held) -> str | None:
+    # Why the newest is refused as older than the file the key was last
+    # fetched from, by that file's name, the last part of its url; None where
+    # it is not, or the key was never fetched, or last fetched from a file not
+    # so named, as before its declaration moved it, or so named but of no day
+    if held.fetched is None:
+        return None
+    filename = unquote(held.fetched.rpartition("/")[2])
+    last = (
+        _day(filename=filename, wanted=wanted, dated=dated)
+        if wanted.fits(filename=filename)
+        else None
+    )
+    if last is None or latest >= last:
+        return None
+    return (
+        f"of {last} or later, the day of {held.fetched}, which the key was last"
+        f" fetched from, its newest being of {latest}: no older file is taken for"
+        " the newest"
+    )
+
+
+def _ahead(*, latest: date, held: Held) -> str | None:
+    # Why the newest is refused as of a month after the clock's, as a day
+    # mistyped would be, which would be taken for the newest and then held to,
+    # as no file after it is newer; None where it is not. newest_month_file
+    # asks after no month after the clock's
+    now = period_on(step=Step.MONTH, day=held.today)
+    if period_on(step=Step.MONTH, day=latest) <= now:
+        return None
+    return (
+        f"of {key_of(step=Step.MONTH, period=now)}, the clock's month, or before,"
+        f" its newest being of {latest}, after it: a day mistyped, as 17Sep62 for"
+        " 17Sep26, which would be taken for the newest"
+    )
+
+
+def _late(*, latest: date, dated: Dated, held: Held) -> str | None:
+    # Why the newest is refused as of more months before the clock's than the
+    # source allows; None where it is not
+    now = period_on(step=Step.MONTH, day=held.today)
+    if now - period_on(step=Step.MONTH, day=latest) <= dated.months_back:
+        return None
+    earliest = key_of(step=Step.MONTH, period=now - dated.months_back)
+    return (
+        f"of {earliest} or later, params.{MONTHS_BACK}'s {dated.months_back}"
+        f" months before the clock's month, {key_of(step=Step.MONTH, period=now)},"
+        f" its newest being of {latest}: an edition late, or one named otherwise,"
+        " which those before it would hide"
+    )

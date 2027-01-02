@@ -81,13 +81,15 @@ def _publication(
     # Read as http_file's is, a field for each declared column the key's file
     # has, but for those the reader adds; or in sections, a group of columns a
     # period, as many as the file has, so the width of its first row is every
-    # row's
-    fields = (
-        len(file_fields(table=table, key=key))
-        if sections_of(source=source) is None
-        else None
-    )
-    return (RawNotHtml(), RawFieldCount(fields=fields))
+    # row's; or in sections on a workbook's sheet, so another kind of file, or
+    # a workbook without the sheet, would not build
+    sections = sections_of(source=source)
+    if sections is None:
+        fields = len(file_fields(table=table, key=key))
+        return (RawNotHtml(), RawFieldCount(fields=fields))
+    if sections.sheet is not None:
+        return (RawNotHtml(), RawWorkbook(sheet=sections.sheet))
+    return (RawNotHtml(), RawFieldCount(fields=None))
 
 
 def _zip(*, source: Source, key: Key, table: Table | None) -> tuple[RawValidator, ...]:

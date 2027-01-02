@@ -26,6 +26,15 @@ LISTING = PageListing(
     suffix=".csv",
     start="2025-11",
 )
+# As a source that publishes some months as XLS and the rest as XLSX lists them
+WORKBOOKS = PageListing(
+    kind="wordpress_pages",
+    url=PAGES,
+    media_type="application/json",
+    names=("Monthly sales %B %Y",),
+    suffix=".xlsx; .xls",
+    start="2025-11",
+)
 
 
 def _link(*, name: str, text: str) -> str:
@@ -119,6 +128,39 @@ def test_a_link_named_or_typed_otherwise_is_passed_over(name: str, text: str) ->
     answer = _answer(_page(NOVEMBER, _link(name=name, text=text)))
 
     assert _offered(text=answer) == {"2025-11": f"{FILES}/Nov-2025-x1.csv"}
+
+
+def test_a_link_is_read_by_any_of_the_suffixes() -> None:
+    # Each a key, a commentary still passed over
+    text = _answer(
+        _page(
+            _link(name="Jan-2026.xlsx", text="Monthly sales January 2026 (XLSX)"),
+            _link(name="Dec-2025.xls", text="Monthly sales December 2025 (XLS)"),
+            _link(name="Nov-2025.xlsx", text="Monthly sales November 2025 (XLSX)"),
+            _link(name="Nov-2025.pdf", text="Monthly sales November 2025 (PDF)"),
+        )
+    )
+
+    assert _offered(text=text, listing=WORKBOOKS) == {
+        "2025-11": f"{FILES}/Nov-2025.xlsx",
+        "2025-12": f"{FILES}/Dec-2025.xls",
+        "2026-01": f"{FILES}/Jan-2026.xlsx",
+    }
+
+
+def test_a_key_linked_in_two_formats_is_refused() -> None:
+    # Which of them is the key's is not for a run to guess
+    text = _answer(
+        _page(
+            _link(name="Nov-2025.xlsx", text="Monthly sales November 2025 (XLSX)"),
+            _link(name="Nov-2025.xls", text="Monthly sales November 2025 (XLS)"),
+        )
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _offered(text=text, listing=WORKBOOKS)
+
+    assert "links to more than one file for 2025-11" in str(raised.value)
 
 
 def test_a_file_before_the_start_is_passed_over() -> None:

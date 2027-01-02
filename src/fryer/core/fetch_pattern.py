@@ -48,6 +48,7 @@ from fryer.core.sheet_layout import (
     ROLLING_PERIODS,
     ROWS_ELSEWHERE,
     ROWS_ELSEWHERE_BY,
+    SHEET,
     VALUE,
     LayoutError,
     after_periods_of,
@@ -332,9 +333,18 @@ def _sections_problems(*, declaration: Declaration) -> list[str]:
         sections = sections_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
-    if sections is None:
-        return []
     pattern = FetchPattern.HTTP_PUBLICATIONS
+    if sections is None:
+        # A sheet of publications is the one its sections are on, so is not
+        # given without them, where a spreadsheet's source names its own
+        if source.fetch == pattern and SHEET in source.params:
+            msg = (
+                f"source.params: params.{SHEET} names the sheet of a workbook a"
+                f" file in sections is on, so {pattern} gives it only beside"
+                f" params.{SECTIONS}"
+            )
+            return [msg]
+        return []
     if source.fetch != pattern or table is None or declaration.build is not None:
         return [_publications_alone(param=SECTIONS)]
     return _sectioned_table_problems(sections=sections, table=table)

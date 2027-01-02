@@ -1,0 +1,153 @@
+name = "nhs_england.vte_risk_assessment_before_2012"
+description = "The admissions of patients aged 16 and over to each NHS acute provider, PCT provider and independent sector provider in England, those risk assessed for venous thromboembolism (VTE), and their share, or what a provider's month is marked as in their place, by month, with each provider's strategic health authority, from NHS England's quarterly VTE risk assessment statistics of 2011-12's second quarter, the last published as a workbook alone, one key per file of a quarter: its first and any revision."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+# Each of a quarter's files is a key, its first and any revision, which the
+# build adds to each row, as for nhs_england.vte_risk_assessment
+fetch = "http_publications"
+# No url: each quarter's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# An XLS workbook, which the site serves as such, of three sheets: a front
+# page, the figures, and the providers that made no return in any month of
+# the quarter, which is not read yet. The figures are on a sheet named by the
+# quarter, under a title, in three sections, its NHS acute providers, PCT
+# providers and independent sector providers, each led by a row of its label
+# alone, as the sheet writes it, then a row of the periods over its columns,
+# a group a month and one for the quarter, Q2 2011-12, which totals them and
+# is passed over, each merged over its group's three cells, then a row naming
+# its columns, the SHA's code and its ONS code, the provider's code and name,
+# and each group's three, alike, then a row a provider, and last, but for the
+# PCT providers, of whom there is one, its total, Total, merged over the id
+# columns, passed over as the sum of the rows. The independent sector
+# providers' quarter is headed Q1 2011-12, as the sheet heads it. Below the
+# last section, England's figures, All providers of NHS funded acute care,
+# the sum of the sections', and the notes, one a row, are passed over, and so
+# are the ten SHAs' codes and ONS codes beside the acute providers' first
+# rows, as each provider's row gives its SHA's again. Each count and share is
+# a number, the share of one the workbook shows as a percentage, and a
+# provider's month may be marked in place of its three figures, the mark
+# merged over their cells: ***provider submitted data for later months, where
+# it made returns for the quarter's later months alone, **provider did not
+# submit data return, and *nil return, where its return was no census of its
+# patients or it had no admissions, so its figures are null and its mark
+# kept beside them, and a figure left blank in a month no mark says is
+# missing fails the build. No revision is linked; one would be dated by the
+# heading over its link, as the page heads its quarters in bold text, no
+# heading, so one linked later fails the listing rather than be dated by the
+# page, put up in April 2014
+params = { media_type = "application/vnd.ms-excel", sheet = "Q2 2011-12 VTE Risk Assessments", sections = "NHS acute providers(1); PCT Providers(1); IS Providers(1)", periods_below = true, section_total = "Total", untotalled_sections = "PCT Providers(1)", after_sections = "All providers of NHS funded acute care", beside_sections = "AA7:AB16", period_totals = "Q", marks = "***provider submitted data for later months; **provider did not submit data return; *nil return", revisions_dated_by = "heading" }
+
+# A key is a quarter's first file, keyed by the quarter, of the calendar, as
+# 2011-Q3 for July to September 2011, the second quarter of 2011-12; or a
+# revision of it, whose link says revised, keyed by the quarter and the day
+# its heading says it was revised, and
+# derived.vte_risk_assessment_before_2012_latest holds each quarter's file
+# revised last
+[keys]
+kind = "discovered"
+step = "quarter"
+# The page of 2010-11's second quarter to 2011-12's fourth alone, by its id,
+# from the statistics site's REST API, with its links and html; when it was
+# published is not asked for, as no revision is dated by it. A quarter's file
+# is its link of the quarter and the financial year, to an XLS workbook, as
+# VTE data Q2 2011-12. Passed over: the commentaries and 2011-12's third and
+# fourth quarters, linked as CSVs and workbooks named otherwise, of another
+# step. The start is 2011-12's second quarter: each quarter before it, linked
+# alike, names its months without their year, as July, its acute providers'
+# columns otherwise before 2011-12, and that year's first quarter's figures
+# for the quarter, passed over here, are not its months' sum in six rows
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&include=45994&_fields=link,content", media_type = "application/json", names = ["VTE data Q{financial_quarter} {financial_year}"], suffix = ".xls", start = "2011-Q3" }
+
+[table]
+# Each section's third row names its columns
+header_row = true
+# A row a provider and month of a file; a quarter's revision would give its
+# rows again, told apart by revised_on
+primary_key = ["org_code", "month"]
+
+# The section a provider's row is in, by its label as the sheet writes it,
+# with its note's number: NHS acute providers(1), PCT Providers(1) or IS
+# Providers(1)
+[table.columns.org_type]
+dtype = "str"
+source_name = "section"
+
+# The provider's strategic health authority, by its code, as Q31, and the
+# code the ONS gives it, as E18000002, as the sheet writes them
+[table.columns.sha_code]
+dtype = "str"
+source_name = "SHA Code"
+
+[table.columns.sha_ons_code]
+dtype = "str"
+source_name = "ONS Area ID(2)"
+
+# The provider's ODS code, three letters and digits for an NHS trust or a PCT
+# and five for an independent provider's site, and its name, in capitals, as
+# the sheet writes them
+[table.columns.org_code]
+dtype = "str"
+source_name = "Org Code"
+
+[table.columns.org_name]
+dtype = "str"
+source_name = "Org Name"
+
+# The month, by its first day, as each section's heading names it
+[table.columns.month]
+dtype = "date"
+source_name = "period"
+time_format = "%B %Y"
+
+# The admissions of patients aged 16 and over that were risk assessed for
+# VTE, and every such admission, null where the month is marked. The
+# assessed may have a fraction, as the sheet gives them: fourteen
+# independent providers' September, as 4.2 of 7, each its admissions times
+# the share it gave, as NHS England worked them out. A
+# provider's largest 28,746 assessed and 30,351 admitted, its lowest 0.4 and
+# 2, and England's 0.94 to 0.99 million and 1.08 to 1.10 million a month, so
+# the bounds, those of nhs_england.vte_risk_assessment_before_2020, catch a
+# row of England's total, a file in thousands and a count below nought
+[table.columns.assessed_admissions]
+dtype = "f64"
+source_name = "Number of VTE-assessed Admissions"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.total_admissions]
+dtype = "i64"
+source_name = "Total Admissions"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+# The share of admissions risk assessed, from 0 to 1, as the sheet holds it,
+# which it shows as a percentage to one place, the PCT provider's to three
+# places, null where the month is marked: its lowest 0.19 and highest 1, so
+# the bounds, those of nhs_england.vte_risk_assessment, catch one written as
+# a percentage
+[table.columns.assessed_share]
+dtype = "f64"
+source_name = "Percentage of admitted patients risk-assessed for VTE"
+digits = 15
+bounds = { minimum = [0, 0.9], maximum = [0.5, 1] }
+
+# What the provider's month is marked as in place of its figures, as the sheet
+# writes it: ***provider submitted data for later months, **provider did not
+# submit data return or *nil return, or null where it gives them
+[table.columns.marked_as]
+dtype = "str"
+source_name = "mark"
+
+# What the key says of its file, after the source's columns: the quarter, by
+# its first day, and the day its heading says it was revised, null for the
+# quarter's first file
+[table.columns.quarter]
+dtype = "date"
+source_name = "key_period"
+
+[table.columns.revised_on]
+dtype = "date"
+source_name = "key_revised_on"

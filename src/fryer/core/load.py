@@ -5,8 +5,9 @@ from pydantic import ValidationError
 
 from fryer.core.declaration import Declaration
 from fryer.core.fetch_pattern import pattern_problems
+from fryer.core.link_suffixes import suffix_problems
 from fryer.core.problems import listed
-from fryer.core.release_names import name_problems
+from fryer.core.release_names import filename_date_problems, name_problems
 from fryer.core.vocabulary import vocabulary_problems
 from fryer.validate.registry import RegistryError, declared_validator
 
@@ -50,6 +51,8 @@ def load_declaration(*, path: Path) -> Declaration:
     problems = [
         *pattern_problems(declaration=declaration),
         *name_problems(keys=declaration.keys),
+        *suffix_problems(keys=declaration.keys),
+        *filename_date_problems(source=declaration.source),
     ]
     if problems:
         _refuse(path=path, problems=problems)
