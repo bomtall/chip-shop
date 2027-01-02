@@ -1,8 +1,8 @@
 from typing import TYPE_CHECKING, Protocol
 
 from fryer.core.fetch_pattern import FetchPattern
-from fryer.core.publications import file_fields
-from fryer.core.sections import sections_of
+from fryer.core.publications import file_fields, publication_of
+from fryer.core.sections import sections_of, sheet_of
 from fryer.core.sheet_layout import layout_of
 from fryer.core.written_header import written_header
 from fryer.core.zip_members import members_of, positional_names
@@ -81,14 +81,16 @@ def _publication(
     # Read as http_file's is, a field for each declared column the key's file
     # has, but for those the reader adds; or in sections, a group of columns a
     # period, as many as the file has, so the width of its first row is every
-    # row's; or in sections on a workbook's sheet, so another kind of file, or
-    # a workbook without the sheet, would not build
+    # row's; or in sections on a workbook's sheet, named for the key's quarter
+    # where its name says so, so another kind of file, or a workbook without
+    # the sheet, would not build
     sections = sections_of(source=source)
     if sections is None:
         fields = len(file_fields(table=table, key=key))
         return (RawNotHtml(), RawFieldCount(fields=fields))
-    if sections.sheet is not None:
-        return (RawNotHtml(), RawWorkbook(sheet=sections.sheet))
+    sheet = sheet_of(sections=sections, first_day=publication_of(key=key).first_day)
+    if sheet is not None:
+        return (RawNotHtml(), RawWorkbook(sheet=sheet))
     return (RawNotHtml(), RawFieldCount(fields=None))
 
 
