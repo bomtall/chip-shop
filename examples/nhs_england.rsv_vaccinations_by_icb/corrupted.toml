@@ -44,7 +44,7 @@ build_error = "Number of RSV vaccinations to date1,2 not in the table"
 [[variants]]
 name = "an_error_in_a_count"
 key = "all"
-build_error = "1 cells of sheet RSV vaccs by region and ICB, the first E15, hold an error"
+build_error = "1 cells of sheet RSV vaccs by region and ICB are not read as the file means them: the first, E15, holds an error"
 
 # The table
 

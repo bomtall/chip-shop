@@ -1,5 +1,5 @@
 import tomllib
-from datetime import date
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -12,6 +12,7 @@ from fryer.clean.period_cells import PUBLISHED_DAY
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
+from fryer.core.workbook import WorkbookFormat
 from tests.clean.homes import (
     AFTER_YEARS,
     CHANGE,
@@ -61,7 +62,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from fryer.core.workbook import WorkbookFormat
 
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
@@ -309,6 +309,57 @@ def test_whitespace_at_the_ends_of_a_text_cell_is_left_out(
     assert_frame_equal(
         _built(tmp_path=tmp_path, data=data, declared=mapped),
         BUILT.with_columns(pl.col("site").replace_strict(SITES)),
+    )
+
+
+def _month_as(*, dtype: str) -> Declaration:
+    # The visits with their month declared of another dtype
+    old = '[table.columns.month]\ndtype = "date"\n'
+    assert old in SPREADSHEET
+    return Declaration.model_validate(
+        tomllib.loads(
+            SPREADSHEET.replace(old, f'[table.columns.month]\ndtype = "{dtype}"\n')
+        )
+    )
+
+
+# A time of day alone, and midnight, which read as their times
+TIMES_OF_DAY = [time(12, 30, 5), time(0, 0)]
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize("when", TIMES_OF_DAY, ids=str)
+def test_a_time_of_day_is_built_as_its_time_in_a_column_of_text(
+    tmp_path: Path, form: WorkbookFormat, when: time
+) -> None:
+    # A time of day is a value of its own, which a column of text keeps
+    data = visits(form=form, cells={**CELLS, "B5": when}, merged=())
+
+    built = _built(tmp_path=tmp_path, data=data, declared=_month_as(dtype="str"))
+
+    assert built["month"].to_list() == [when.isoformat(), "2024-01-01", "2024-02-01"]
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize(
+    ("dtype", "day"),
+    [("date", date(2024, 1, 1)), ("datetime", datetime(2024, 1, 1, 9, 30))],  # noqa: DTZ001 - a sheet's time has no zone
+    ids=["date", "datetime"],
+)
+@pytest.mark.parametrize("when", TIMES_OF_DAY, ids=str)
+def test_a_time_of_day_fails_the_build_of_a_column_of_dates(
+    tmp_path: Path, form: WorkbookFormat, dtype: str, day: date, when: time
+) -> None:
+    # Not read as a day of 1899, day 0, which is no date, among days that
+    # read as the column declares
+    cells = {**CELLS, "B5": when, "B6": day, "B7": day}
+    data = visits(form=form, cells=cells, merged=())
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=_month_as(dtype=dtype))
+
+    assert f"failed in column 'month' for 1 out of 1 values: [\"{when}\"]" in str(
+        raised.value
     )
 
 

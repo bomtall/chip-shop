@@ -45,7 +45,7 @@ build_error = "MSA Breaches¹,² not in the table"
 [[variants]]
 name = "an_error_in_a_count"
 key = "all"
-build_error = "1 cells of sheet MSA Time Series, the first D20, hold an error"
+build_error = "1 cells of sheet MSA Time Series are not read as the file means them: the first, D20, holds an error"
 
 [[variants]]
 name = "a_month_not_collected_written_as_a_dash"
