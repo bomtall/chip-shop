@@ -24,6 +24,7 @@ from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     BEFORE_PERIODS,
     FIGURE_COMMAS,
+    GAP,
     GROUP_MEMBERS,
     GROUP_NAME,
     GROUP_NAMED_BY,
@@ -1437,6 +1438,78 @@ def test_each_fixture_gives_the_columns_before_its_periods_its_source_declares(
 
     for part in parts:
         assert any(reads_as(text=name, pattern=part) for name in header), part
+
+
+# The tables whose rows read give numbers in the columns before their periods
+# but the latest year's copy: all but the share, whose one row gives [z]
+# there, as the real sheet does
+SHARE_OF_EMISSIONS = "dft.transport_share_of_domestic_greenhouse_gas_emissions"
+FIGURED_BEFORE = [asset for asset in BEGUN if asset != SHARE_OF_EMISSIONS]
+ODS_CELL = "<table:table-cell"
+ODS_VALUE = 'office:value="'
+
+
+def _changed_but_the_copy(*, asset: str, into: Path) -> Path:
+    # A copy of the fixture with every number of the columns before its
+    # periods but the latest year's copy one more, in every row below its
+    # header, as a release that works out the share and changes anew gives
+    raw = fixtures(asset=asset)[KEY]
+    changed = into / raw.name
+    shutil.copytree(raw, changed)
+    source = declared_source(asset=asset)
+    parts = before_periods_of(source=source)
+    assert parts is not None
+    header = read_sheet_table(
+        path=served(raw=raw, into=into), layout=layout_of(source=source)
+    ).collect_schema()
+    # Each header cell's place in its row, as the table's header starts in
+    # column A, and each row is written cell by cell to its last
+    places = {
+        place
+        for place, name in enumerate(header)
+        if any(
+            reads_as(text=name, pattern=part)
+            for part in parts
+            if not part.startswith(GAP)
+        )
+    }
+    part = changed / ODS_CONTENT
+    before, sheet, after = part.read_text(encoding="utf-8").partition(
+        f'table:name="{source.params[SHEET]}"'
+    )
+    table, end, rest = after.partition("</table:table>")
+    lines = table.split("\n")
+    rows = [at for at, line in enumerate(lines) if line.startswith("<table:table-row>")]
+    below = rows[cell_at(reference=str(source.params[HEADER])).row :]
+    for at in below:
+        cells = lines[at].split(ODS_CELL)
+        for place in places:
+            cell = cells[place + 1]
+            if ODS_VALUE in cell:
+                start = cell.index(ODS_VALUE) + len(ODS_VALUE)
+                stop = cell.index('"', start)
+                cells[place + 1] = (
+                    cell[:start] + str(float(cell[start:stop]) + 1) + cell[stop:]
+                )
+        lines[at] = ODS_CELL.join(cells)
+    part.write_text(before + sheet + "\n".join(lines) + end + rest, encoding="utf-8")
+    return changed
+
+
+@pytest.mark.parametrize("asset", FIGURED_BEFORE)
+def test_a_change_to_the_share_and_changes_before_the_periods_leaves_the_hash(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each worked out again from the years kept, so left out, and the table
+    # builds as before, though every one of their numbers changes
+    changed = _changed_but_the_copy(asset=asset, into=tmp_path)
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert (changed / ODS_CONTENT).read_text(encoding="utf-8") != (
+        fixtures(asset=asset)[KEY] / ODS_CONTENT
+    ).read_text(encoding="utf-8")
+    assert content == read_golden(asset=asset).content[KEY]
 
 
 @pytest.mark.parametrize("asset", BEGUN)
