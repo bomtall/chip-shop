@@ -64,17 +64,6 @@ def test_a_key_is_read_by_whichever_of_its_names_the_file_gives() -> None:
     assert read == [("0A1", "true")]
 
 
-def test_a_mark_of_more_than_one_character_is_read_off_whole() -> None:
-    noted = KeyMarks(column="code", mark="[note 1]")
-
-    read = _read(codes=["0A1 [note 1]", "0B2 [note"], header="Code", marks=noted)
-
-    assert read == [
-        ("0A1 ", "true"),
-        ("0B2 [note", "false"),
-    ]
-
-
 @pytest.mark.parametrize(
     "written",
     ["*0A1", "0A*1", "0A1**", "0A1* *", "*", " * "],

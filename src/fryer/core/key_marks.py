@@ -16,7 +16,10 @@ if TYPE_CHECKING:
 # mark is kept, true or false, in the column the reader adds beside it, named
 # in fryer.core.publications with the others it adds, which the table
 # declares under a name of its own, as a figure's revision mark is kept in
-# marked_revised. One column and one mark, as one flag keeps one mark. Here,
+# marked_revised. One column and one mark, as one flag keeps one mark, and
+# the mark one character that is no letter, digit or space, as a key's own
+# last character could be any of those, and a longer mark could overlap a key
+# ending with its start, so no key is read less a character of its own. Here,
 # not with the sections, as a file read by its header row alone may write
 # one too
 KEY_MARKS = "key_marks"
@@ -46,6 +49,13 @@ def key_marks_of(*, source: Source) -> KeyMarks | None:
         msg = (
             f"params.{KEY_MARKS} is {KEY_MARKS_SAY}, one column and one mark, as"
             f" the reader keeps one mark in one flag: {text}"
+        )
+        raise LayoutError(msg)
+    if len(mark) != 1 or mark.isalnum():
+        msg = (
+            f"params.{KEY_MARKS} gives the mark {mark}, where a mark is one"
+            " character that is no letter, digit or space, so no key is read"
+            " less a character of its own"
         )
         raise LayoutError(msg)
     return KeyMarks(column=column, mark=mark)

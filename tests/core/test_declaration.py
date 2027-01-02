@@ -1174,6 +1174,13 @@ def test_a_source_of_publications_loads_with_a_keys_mark_and_its_flag(
             ),
         ),
         (
+            _marked(params=KEY_MARKED.replace("id: *", "id: A"), columns=FLAG),
+            (
+                "source.params: params.key_marks gives the mark A, where a mark is"
+                " one character that is no letter, digit or space"
+            ),
+        ),
+        (
             _marked(params=KEY_MARKED.replace("id: *", "kind: *"), columns=FLAG),
             (
                 "source.params: params.key_marks names kind, which is no column of"
@@ -1210,6 +1217,7 @@ def test_a_source_of_publications_loads_with_a_keys_mark_and_its_flag(
     ids=[
         "another pattern",
         "no colon",
+        "a mark a key could end with",
         "no key column",
         "a key column of no text",
         "no flag",

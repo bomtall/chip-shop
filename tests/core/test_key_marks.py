@@ -37,10 +37,38 @@ def test_key_marks_name_a_column_and_its_mark_whatever_the_spaces(
     assert marks == KeyMarks(column="org_code", mark="*")
 
 
-def test_a_mark_may_be_more_than_one_character_and_hold_spaces() -> None:
-    marks = key_marks_of(source=_source(params={"key_marks": "code: [note 1]"}))
+@pytest.mark.parametrize("mark", ["†", "#", "^"], ids=str)
+def test_a_mark_is_any_one_character_that_is_no_letter_or_digit(mark: str) -> None:
+    marks = key_marks_of(source=_source(params={"key_marks": f"code: {mark}"}))
 
-    assert marks == KeyMarks(column="code", mark="[note 1]")
+    assert marks == KeyMarks(column="code", mark=mark)
+
+
+@pytest.mark.parametrize(
+    "mark",
+    ["A", "é", "1", "²", "**", "*A", "[note 1]"],
+    ids=[
+        "a letter",
+        "an accented letter",
+        "a digit",
+        "a superscript digit",
+        "the mark twice",
+        "a mark and a letter",
+        "a note",
+    ],
+)
+def test_a_mark_a_key_could_end_with_itself_is_refused(mark: str) -> None:
+    # A letter or digit could be a key's own last character, and a longer mark
+    # could overlap a key ending with its start, as ** would read RWW*** as
+    # RWW*, so either would read a key less a character of its own
+    with pytest.raises(LayoutError) as raised:
+        key_marks_of(source=_source(params={"key_marks": f"code: {mark}"}))
+
+    assert (
+        f"params.key_marks gives the mark {mark}, where a mark is one character"
+        " that is no letter, digit or space, so no key is read less a character"
+        " of its own"
+    ) in str(raised.value)
 
 
 @pytest.mark.parametrize(
