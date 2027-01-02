@@ -138,6 +138,42 @@ def test_a_table_of_period_columns_is_found_and_asked_after_as_any_other(
     assert download.url == probed.url == FILE
 
 
+# A workbook each of whose editions the page attaches beside those before it,
+# each named by the day it was published, as Defra's family food datasets are
+EDITION = "synthetic_hh_"
+EDITIONS = {
+    day: workbook(
+        filename=f"{EDITION}{day}{SUFFIX}",
+        url=f"https://{ASSETS}/media/0d{day}/{EDITION}{day}{SUFFIX}",
+        size=len(DATA),
+    )
+    for day in ("6Nov25", "17Sep26", "17Mar26")
+}
+NEWEST = str(EDITIONS["17Sep26"]["url"])
+
+
+def test_the_newest_edition_by_the_day_in_its_name_is_found_and_asked_after(
+    tmp_path: Path,
+) -> None:
+    source = _source(
+        params={
+            **PARAMS,
+            "filename_prefix": EDITION,
+            "filename_date": "%d%b%y",
+            "months_back": 15,
+        }
+    )
+    page = content_item(attachments=[*OTHERS, *EDITIONS.values()], updated=UPDATED)
+    served = Reply(status=200, headers={"content-type": XLSX}, body=DATA)
+    routes = Routes(replies={PAGE: [page, page], NEWEST: [served]})
+
+    download = _fetch(routes=routes, source=source, into=tmp_path)
+    probed = _probe(routes=routes, source=source)
+
+    assert routes.downloads() == [PAGE, NEWEST, PAGE]
+    assert download.url == probed.url == NEWEST
+
+
 def test_a_workbook_served_as_another_type_is_never_kept(tmp_path: Path) -> None:
     routes = _routes(served=CSV)
 

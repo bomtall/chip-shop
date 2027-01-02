@@ -50,6 +50,7 @@ NONE_OFFERED = {
     "raw.nhs_england.virtual_wards_by_icb": frozenset[str](),
     "raw.nhs_england.virtual_wards_by_provider": frozenset[str](),
     "raw.nhs_england.vte_risk_assessment": frozenset[str](),
+    "raw.nhs_england.vte_risk_assessment_before_2012": frozenset[str](),
     "raw.nhs_england.vte_risk_assessment_before_2015": frozenset[str](),
     "raw.nhs_england.vte_risk_assessment_before_2017": frozenset[str](),
     "raw.nhs_england.vte_risk_assessment_before_2020": frozenset[str](),

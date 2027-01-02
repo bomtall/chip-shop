@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from fryer.fetch.errors import FetchError
 from fryer.fetch.json_pages import json_page
-from fryer.fetch.named_file import Wanted, chosen, wanted_of
+from fryer.fetch.named_file import Held, WantedOffered, chosen, newest, wanted_of
 from fryer.fetch.probed import Probed
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ def fetch(
         client=client,
         source=source,
         located=located,
-        wanted=wanted_of(source=source, model=Wanted),
+        wanted=wanted_of(source=source, model=WantedOffered),
         into=into,
     )
 
@@ -42,12 +42,17 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
         client=client,
         source=source,
         located=located,
-        wanted=wanted_of(source=source, model=Wanted),
+        wanted=wanted_of(source=source, model=WantedOffered),
     )
 
 
 def fetch_attached(
-    *, client: HttpClient, source: Source, located: Located, wanted: Wanted, into: Path
+    *,
+    client: HttpClient,
+    source: Source,
+    located: Located,
+    wanted: WantedOffered,
+    into: Path,
 ) -> Download:
     # The file the page attaches now, found through the page, then fetched as
     # one file, so what is kept is the file and not the page. Given what the
@@ -65,7 +70,7 @@ def fetch_attached(
 
 
 def probe_attached(
-    *, client: HttpClient, source: Source, located: Located, wanted: Wanted
+    *, client: HttpClient, source: Source, located: Located, wanted: WantedOffered
 ) -> Probed:
     # The page alone, which names the file it attaches now and its size. The
     # file is not asked after: its url is new for each upload, and its ETag is
@@ -87,11 +92,25 @@ def probe_attached(
 
 
 def _attachment(
-    *, client: HttpClient, source: Source, located: Located, wanted: Wanted, into: Path
+    *,
+    client: HttpClient,
+    source: Source,
+    located: Located,
+    wanted: WantedOffered,
+    into: Path,
 ) -> Attachment:
+    # The newest edition where the page attaches each beside those before it,
+    # judged by where the key was last fetched from and the run's clock
     page = json_page(client=client, source=source, url=located.url, into=into)
+    held = Held(fetched=located.fetched, today=client.clock.now().date())
     return chosen(
-        offered=_attachments(parsed=page.parsed, url=located.url),
+        offered=newest(
+            offered=_attachments(parsed=page.parsed, url=located.url),
+            wanted=wanted,
+            holder=located.url,
+            verb="attaches",
+            held=held,
+        ),
         wanted=wanted,
         holder=located.url,
         verb="attaches",
