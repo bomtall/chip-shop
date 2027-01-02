@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 # What the ONS serves a dataset's page and its workbooks as
 HTML = "text/html; charset=UTF-8"
 XLSX = MEDIA_TYPES["xlsx"]
+XLS = "application/vnd.ms-excel"
 
 
 @dataclass(frozen=True, kw_only=True)

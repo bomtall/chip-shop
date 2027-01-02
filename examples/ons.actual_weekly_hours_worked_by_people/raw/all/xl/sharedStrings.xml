@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="99" uniqueCount="42">
+<si><t xml:space="preserve">Synthetic actual weekly hours of work, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">Source: synthetic data, invented for fryer's tests</t></si>
+<si><t xml:space="preserve">These are no official statistics.</t></si>
+<si><t xml:space="preserve">Synthetic Table HOUR01: Actual weekly hours of work: People (seasonally adjusted)</t></si>
+<si><t xml:space="preserve">Date of publication:</t></si>
+<si><t xml:space="preserve">2026-12-15</t></si>
+<si><t xml:space="preserve">United Kingdom, seasonally adjusted</t></si>
+<si><t xml:space="preserve">Dataset identifier code</t></si>
+<si><t xml:space="preserve">Total weekly hours (millions)1</t></si>
+<si><t xml:space="preserve">level</t></si>
+<si><t xml:space="preserve">YBUS</t></si>
+<si><t xml:space="preserve">Average actual weekly hours of work</t></si>
+<si><t xml:space="preserve">All workers
+(hours)1</t></si>
+<si><t xml:space="preserve">YBUV</t></si>
+<si><t xml:space="preserve">Full-time workers
+(hours)2</t></si>
+<si><t xml:space="preserve">YBUY</t></si>
+<si><t xml:space="preserve">Part-time workers
+(hours)2</t></si>
+<si><t xml:space="preserve">YBVB</t></si>
+<si><t xml:space="preserve">Second Jobs
+(hours)</t></si>
+<si><t xml:space="preserve">YBVE</t></si>
+<si><t xml:space="preserve">Jul-Sep 2018</t></si>
+<si><t xml:space="preserve">Aug-Oct 2018</t></si>
+<si><t xml:space="preserve">Sep-Nov 2018</t></si>
+<si><t xml:space="preserve">Oct-Dec 2018</t></si>
+<si><t xml:space="preserve">Nov-Jan 2019</t></si>
+<si><t xml:space="preserve">Dec-Feb 2019</t></si>
+<si><t xml:space="preserve">Jan-Mar 20193</t></si>
+<si><t xml:space="preserve">Feb-Apr 2019</t></si>
+<si><t xml:space="preserve">3. A synthetic note, given on the first period it applies to</t></si>
+<si><t xml:space="preserve">* Estimate has been suppressed on disclosure grounds.</t></si>
+<si><t xml:space="preserve">Synthetic Table HOUR01: Actual weekly hours of work: Men (seasonally adjusted)</t></si>
+<si><t xml:space="preserve">YBUT</t></si>
+<si><t xml:space="preserve">YBUW</t></si>
+<si><t xml:space="preserve">YBUZ</t></si>
+<si><t xml:space="preserve">YBVC</t></si>
+<si><t xml:space="preserve">YBVF</t></si>
+<si><t xml:space="preserve">Synthetic Table HOUR01: Actual weekly hours of work: Women (seasonally adjusted)</t></si>
+<si><t xml:space="preserve">YBUU</t></si>
+<si><t xml:space="preserve">YBUX</t></si>
+<si><t xml:space="preserve">YBVA</t></si>
+<si><t xml:space="preserve">YBVD</t></si>
+<si><t xml:space="preserve">YBVG</t></si>
+</sst>

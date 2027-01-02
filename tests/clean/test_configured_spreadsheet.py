@@ -47,6 +47,7 @@ from tests.core.declarations import (
     PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
+    ROLLING_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
@@ -929,6 +930,47 @@ def test_months_in_capitals_are_built_above_their_source_line(
 
     months = [date(2025, 12, 1), *(date(2026, month, 1) for month in (1, 2, 3))]
     assert_frame_equal(built, _monthly_prices(months=months, days=[None] * 4))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_periods_of_three_months_running_are_built_as_the_sheet_writes_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the ONS's Labour Force Survey writes each under its series
+    # identifiers' header, a note's number after a year left out, so a release
+    # that numbers its notes otherwise builds as the one before it
+    cells = _periods(
+        header="Dataset identifier code",
+        cells=("Oct-Dec 2010", "Nov-Jan 2011", "Dec-Feb 20111", "Jan-Mar 2011"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(ROLLING_SPREADSHEET)),
+    )
+
+    periods = ["Oct-Dec 2010", "Nov-Jan 2011", "Dec-Feb 2011", "Jan-Mar 2011"]
+    assert_frame_equal(built, _prices(period=pl.Series("period", periods)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_that_is_not_three_months_running_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a row of notes run on below the periods would be
+    cells = _periods(
+        header="Dataset identifier code",
+        cells=("Oct-Dec 2010", "Nov-Jan 2011", "Dec-Mar 2011", "Jan-Mar 2011"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+    declared = Declaration.model_validate(tomllib.loads(ROLLING_SPREADSHEET))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert "and Dec-Mar 2011 is none" in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)

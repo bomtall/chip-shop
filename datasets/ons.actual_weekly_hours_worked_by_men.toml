@@ -1,0 +1,102 @@
+name = "ons.actual_weekly_hours_worked_by_men"
+description = "The actual weekly hours worked by men in the UK, in all and on average, of all workers, full-time and part-time workers and in second jobs, over three months running, seasonally adjusted, a period each month since January to March 1971, each overlapping the last, from the ONS's HOUR01 SA table of the Labour Force Survey, its sheet Men; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to its one edition's file, current, and to
+# each version before it, each release renaming the file for its month, as
+# hour01sadec2026.xls, so the file is found by how its name starts and ends,
+# the versions passed over
+url = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/actualweeklyhoursworkedseasonallyadjustedhour01sa"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/actualweeklyhoursworkedseasonallyadjustedhour01sa"
+
+[source.params]
+# Published as XLS alone, which the ONS serves as application/vnd.ms-excel
+media_type = "application/vnd.ms-excel"
+filename_prefix = "hour01sa"
+filename_suffix = ".xls"
+# Its sheet Men, of the hours of men; its sheets of people and women are read
+# by ons.actual_weekly_hours_worked_by_people and
+# ons.actual_weekly_hours_worked_by_women. Headed by its row of series
+# identifiers, in row 9 below the rows that name each column's group, measure
+# and unit, then a blank row, and its periods from row 11
+sheet = "Men"
+header = "A9"
+first_row = 11
+# Each period three months running, as Jan-Mar 1971, kept as the sheet writes
+# it, less the number of a note run on after its year, as Jan-Mar 20193 gives
+# note 3, that the periods from then on were reweighted; each ends in the month
+# after the one above it, the year turning where one ends in January, so a
+# period dropped or repeated, or given its first month's year, fails the build
+rolling_periods = "period"
+
+# One key, all, as the file holds the whole series, and each month's release
+# replaces it with one a period longer, revised, under a new name: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["period"]
+
+# The three months, as the sheet writes them, in the column headed by the
+# words that name the row of series identifiers
+[table.columns.period]
+dtype = "str"
+source_name = "Dataset identifier code"
+
+# Each column by its series identifier, its CDID, as the ONS's time series
+# name it, so a column moved or given another series fails the build; each
+# figure hashed to 15 significant digits, every digit a double holds for
+# certain, so each is kept as the file keeps it. A figure suppressed on
+# disclosure grounds is *, as the sheet's notes say, and null, as is a
+# period before a series starts, which the sheet leaves empty
+
+# The hours worked in all each week, in main and second jobs, in hours, as
+# the file keeps them, though the sheet heads them in millions, as its cells
+# show each
+# Bounded from every period of the real file, which ran from 491.6 million
+# hours, in April to June 2020, to 647.6 million, in March to May 1973, so a
+# file in millions, as its cells show them, is caught
+[table.columns.total_weekly_hours]
+dtype = "f64"
+source_name = "YBUT"
+nulls = ["*"]
+digits = 15
+bounds = { minimum = [200_000_000, 600_000_000], maximum = [400_000_000, 1_000_000_000] }
+
+# The average hours each week, of all workers, in main and second jobs, and
+# of full-time and part-time workers, in their main job alone, and in second
+# jobs
+# Bounded from every period of the real file, which ran from 29.2 hours, in
+# April to June 2020, to 39.3, in November 1994 to January 1995, so a file in
+# minutes is caught
+[table.columns.average_weekly_hours_of_all_workers]
+dtype = "f64"
+source_name = "YBUW"
+nulls = ["*"]
+digits = 15
+bounds = { minimum = [10, 40], maximum = [20, 60] }
+
+[table.columns.average_weekly_hours_of_full_time_workers]
+dtype = "f64"
+source_name = "YBUZ"
+nulls = ["*"]
+digits = 15
+
+[table.columns.average_weekly_hours_of_part_time_workers]
+dtype = "f64"
+source_name = "YBVC"
+nulls = ["*"]
+digits = 15
+
+[table.columns.average_weekly_hours_of_second_jobs]
+dtype = "f64"
+source_name = "YBVF"
+nulls = ["*"]
+digits = 15

@@ -698,6 +698,7 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.month_periods",
         "fryer.clean.ods_unread",
         "fryer.clean.period_cells",
+        "fryer.clean.rolling_periods",
         "fryer.clean.rows_elsewhere",
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",

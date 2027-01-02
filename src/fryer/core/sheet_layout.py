@@ -55,6 +55,14 @@ FOOTER = "footer"
 # square brackets after it, as Aug 2026 [r], as a period's header cell is, and
 # with a month's name, in capitals or in full, as JAN or June, as %b writes it
 PERIOD_CELLS = "period_cells"
+# And the declared column, if any, whose cells are each three months running,
+# as the ONS's Labour Force Survey gives a period a month, each overlapping
+# the last: its first and last month as %b writes each, a dash between, then
+# a space and the last month's year, as Jan-Mar 1971 or Nov-Jan 2026, each
+# read as the sheet writes it, its own period, less the number of a note run
+# on after its year, as Jun-Aug 20111 gives note 1 after Jun-Aug 2011, and
+# each ending in the month after the one above it, oldest first
+ROLLING_PERIODS = "rolling_periods"
 # And, for a table that holds rows whose key has an empty cell and that carry
 # nothing, each figure empty or 0, as rows a source writes for flows it has no
 # port for, how many it holds, each passed over, so a release that writes one
@@ -422,6 +430,15 @@ def period_cells_of(*, source: Source) -> str | None:
     return text_of(
         source=source,
         name=PERIOD_CELLS,
+        says="the name of the column the table declares",
+    )
+
+
+def rolling_periods_of(*, source: Source) -> str | None:
+    # None when not given, so every cell is read as it is written, as before
+    return text_of(
+        source=source,
+        name=ROLLING_PERIODS,
         says="the name of the column the table declares",
     )
 
