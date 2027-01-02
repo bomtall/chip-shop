@@ -57,7 +57,6 @@ from fryer.core.sheet_layout import (
     group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
-    layout_of,
     month_periods_of,
     parted,
     period_cells_of,
@@ -66,6 +65,13 @@ from fryer.core.sheet_layout import (
     revision_marks_of,
     rolling_periods_of,
     rows_elsewhere_of,
+)
+from fryer.core.sheet_set import (
+    SHEETS,
+    SHEETS_KEYED_BY,
+    SHEETS_PASSED_OVER,
+    layouts_of,
+    sheet_set_of,
 )
 from fryer.core.wordpress_fields import (
     FIELDS_FIELD,
@@ -136,7 +142,8 @@ class FetchPattern(StrEnum):
 # The params the config-driven build of a workbook's table alone reads: how
 # many of its rows have no key and carry nothing, how many have no key and are
 # subtotals, how its figures are written as text, which of its rows another
-# declaration reads, and which lead a group of the rows below them
+# declaration reads, which lead a group of the rows below them, and which
+# sheets it is read across
 BUILT_PARAMS = (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
@@ -148,6 +155,9 @@ BUILT_PARAMS = (
     GROUP_ROWS_BY,
     GROUP_NAMED_BY,
     GROUP_MEMBERS,
+    SHEETS,
+    SHEETS_KEYED_BY,
+    SHEETS_PASSED_OVER,
 )
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -515,6 +525,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         or _month_problems(source=source, table=table)
         or _elsewhere_problems(source=source, table=table)
         or _group_problems(source=source, table=table)
+        or _sheet_set_problems(source=source, table=table)
     )
 
 
@@ -850,6 +861,53 @@ def _group_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _sheet_set_problems(*, source: Source, table: Table) -> list[str]:
+    # Each row is read with its sheet's name, which the reader adds under the
+    # name the source gives, so the table declares it, text read by that name
+    # alone, and keys by it, as rows of two sheets may share every other key;
+    # and it is none another reader adds, which would be read into it. A row
+    # read by the row above it, as a group row's or a period of three months
+    # running after the last is, would be read by the last row of the sheet
+    # before, so neither is read across sheets until a table needs it
+    sheets = sheet_set_of(source=source)
+    if sheets is None:
+        return []
+    column = sheets.keyed_by
+    adding = _adding_param(source=source, column=column)
+    if adding is not None:
+        added = _added_by(param=SHEETS_KEYED_BY, column=column, adding=adding)
+        return [f"{added}, so it would hold both"]
+    declared = table.columns.get(column)
+    if (
+        declared is None
+        or declared.dtype != DType.STR
+        or table.read_names()[column] != (column,)
+        or column not in table.primary_key
+    ):
+        msg = (
+            f"table: params.{SHEETS_KEYED_BY} reads each row with its sheet's"
+            f" name, adding {column}, so the table declares it, a str read by its"
+            " own name alone, and keys by it, as rows of two sheets may share"
+            " every other key"
+        )
+        return [msg]
+    if group_rows_of(source=source) is not None:
+        return [_read_by_the_row_above(param=GROUP_ROWS)]
+    if rolling_periods_of(source=source) is not None:
+        return [_read_by_the_row_above(param=ROLLING_PERIODS)]
+    return []
+
+
+def _read_by_the_row_above(*, param: str) -> str:
+    # How a refusal says a param that reads a row by the row above it is not
+    # read across sheets
+    return (
+        f"source.params: params.{param} reads each row by the row above it,"
+        " which, in a table read across sheets, may be the last of the sheet"
+        f" before, so a source gives it only without params.{SHEETS}"
+    )
+
+
 def _sheet_column_problems(
     *, source: Source, table: Table, param: str, column: str, why: str
 ) -> list[str]:
@@ -862,7 +920,9 @@ def _sheet_column_problems(
             " not declare"
         )
         return [msg]
-    adding = _adding_param(source=source, column=column)
+    adding = _adding_param(source=source, column=column) or _sheets_adding(
+        source=source, column=column
+    )
     if adding is not None:
         added = _added_by(param=param, column=column, adding=adding)
         return [f"{added}, {why}"]
@@ -881,6 +941,13 @@ def _adding_param(*, source: Source, column: str) -> str | None:
     if group_rows_of(source=source) is not None and column == GROUP_NAME:
         return GROUP_ROWS
     return None
+
+
+def _sheets_adding(*, source: Source, column: str) -> str | None:
+    # The param that adds a column of this name as each sheet of a table read
+    # across sheets is read, if it does
+    sheets = sheet_set_of(source=source)
+    return SHEETS_KEYED_BY if sheets is not None and column == sheets.keyed_by else None
 
 
 def _added_by(*, param: str, column: str, adding: str) -> str:
@@ -906,7 +973,7 @@ def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
 
 def _layout_problems(*, source: Source) -> list[str]:
     try:
-        layout_of(source=source)
+        layouts_of(source=source)
         period_columns_of(source=source)
         period_unit_of(source=source)
         period_cells_of(source=source)

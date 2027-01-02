@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from fryer.clean.across_sheets import read_sheets
 from fryer.clean.after_periods import after_periods
 from fryer.clean.before_periods import before_periods
 from fryer.clean.figure_cells import figure_cells
@@ -10,7 +11,6 @@ from fryer.clean.period_cells import period_cells
 from fryer.clean.rolling_periods import rolling_periods
 from fryer.clean.rows_elsewhere import rows_elsewhere
 from fryer.clean.sheet_periods import period_rows
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.clean.table import clean_table
 from fryer.core.sheet_layout import (
     after_periods_of,
@@ -19,7 +19,6 @@ from fryer.core.sheet_layout import (
     group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
-    layout_of,
     month_periods_of,
     period_cells_of,
     period_columns_of,
@@ -38,7 +37,8 @@ if TYPE_CHECKING:
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
-    # source names read as text by its header, each column named by its unit
+    # source names, or on each of the sheets it names, each row with its
+    # sheet's name, read as text by its header, each column named by its unit
     # too where its source says a row of them is below the header, each row
     # with the group the row at or above it leads where its source says which
     # rows lead one, less the rows another declaration reads where its source
@@ -61,7 +61,7 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # nothing where its source counts them, then cleaned as its columns
     # declare. One module, as for a file of rows, so the code hash follows the
     # reader as well as the cleaning
-    read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
+    read = read_sheets(path=raw.path, source=raw.source)
     groups = group_rows_of(source=raw.source)
     if groups is not None:
         read = group_rows(table=table, raw=read, groups=groups)

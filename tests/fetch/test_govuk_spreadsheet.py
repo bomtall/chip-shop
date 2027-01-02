@@ -215,8 +215,7 @@ def test_a_source_without_what_govuk_spreadsheet_reads_alone_asks_nothing(
 
     expected = (
         "govuk_spreadsheet needs params.media_type, params.filename_prefix,"
-        " params.filename_suffix, params.sheet and params.header, each text, and"
-        " no others"
+        " params.filename_suffix and params.header, each text, and no others"
     )
     assert expected in str(fetched.value)
     assert expected in str(probed.value)

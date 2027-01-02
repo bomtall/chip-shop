@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.clean.across_sheets import read_sheets
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
@@ -53,6 +54,13 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     reads_as,
     rows_elsewhere_of,
+)
+from fryer.core.sheet_set import (
+    SHEETS,
+    SHEETS_KEYED_BY,
+    SHEETS_PASSED_OVER,
+    layouts_of,
+    sheet_set_of,
 )
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
@@ -145,20 +153,26 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_one_hundred_and_thirty_five_workbooks_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_forty_one_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
         "defra.bat_populations",
         "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_volume_and_region",
         "defra.eating_out_purchases_by_weight",
+        "defra.eating_out_purchases_by_weight_and_region",
         "defra.farm_holdings_by_region",
         "defra.farmed_area_by_region",
         "defra.food_and_drink_expenditure",
+        "defra.food_and_drink_expenditure_by_region",
         "defra.household_egg_purchases",
+        "defra.household_egg_purchases_by_region",
         "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_volume_and_region",
         "defra.household_purchases_by_weight",
+        "defra.household_purchases_by_weight_and_region",
         "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
@@ -961,12 +975,16 @@ def _rows_read_elsewhere_first(*, raw: Path, asset: str, into: Path) -> int:
     if elsewhere is None:
         return 0
     header = declared_table(asset=asset).source_names()[elsewhere.column]
-    read = read_sheet_table(
-        path=served(raw=raw, into=into), layout=layout_of(source=source)
-    ).collect()
+    read = read_sheets(path=served(raw=raw, into=into), source=source).collect()
     return next(
         at for at, label in enumerate(read[header]) if label not in elsewhere.labels
     )
+
+
+def _first_sheet(*, asset: str) -> str:
+    # The sheet the table is on, or the first of those it is read across,
+    # whose first rows are the first the table reads
+    return layouts_of(source=declared_source(asset=asset))[0].sheet
 
 
 def _ods_row(*, text: str, sheet: str, row: int) -> int:
@@ -1016,7 +1034,7 @@ def _number_of_first_row(
         part = raw / ODS_CONTENT
         text = part.read_text(encoding="utf-8")
         row = _ods_row(
-            text=text, sheet=str(params[SHEET]), row=header.row + 1 + skipped
+            text=text, sheet=_first_sheet(asset=asset), row=header.row + 1 + skipped
         )
         opening, closing, row_end = ODS_VALUE, '"', "</table:table-row>"
         # A row of no number, its figures written as text, gives its last as
@@ -1161,18 +1179,24 @@ def test_a_change_to_a_column_after_the_periods_leaves_the_hash_as_it_is(
 FAMILY_FOOD_MONTHS_BACK = 15
 
 
-def test_the_six_family_food_tables_are_each_read_from_the_newest_edition() -> None:
+def test_the_twelve_family_food_tables_are_each_read_from_the_newest_edition() -> None:
     # By the day its name gives, as Defra attaches each edition beside those
     # before it, the newest no more than 15 months before the clock's, as
     # Defra publishes a year's edition in September, or before in October or
     # November
     assert FAMILY_FOOD == [
         "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_volume_and_region",
         "defra.eating_out_purchases_by_weight",
+        "defra.eating_out_purchases_by_weight_and_region",
         "defra.food_and_drink_expenditure",
+        "defra.food_and_drink_expenditure_by_region",
         "defra.household_egg_purchases",
+        "defra.household_egg_purchases_by_region",
         "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_volume_and_region",
         "defra.household_purchases_by_weight",
+        "defra.household_purchases_by_weight_and_region",
     ]
     for asset in FAMILY_FOOD:
         params = declared_source(asset=asset).params
@@ -1197,6 +1221,17 @@ FOOD_CODE = (
 )
 
 
+def _food_key(*, asset: str) -> list[str]:
+    # A family food table's key, but for the column of the sheet each row is
+    # on, where the table is read across sheets
+    sheets = sheet_set_of(source=declared_source(asset=asset))
+    return [
+        name
+        for name in declared_table(asset=asset).primary_key
+        if sheets is None or name != sheets.keyed_by
+    ]
+
+
 def test_each_family_food_table_reads_a_code_and_its_years_alike() -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the others
@@ -1205,13 +1240,100 @@ def test_each_family_food_table_reads_a_code_and_its_years_alike() -> None:
     sources = {asset: declared_source(asset=asset) for asset in FAMILY_FOOD}
 
     for asset in rest:
-        assert tables[asset].primary_key == tables[first].primary_key, asset
+        assert _food_key(asset=asset) == _food_key(asset=first), asset
         assert sources[asset].url == sources[first].url, asset
         assert after_periods_of(source=sources[asset]) == after_periods_of(
             source=sources[first]
         ), asset
         for name in FOOD_CODE:
             assert tables[asset].columns[name] == tables[first].columns[name], name
+
+
+# The family food tables read across a sheet a region or country, which 16.2x
+# takes up, each keyed first by its sheet's name; the UK's table each is
+# declared as, of the sheet the UK's workbook gives; and the params in which
+# the two differ, but for the file's name: the sheets each is read from
+FAMILY_FOOD_BY_REGION = [
+    asset
+    for asset in FAMILY_FOOD
+    if sheet_set_of(source=declared_source(asset=asset)) is not None
+]
+UK_TABLES = {
+    asset: asset.removesuffix("_and_region").removesuffix("_by_region")
+    for asset in FAMILY_FOOD_BY_REGION
+}
+SHEETS_PARAMS = (SHEETS, SHEETS_KEYED_BY, SHEETS_PASSED_OVER)
+REGION = "region"
+# Each sheet of a region or country, as the workbooks name them
+REGION_SHEETS = frozenset(
+    {
+        "North_East",
+        "North_West",
+        "Yorks_&_Humber",
+        "East_Midlands",
+        "West_Midlands",
+        "East",
+        "London",
+        "South_East",
+        "South_West",
+        "England",
+        "Wales",
+        "Scotland",
+        "Northern_Ireland",
+    }
+)
+
+
+def test_the_six_regional_family_food_tables_read_the_regions_alike() -> None:
+    # England's nine regions, England, Wales, Scotland and Northern Ireland, a
+    # sheet each, in the order each workbook gives them, beside a cover and
+    # notes, each row keyed first by its sheet's name
+    first = FAMILY_FOOD_BY_REGION[0]
+
+    assert FAMILY_FOOD_BY_REGION == [
+        "defra.eating_out_purchases_by_volume_and_region",
+        "defra.eating_out_purchases_by_weight_and_region",
+        "defra.food_and_drink_expenditure_by_region",
+        "defra.household_egg_purchases_by_region",
+        "defra.household_purchases_by_volume_and_region",
+        "defra.household_purchases_by_weight_and_region",
+    ]
+    # Each of a UK table of its own
+    assert sorted(UK_TABLES.values()) == [
+        asset for asset in FAMILY_FOOD if asset not in FAMILY_FOOD_BY_REGION
+    ]
+    for asset in FAMILY_FOOD_BY_REGION:
+        sheets = sheet_set_of(source=declared_source(asset=asset))
+        assert sheets is not None
+        assert len(sheets.read) == len(REGION_SHEETS), asset
+        assert set(sheets.read) == REGION_SHEETS, asset
+        assert sheets.keyed_by == REGION, asset
+        assert sheets.passed_over == ("Cover_Sheet", "Notes"), asset
+        table = declared_table(asset=asset)
+        assert table.primary_key[0] == REGION, asset
+        assert table.columns[REGION] == declared_table(asset=first).columns[REGION]
+
+
+@pytest.mark.parametrize("asset", FAMILY_FOOD_BY_REGION)
+def test_each_regional_family_food_table_is_declared_as_the_uks_of_its_sheet(
+    asset: str,
+) -> None:
+    # A copy of the UK's, as a declaration cannot leave its columns to
+    # another, so a change to one is made to the other: alike but for the
+    # file's name, the sheets it is read across and the region each row is of
+    uk = UK_TABLES[asset]
+    regional, national = declared_table(asset=asset), declared_table(asset=uk)
+    params = _params_but(asset=asset, param=FILENAME_PREFIX)
+    uk_params = _params_but(asset=uk, param=FILENAME_PREFIX)
+
+    assert list(regional.primary_key) == [REGION, *national.primary_key]
+    assert {
+        name: column for name, column in regional.columns.items() if name != REGION
+    } == dict(national.columns)
+    assert {
+        name: value for name, value in params.items() if name not in SHEETS_PARAMS
+    } == {name: value for name, value in uk_params.items() if name != SHEET}
+    assert declared_source(asset=asset).url == declared_source(asset=uk).url
 
 
 @pytest.mark.parametrize("asset", FAMILY_FOOD)
@@ -1254,17 +1376,17 @@ def _changed_under(*, asset: str, into: Path, header: str) -> Path:
     shutil.copytree(raw, changed)
     source = declared_source(asset=asset)
     start = cell_at(reference=str(source.params[HEADER]))
-    names = read_sheet_table(
-        path=served(raw=raw, into=into), layout=layout_of(source=source)
-    ).collect_schema()
+    names = read_sheets(path=served(raw=raw, into=into), source=source)
     skipped = _rows_read_elsewhere_first(raw=raw, asset=asset, into=into)
     part = changed / ODS_CONTENT
     text = part.read_text(encoding="utf-8")
     row = _ods_row(
-        text=text, sheet=str(source.params[SHEET]), row=start.row + 1 + skipped
+        text=text, sheet=_first_sheet(asset=asset), row=start.row + 1 + skipped
     )
     cell = _ods_cell(
-        text=text, row=row, column=start.column + names.names().index(header)
+        text=text,
+        row=row,
+        column=start.column + names.collect_schema().names().index(header),
     )
     begins = text.index(ODS_VALUE, cell, text.index(">", cell)) + len(ODS_VALUE)
     ends = text.index('"', begins)
@@ -1405,19 +1527,25 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_one_hundred_and_three_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_nine_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
         "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_volume_and_region",
         "defra.eating_out_purchases_by_weight",
+        "defra.eating_out_purchases_by_weight_and_region",
         "defra.farm_holdings_by_region",
         "defra.farmed_area_by_region",
         "defra.food_and_drink_expenditure",
+        "defra.food_and_drink_expenditure_by_region",
         "defra.household_egg_purchases",
+        "defra.household_egg_purchases_by_region",
         "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_volume_and_region",
         "defra.household_purchases_by_weight",
+        "defra.household_purchases_by_weight_and_region",
         "dft.air_freight_at_summary_airports",
         "dft.air_freight_by_airport",
         "dft.air_freight_by_service",
@@ -1513,14 +1641,20 @@ def test_the_one_hundred_and_three_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_fifty_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_sixty_three_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
         "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_volume_and_region",
         "defra.eating_out_purchases_by_weight",
+        "defra.eating_out_purchases_by_weight_and_region",
         "defra.food_and_drink_expenditure",
+        "defra.food_and_drink_expenditure_by_region",
         "defra.household_egg_purchases",
+        "defra.household_egg_purchases_by_region",
         "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_volume_and_region",
         "defra.household_purchases_by_weight",
+        "defra.household_purchases_by_weight_and_region",
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_tonnage_inwards_by_quarter",
         "dft.major_port_tonnage_outwards_by_quarter",
@@ -1584,9 +1718,8 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
     source = declared_source(asset=asset)
     starts = after_periods_of(source=source)
     assert starts is not None
-    header = read_sheet_table(
-        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
-        layout=layout_of(source=source),
+    header = read_sheets(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path), source=source
     ).collect_schema()
 
     for start in starts:
@@ -2376,6 +2509,16 @@ SPLIT_SHEETS = [
         "defra.household_egg_purchases",
     ),
     ("defra.eating_out_purchases_by_weight", "defra.eating_out_purchases_by_volume"),
+    # And each by region, read across a sheet a region or country
+    (
+        "defra.household_purchases_by_weight_and_region",
+        "defra.household_purchases_by_volume_and_region",
+        "defra.household_egg_purchases_by_region",
+    ),
+    (
+        "defra.eating_out_purchases_by_weight_and_region",
+        "defra.eating_out_purchases_by_volume_and_region",
+    ),
     # And Exe_02, whose last two rows, the extensions in the same category as
     # before and their share, are each split off as Asy_01a's share is, each
     # pinned to its group
@@ -2487,9 +2630,7 @@ def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
         for raw in raws
     ]
     source = declared_source(asset=first)
-    read = read_sheet_table(
-        path=served(raw=raws[0], into=tmp_path), layout=layout_of(source=source)
-    ).collect()
+    read = read_sheets(path=served(raw=raws[0], into=tmp_path), source=source).collect()
     ids = id_headers(table=declared_table(asset=first))
     after = tuple(after_periods_of(source=source) or ())
     before = before_periods_of(source=source) or ()

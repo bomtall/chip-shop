@@ -25,6 +25,9 @@ from tests.core.declarations import (
     KEYLESS,
     MEMBERS,
     MONTHS,
+    OTHER_SHEETS,
+    REGIONS,
+    SHEETS_KEY,
     SUBTOTALS,
 )
 
@@ -445,15 +448,16 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.units_row, params.first_row,"
+        "and no others but params.sheet, params.units_row, params.first_row,"
         " params.period_columns,"
         " params.period_unit, params.title, params.footer, params.period_cells,"
         " params.rolling_periods, params.keyless_rows, params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
         " params.before_periods, params.rows_elsewhere, params.rows_elsewhere_by,"
         " params.month_periods,"
-        " params.group_rows, params.group_rows_by, params.group_named_by and"
-        " params.group_members, which may be left out"
+        " params.group_rows, params.group_rows_by, params.group_named_by,"
+        " params.group_members, params.sheets, params.sheets_keyed_by and"
+        " params.sheets_passed_over, which may be left out"
     ) in message
     assert "whether its periods are columns, each true or false" in message
 
@@ -504,6 +508,52 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "area_code",
     )
     assert wanted.group_members == MEMBERS
+
+
+# The sheets of a table read across several, the column naming each row's
+# sheet and the workbook's other sheets, which the build reads and the fetch
+# does not
+ACROSS_SHEETS = {
+    "sheets": "; ".join(REGIONS),
+    "sheets_keyed_by": SHEETS_KEY,
+    "sheets_passed_over": "; ".join(OTHER_SHEETS),
+}
+
+
+def test_a_source_may_give_the_sheets_its_table_is_read_across() -> None:
+    params = {**PARAMS, **ACROSS_SHEETS, "header": "A3"}
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert wanted.sheet is None
+    assert (wanted.sheets, wanted.sheets_keyed_by, wanted.sheets_passed_over) == (
+        "; ".join(REGIONS),
+        SHEETS_KEY,
+        "; ".join(OTHER_SHEETS),
+    )
+
+
+@pytest.mark.parametrize(
+    "sheets",
+    [
+        pytest.param({}, id="neither"),
+        pytest.param({"sheet": "Table_2", **ACROSS_SHEETS}, id="both"),
+    ],
+)
+def test_a_source_gives_its_sheet_or_the_sheets_it_is_read_across(
+    sheets: Mapping[str, str],
+) -> None:
+    params = {**PARAMS, **sheets, "header": "A3"}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    assert (
+        "params.sheet or params.sheets is given, and not both: the sheet a key's"
+        " table is on, or the sheets it is read across"
+    ) in str(raised.value)
 
 
 def test_a_source_may_say_where_its_rows_start_and_its_three_months_running() -> None:
@@ -602,15 +652,15 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
         ),
         pytest.param(
             WantedOfferedTable,
-            "params.media_type, params.filename_prefix, params.filename_suffix,"
-            " params.sheet and params.header, each text, and no others but"
-            " params.filename_date, params.months_back, params.units_row,",
+            "params.media_type, params.filename_prefix, params.filename_suffix and"
+            " params.header, each text, and no others but params.filename_date,"
+            " params.months_back, params.sheet, params.units_row,",
             id="a workbook's table among those offered",
         ),
         pytest.param(
             WantedTable,
-            "params.media_type, params.filename_prefix, params.filename_suffix,"
-            " params.sheet and params.header, each text, and no others but"
+            "params.media_type, params.filename_prefix, params.filename_suffix and"
+            " params.header, each text, and no others but params.sheet,"
             " params.units_row, params.first_row, params.period_columns,"
             " params.period_unit,"
             " params.title,"
@@ -619,8 +669,9 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             " params.figure_commas, params.revision_marks,"
             " params.after_periods, params.before_periods, params.rows_elsewhere,"
             " params.rows_elsewhere_by, params.month_periods, params.group_rows,"
-            " params.group_rows_by, params.group_named_by and"
-            " params.group_members, which may be left out: ",
+            " params.group_rows_by, params.group_named_by, params.group_members,"
+            " params.sheets, params.sheets_keyed_by and params.sheets_passed_over,"
+            " which may be left out: ",
             id="a file's table",
         ),
     ],

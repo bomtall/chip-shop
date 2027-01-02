@@ -16,7 +16,7 @@ from fryer.validate.raw_checks import (
 )
 from fryer.validate.raw_workbook import RawWorkbook
 from fryer.validate.raw_zip import RawZipFieldCount, RawZipMembers
-from tests.core.declarations import SPREADSHEET
+from tests.core.declarations import REGIONS, SHEETS_SPREADSHEET, SPREADSHEET
 from tests.examples.golden import declaration
 
 # Judged whatever the source holds; a source that names no shrink may shrink
@@ -305,6 +305,16 @@ def test_a_workbook_the_config_builds_is_judged_as_holding_its_sheet() -> None:
         *EVERY,
         RawNotHtml(),
         RawWorkbook(sheet="Table_1"),
+    )
+
+
+def test_a_workbook_read_across_sheets_is_judged_as_holding_each() -> None:
+    declared = Declaration.model_validate(tomllib.loads(SHEETS_SPREADSHEET))
+
+    assert raw_validators(declaration=declared, key="all") == (
+        *EVERY,
+        RawNotHtml(),
+        *(RawWorkbook(sheet=sheet) for sheet in REGIONS),
     )
 
 
