@@ -15,7 +15,8 @@ from fryer.core.zip_members import UNREADABLE
 # fastexcel reads with, tells them apart: an XLSX file's list of its sheets,
 # and the member saying an ODS file is one, beside its cells
 XLSX_WORKBOOK = "xl/workbook.xml"
-ODS_MEMBERS = frozenset({"mimetype", "content.xml"})
+ODS_CONTENT = "content.xml"
+ODS_MEMBERS = frozenset({"mimetype", ODS_CONTENT})
 # The first bytes of a compound file, which an XLS file is, its sheets in a
 # stream within it; calamine reads one as XLS or not at all
 COMPOUND_FILE = bytes.fromhex("d0cf11e0a1b11ae1")
