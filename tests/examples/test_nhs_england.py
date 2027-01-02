@@ -14,6 +14,7 @@ from fryer.core.declaration import (
     RAW_PREFIX,
     REPEAT,
     DiscoveredKeys,
+    DType,
     ListedKeys,
     NewestKeys,
     PageListing,
@@ -22,13 +23,14 @@ from fryer.core.graph import load_graph
 from fryer.core.keys import ALL_KEY, expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, key_of, period_on
 from fryer.core.publications import file_fields, publication_of
-from fryer.core.sheet_layout import Cell, column_letters, layout_of
+from fryer.core.sheet_layout import Cell, column_letters, layout_of, one_line
 from fryer.core.wordpress_fields import lists_parents
 from fryer.core.workbook import open_workbook
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import media_types_of
 from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
+from fryer.run.runner import BUILD_ERRORS
 from tests.core.workbooks import Sheet, xls
 from tests.examples.derived_checks import derived_checks, derived_subject
 from tests.examples.golden import (
@@ -495,34 +497,61 @@ def test_each_rtt_source_takes_a_workbook_of_its_months_types(
     assert media_types_of(source=declared_source(asset=asset)) == types
 
 
-# Where a provider sheet is headed, and the column of its first band, >0-1
-PROVIDERS_SHEET = "Provider"
-HEADER_ROW = 14
-FIRST_BAND = 7
+# How an XLS file writes a median or a percentile past the last band, where
+# an XLSX file holds the number 104 under a format that shows it so
+PAST_LAST_BAND = "104+"
 
 
-def _as_xls(*, raw: Path, into: Path, dropped: str | None) -> Path:
+def _as_xls(
+    *,
+    asset: str,
+    raw: Path,
+    into: Path,
+    dropped: str | None,
+    past_last_band: str | None,
+) -> Path:
     # A fixture's sheet of providers written as an XLS workbook, as NHS
-    # England wrote its months to September 2022: each cell of the rows
-    # below the header from the first band on a number, as the source writes
-    # them, and the rest text; less the header's last column where it names
-    # one, as a month before it was added
+    # England wrote its months to September 2022: each cell below the header
+    # of a column the table declares a number a number, as the source writes
+    # them, but a text the column reads as null, and the rest text; less the
+    # header's last column where it names one, as a month before it was
+    # added; and, where it names a column, that column's first figure written
+    # as a wait past the last band, as an XLS file writes it
+    layout = layout_of(source=declared_source(asset=asset))
+    table = declared_table(asset=asset)
+    figures = {
+        each: table.columns[name]
+        for name, names in table.read_names().items()
+        if table.columns[name].dtype != DType.STR
+        for each in names
+    }
     workbook = open_workbook(data=served(raw=raw, into=into).read_bytes())
-    cells = sheet_cells(workbook=workbook, sheet=PROVIDERS_SHEET)
+    cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
+    header = layout.header.row
     last = cells.first_column + len(cells.columns) - 1
     if dropped is not None:
-        assert cells.text(cell=Cell(row=HEADER_ROW, column=last)) == dropped
+        assert cells.text(cell=Cell(row=header, column=last)) == dropped
         last -= 1
+    headings = {
+        column: one_line(text=text)
+        for column in range(cells.first_column, last + 1)
+        if (text := cells.text(cell=Cell(row=header, column=column))) is not None
+    }
     written: dict[str, str | float] = {}
     for column in range(cells.first_column, last + 1):
+        figure = figures.get(headings.get(column, ""))
         for row, text in enumerate(cells.column(number=column), start=1):
             if text is None:
                 continue
-            figure = row > HEADER_ROW and column >= FIRST_BAND
-            reference = f"{column_letters(column=column)}{row}"
-            written[reference] = float(text) if figure and text != "-" else text
+            number = figure is not None and row > header and text not in figure.nulls
+            written[f"{column_letters(column=column)}{row}"] = (
+                float(text) if number else text
+            )
+    if past_last_band is not None:
+        column = next(each for each, name in headings.items() if name == past_last_band)
+        written[f"{column_letters(column=column)}{layout.first_row}"] = PAST_LAST_BAND
     path = into / f"{raw.name}.xls"
-    path.write_bytes(xls(sheets=[Sheet(name=PROVIDERS_SHEET, cells=written)]))
+    path.write_bytes(xls(sheets=[Sheet(name=layout.sheet, cells=written)]))
     return path
 
 
@@ -534,7 +563,9 @@ def test_an_xls_month_is_read_as_an_xlsx_one_is(
 ) -> None:
     # The same cells, as XLS, build the same table
     raw = fixtures(asset=asset)[key]
-    written = _as_xls(raw=raw, into=tmp_path, dropped=None)
+    written = _as_xls(
+        asset=asset, raw=raw, into=tmp_path, dropped=None, past_last_band=None
+    )
 
     built = collected(asset=asset, key=key, raw=written)
 
@@ -547,9 +578,11 @@ def test_incomplete_pathways_before_october_2022_give_no_65_week_total(
     # As September 2022's XLS workbook, February 2025's fixture less its last
     # column, Total 65 plus weeks, which October 2022 added
     written = _as_xls(
+        asset=INCOMPLETE,
         raw=fixtures(asset=INCOMPLETE)[BEFORE],
         into=tmp_path,
         dropped=OVER_65_WEEKS,
+        past_last_band=None,
     )
 
     month = collected(asset=INCOMPLETE, key=FIRST_XLS, raw=written)
@@ -560,9 +593,11 @@ def test_incomplete_pathways_before_october_2022_give_no_65_week_total(
 
 def test_a_month_of_the_65_week_total_must_have_it(tmp_path: Path) -> None:
     written = _as_xls(
+        asset=INCOMPLETE,
         raw=fixtures(asset=INCOMPLETE)[BEFORE],
         into=tmp_path,
         dropped=OVER_65_WEEKS,
+        past_last_band=None,
     )
 
     with pytest.raises(CleanError) as refused:
@@ -573,7 +608,11 @@ def test_a_month_of_the_65_week_total_must_have_it(tmp_path: Path) -> None:
 
 def test_a_month_before_the_65_week_total_must_not_have_it(tmp_path: Path) -> None:
     written = _as_xls(
-        raw=fixtures(asset=INCOMPLETE)[BEFORE], into=tmp_path, dropped=None
+        asset=INCOMPLETE,
+        raw=fixtures(asset=INCOMPLETE)[BEFORE],
+        into=tmp_path,
+        dropped=None,
+        past_last_band=None,
     )
 
     with pytest.raises(CleanError) as refused:
@@ -583,6 +622,33 @@ def test_a_month_before_the_65_week_total_must_not_have_it(tmp_path: Path) -> No
         f"the source has {OVER_65_WEEKS}, declared absent from key {FIRST_XLS}"
         in str(refused.value)
     )
+
+
+@pytest.mark.parametrize(
+    ("asset", "name"),
+    [
+        (INCOMPLETE, "percentile_92_weeks"),
+        (ADMITTED, "percentile_95_weeks"),
+        (NON_ADMITTED, "median_weeks"),
+    ],
+)
+def test_a_wait_past_the_last_band_written_as_text_fails_the_build(
+    tmp_path: Path, asset: str, name: str
+) -> None:
+    # As an XLS month writes it, which no declaration reads, so admitted and
+    # non-admitted pathways start after their XLS months of 2023, and
+    # incomplete pathways' months before September 2022 are not taken
+    raw = fixtures(asset=asset)[AFTER]
+    column = declared_table(asset=asset).source_names()[name]
+    written = _as_xls(
+        asset=asset, raw=raw, into=tmp_path, dropped=None, past_last_band=column
+    )
+
+    with pytest.raises(BUILD_ERRORS) as refused:
+        collected(asset=asset, key=AFTER, raw=written)
+
+    assert name in str(refused.value)
+    assert PAST_LAST_BAND in str(refused.value)
 
 
 def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:

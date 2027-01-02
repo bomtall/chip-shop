@@ -1393,17 +1393,15 @@ def test_a_listing_of_files_of_more_than_one_format_loads(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize("suffix", [".xlsx;", "; .xls", ".xlsx;;.xls", ".xlsx;  "])
-@pytest.mark.parametrize("listed", ["pages", "the newest"])
+@pytest.mark.parametrize(
+    "listed", [_pages(), newest(name="example.sales")], ids=["pages", "the newest"]
+)
 def test_a_suffix_with_an_empty_part_is_refused_as_it_loads(
     tmp_path: Path, suffix: str, listed: str
 ) -> None:
     # Every url ends with the empty text, so it would read every link named so
-    replace = ('suffix = ".csv"', f'suffix = "{suffix}"')
-    text = (
-        _pages(replace=replace)
-        if listed == "pages"
-        else newest(name="example.sales").replace(*replace, 1)
-    )
+    assert listed.count('suffix = ".csv"') == 1
+    text = listed.replace('suffix = ".csv"', f'suffix = "{suffix}"')
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert f"keys.listing.suffix: {suffix} is how a file's url ends" in _problems(
