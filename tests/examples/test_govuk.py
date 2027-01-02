@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
@@ -22,7 +23,9 @@ from fryer.core.period_marks import MARKED_PROVISIONAL, declared_marks
 from fryer.core.release_names import FILENAME_DATE
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
+    BEFORE_PERIODS,
     FIGURE_COMMAS,
+    GAP,
     GROUP_MEMBERS,
     GROUP_NAME,
     GROUP_NAMED_BY,
@@ -38,14 +41,17 @@ from fryer.core.sheet_layout import (
     PERIOD_MONTH,
     REVISION_MARKS,
     ROWS_ELSEWHERE,
+    ROWS_ELSEWHERE_BY,
     SHEET,
     VALUE,
     after_periods_of,
+    before_periods_of,
     cell_at,
     group_rows_of,
     layout_of,
     month_periods_of,
     period_columns_of,
+    reads_as,
     rows_elsewhere_of,
 )
 from fryer.core.vocabulary import ColumnKind
@@ -139,7 +145,7 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_one_hundred_and_thirty_workbooks_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_thirty_five_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -192,11 +198,16 @@ def test_the_one_hundred_and_thirty_workbooks_a_govuk_page_attaches() -> None:
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
         "dft.road_goods_moved_by_commodity",
+        "dft.road_transport_petroleum_consumption",
         "dft.strategic_road_speeds_by_road",
         "dft.strategic_road_speeds_by_transport_body",
         "dft.terminal_passengers_at_summary_airports",
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
+        "dft.transport_greenhouse_gas_emissions_by_end_user",
+        "dft.transport_greenhouse_gas_emissions_by_industry",
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
         "home_office.actions_against_sponsors",
         "home_office.asylum_age_assessments",
         "home_office.asylum_appeal_success_rate",
@@ -527,6 +538,13 @@ WIDE = [
 # alike
 ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
+]
+# The wide tables whose first period is preceded by columns that are no
+# period, each known by how it reads, which 16.2m takes up: DfT's ENV0101 and
+# ENV0201, each first giving the latest year's figure again, headed by the
+# year, its share of the total and its changes
+BEGUN = [
+    asset for asset in WIDE if BEFORE_PERIODS in declared_source(asset=asset).params
 ]
 # The unaccompanied children's share of those claiming asylum, one row of
 # Asy_01a, whose change over the latest year the sheet gives as z
@@ -1037,11 +1055,43 @@ def _changed(*, asset: str, into: Path, last: bool) -> Path:
     return changed
 
 
+def _changed_with_its_copy(*, asset: str, into: Path) -> Path:
+    # A copy of the fixture with its first row's latest year one more, and
+    # that year's figure again before the years with it, as a release that
+    # revises the year gives both
+    changed = _changed(asset=asset, into=into, last=True)
+    found = {
+        last: _number_of_first_row(
+            raw=changed,
+            asset=asset,
+            form=_format_of(raw=fixtures(asset=asset)[KEY], into=into),
+            last=last,
+            skipped=_rows_read_elsewhere_first(
+                raw=fixtures(asset=asset)[KEY], asset=asset, into=into
+            ),
+        )
+        for last in (False, True)
+    }
+    first, latest = found[False], found[True]
+    text = first.part.read_text(encoding="utf-8")
+    first.part.write_text(
+        text[: first.start] + text[latest.start : latest.end] + text[first.end :],
+        encoding="utf-8",
+    )
+    return changed
+
+
 @pytest.mark.parametrize("asset", WORKBOOKS)
 def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     tmp_path: Path, asset: str
 ) -> None:
-    changed = _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
+    # A table whose latest year is given again before its years has both
+    # changed, as each release gives them alike
+    changed = (
+        _changed_with_its_copy(asset=asset, into=tmp_path)
+        if asset in BEGUN
+        else _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
+    )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
@@ -1355,7 +1405,7 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_ninety_eight_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_three_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
@@ -1391,11 +1441,16 @@ def test_the_ninety_eight_wide_tables_a_govuk_page_attaches() -> None:
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
         "dft.road_goods_moved_by_commodity",
+        "dft.road_transport_petroleum_consumption",
         "dft.strategic_road_speeds_by_road",
         "dft.strategic_road_speeds_by_transport_body",
         "dft.terminal_passengers_at_summary_airports",
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
+        "dft.transport_greenhouse_gas_emissions_by_end_user",
+        "dft.transport_greenhouse_gas_emissions_by_industry",
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
         "home_office.asylum_age_assessments",
         "home_office.asylum_appeal_success_rate",
         "home_office.asylum_appeals",
@@ -1536,6 +1591,169 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
 
     for start in starts:
         assert any(name.startswith(start) for name in header), start
+
+
+def test_the_five_wide_tables_whose_periods_are_preceded_by_others() -> None:
+    assert BEGUN == [
+        "dft.road_transport_petroleum_consumption",
+        "dft.transport_greenhouse_gas_emissions_by_end_user",
+        "dft.transport_greenhouse_gas_emissions_by_industry",
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
+    ]
+
+
+@pytest.mark.parametrize("asset", BEGUN)
+def test_each_fixture_gives_the_columns_before_its_periods_its_source_declares(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each part a header cell's, so the example reads each column it leaves
+    # out, as the real sheet gives it, the latest year's figure again by its
+    # gap, headed by the fixture's latest year
+    source = declared_source(asset=asset)
+    parts = before_periods_of(source=source)
+    assert parts is not None
+    header = read_sheet_table(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect_schema()
+
+    for part in parts:
+        assert any(reads_as(text=name, pattern=part) for name in header), part
+
+
+# The tables whose rows read give numbers in the columns before their periods
+# but the latest year's copy: all but the share, whose one row gives [z]
+# there, as the real sheet does
+SHARE_OF_EMISSIONS = "dft.transport_share_of_domestic_greenhouse_gas_emissions"
+FIGURED_BEFORE = [asset for asset in BEGUN if asset != SHARE_OF_EMISSIONS]
+ODS_CELL = "<table:table-cell"
+ODS_VALUE = 'office:value="'
+
+
+def _changed_but_the_copy(*, asset: str, into: Path) -> Path:
+    # A copy of the fixture with every number of the columns before its
+    # periods but the latest year's copy one more, in every row below its
+    # header, as a release that works out the share and changes anew gives
+    raw = fixtures(asset=asset)[KEY]
+    changed = into / raw.name
+    shutil.copytree(raw, changed)
+    source = declared_source(asset=asset)
+    parts = before_periods_of(source=source)
+    assert parts is not None
+    header = read_sheet_table(
+        path=served(raw=raw, into=into), layout=layout_of(source=source)
+    ).collect_schema()
+    # Each header cell's place in its row, as the table's header starts in
+    # column A, and each row is written cell by cell to its last
+    places = {
+        place
+        for place, name in enumerate(header)
+        if any(
+            reads_as(text=name, pattern=part)
+            for part in parts
+            if not part.startswith(GAP)
+        )
+    }
+    part = changed / ODS_CONTENT
+    before, sheet, after = part.read_text(encoding="utf-8").partition(
+        f'table:name="{source.params[SHEET]}"'
+    )
+    table, end, rest = after.partition("</table:table>")
+    lines = table.split("\n")
+    rows = [at for at, line in enumerate(lines) if line.startswith("<table:table-row>")]
+    below = rows[cell_at(reference=str(source.params[HEADER])).row :]
+    for at in below:
+        cells = lines[at].split(ODS_CELL)
+        for place in places:
+            cell = cells[place + 1]
+            if ODS_VALUE in cell:
+                start = cell.index(ODS_VALUE) + len(ODS_VALUE)
+                stop = cell.index('"', start)
+                cells[place + 1] = (
+                    cell[:start] + str(float(cell[start:stop]) + 1) + cell[stop:]
+                )
+        lines[at] = ODS_CELL.join(cells)
+    part.write_text(before + sheet + "\n".join(lines) + end + rest, encoding="utf-8")
+    return changed
+
+
+@pytest.mark.parametrize("asset", FIGURED_BEFORE)
+def test_a_change_to_the_share_and_changes_before_the_periods_leaves_the_hash(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each worked out again from the years kept, so left out, and the table
+    # builds as before, though every one of their numbers changes
+    changed = _changed_but_the_copy(asset=asset, into=tmp_path)
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert (changed / ODS_CONTENT).read_text(encoding="utf-8") != (
+        fixtures(asset=asset)[KEY] / ODS_CONTENT
+    ).read_text(encoding="utf-8")
+    assert content == read_golden(asset=asset).content[KEY]
+
+
+@pytest.mark.parametrize("asset", BEGUN)
+def test_a_change_to_the_latest_years_figure_again_fails_the_build(
+    tmp_path: Path, asset: str
+) -> None:
+    # The first row's first number, the latest year's figure again, which is
+    # left out only as a copy of that year's, so one that is not fails
+    changed = _changed(asset=asset, into=tmp_path, last=False)
+
+    with pytest.raises(CleanError) as raised:
+        build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert "emphasised (" in str(raised.value)
+    assert (
+        "a period's figures again as params.before_periods reads it, and a figure"
+        " of it is"
+    ) in str(raised.value)
+
+
+# The greenhouse gas tables of ENV0201, each of a sheet of its own, by
+# source, end user and industry, and the share split from the first
+GREENHOUSE_GASES = [
+    "dft.transport_greenhouse_gas_emissions_by_source",
+    "dft.transport_greenhouse_gas_emissions_by_end_user",
+    "dft.transport_greenhouse_gas_emissions_by_industry",
+]
+# What their params may differ by: the sheet each reads, how its share of the
+# total is headed before its years, and the rows another declaration reads
+BY_SHEET = frozenset({SHEET, BEFORE_PERIODS, ROWS_ELSEWHERE, ROWS_ELSEWHERE_BY})
+
+
+@pytest.mark.parametrize("asset", GREENHOUSE_GASES[1:])
+def test_each_greenhouse_gas_table_is_declared_as_by_source_but_for_its_sheet(
+    asset: str,
+) -> None:
+    # A copy in each declaration, as a declaration cannot leave its source or
+    # columns to another; so a change to one is made to the others: each its
+    # own sheet, its rows named by its own column, and its share's heading,
+    # but its years, figures and their bounds alike
+    first, other = (declaration(asset=each) for each in (GREENHOUSE_GASES[0], asset))
+    assert first.source is not None
+    assert other.source is not None
+    assert first.table is not None
+    assert other.table is not None
+    params = [
+        {name: value for name, value in source.params.items() if name not in BY_SHEET}
+        for source in (first.source, other.source)
+    ]
+
+    assert params[0] == params[1]
+    assert first.source.model_dump(exclude={"params"}) == other.source.model_dump(
+        exclude={"params"}
+    )
+    for name in (PERIOD, VALUE):
+        assert first.table.columns[name] == other.table.columns[name], name
+    firsts, others = (
+        before_periods_of(source=source) for source in (first.source, other.source)
+    )
+    assert firsts is not None
+    assert others is not None
+    assert (firsts[0], firsts[-1]) == (others[0], others[-1])
 
 
 @pytest.mark.parametrize("asset", MONTHS)
@@ -2166,6 +2384,13 @@ SPLIT_SHEETS = [
         "home_office.same_category_extension_grants",
         "home_office.same_category_share_of_extension_grants",
     ),
+    # And DfT's ENV0201a, whose one row of transport's share of the net
+    # domestic emissions is split off from its emissions, though its years are
+    # headed in millions of tonnes as theirs are
+    (
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
+    ),
 ]
 
 
@@ -2253,8 +2478,8 @@ def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
     tmp_path: Path, split: tuple[str, ...]
 ) -> None:
     # From one fixture, as each reads one sheet, every period's cell it gives,
-    # less those of the columns after its periods, built by one table or
-    # another, so nothing is passed over by all
+    # less those of the columns before and after its periods, built by one
+    # table or another, so nothing is passed over by all
     first = split[0]
     raws = [fixtures(asset=asset)[KEY] for asset in split]
     parts = [
@@ -2267,8 +2492,13 @@ def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
     ).collect()
     ids = id_headers(table=declared_table(asset=first))
     after = tuple(after_periods_of(source=source) or ())
+    before = before_periods_of(source=source) or ()
     periods = [
-        name for name in read.columns if name not in ids and not name.startswith(after)
+        name
+        for name in read.columns
+        if name not in ids
+        and not name.startswith(after)
+        and not any(reads_as(text=name, pattern=part) for part in before)
     ]
     given = read.select(periods).unpivot().drop_nulls()
 
