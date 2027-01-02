@@ -33,11 +33,12 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # merged over their cells: ***provider submitted data for later months, where
 # it made returns for the quarter's later months alone, **provider did not
 # submit data return, and *nil return, where its return was no census of its
-# patients or it had no admissions, so its figures are null and its mark kept beside them, and a figure left
-# blank in a month no mark says is missing fails the build. No revision is
-# linked; one would be dated by the heading over its link, as the page heads
-# its quarters in bold text, no heading, so one linked later fails the
-# listing rather than be dated by the page, put up in April 2014
+# patients or it had no admissions, so its figures are null and its mark
+# kept beside them, and a figure left blank in a month no mark says is
+# missing fails the build. No revision is linked; one would be dated by the
+# heading over its link, as the page heads its quarters in bold text, no
+# heading, so one linked later fails the listing rather than be dated by the
+# page, put up in April 2014
 params = { media_type = "application/vnd.ms-excel", sheet = "Q2 2011-12 VTE Risk Assessments", sections = "NHS acute providers(1); PCT Providers(1); IS Providers(1)", periods_below = true, section_total = "Total", untotalled_sections = "PCT Providers(1)", after_sections = "All providers of NHS funded acute care", beside_sections = "AA7:AB16", period_totals = "Q", marks = "***provider submitted data for later months; **provider did not submit data return; *nil return", revisions_dated_by = "heading" }
 
 # A key is a quarter's first file, keyed by the quarter, of the calendar, as

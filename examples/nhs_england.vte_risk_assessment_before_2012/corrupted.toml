@@ -2,7 +2,8 @@
 # download of the key: by the raw validators against the fixture readers see
 # now, then built, then by the validators the declaration attaches. A folder
 # holds only the files of the workbook's sheets it changes, laid over the
-# key's fixture and written as an XLS workbook, as the fixture is; a file is
+# key's fixture and written as an XLS workbook, as the fixture is, with its
+# own sheets.toml where it moves a row the fixture merges cells of; a file is
 # the download as it is. It is caught by exactly the checks it lists, or
 # refused by the build with the text given
 
@@ -89,6 +90,13 @@ name = "the_shas_codes_moved"
 key = "2011-Q3"
 # Two columns right, to AC7:AD16
 build_error = "the file holds nothing in AA7:AB16, the cells params.beside_sections says are beside its sections, which may have moved"
+
+[[variants]]
+name = "the_shas_codes_moved_a_row"
+key = "2011-Q3"
+# Down to AA8:AB17, so the last pair lands on the acute providers' total,
+# past the section's last column and outside the block
+build_error = "row 17 of the file has a field past column 16, the last of section NHS acute providers(1)"
 
 [[variants]]
 name = "a_mark_beside_a_figure"

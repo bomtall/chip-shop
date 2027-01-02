@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
 
 from fryer.clean.xls_unread import EMPTY_TEXT, FORMULA, NOT_A_NUMBER
-from fryer.core.sheet_layout import Cell, cell_at
+from fryer.core.sheet_layout import Cell, cell_at, column_letters
 from fryer.core.workbook import COMPOUND_FILE, WorkbookFormat
 from fryer.core.xls_records import BOF, BOUNDSHEET, DIMENSIONS, EOF, WORKSHEET_TYPE
 
@@ -73,6 +73,17 @@ class Sheet:
     cells: Mapping[str, Value]
     # The cells merged across one row, each as H4:I4
     merged: tuple[str, ...] = ()
+
+
+def cells_of(*, rows: Sequence[Sequence[Value | None]]) -> dict[str, Value]:
+    # A sheet's cells from its rows, each row's fields from A, a field of None
+    # no cell
+    return {
+        f"{column_letters(column=column)}{row}": value
+        for row, fields in enumerate(rows, 1)
+        for column, value in enumerate(fields, 1)
+        if value is not None
+    }
 
 
 def workbook(*, form: WorkbookFormat, sheets: Sequence[Sheet]) -> bytes:

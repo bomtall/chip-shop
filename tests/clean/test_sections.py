@@ -9,9 +9,9 @@ from fryer.clean.sections import scan_sections
 from fryer.clean.table import clean_table
 from fryer.core.declaration import Column, DType, Table
 from fryer.core.sections import Block, Sections
-from fryer.core.sheet_layout import Cell, column_letters
+from fryer.core.sheet_layout import Cell
 from fryer.core.workbook import WorkbookFormat
-from tests.core.workbooks import FORMATS, Sheet, workbook
+from tests.core.workbooks import FORMATS, Sheet, cells_of, workbook
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -433,6 +433,13 @@ def test_a_month_neither_given_nor_marked_whole_is_refused(
             ),
         ),
         (
+            _replaced(line=TRUSTS_TOTAL, by=TRUSTS_TOTAL + "1"),
+            (
+                "row 11 of the file has a field past column 11, the last of section"
+                " Trusts"
+            ),
+        ),
+        (
             _replaced(line=SOUTH, by=SOUTH.replace("100.00%,10,", "100.00,10,")),
             (
                 "column % assessed has 100.00 in period April 2026, not written as a"
@@ -504,6 +511,7 @@ def test_a_month_neither_given_nor_marked_whole_is_refused(
         "a column named twice",
         "a column of a name the reader adds",
         "a figure past the last column",
+        "a field past the last column of a total",
         "a percentage without its sign",
         "a comma that parts no thousands",
         "a column one section names otherwise",
@@ -540,20 +548,6 @@ def test_a_column_of_percentages_a_section_lacks_is_left_for_the_cleaning(
     assert "% assessed not in the table" in _refusal(lines=lines, tmp_path=tmp_path)
 
 
-def _sheet(*, rows: list[list[str | float | None]], merged: tuple[str, ...]) -> Sheet:
-    # Each row's fields as a sheet's cells from A, none where a field is None
-    return Sheet(
-        name="Figures",
-        cells={
-            f"{column_letters(column=column)}{row}": value
-            for row, fields in enumerate(rows, 1)
-            for column, value in enumerate(fields, 1)
-            if value is not None
-        },
-        merged=merged,
-    )
-
-
 def _on_a_sheet(
     *,
     rows: list[list[str | float | None]],
@@ -564,7 +558,7 @@ def _on_a_sheet(
     path = tmp_path / f"file.{form}"
     sheets = [
         Sheet(name="Notes", cells={"A1": "FIXTURE"}),
-        _sheet(rows=rows, merged=merged),
+        Sheet(name="Figures", cells=cells_of(rows=rows), merged=merged),
     ]
     path.write_bytes(workbook(form=form, sheets=sheets))
     return path

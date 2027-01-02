@@ -4,6 +4,7 @@
 # label over the id columns
 [[sheets]]
 name = "Frontpage"
+merged = []
 
 [[sheets]]
 name = "Q2 2011-12 VTE risk assessments"
@@ -30,3 +31,4 @@ merged = [
 
 [[sheets]]
 name = "Providers not submitting data"
+merged = []

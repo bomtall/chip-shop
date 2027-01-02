@@ -130,6 +130,12 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
             last=last,
             sections=sections,
         )
+        _refuse_past_end(
+            rows=rows[extent.first : extent.after],
+            first=extent.first,
+            start=start,
+            columns=columns,
+        )
         section_rows = rows[extent.first : extent.end]
         given.extend(row[: len(columns.ids)] for row in section_rows)
         frames.append(
@@ -153,9 +159,10 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
 
 
 def _rows(*, path: Path, sheet: str | None) -> list[Row]:
-    # A file of text's rows of fields, or a workbook's sheet's rows of cells,
-    # from its first column, as sheet_cells reads them, less the whitespace
-    # at their ends
+    # A file of text's rows of fields, each as written but a field of spaces
+    # alone, which holds nothing; or a workbook's sheet's rows of cells, from
+    # its first column, as sheet_cells reads them, less the whitespace at
+    # their ends
     if sheet is None:
         read = pl.scan_csv(path, has_header=False, infer_schema=False, glob=False)
         return [
@@ -489,6 +496,21 @@ def _declared(*, names: Sequence[str], start: _Start, table: Table) -> tuple[str
     return named
 
 
+def _refuse_past_end(
+    *, rows: Sequence[Row], first: int, start: _Start, columns: _Columns
+) -> None:
+    # A field past a section's last column, in its rows or its total, is a
+    # figure no group holds, or a cell beside the sections outside the block
+    # the source names
+    for at, row in enumerate(rows, first):
+        if any(row[columns.end :]):
+            msg = (
+                f"row {at + 1} of the file has a field past column {columns.end},"
+                f" the last of section {start.label}"
+            )
+            raise CleanError(msg)
+
+
 def _read(
     *,
     rows: Sequence[Row],
@@ -497,15 +519,7 @@ def _read(
     columns: _Columns,
     sections: Sections,
 ) -> pl.DataFrame:
-    # A row for each of the section's rows and period it reads; a field past
-    # its last column is a figure no group holds
-    for at, row in enumerate(rows, first):
-        if any(row[columns.end :]):
-            msg = (
-                f"row {at + 1} of the file has a field past column {columns.end},"
-                f" the last of section {start.label}"
-            )
-            raise CleanError(msg)
+    # A row for each of the section's rows and period it reads
     ids = len(columns.ids)
     width = len(columns.figures)
     read = [
