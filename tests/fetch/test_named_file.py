@@ -9,6 +9,7 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
 from tests.core.declarations import (
     AFTER,
+    BEFORE,
     ELSEWHERE,
     GROUPS,
     KEYLESS,
@@ -144,7 +145,8 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
         " params.period_unit, params.title, params.footer, params.period_cells,"
         " params.rolling_periods, params.keyless_rows, params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
-        " params.rows_elsewhere, params.rows_elsewhere_by, params.month_periods,"
+        " params.before_periods, params.rows_elsewhere, params.rows_elsewhere_by,"
+        " params.month_periods,"
         " params.group_rows, params.group_rows_by, params.group_named_by and"
         " params.group_members, which may be left out"
     ) in message
@@ -154,10 +156,10 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 def test_a_source_may_say_how_its_files_table_is_read() -> None:
     # Its sheet's title, the line below its rows, its column of periods, its
     # rows with no key that carry nothing, its subtotals with no key, how
-    # each column after its periods starts, which of its rows another
-    # declaration reads, how a period of a second kind is headed, which of its
-    # rows lead a group and which rows each leads, which the build reads and
-    # the fetch does not
+    # each column after its periods starts and each before them reads, which
+    # of its rows another declaration reads, how a period of a second kind is
+    # headed, which of its rows lead a group and which rows each leads, which
+    # the build reads and the fetch does not
     params = {
         **PARAMS,
         "sheet": "1",
@@ -168,6 +170,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
         "keyless_rows": KEYLESS,
         "keyless_subtotals": SUBTOTALS,
         "after_periods": AFTER,
+        "before_periods": BEFORE,
         "rows_elsewhere_by": "area_name",
         "rows_elsewhere": ELSEWHERE,
         "month_periods": MONTHS,
@@ -185,6 +188,7 @@ def test_a_source_may_say_how_its_files_table_is_read() -> None:
     assert (wanted.period_cells, wanted.keyless_rows) == ("month", KEYLESS)
     assert wanted.keyless_subtotals == SUBTOTALS
     assert (wanted.after_periods, wanted.month_periods) == (AFTER, MONTHS)
+    assert wanted.before_periods == BEFORE
     assert (wanted.rows_elsewhere, wanted.rows_elsewhere_by) == (
         ELSEWHERE,
         "area_name",
@@ -294,7 +298,7 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             " params.footer, params.period_cells, params.rolling_periods,"
             " params.keyless_rows, params.keyless_subtotals,"
             " params.figure_commas, params.revision_marks,"
-            " params.after_periods, params.rows_elsewhere,"
+            " params.after_periods, params.before_periods, params.rows_elsewhere,"
             " params.rows_elsewhere_by, params.month_periods, params.group_rows,"
             " params.group_rows_by, params.group_named_by and"
             " params.group_members, which may be left out: ",

@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
 from fryer.clean.after_periods import after_periods
+from fryer.clean.before_periods import before_periods
 from fryer.clean.figure_cells import figure_cells
 from fryer.clean.group_rows import group_rows
 from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
@@ -13,6 +14,7 @@ from fryer.clean.sheet_table import read_sheet_table
 from fryer.clean.table import clean_table
 from fryer.core.sheet_layout import (
     after_periods_of,
+    before_periods_of,
     figure_commas_of,
     group_rows_of,
     keyless_rows_of,
@@ -46,18 +48,19 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # period's first kept beside it, each cell of a column of periods of three
     # months running as the sheet writes it, less a note's number, where its
     # source says, as a row for each id and period where its source says its
-    # periods are columns, less the columns after them where its source says
-    # how they start, each period's header in the unit its source says, if it
-    # says, each mark of a period's cell or header, revised or provisional,
-    # kept where the table declares its column, whether a period's header says
-    # it covers part of its year only, and its last quarter, kept where the
-    # table declares their columns, each period of a second kind read as its
-    # year beside its month where its source says how one is headed, each
-    # figure written as text read less the commas between its thousands and the
-    # revision's mark after it where its source says it may have them, the mark
-    # kept, less the rows that name no key and carry nothing where its source
-    # counts them, then cleaned as its columns declare. One module, as for a
-    # file of rows, so the code hash follows the reader as well as the cleaning
+    # periods are columns, less the columns after them and before them where
+    # its source says how they start and how they read, each period's header in
+    # the unit its source says, if it says, each mark of a period's cell or
+    # header, revised or provisional, kept where the table declares its column,
+    # whether a period's header says it covers part of its year only, and its
+    # last quarter, kept where the table declares their columns, each period of
+    # a second kind read as its year beside its month where its source says how
+    # one is headed, each figure written as text read less the commas between
+    # its thousands and the revision's mark after it where its source says it
+    # may have them, the mark kept, less the rows that name no key and carry
+    # nothing where its source counts them, then cleaned as its columns
+    # declare. One module, as for a file of rows, so the code hash follows the
+    # reader as well as the cleaning
     read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
     groups = group_rows_of(source=raw.source)
     if groups is not None:
@@ -73,15 +76,7 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
         )
     read = _periods_read(table=table, raw=read, source=raw.source)
     if period_columns:
-        starts = after_periods_of(source=raw.source)
-        if starts is not None:
-            read = after_periods(table=table, raw=read, starts=starts)
-        read = period_rows(
-            table=table, raw=read, unit=period_unit_of(source=raw.source)
-        )
-        months = month_periods_of(source=raw.source)
-        if months is not None:
-            read = month_periods(raw=read, periods=months)
+        read = _period_rows(table=table, raw=read, source=raw.source)
     commas = figure_commas_of(source=raw.source)
     marks = revision_marks_of(source=raw.source)
     if commas or marks:
@@ -103,4 +98,24 @@ def _periods_read(*, table: Table, raw: pl.LazyFrame, source: Source) -> pl.Lazy
     rolling = rolling_periods_of(source=source)
     if rolling is not None:
         read = rolling_periods(table=table, raw=read, column=rolling)
+    return read
+
+
+def _period_rows(*, table: Table, raw: pl.LazyFrame, source: Source) -> pl.LazyFrame:
+    # A table of period columns as a row for each id and period: less the
+    # columns after and before its periods, where its source says how they
+    # start and read, before any period is read, then each period of a second
+    # kind read as its year beside its month, where its source says how one is
+    # headed
+    read = raw
+    starts = after_periods_of(source=source)
+    if starts is not None:
+        read = after_periods(table=table, raw=read, starts=starts)
+    parts = before_periods_of(source=source)
+    if parts is not None:
+        read = before_periods(table=table, raw=read, parts=parts)
+    read = period_rows(table=table, raw=read, unit=period_unit_of(source=source))
+    months = month_periods_of(source=source)
+    if months is not None:
+        read = month_periods(raw=read, periods=months)
     return read
