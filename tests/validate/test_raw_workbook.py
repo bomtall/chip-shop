@@ -7,7 +7,7 @@ from tests.clean.visits import CELLS, SHEET, visits
 from tests.core.workbooks import FORMATS, zipped
 from tests.validate.raw_subjects import raw_subject_of
 
-EXPECTED = "an XLSX or ODS workbook with a sheet named Table_1"
+EXPECTED = "an XLSX, ODS or XLS workbook with a sheet named Table_1"
 
 
 def _checked(*, data: bytes) -> Check:
@@ -45,18 +45,24 @@ def test_a_workbook_without_its_sheet_fails() -> None:
     [
         pytest.param(
             b"<!doctype html><p>Not found</p>",
-            "not an XLSX or ODS workbook, as not a zip",
+            "not an XLSX, ODS or XLS workbook, as neither a zip nor a compound file",
             id="an error page",
         ),
         pytest.param(
             zipped(members={"data.csv": "id\n1\n"}),
-            "not an XLSX or ODS workbook: a zip with neither",
+            "not an XLSX, ODS or XLS workbook: a zip with neither",
             id="another zip",
         ),
         pytest.param(
             visits(form=WorkbookFormat.XLSX, cells=CELLS, merged=())[:-200],
-            "not an XLSX or ODS workbook, as not a zip",
+            "not an XLSX, ODS or XLS workbook, as neither a zip nor a compound file",
             id="a workbook cut off",
+        ),
+        # Its header, table of sectors and directory, with no stream after them
+        pytest.param(
+            visits(form=WorkbookFormat.XLS, cells=CELLS, merged=())[:1536],
+            "not a readable XLS workbook",
+            id="an XLS workbook cut off",
         ),
     ],
 )

@@ -33,12 +33,14 @@ class Read(StrEnum):
 
 # How fastexcel writes a flag, which is as clean_table reads one
 FLAGS = frozenset({"true", "false"})
-# How fastexcel writes the time of an XLSX file's date, a number formatted as
-# a date, after a space: 12:00:00, to the millisecond where it has a fraction
+# How fastexcel writes the time of an XLSX or XLS file's date, a number
+# formatted as a date, after a space: 12:00:00, to the millisecond where it has
+# a fraction
 MIDNIGHT = "00:00:00"
 # An ODS file keeps the text a formula's error shows, which fastexcel reads:
 # Excel's, which LibreOffice shows too, and LibreOffice's own, Err: and a
-# number. It reads an XLSX file's errors as empty, so they are found apart
+# number. It reads an XLSX or XLS file's errors as empty, so they are found
+# apart
 ERRORS = frozenset({"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"})
 NUMBERED_ERROR = "Err:"
 
@@ -69,14 +71,14 @@ def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:
 
     A number is written as the shortest text that reads back as the same
     double, in full, with no exponent and a whole number without a point; a
-    flag as true or false; a date of an XLSX file in ISO 8601, as a date alone
-    at midnight; and text, an ODS file's dates among it, as written less the
-    whitespace at its ends, spaces, tabs, line breaks and non-breaking spaces
-    alike. A cell holding only whitespace shows nothing. A formula's value is
-    the one the file keeps. An error, a time of day or a duration, or a date
-    too far from 1900 to be written fails the build, naming its cell and
-    sheet, as does a sheet fastexcel cannot read, as one holding a flag of 2,
-    naming its sheet.
+    flag as true or false; a date of an XLSX or XLS file in ISO 8601, as a
+    date alone at midnight; and text, an ODS file's dates among it, as written
+    less the whitespace at its ends, spaces, tabs, line breaks and
+    non-breaking spaces alike. A cell holding only whitespace shows nothing. A
+    formula's value is the one the file keeps. An error, a time of day or a
+    duration, or a date too far from 1900 to be written fails the build,
+    naming its cell and sheet, as does a sheet fastexcel cannot read, as one
+    holding a flag of 2, naming its sheet.
     """
     with _failing_build(sheet=sheet):
         sheets = {
@@ -199,9 +201,10 @@ def _text(  # noqa: PLR0913 - where a cell is and its file's format, for a refus
 def _untexted(*, form: WorkbookFormat) -> str:
     # What a cell holds that fastexcel reads as a duration and gives no text
     match form:
-        case WorkbookFormat.XLSX:
+        case WorkbookFormat.XLSX | WorkbookFormat.XLS:
             # A date outside the years chrono holds, some 262,000 either side
-            # of the year 0
+            # of the year 0, a number styled as a date in either, which
+            # calamine reads alike
             return "a date too far from 1900 to be written"
         case _:
             # A time of day or a duration. The type checker holds that no
