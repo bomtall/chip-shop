@@ -1,0 +1,26 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_figure_suppressed_otherwise"
+key = "all"
+# The unemployment of women aged 65 and over suppressed as [c], as other
+# ONS tables mark a confidential figure, which the sheet's notes do not give
+build_error = "conversion from `str` to `f64` failed in column 'aged_65_and_over_unemployment_level'"
+
+# The built key
+
+[[variants]]
+name = "every_level_in_thousands"
+key = "all"
+# Each level of women in thousands, as the sheet's cells show them
+caught_by = [
+    { validator = "minimum", column_name = "aged_16_and_over_employment_level" },
+    { validator = "maximum", column_name = "aged_16_and_over_employment_level" },
+]

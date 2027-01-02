@@ -3,11 +3,18 @@ from typing import TYPE_CHECKING, Literal, assert_type
 import polars as pl
 
 from fryer.clean.error import CleanError
+from fryer.clean.ods_unread import ods_unread
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import NOTE_OPENS
 from fryer.clean.unread_cells import unread_cells
 from fryer.clean.xls_unread import xls_unread
-from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters, one_line
+from fryer.core.sheet_layout import (
+    TITLE_CELL,
+    Cell,
+    column_letters,
+    one_line,
+    reads_as,
+)
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
 
 if TYPE_CHECKING:
@@ -39,7 +46,9 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     above the rows fails rather than read a total as a row or pass a row
     over. Read by the names in its header, so a sheet renamed, or a table
     moved or headed otherwise, fails the build rather than being read as
-    another. A cell that holds an error, as #N/A, fails it too.
+    another. A cell that holds an error, as #N/A, fails it too, as does one
+    that fastexcel reads otherwise than its file means, as an ODS boolean
+    written 1, even outside the table.
 
     Where the layout gives a title, the sheet's must read so: start with the
     text before its first gap, then hold the text after each gap in order,
@@ -67,7 +76,7 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
 
 def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:
     text = cells.text(cell=TITLE_CELL)
-    if text is None or not _titled(text=text, title=title):
+    if text is None or not reads_as(text=text, pattern=title):
         msg = (
             f"sheet {sheet} is titled {text or 'nothing'}, in"
             f" {TITLE_CELL.reference()}, where its title reads {title}: another"
@@ -76,42 +85,27 @@ def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:
         raise CleanError(msg)
 
 
-def _titled(*, text: str, title: str) -> bool:
-    # Its start first, then each part after a gap, each after the last
-    start, *parts = title.split(GAP)
-    if not text.startswith(start):
-        return False
-    at = len(start)
-    for part in parts:
-        found = text.find(part, at)
-        if found < 0:
-            return False
-        at = found + len(part)
-    return True
-
-
 def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:
-    # What fastexcel reads as empty and is not, found apart: in an XLSX
-    # sheet's XML, an error or a formula with no value kept, and in an XLS
-    # sheet, an error by its cell type or a formula whose value is kept as the
-    # empty text, by its record
+    # What fastexcel reads otherwise than the file means, found apart: in an
+    # XLSX sheet's XML, as an error, which it reads as empty; in an XLS
+    # sheet's cells and records, alike; and in an ODS sheet's XML, as a time,
+    # which it reads as empty unless written in full, though an ODS file keeps
+    # an error's text, which sheet_cells refuses
     match form:
         case WorkbookFormat.XLSX:
             unread = unread_cells(data=data, sheet=sheet)
-            held = "an error or a formula whose value the file does not keep"
         case WorkbookFormat.XLS:
             unread = xls_unread(data=data, sheet=sheet)
-            held = "an error or a formula whose value the file keeps as no text"
         case _:
-            # An ODS file keeps an error's text, which sheet_cells refuses. The
-            # type checker holds that no other format is left, so a format
-            # added must say here how its errors are found
+            # The type checker holds that no other format is left, so a format
+            # added must say here how what fastexcel misreads in it is found
             assert_type(form, Literal[WorkbookFormat.ODS])
-            return
+            unread = ods_unread(data=data, sheet=sheet)
     if unread:
+        first = unread[0]
         msg = (
-            f"{len(unread)} cells of sheet {sheet}, the first {unread[0]}, hold"
-            f" {held}, which fastexcel reads as empty"
+            f"{len(unread)} cells of sheet {sheet} are not read as the file means"
+            f" them: the first, {first.reference}, holds {first.holds}"
         )
         raise CleanError(msg)
 

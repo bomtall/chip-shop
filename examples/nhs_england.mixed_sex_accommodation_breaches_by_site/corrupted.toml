@@ -58,7 +58,7 @@ build_error = "MSA Breaches¹,² not in the table"
 [[variants]]
 name = "an_error_in_a_count"
 key = "2026-10"
-build_error = "1 cells of sheet Provider - Site, the first H20, hold an error"
+build_error = "1 cells of sheet Provider - Site are not read as the file means them: the first, H20, holds an error"
 
 # The table
 

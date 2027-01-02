@@ -69,7 +69,7 @@ build_error = "the source has columns that are not declared: Biodiesel blend (Pe
 name = "an_error_in_a_cell"
 key = "all"
 # #N/A in a price, which fastexcel would read as empty
-build_error = "1 cells of sheet 4.1.1, the first H12, hold an error"
+build_error = "1 cells of sheet 4.1.1 are not read as the file means them: the first, H12, holds an error"
 
 [[variants]]
 name = "a_price_marked_revised_as_text"

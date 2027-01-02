@@ -64,7 +64,7 @@ build_error = "the source has columns that are not declared: SAP 30-day rolling 
 name = "an_error_in_a_cell"
 key = "all"
 # #N/A, which fastexcel reads as an empty cell
-build_error = "1 cells of sheet 1.Daily SAP Gas, the first B9, hold an error"
+build_error = "1 cells of sheet 1.Daily SAP Gas are not read as the file means them: the first, B9, holds an error"
 
 [[variants]]
 name = "a_price_written_as_text"

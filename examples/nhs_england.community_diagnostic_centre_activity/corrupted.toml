@@ -51,7 +51,7 @@ build_error = "April not in the table"
 [[variants]]
 name = "an_error_in_a_count"
 key = "2026"
-build_error = "1 cells of sheet By CDC, the first I16, hold an error"
+build_error = "1 cells of sheet By CDC are not read as the file means them: the first, I16, holds an error"
 
 # The table
 

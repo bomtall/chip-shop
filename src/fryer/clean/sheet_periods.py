@@ -259,6 +259,16 @@ def _part_year_columns(*, periods: Mapping[str, HeaderPeriod]) -> list[pl.Expr]:
     ]
 
 
+def named_period(*, text: str) -> str:
+    """Read the period a header cell names, as the reader of period columns does.
+
+    Less the notes in square brackets after it and what stands in round
+    brackets before them, its unit left unchecked, so a header the reader
+    refuses is refused here too, with the same words.
+    """
+    return _header_period(text=text, unit=None, part_years=False).period
+
+
 def _header_period(*, text: str, unit: str | None, part_years: bool) -> HeaderPeriod:
     # Less its notes, which come last, then what stands in round brackets
     # after the period: one pair, closed, at its end, so a bracket left open,

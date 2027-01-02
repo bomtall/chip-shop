@@ -55,6 +55,14 @@ FOOTER = "footer"
 # square brackets after it, as Aug 2026 [r], as a period's header cell is, and
 # with a month's name, in capitals or in full, as JAN or June, as %b writes it
 PERIOD_CELLS = "period_cells"
+# And the declared column, if any, whose cells are each three months running,
+# as the ONS's Labour Force Survey gives a period a month, each overlapping
+# the last: its first and last month as %b writes each, a dash between, then
+# a space and the last month's year, as Jan-Mar 1971 or Nov-Jan 2026, each
+# read as the sheet writes it, its own period, less the number of a note run
+# on after its year, as Jun-Aug 20111 gives note 1 after Jun-Aug 2011, and
+# each ending in the month after the one above it, oldest first
+ROLLING_PERIODS = "rolling_periods"
 # And, for a table that holds rows whose key has an empty cell and that carry
 # nothing, each figure empty or 0, as rows a source writes for flows it has no
 # port for, how many it holds, each passed over, so a release that writes one
@@ -83,6 +91,22 @@ KEYLESS_SUBTOTALS = "keyless_subtotals"
 # period is passed over. Read only where its periods are columns, as nothing
 # else ends them
 AFTER_PERIODS = "after_periods"
+# And, for a table of period columns whose first period is preceded, with no
+# blank column between, by columns that are no period, as the latest year's
+# figure again, its share of the total and its changes, which a release
+# renames as the year moves on, how each of those columns' header cells reads,
+# each parted from the next by a semicolon, as a sheet's title reads: how it
+# starts, then, after each gap, text that follows in order. Every header cell
+# but the id columns that reads so is left out, and no other. A part led by a
+# gap names a period's figures again, headed by the period, as 2023 emphasised
+# (Mt) is by ... emphasised, which no start names without naming a year, so
+# the build holds its gap to a period the table keeps and its figures to that
+# period's, and passes over no period's figures unseen; any other part must
+# name text no period's header holds, as a start of the columns after the
+# periods must, and each gives a letter, so none is of a year's figures and
+# brackets alone. Read only where its periods are columns, as nothing else
+# starts them
+BEFORE_PERIODS = "before_periods"
 # What parts each text of a param that gives several, as a start of a column
 # after the periods from the next
 PARTED_BY = ";"
@@ -426,6 +450,15 @@ def period_cells_of(*, source: Source) -> str | None:
     )
 
 
+def rolling_periods_of(*, source: Source) -> str | None:
+    # None when not given, so every cell is read as it is written, as before
+    return text_of(
+        source=source,
+        name=ROLLING_PERIODS,
+        says="the name of the column the table declares",
+    )
+
+
 def keyless_rows_of(*, source: Source) -> int | None:
     return _count_of(
         source=source,
@@ -468,13 +501,92 @@ def after_periods_of(*, source: Source) -> tuple[str, ...] | None:
     )
     if starts is None:
         return None
-    if not period_columns_of(source=source):
+    _refuse_without_period_columns(
+        source=source,
+        name=AFTER_PERIODS,
+        says="where the periods of a table of period columns end",
+    )
+    return starts
+
+
+def before_periods_of(*, source: Source) -> tuple[str, ...] | None:
+    # None when not given, so every header cell but the id columns is a
+    # period, as before
+    parts = parted_of(
+        source=source,
+        name=BEFORE_PERIODS,
+        says="how each column before the periods reads, as a title does, around"
+        f" each {GAP},",
+        empty="which every header cell reads as",
+    )
+    if parts is None:
+        return None
+    # A part of gaps alone, which every header cell reads as, or one of no
+    # letter, as ...15 or ...(, which a year's figures and brackets fit, each
+    # period among them
+    unlettered = [
+        part
+        for part in parts
+        if not any(each.isalpha() for each in part.replace(GAP, ""))
+    ]
+    if unlettered:
         msg = (
-            f"params.{AFTER_PERIODS} says where the periods of a table of period"
-            f" columns end, so is given only beside params.{PERIOD_COLUMNS} = true"
+            f"params.{BEFORE_PERIODS} gives a part with no letter outside its"
+            f" {GAP}, which a year's header cell may read as by its figures and"
+            " brackets, or every header cell by a gap alone, so would pass"
+            f" periods over: {unlettered[0]}"
         )
         raise LayoutError(msg)
-    return starts
+    _refuse_without_period_columns(
+        source=source,
+        name=BEFORE_PERIODS,
+        says="where the periods of a table of period columns start",
+    )
+    return parts
+
+
+def _refuse_without_period_columns(*, source: Source, name: str, says: str) -> None:
+    # A param of a table's periods that no other table has, so it would be
+    # left unread; says what it says of them
+    if not period_columns_of(source=source):
+        msg = (
+            f"params.{name} says {says}, so is given only beside"
+            f" params.{PERIOD_COLUMNS} = true"
+        )
+        raise LayoutError(msg)
+
+
+def reads_as(*, text: str, pattern: str) -> bool:
+    """Whether text reads as a param that may give gaps says it does.
+
+    How it starts, then each part after a gap, each after the last, a gap
+    standing for what a release writes anew, as the years a sheet's title
+    says its figures cover, or the year that heads a column before the
+    periods.
+    """
+    return gaps_read(text=text, pattern=pattern) is not None
+
+
+def gaps_read(*, text: str, pattern: str) -> tuple[str, ...] | None:
+    """Read what each gap of a param that may give gaps stands for in text.
+
+    Read as reads_as reads it: each gap the text up to where the part after
+    it is first found, and a gap last the rest of the text; None where the
+    text does not read as the param says.
+    """
+    start, *parts = pattern.split(GAP)
+    if not text.startswith(start):
+        return None
+    at = len(start)
+    gaps: list[str] = []
+    for place, part in enumerate(parts):
+        last = place == len(parts) - 1
+        found = len(text) if last and not part else text.find(part, at)
+        if found < 0:
+            return None
+        gaps.append(text[at:found])
+        at = found + len(part)
+    return tuple(gaps)
 
 
 def month_periods_of(*, source: Source) -> MonthPeriods | None:
@@ -505,13 +617,11 @@ def month_periods_of(*, source: Source) -> MonthPeriods | None:
             f" %B %Y or %b %Y, and no other code: {text}"
         )
         raise LayoutError(msg)
-    if not period_columns_of(source=source):
-        msg = (
-            f"params.{MONTH_PERIODS} says how a table of period columns heads its"
-            " periods of a second kind, so is given only beside"
-            f" params.{PERIOD_COLUMNS} = true"
-        )
-        raise LayoutError(msg)
+    _refuse_without_period_columns(
+        source=source,
+        name=MONTH_PERIODS,
+        says="how a table of period columns heads its periods of a second kind",
+    )
     return found[0]
 
 

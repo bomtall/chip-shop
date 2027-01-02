@@ -62,6 +62,14 @@ PERCENTAGE = Column(
     header="Percentage change 2016 to 2017 (%)", cells=(0.04, "[x]", "[x]")
 )
 AFTER_YEARS = (CHANGE, PERCENTAGE)
+# The columns a release may give before the first year, which are no period:
+# the latest year's figure again, headed by the year, its share of all the
+# areas' homes and its change since the first year, each headed by the years
+# it is of, so renamed as the year moves on
+EMPHASISED = Column(header="2017 emphasised (dwellings)", cells=(1300, 655, "[z]"))
+SHARE = Column(header="Share of all homes 2017", cells=(0.66, 0.34, "[z]"))
+SINCE = Column(header="Percentage change 2015 to 2017 (%)", cells=(0.08, "[x]", "[x]"))
+BEFORE_YEARS = (EMPHASISED, SHARE, SINCE)
 # The periods of a second kind a release may give after the last year, each
 # named by its month and year: the years ending in a month, as the Home Office
 # follows its calendar years with those ending in the latest quarter, one

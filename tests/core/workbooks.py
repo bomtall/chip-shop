@@ -3,7 +3,8 @@ import itertools
 import struct
 import zipfile
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
+from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
 
@@ -20,9 +21,9 @@ FORMATS = list(WorkbookFormat)
 
 # Tiny synthetic workbooks, written as XLSX and ODS from XML text and as XLS
 # from its binary records, so no writer of spreadsheets is needed: an XLSX or
-# XLS file's text in shared strings and its dates as numbers styled as dates,
-# as Excel writes them, and an ODS file's empty rows to the sheet's end, as
-# LibreOffice writes them
+# XLS file's text in shared strings and its dates and times of day as numbers
+# styled as dates or times, as Excel writes them, and an ODS file's empty rows
+# to the sheet's end, as LibreOffice writes them
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -40,7 +41,8 @@ class Formula:
 
 @dataclass(frozen=True, kw_only=True)
 class Duration:
-    # An ODS time of day or duration, as PT08H34M00S
+    # An ODS time of day or duration as written, as PT08H34M00S, or otherwise,
+    # as PT1H
     text: str
 
 
@@ -55,15 +57,29 @@ class Markup:
 
 @dataclass(frozen=True, kw_only=True)
 class Crafted:
-    # An XLSX cell as no writer writes one, as a crafted file may hold it: its
-    # attributes after its reference and the XML within it, as given, such as
-    # t="b" and <v>2</v> for a flag of 2, or s="1" and <v>1e10</v> for a
-    # number styled as a date too far from 1900 to be one
+    # An XLSX or ODS cell as no writer writes one, as a crafted file may hold
+    # it: its attributes, after its reference in XLSX, and the XML within it,
+    # as given, such as t="b" and <v>2</v> for an XLSX flag of 2, or s="1"
+    # and <v>1e10</v> for a number styled as a date too far from 1900 to be
+    # one, or office:value-type="boolean" office:boolean-value="1" for an ODS
+    # flag written 1
     attributes: str
     xml: str
 
 
-Value = str | bool | int | float | date | Error | Formula | Duration | Markup | Crafted
+Value = (
+    str
+    | bool
+    | int
+    | float
+    | date
+    | time
+    | Error
+    | Formula
+    | Duration
+    | Markup
+    | Crafted
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -98,6 +114,23 @@ def members_of(*, data: bytes) -> dict[str, bytes]:
         return {name: archive.read(name) for name in archive.namelist()}
 
 
+def changed(*, data: bytes, member: str, old: str, new: str) -> bytes:
+    # An XLSX or ODS file with one member's text changed once, as a crafted
+    # file may hold what no writer here writes
+    members = members_of(data=data)
+    text = members[member].decode()
+    assert text.count(old) == 1
+    return zipped(members={**members, member: text.replace(old, new)})
+
+
+class Timed(StrEnum):
+    # What a number styled as a date or a time stands for, each by its own
+    # style in XLSX and XLS
+    DATE = auto()
+    DATETIME = auto()
+    TIME = auto()
+
+
 # XLSX
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -106,17 +139,24 @@ PACKAGE = "http://schemas.openxmlformats.org/package/2006/relationships"
 TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
 PARTS = "application/vnd.openxmlformats-officedocument.spreadsheetml"
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-# Excel counts days from 1899-12-30; the styles are general, a date and a
-# date with its time, by their built-in number formats
+# Excel counts days from 1899-12-30, a time of day as a fraction of one; the
+# styles are general, a date, a date with its time and a time of day, by
+# their built-in number formats
 EPOCH = datetime(1899, 12, 30)  # noqa: DTZ001 - a day count, which has no zone
-DATE_STYLE, DATETIME_STYLE = 1, 2
+DATE_STYLE, DATETIME_STYLE, TIME_STYLE = 1, 2, 3
 STYLES = (
     f'{HEAD}<styleSheet xmlns="{MAIN}"><fonts count="1"><font/></fonts>'
     '<fills count="1"><fill/></fills><borders count="1"><border/></borders>'
-    '<cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="3">'
+    '<cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="4">'
     '<xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/>'
-    '<xf numFmtId="22" applyNumberFormat="1"/></cellXfs></styleSheet>'
+    '<xf numFmtId="22" applyNumberFormat="1"/>'
+    '<xf numFmtId="21" applyNumberFormat="1"/></cellXfs></styleSheet>'
 )
+XLSX_STYLES = {
+    Timed.DATE: DATE_STYLE,
+    Timed.DATETIME: DATETIME_STYLE,
+    Timed.TIME: TIME_STYLE,
+}
 
 
 def xlsx(*, sheets: Sequence[Sheet]) -> bytes:
@@ -205,8 +245,8 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
             kind, inner = ' t="b"', f"<v>{int(value)}</v>"
         case int() | float():
             kind, inner = "", f"<v>{_number(value=value)}</v>"
-        case date():
-            style = DATETIME_STYLE if isinstance(value, datetime) else DATE_STYLE
+        case date() | time():
+            style = XLSX_STYLES[timed(value=value)]
             kind, inner = f' s="{style}"', f"<v>{days_since_epoch(value=value)!r}</v>"
         case Error():
             kind, inner = ' t="e"', f"<f>NA()</f><v>{escape(value.text)}</v>"
@@ -223,8 +263,17 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
     return f'<c r="{reference}"{kind}>{inner}</c>'
 
 
-def days_since_epoch(*, value: date) -> float:
-    # Since Excel's epoch, a time of day as a fraction of one
+def timed(*, value: date | time) -> Timed:
+    if isinstance(value, time):
+        return Timed.TIME
+    return Timed.DATETIME if isinstance(value, datetime) else Timed.DATE
+
+
+def days_since_epoch(*, value: date | time) -> float:
+    # Since Excel's epoch, a time of day as a fraction of one, and a time of
+    # day alone as that fraction
+    if isinstance(value, time):
+        return days_since_epoch(value=datetime.combine(EPOCH, value)) % 1
     if isinstance(value, datetime):
         return (value - EPOCH).total_seconds() / 86_400
     return (value - EPOCH.date()).days
@@ -256,6 +305,7 @@ REST = (
     '<table:table-cell table:number-columns-repeated="1024"/></table:table-row>'
 )
 EMPTY = "<table:table-cell/>"
+MARKUP_TYPE = 'office:value-type="string"'
 COVERED = "<table:covered-table-cell/>"
 
 
@@ -337,6 +387,10 @@ def _ods_cell(*, value: Value, extra: str) -> str:
         case date():
             kind, shown = "date", value.isoformat()
             held = f' office:date-value="{shown}"'
+        case time():
+            # As LibreOffice writes a time of day, as a duration from midnight
+            kind, shown = "time", value.isoformat()
+            held = f' office:time-value="{value:PT%HH%MM%SS}"'
         case Error():
             # As LibreOffice writes one: the error's text, beside an empty
             # string as the cell's value
@@ -354,15 +408,12 @@ def _ods_cell(*, value: Value, extra: str) -> str:
         case Duration():
             kind, shown = "time", value.text
             held = f' office:time-value="{value.text}"'
-        case Markup():
+        case Markup() | Crafted():
+            # Its XML as given, text of markup a string's
+            attributes = value.attributes if isinstance(value, Crafted) else MARKUP_TYPE
             return (
-                f'<table:table-cell office:value-type="string"{extra}>{value.xml}'
-                "</table:table-cell>"
+                f"<table:table-cell {attributes}{extra}>{value.xml}</table:table-cell>"
             )
-        case Crafted():
-            # An XLSX file's XML, which an ODS file does not write
-            msg = f"an ODS file writes no {type(value).__name__}"
-            raise ValueError(msg)
     return (
         f'<table:table-cell office:value-type="{kind}"{held}{extra}>'
         f"<text:p>{escape(shown)}</text:p></table:table-cell>"
@@ -402,9 +453,20 @@ UTF_16, WIDE = 1200, 0x01
 RECORD_LIMIT = 8224
 # The styles cells are given, by their place among the XF records, after the
 # one every cell's derives from, with the built-in number formats of the XLSX
-# styles above: general, a date, and a date with its time
-STYLE_XF, GENERAL_XF, XLS_DATE_XF, XLS_DATETIME_XF = 0, 1, 2, 3
-NUMBER_FORMATS = {STYLE_XF: 0, GENERAL_XF: 0, XLS_DATE_XF: 14, XLS_DATETIME_XF: 22}
+# styles above: general, a date, a date with its time, and a time of day
+STYLE_XF, GENERAL_XF, XLS_DATE_XF, XLS_DATETIME_XF, XLS_TIME_XF = 0, 1, 2, 3, 4
+NUMBER_FORMATS = {
+    STYLE_XF: 0,
+    GENERAL_XF: 0,
+    XLS_DATE_XF: 14,
+    XLS_DATETIME_XF: 22,
+    XLS_TIME_XF: 21,
+}
+XLS_STYLES = {
+    Timed.DATE: XLS_DATE_XF,
+    Timed.DATETIME: XLS_DATETIME_XF,
+    Timed.TIME: XLS_TIME_XF,
+}
 # Excel's code for each of its errors
 ERROR_CODES = {
     "#NULL!": 0x00,
@@ -555,8 +617,8 @@ def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
             kind, held = BOOLERR, struct.pack("<2B", int(value), 0)
         case int() | float():
             kind, held = NUMBER, struct.pack("<d", value)
-        case date():
-            style = XLS_DATETIME_XF if isinstance(value, datetime) else XLS_DATE_XF
+        case date() | time():
+            style = XLS_STYLES[timed(value=value)]
             kind, held = NUMBER, struct.pack("<d", days_since_epoch(value=value))
         case Crafted():
             # An XLSX file's XML, which an XLS file does not write
