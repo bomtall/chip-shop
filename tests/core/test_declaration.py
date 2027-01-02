@@ -25,6 +25,8 @@ from tests.core.declarations import (
     AFTER,
     AFTER_SPREADSHEET,
     ARTICLE_PAGES,
+    BEFORE,
+    BEFORE_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     DATASETS,
     DERIVED,
@@ -2306,6 +2308,64 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
     # Before anything is fetched, as each layout parameter is
     assert old in AFTER_SPREADSHEET
     text = AFTER_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_table_that_says_how_the_columns_before_its_periods_read_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=BEFORE_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["before_periods"] == BEFORE
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.before_periods says where the periods of a"
+            " table of period columns start, so is given only beside"
+            " params.period_columns = true",
+            id="periods not columns",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = ["... emphasised", "Share of all homes"]\n',
+            "source.params.before_periods.str: Input should be a valid string",
+            id="a list, which no param is",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... emphasised;"\n',
+            "source.params: params.before_periods is how each column before the"
+            " periods reads, as a title does, around each ..., parted by ;, and"
+            " none of them empty",
+            id="an empty part",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... ; Share of all homes"\n',
+            "source.params: params.before_periods says how each column before the"
+            " periods reads, and none of them ... alone",
+            id="a gap alone",
+        ),
+    ],
+)
+def test_parts_of_the_columns_before_the_periods_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in BEFORE_SPREADSHEET
+    text = BEFORE_SPREADSHEET.replace(old, new, 1)
     path = write_declaration(directory=tmp_path, name="example.homes", text=text)
 
     assert expected in _problems(path=path)

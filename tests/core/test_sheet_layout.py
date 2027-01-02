@@ -18,6 +18,7 @@ from fryer.core.sheet_layout import (
     RowsElsewhere,
     SheetLayout,
     after_periods_of,
+    before_periods_of,
     cell_at,
     column_letters,
     figure_commas_of,
@@ -29,11 +30,13 @@ from fryer.core.sheet_layout import (
     period_cells_of,
     period_columns_of,
     period_unit_of,
+    reads_as,
     revision_marks_of,
     rows_elsewhere_of,
 )
 from tests.core.declarations import (
     AFTER,
+    BEFORE,
     ELSEWHERE,
     GROUPS,
     KEYLESS,
@@ -626,6 +629,130 @@ def test_starts_of_columns_after_periods_that_are_not_columns_are_refused(
         "params.after_periods says where the periods of a table of period columns"
         " end, so is given only beside params.period_columns = true"
     ) in str(raised.value)
+
+
+def test_a_source_says_how_each_column_before_its_periods_reads() -> None:
+    said = _source(params={**WIDE, "before_periods": BEFORE})
+    unsaid = _source(params=WIDE)
+
+    assert before_periods_of(source=said) == (
+        "... emphasised",
+        "Share of all homes",
+        "Percentage change",
+    )
+    # Every header cell but the id columns a period, as before, when the
+    # source says none
+    assert before_periods_of(source=unsaid) is None
+
+
+def test_each_part_is_read_as_one_line_as_a_header_cell_is() -> None:
+    # So a part is declared as the header cell reads
+    source = _source(
+        params={**WIDE, "before_periods": " ...  emphasised ;Share of\nall homes"}
+    )
+
+    assert before_periods_of(source=source) == ("... emphasised", "Share of all homes")
+
+
+@pytest.mark.parametrize("parts", ["", 1, True])
+def test_parts_that_are_no_text_are_refused(*, parts: str | int | bool) -> None:
+    source = _source(params={**WIDE, "before_periods": parts})
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods is text: how each column before the periods reads,"
+        " as a title does, around each ..., parted by ;"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        pytest.param("... emphasised;", id="last"),
+        pytest.param("; Share of all homes", id="first"),
+        pytest.param("... emphasised;  ;Share of all homes", id="spaces alone"),
+    ],
+)
+def test_an_empty_part_is_refused(parts: str) -> None:
+    # Which every header cell reads as, so every one would be left out
+    source = _source(params={**WIDE, "before_periods": parts})
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods is how each column before the periods reads, as a"
+        " title does, around each ..., parted by ;, and none of them empty, which"
+        f" every header cell reads as: {parts}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("parts", "gaps"),
+    [
+        pytest.param("...; Share of all homes", "...", id="a gap"),
+        pytest.param("Share of all homes; ... ...", "... ...", id="two gaps"),
+        pytest.param("......", "......", id="two gaps with nothing between"),
+    ],
+)
+def test_a_part_of_gaps_alone_is_refused(parts: str, gaps: str) -> None:
+    # Which every header cell reads as, every period among them
+    source = _source(params={**WIDE, "before_periods": parts})
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods says how each column before the periods reads,"
+        " and none of them ... alone, which every header cell reads as, each"
+        f" period among them: {gaps}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [
+        pytest.param({}, id="not given"),
+        pytest.param({"period_columns": False}, id="false"),
+    ],
+)
+def test_parts_of_columns_before_periods_that_are_not_columns_are_refused(
+    periods: dict[str, bool],
+) -> None:
+    # Nothing else starts a table's periods, so they would be left unread
+    source = _source(
+        params={"sheet": "Table_2", "header": "A3", **periods, "before_periods": BEFORE}
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods says where the periods of a table of period columns"
+        " start, so is given only beside params.period_columns = true"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "reads"),
+    [
+        pytest.param("2023 emphasised (Mt)", True, id="no gap"),
+        pytest.param("2023", True, id="its start alone"),
+        pytest.param("... emphasised", True, id="a gap first"),
+        pytest.param("... emphasised ...", True, id="a gap last too"),
+        pytest.param("2023 ... (Mt)", True, id="a gap between"),
+        pytest.param("2022 ...", False, id="another start"),
+        pytest.param("... highlighted", False, id="a part it does not hold"),
+        pytest.param("... (Mt) ... emphasised", False, id="parts out of order"),
+        pytest.param("... 2023 ... 2023", False, id="a part once only"),
+    ],
+)
+def test_a_text_reads_as_its_start_then_each_part_after_a_gap_in_order(
+    *, pattern: str, reads: bool
+) -> None:
+    assert reads_as(text="2023 emphasised (Mt)", pattern=pattern) == reads
 
 
 # A table some of whose rows another declaration reads, each told by its

@@ -14,9 +14,11 @@ from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
 from tests.clean.homes import (
     AFTER_YEARS,
+    BEFORE_YEARS,
     CHANGE,
     CODES,
     COLUMNS,
+    EMPHASISED,
     NAMES,
     NOTES,
     YEARS,
@@ -29,6 +31,9 @@ from tests.core.declarations import (
     AFTER,
     AFTER_SPREADSHEET,
     AFTER_UNIT_SPREADSHEET,
+    BEFORE,
+    BEFORE_SPREADSHEET,
+    BEFORE_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
     DAY_COLUMN,
@@ -616,6 +621,68 @@ def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_before_the_periods_are_left_out_where_its_source_says(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The latest year's figure again, its share and its change since the
+    # first year, after the id columns, so the table builds as it would
+    # without them
+    data = homes(form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(BEFORE_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_before_the_periods_are_left_out_before_each_unit_is_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The percentage change's header gives (%) after it, which would fail as
+    # another unit than the source says were it read as a period, as it is
+    # where the source says no columns come before the years; left out first,
+    # the years, each headed in the unit or none, build as they would alone
+    data = homes(form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *UNIT_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(BEFORE_UNIT_SPREADSHEET))
+    percentage = BEFORE_YEARS[-1].header
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert f"the table's header has a period {percentage} in %, where" in str(
+        raised.value
+    )
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+# The homes' table, its source saying how the columns before its years read
+# and how the change after them starts
+BEFORE_AND_AFTER = Declaration.model_validate(
+    tomllib.loads(
+        BEFORE_SPREADSHEET.replace(
+            f'before_periods = "{BEFORE}"\n',
+            f'before_periods = "{BEFORE}"\nafter_periods = "Change"\n',
+            1,
+        )
+    )
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_before_and_after_the_periods_are_left_out_together(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where its source says how those on each side read, so the table builds
+    # as it would with neither
+    data = homes(
+        form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *YEARS, CHANGE, NOTES)
+    )
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=BEFORE_AND_AFTER), HOMES
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_periods_of_a_second_kind_are_read_where_its_source_says_how(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -665,6 +732,21 @@ def test_a_column_after_the_periods_its_source_does_not_declare_is_a_period(
 ) -> None:
     # As every header cell but the id columns is, so it fails as a year
     data = homes(form=form, columns=(CODES, NAMES, *YEARS, CHANGE, NOTES))
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert "conversion from `str` to `i64` failed in column 'period'" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_column_before_the_periods_its_source_does_not_declare_is_a_period(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is, so it fails as a year
+    data = homes(form=form, columns=(CODES, NAMES, EMPHASISED, *YEARS, NOTES))
 
     with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
         _built(tmp_path=tmp_path, data=data, declared=WIDE)

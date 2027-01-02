@@ -49,6 +49,7 @@ from fryer.core.sheet_layout import (
     VALUE,
     LayoutError,
     after_periods_of,
+    before_periods_of,
     figure_commas_of,
     group_rows_of,
     keyless_rows_of,
@@ -804,6 +805,7 @@ def _layout_problems(*, source: Source) -> list[str]:
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)
         after_periods_of(source=source)
+        before_periods_of(source=source)
         month_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)

@@ -1,0 +1,91 @@
+name = "dft.transport_share_of_domestic_greenhouse_gas_emissions"
+description = "Domestic transport's greenhouse gas emissions in the United Kingdom each year since 1990, by source, its direct emissions alone, as a share of the net domestic emissions of every source, from the Department for Transport's transport energy and environment statistics, its table ENV0201a, drawn from the national atmospheric emissions inventory; one key holding the whole series as last revised. The emissions it is a share of, on the same sheet, are dft.transport_greenhouse_gas_emissions_by_source."
+licence = "OGL-3.0"
+attribution = "Contains Department for Transport data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each release uploads the workbook anew, at a url of its own
+# but under the same name, so the file is found by its name's start and end,
+# which ENV0202.ods and the page's other tables do not have
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/transport-energy-and-environment-data-tables-env"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/transport-energy-and-environment-data-tables-env"
+
+# The workbook's sheet ENV0201a_source holds the table under its title and
+# four lines of notes, its units and shorthand among them, a row a type of
+# transport and mode and a column a year, which each summer's release adds one
+# to, so a release that adds a line moves the header and fails the build, to
+# be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "ENV0201"
+filename_suffix = ".ods"
+sheet = "ENV0201a_source"
+header = "A6"
+period_columns = true
+# Each year is headed with the unit its figures are in, 1990 (MtCO2e), which
+# is left out of the year, so a release that heads a year in another fails the
+# build rather than be read in millions of tonnes of carbon dioxide equivalent
+period_unit = "MtCO2e"
+# The first year is preceded, with no blank column between, by the latest
+# year's figure again, headed by the year, 2024 emphasised (MtCO2e), which no
+# start names without naming a year, so it is known by what follows the year;
+# then its share of the total and its changes from the year before, ten years
+# before and 1990, each headed by the years it is of, so renamed each release.
+# Each is worked out again from the years kept, so is left out, and a column
+# before them that reads otherwise fails the build
+before_periods = "... emphasised; Proportion of domestic transport emissions; Percentage change"
+# Its figures are millions of tonnes on every row but this one, transport's
+# share of the net domestic emissions, a fraction, under the same headers, so,
+# as the owners decided on 2026-12-31 that a table's figures be in one unit,
+# the rest are passed over here, by their labels as the sheet writes them, and
+# read by dft.transport_greenhouse_gas_emissions_by_source
+rows_elsewhere_by = "transport_type_and_mode"
+rows_elsewhere = "Domestic road transport, Cars and taxis; Domestic road transport, Heavy goods vehicles; Domestic road transport, Light vans; Domestic road transport, Buses and coaches; Domestic road transport, Motorcycles and mopeds; Domestic road transport, Other [note 4]; Total domestic road transport; Domestic non-road transport, Rail; Domestic non-road transport, Aviation; Domestic non-road transport, Shipping [notes 5, 6]; Domestic non-road transport, Other [note 7]; Total domestic non-road transport; Total domestic transport; Net domestic emissions all sources; International aviation [note 8]; International shipping [note 8]"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. Its notes say the inventory is revised back to 1990 as
+# methods change, as domestic shipping's was in this release. The emissions by
+# end user are dft.transport_greenhouse_gas_emissions_by_end_user, from
+# ENV0201b, and by industry dft.transport_greenhouse_gas_emissions_by_industry,
+# from ENV0201c; the petroleum road transport consumes is
+# dft.road_transport_petroleum_consumption, from ENV0101; the page's other
+# tables, carbon dioxide alone among them, are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each type of transport, mode
+# and year
+header_row = true
+primary_key = ["transport_type_and_mode", "period"]
+
+# What the row gives, kept as the sheet writes it, so a row added fails the
+# build, as it is neither read nor passed over: domestic transport's share of
+# the net domestic emissions of every source
+[table.columns.transport_type_and_mode]
+dtype = "str"
+source_name = "Transport type and mode"
+map = { "Transport as a percentage of net domestic emissions" = "Transport as a percentage of net domestic emissions" }
+
+# The calendar year. The sheet neither writes nor defines a mark of a figure
+# revised or provisional, so none is kept
+[table.columns.period]
+dtype = "i64"
+
+# A fraction, as the sheet's percentage cells hold it, though each year is
+# headed in millions of tonnes, as the sheet heads the rows it shares its
+# header with; [z] where none applies, as the sheet's shorthand says, though no
+# figure's cell writes it now. Each is hashed to 15 significant digits, every
+# digit a double holds for certain, so the fractions are kept as written. The
+# share has been up to about 0.296, in 2024, and no share is above 1, so one
+# given as a percentage is caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+nulls = ["[z]"]
+bounds = { maximum = [0.1, 1] }
