@@ -1,0 +1,38 @@
+VTE RISK ASSESSMENT DATA COLLECTION
+"PERIOD: Q4 2010-11 (JANUARY, FEBRUARY, MARCH)"
+
+NHS acute providers(1)
+Org Code,Org Name,January,,,February,,,March,,,Q4 2010-11
+,,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE
+0A1,FIXTURE NORTH HOSPITALS NHS TRUST,8016,8994,0.8912608405603736,4817,5815,0.8283748925193465,8159,9330,0.8744908896034298,20992,24139,0.8696300592402336
+0A2,FIXTURE SOUTH HOSPITALS NHS FOUNDATION TRUST,2871,3574,0.8033016228315613,2000,2584,0.7739938080495357,2411,2857,0.8438921946097305,7282,9015,0.8077648363838048
+0A3,FIXTURE EAST HOSPITALS NHS TRUST,Nil return*,,,Nil return*,,,Nil return*,,,Nil return*
+0A4,FIXTURE WEST HOSPITALS NHS FOUNDATION TRUST,2376,2742,0.8665207877461707,1822,2154,0.8458681522748375,2811,3203,0.8776147361848268,7009,8099,0.8654154833930114
+0A5,FIXTURE VALLEY HOSPITALS NHS TRUST,Provider did not submit data return**,,,6084,7099,0.8570221157909564,4859,6001,0.8096983836027328,10943,13100,0.8353435114503817
+0A6,FIXTURE COAST HOSPITALS NHS FOUNDATION TRUST,3611,4392,0.8221766848816029,Nil return*,,,3607,4503,0.8010215411947591,7218,8895,0.8114671163575042
+0A7,FIXTURE MOOR HOSPITALS NHS TRUST,1316,2094,0.6284622731614136,1480,2502,0.5915267785771383,1421,2239,0.6346583296114336,4217,6835,0.6169714703730798
+0A8,FIXTURE RIVER HOSPITALS NHS FOUNDATION TRUST,0,9829,0.0,6751,7323,0.9218899358186535,7541,8712,0.8655876951331497,14292,25864,0.5525827404887101
+Total,,18190,31625,0.5751778656126483,22954,27477,0.8353895985733523,30809,36845,0.8361785859682453,71953,95947,0.749924437449842
+
+PCT Providers(1)
+Org Code,Org Name,January,,,February,,,March,,,Q4 2010-11
+,,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE
+0P1,FIXTURE ISLAND PCT,963,1064,0.9050751879699248,1000,1195,0.8368200836820083,1221,1420,0.8598591549295774,3184,3679,0.8654525686327806
+0P2,FIXTURE COUNTY PCT,255,742,0.3436657681940701,189,598,0.31605351170568563,Nil return*,,,444,1340,0.33134328358208953
+0P3,FIXTURE DOWNS PCT,179,509,0.3516699410609037,214,572,0.3741258741258741,171,467,0.36616702355460384,564,1548,0.3643410852713178
+Total,,1397,2315,0.6034557235421166,1403,2365,0.5932346723044397,1392,1887,0.7376788553259142,4192,6567,0.6383432313080555
+
+IS Providers(1)
+Org Code,Org Name,January,,,February,,,March,,,Q4 2010-11
+,,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE
+0N1,FIXTURE PARK HOSPITAL,369,551,0.6696914700544465,431,658,0.6550151975683891,542,779,0.6957637997432606,1342,1988,0.6750503018108652
+0N2,FIXTURE TREATMENT CENTRE,Provider did not submit data return**,,,Provider did not submit data return**,,,112,125,0.896,112,125,0.896
+0N3,FIXTURE ORCHARD NHS TREATMENT CENTRE,1298,1298,1.0,1650,1650,1.0,1190,1190,1.0,4138,4138,1.0
+0N4F5,FIXTURE - MEADOW CLINIC,47,58,0.8103448275862069,66,76,0.868421052631579,44,54,0.8148148148148148,157,188,0.8351063829787234
+Total,,1714,1907,0.8987939171473519,2147,2384,0.9005872483221476,1888,2148,0.8789571694599627,5749,6439,0.8928405031837242
+
+All English Providers,,722352,971152,0.7438094139743315,799279,1043690,0.765820310628635,717230,934104,0.7678267088033024,2238861,2948946,0.7592071879240923
+
+"*Entries have been marked as ""Nil return"" where the Provider submitted a data return, but was unable to provide figures based on a census of all patients"
+"**Entries have been marked as ""Provider did not submit data return"" where the Provider did not submit a data return in that month. A list of Providers who did not submit a return for any month in Q4 2010-11 are listed in the worksheet ""Providers not submitting data"""
+(1)All providers of NHS funded care delivering relevant acute services are required to submit a VTE data return

@@ -32,8 +32,10 @@ class PublicationError(ValueError):
 
 
 class Publication(FrozenModel):
-    # What a key says of the file it holds
+    # What a key says of the file it holds: its period, from its first day to
+    # its last, and the day it was revised, None for the period's first file
     first_day: date
+    last_day: date
     revised_on: date | None
 
 
@@ -53,7 +55,7 @@ def publication_of(*, key: Key) -> Publication:
     if span is None:
         raise PublicationError(problem)
     if not revised:
-        return Publication(first_day=span.first, revised_on=None)
+        return Publication(first_day=span.first, last_day=span.last, revised_on=None)
     try:
         revised_on = date.fromisoformat(day)
     except ValueError as error:
@@ -61,7 +63,7 @@ def publication_of(*, key: Key) -> Publication:
     # A round trip refuses what fromisoformat() lets through, such as 20260212
     if publication_key(period=period, revised_on=revised_on) != key:
         raise PublicationError(problem)
-    return Publication(first_day=span.first, revised_on=revised_on)
+    return Publication(first_day=span.first, last_day=span.last, revised_on=revised_on)
 
 
 def file_fields(*, table: Table, key: Key) -> list[str]:

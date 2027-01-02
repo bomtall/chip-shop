@@ -17,14 +17,27 @@ TEXT = Column(dtype=DType.STR)
 @pytest.mark.parametrize(
     ("key", "publication"),
     [
-        ("2025-Q3", Publication(first_day=date(2025, 7, 1), revised_on=None)),
+        (
+            "2025-Q3",
+            Publication(
+                first_day=date(2025, 7, 1), last_day=date(2025, 9, 30), revised_on=None
+            ),
+        ),
         (
             "2025-Q3-revised-2026-02-12",
-            Publication(first_day=date(2025, 7, 1), revised_on=date(2026, 2, 12)),
+            Publication(
+                first_day=date(2025, 7, 1),
+                last_day=date(2025, 9, 30),
+                revised_on=date(2026, 2, 12),
+            ),
         ),
         (
             "2026-01-revised-2026-03-05",
-            Publication(first_day=date(2026, 1, 1), revised_on=date(2026, 3, 5)),
+            Publication(
+                first_day=date(2026, 1, 1),
+                last_day=date(2026, 1, 31),
+                revised_on=date(2026, 3, 5),
+            ),
         ),
     ],
     ids=["a quarter's first file", "a revision of it", "a revision of a month"],
