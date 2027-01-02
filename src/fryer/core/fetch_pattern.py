@@ -948,10 +948,7 @@ def _sheet_set_problems(*, source: Source, table: Table) -> list[str]:
     # Each row is read with its sheet's name, which the reader adds under the
     # name the source gives, so the table declares it, text read by that name
     # alone, and keys by it, as rows of two sheets may share every other key;
-    # and it is none another reader adds, which would be read into it. A row
-    # read by the row above it, as a group row's or a period of three months
-    # running after the last is, would be read by the last row of the sheet
-    # before, so neither is read across sheets until a table needs it
+    # and it is none another reader adds, which would be read into it
     sheets = sheet_set_of(source=source)
     if sheets is None:
         return []
@@ -974,10 +971,20 @@ def _sheet_set_problems(*, source: Source, table: Table) -> list[str]:
             " every other key"
         )
         return [msg]
+    return _above_problems(source=source)
+
+
+def _above_problems(*, source: Source) -> list[str]:
+    # A row read by the row above it, as a group row's is, or a period of
+    # three months running or a quarter judged by the last, would be read, on
+    # a sheet's first row, by the last of the sheet before, so none is read
+    # across sheets until a table needs it
     if group_rows_of(source=source) is not None:
         return [_read_by_the_row_above(param=GROUP_ROWS)]
     if rolling_periods_of(source=source) is not None:
         return [_read_by_the_row_above(param=ROLLING_PERIODS)]
+    if quarter_cells_of(source=source) is not None:
+        return [_read_by_the_row_above(param=QUARTER_CELLS)]
     return []
 
 

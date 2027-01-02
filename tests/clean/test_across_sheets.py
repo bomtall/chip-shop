@@ -308,3 +308,147 @@ def test_a_table_on_one_sheet_is_read_as_before(tmp_path: Path) -> None:
 
     expected = read_sheet_table(path=path, layout=layout_of(source=source))
     assert_frame_equal(read, expected.collect())
+
+
+# The homes' header at A3 with its area's names in a column no cell heads,
+# read as Area name, and a column blank throughout before the years, as the
+# ONS's workforce jobs leave theirs, read across the regions' sheets and from
+# one sheet alike
+BLANKS = 'header = "A3"\nunheaded_columns = "B: Area name"\nblank_columns = "C"\n'
+GAPPED_ACROSS = Declaration.model_validate(
+    tomllib.loads(SHEETS_SPREADSHEET.replace('header = "A3"\n', BLANKS, 1))
+)
+GAPPED_ONE = Declaration.model_validate(
+    tomllib.loads(WIDE_SPREADSHEET.replace('header = "A3"\n', BLANKS, 1))
+)
+# The two columns so laid out, each header cell a placeholder left out as the
+# sheet is, so each is blank
+UNHEADED_NAMES = Column(header="unheaded", cells=NAMES.cells)
+GAP = Column(header="blank", cells=(None, None, None))
+BLANK_HEADER_CELLS = ("B3", "C3")
+
+
+def _gapped(*, years: Sequence[Column]) -> tuple[Column, ...]:
+    # The homes' columns laid out so, the years given among them
+    return (CODES, UNHEADED_NAMES, GAP, *years, NOTES)
+
+
+def _gapped_sheet(*, name: str, columns: Sequence[Column]) -> Sheet:
+    # A sheet of these columns, its header's cells over B and C blank
+    cells = laid_out(columns=columns)
+    return Sheet(
+        name=name,
+        cells={
+            reference: value
+            for reference, value in cells.items()
+            if reference not in BLANK_HEADER_CELLS
+        },
+    )
+
+
+def _gapped_regions(*, north: Sequence[Column], south: Sequence[Column]) -> list[Sheet]:
+    return [
+        *OTHERS,
+        _gapped_sheet(name=NORTH, columns=north),
+        _gapped_sheet(name=SOUTH, columns=south),
+    ]
+
+
+def _gapped_alone(
+    *, tmp_path: Path, form: WorkbookFormat, name: str, columns: Sequence[Column]
+) -> Path:
+    # A region's gapped sheet alone, as the table of one sheet is laid out
+    path = tmp_path / f"{name}.{form}"
+    sheet = _gapped_sheet(name="Table_2", columns=columns)
+    path.write_bytes(workbook(form=form, sheets=[sheet]))
+    return path
+
+
+def _read_gapped(
+    *, tmp_path: Path, form: WorkbookFormat, south: Sequence[Column]
+) -> str:
+    # What the read across the gapped sheets refuses, the north's as laid out
+    sheets = _gapped_regions(north=_gapped(years=YEARS), south=south)
+    path = _path(tmp_path=tmp_path, form=form, sheets=sheets)
+    with pytest.raises(CleanError) as raised:
+        read_sheets(path=path, source=_source(declared=GAPPED_ACROSS))
+    return str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_each_sheet_is_read_past_its_blank_header_cells_as_it_is_alone(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Its unheaded column by the name the source gives, its blank one passed
+    # over, then its sheet's name
+    north, south = _gapped(years=YEARS), _gapped(years=SOUTH_YEARS)
+    path = _path(
+        tmp_path=tmp_path, form=form, sheets=_gapped_regions(north=north, south=south)
+    )
+    alone = [
+        read_sheets(
+            path=_gapped_alone(
+                tmp_path=tmp_path, form=form, name=name, columns=columns
+            ),
+            source=_source(declared=GAPPED_ONE),
+        ).with_columns(pl.lit(name).alias(SHEETS_KEY))
+        for name, columns in zip(REGIONS, (north, south), strict=True)
+    ]
+
+    read = read_sheets(path=path, source=_source(declared=GAPPED_ACROSS)).collect()
+
+    assert_frame_equal(read, pl.concat(alone).collect())
+    assert read.columns == [
+        "Area code",
+        "Area name",
+        "2015",
+        "2016",
+        "2017",
+        "Notes",
+        SHEETS_KEY,
+    ]
+    assert read["Area name"].to_list() == list(NAMES.cells) * 2
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_sheet_that_fills_its_blank_column_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The south's, below its blank header cell, as a release that fills it
+    filled = Column(header="blank", cells=(None, "x", None))
+    south = (CODES, UNHEADED_NAMES, filled, *SOUTH_YEARS, NOTES)
+
+    assert (
+        "C5 holds x, where the source says column C is blank throughout: a column"
+        " a release fills"
+    ) in _read_gapped(tmp_path=tmp_path, form=form, south=south)
+
+
+@pytest.mark.parametrize(
+    ("years", "expected"),
+    [
+        pytest.param(
+            SOUTH_YEARS[1:],
+            "its header's column D is 2016, where Fixture North's is 2015",
+            id="a year fewer",
+        ),
+        pytest.param(
+            (*SOUTH_YEARS, Column(header="2018", cells=(1, 2, 3))),
+            "its header's column G is 2018, where Fixture North's is Notes",
+            id="a year more",
+        ),
+    ],
+)
+def test_a_sheet_headed_otherwise_past_a_blank_column_is_named_by_its_letter(
+    tmp_path: Path, years: Sequence[Column], expected: str
+) -> None:
+    # Counted past the column blank throughout, which is read by no name, so
+    # the letter is the sheet's own
+    south = _gapped(years=years)
+
+    message = _read_gapped(tmp_path=tmp_path, form=WorkbookFormat.XLSX, south=south)
+
+    assert (
+        "sheet Fixture South is headed otherwise than sheet Fixture North"
+    ) in message
+    assert expected in message

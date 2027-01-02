@@ -16,9 +16,11 @@ from fryer.core.sheet_set import (
 from tests.core.declarations import (
     GROUPED_SPREADSHEET,
     OTHER_SHEETS,
+    QUARTER_SPREADSHEET,
     REGIONS,
     SHEETS_COLUMN,
     SHEETS_KEY,
+    SHEETS_PARAMS,
     SHEETS_SPREADSHEET,
     across_sheets,
     write_declaration,
@@ -296,13 +298,41 @@ def test_a_table_read_across_sheets_is_checked_as_it_loads(
     assert expected in _problems(tmp_path=tmp_path, text=text)
 
 
-def test_a_table_of_group_rows_is_not_read_across_sheets(tmp_path: Path) -> None:
-    # Each row is read with the group row at or above it, which, on the first
-    # rows of a sheet, would be the last of the sheet before
-    text = across_sheets(text=GROUPED_SPREADSHEET)
+# The prices' quarters read across the regions' sheets, as their sheets' names
+# and the column of each row's
+QUARTERS_ACROSS = (
+    QUARTER_SPREADSHEET.replace('sheet = "1"\n', SHEETS_PARAMS, 1)
+    .replace(
+        'primary_key = ["quarter"]', f'primary_key = ["{SHEETS_KEY}", "quarter"]', 1
+    )
+    .replace(
+        "[table.columns.quarter]\n", f"{SHEETS_COLUMN}[table.columns.quarter]\n", 1
+    )
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "param"),
+    [
+        # Each row read with the group row at or above it
+        pytest.param(
+            across_sheets(text=GROUPED_SPREADSHEET), "group_rows", id="group rows"
+        ),
+        # Each quarter judged by the one above it, which must be the quarter
+        # before it
+        pytest.param(QUARTERS_ACROSS, "quarter_cells", id="quarters"),
+    ],
+)
+def test_a_table_read_by_the_row_above_is_not_read_across_sheets(
+    tmp_path: Path, text: str, param: str
+) -> None:
+    # Which, on the first rows of a sheet, would be the last of the sheet
+    # before; rolling periods are refused alike, as a test above holds
+    assert SHEETS_PARAMS in text
+    assert SHEETS_COLUMN in text
 
     assert (
-        "source.params: params.group_rows reads each row by the row above it,"
+        f"source.params: params.{param} reads each row by the row above it,"
         " which, in a table read across sheets, may be the last of the sheet"
         " before, so a source gives it only without params.sheets"
     ) in _problems(tmp_path=tmp_path, text=text)

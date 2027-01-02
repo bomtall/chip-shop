@@ -532,17 +532,16 @@ REGIONS = ("Fixture North", "Fixture South")
 OTHER_SHEETS = ("Cover", "Notes")
 SHEETS_KEY = "region"
 SHEETS_COLUMN = f'[table.columns.{SHEETS_KEY}]\ndtype = "str"\n\n'
+SHEETS_PARAMS = (
+    f'sheets = "{"; ".join(REGIONS)}"\nsheets_keyed_by = "{SHEETS_KEY}"\n'
+    f'sheets_passed_over = "{"; ".join(OTHER_SHEETS)}"\n'
+)
 
 
 def across_sheets(*, text: str) -> str:
     # A declaration of WIDE_SPREADSHEET's sheet read across the regions' sheets
     return (
-        text.replace(
-            'sheet = "Table_2"\n',
-            f'sheets = "{"; ".join(REGIONS)}"\nsheets_keyed_by = "{SHEETS_KEY}"\n'
-            f'sheets_passed_over = "{"; ".join(OTHER_SHEETS)}"\n',
-            1,
-        )
+        text.replace('sheet = "Table_2"\n', SHEETS_PARAMS, 1)
         .replace(
             'primary_key = ["area_code", "period"]',
             f'primary_key = ["{SHEETS_KEY}", "area_code", "period"]',

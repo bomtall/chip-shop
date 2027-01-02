@@ -1,4 +1,4 @@
-from itertools import zip_longest
+from itertools import count, zip_longest
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.core.declaration import Source
+    from fryer.core.header_blanks import HeaderBlanks
     from fryer.core.sheet_layout import SheetLayout
     from fryer.core.sheet_set import SheetSet
 
@@ -44,17 +45,26 @@ def read_sheets(*, path: Path, source: Source) -> pl.LazyFrame:
     """
     sheets = sheet_set_of(source=source)
     if sheets is None:
-        return _read(path=path, source=source, layout=layout_of(source=source))
+        layout = layout_of(source=source)
+        blanks = header_blanks_of(source=source, header=layout.header)
+        return read_table_past_blanks(path=path, layout=layout, blanks=blanks)
     _refuse_other_sheets(path=path, sheets=sheets)
     layouts = layouts_of(source=source)
-    reads = [_read(path=path, source=source, layout=layout) for layout in layouts]
     first, *others = layouts
+    # Each sheet's header starts at the one cell, so it runs on past the same
+    # blank cells on each
+    blanks = header_blanks_of(source=source, header=first.header)
+    reads = [
+        read_table_past_blanks(path=path, layout=layout, blanks=blanks)
+        for layout in layouts
+    ]
     heading = reads[0].collect_schema().names()
     for layout, read in zip(others, reads[1:], strict=True):
         _refuse_headed_otherwise(
             first=first,
             heading=heading,
             layout=layout,
+            blanks=blanks,
             names=read.collect_schema().names(),
         )
     if sheets.keyed_by in heading:
@@ -69,15 +79,6 @@ def read_sheets(*, path: Path, source: Source) -> pl.LazyFrame:
             for layout, read in zip(layouts, reads, strict=True)
         ],
         how="vertical",
-    )
-
-
-def _read(*, path: Path, source: Source, layout: SheetLayout) -> pl.LazyFrame:
-    # One sheet's table, run on past the cells the source says are blank
-    return read_table_past_blanks(
-        path=path,
-        layout=layout,
-        blanks=header_blanks_of(source=source, header=layout.header),
     )
 
 
@@ -109,14 +110,21 @@ def _refuse_headed_otherwise(
     first: SheetLayout,
     heading: Sequence[str],
     layout: SheetLayout,
+    blanks: HeaderBlanks,
     names: Sequence[str],
 ) -> None:
     # A sheet's header names its columns as the first sheet's does, column by
     # column, the first named otherwise named by a refusal, blank where a
-    # header ends before it
-    for place, (one, other) in enumerate(zip_longest(heading, names)):
+    # header ends before it. A column blank throughout is read by no name, so
+    # the columns named are counted past it
+    named = (
+        column
+        for column in count(layout.header.column)
+        if column not in blanks.blank_columns
+    )
+    for (one, other), number in zip(zip_longest(heading, names), named, strict=False):
         if one != other:
-            column = column_letters(column=layout.header.column + place)
+            column = column_letters(column=number)
             msg = (
                 f"sheet {layout.sheet} is headed otherwise than sheet"
                 f" {first.sheet}, the first params.{SHEETS} names: its header's"
