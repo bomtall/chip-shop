@@ -442,6 +442,22 @@ CAPITALS_SPREADSHEET = PERIOD_SPREADSHEET.replace(
     'time_format = "%Y %b"\n',
     1,
 )
+# The same of a row a period of three months running, as the ONS's Labour
+# Force Survey writes each, Jan-Mar 2026, under the header of its column of
+# series identifiers, each kept as text as the sheet writes it
+ROLLING = 'rolling_periods = "period"'
+ROLLING_PERIOD = """\
+[table.columns.period]
+dtype = "str"
+source_name = "Dataset identifier code"
+"""
+ROLLING_SPREADSHEET = (
+    PERIOD_SPREADSHEET.replace('period_cells = "month"', ROLLING, 1)
+    .replace(DAY_COLUMN, "", 1)
+    .replace(PERIOD_MONTH, ROLLING_PERIOD, 1)
+    .replace('primary_key = ["month"]', 'primary_key = ["period"]', 1)
+    .replace("a month a row", "three months running a row", 1)
+)
 # The same table on a sheet of a workbook a GOV.UK page attaches, found by how
 # its filename starts and ends
 GOVUK_SPREADSHEET = SPREADSHEET.replace(
