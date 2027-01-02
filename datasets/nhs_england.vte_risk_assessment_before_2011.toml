@@ -28,8 +28,9 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # PCT providers' too, but that the acute providers' of July 2010 counts one
 # admission, assessed, that no row gives. Below the last section, England's
 # figures, All English Providers, the sum of the sections' totals, and the
-# notes, one a row, are passed over. Each count and share is a number, the share of one the workbook shows
-# as a percentage, and a provider's month may be marked in place of its three
+# notes, one a row, are passed over. Each count and share is a number, the
+# share of one the workbook shows as a percentage, and a provider's month may
+# be marked in place of its three
 # figures, the mark merged over their cells: Nil return*, where its return
 # was no census of its patients, and Provider did not submit data return**,
 # so its figures are null and its mark kept beside them, and a figure left
@@ -53,9 +54,10 @@ step = "quarter"
 # published is not asked for, as no revision is dated by it. A quarter's file
 # is its link of the quarter and 2010-11, to an XLS workbook, as VTE data Q2
 # 2010-11, its year written as its first, then -11, so 2011-12's quarters,
-# laid out otherwise, are passed over: its first, whose SHAs' codes are
-# given, whose PCT provider gives no total and whose quarter's figures are
-# not its months' sum in six rows, waits for its own step, and its second is
+# laid out otherwise, are passed over: its first, whose providers' rows give
+# their SHAs' codes, though none stand beside its sections, whose PCT provider
+# gives no total and whose quarter's figures are not its months' sum in six
+# rows, waits for its own step, and its second is
 # nhs_england.vte_risk_assessment_before_2012's. The commentaries and
 # 2011-12's third and fourth quarters, linked as CSVs and workbooks named
 # otherwise, are passed over too. The start is 2010-11's second quarter, the
