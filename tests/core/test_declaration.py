@@ -25,6 +25,8 @@ from tests.core.declarations import (
     AFTER,
     AFTER_SPREADSHEET,
     ARTICLE_PAGES,
+    BEFORE,
+    BEFORE_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     DATASETS,
     DERIVED,
@@ -2406,6 +2408,64 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
     assert expected in _problems(path=path)
 
 
+def test_a_table_that_says_how_the_columns_before_its_periods_read_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=BEFORE_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["before_periods"] == BEFORE
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.before_periods says where the periods of a"
+            " table of period columns start, so is given only beside"
+            " params.period_columns = true",
+            id="periods not columns",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = ["... emphasised", "Share of all homes"]\n',
+            "source.params.before_periods.str: Input should be a valid string",
+            id="a list, which no param is",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... emphasised;"\n',
+            "source.params: params.before_periods is how each column before the"
+            " periods reads, as a title does, around each ..., parted by ;, and"
+            " none of them empty",
+            id="an empty part",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... ; Share of all homes"\n',
+            "source.params: params.before_periods gives a part with no letter"
+            " outside its ...",
+            id="a gap alone",
+        ),
+    ],
+)
+def test_parts_of_the_columns_before_the_periods_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in BEFORE_SPREADSHEET
+    text = BEFORE_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
 def test_a_table_that_says_which_rows_another_declaration_reads_loads(
     tmp_path: Path,
 ) -> None:
@@ -3087,6 +3147,52 @@ def test_a_table_on_a_sheet_a_govuk_page_attaches_loads(tmp_path: Path) -> None:
     assert declaration.source is not None
     assert declaration.source.fetch == "govuk_spreadsheet"
     assert declaration.source.params["filename_prefix"] == "visits_"
+
+
+# How a GOV.UK page's editions of the workbook are dated, as a source gives it
+EDITIONS_DATED = '[source.params]\nfilename_date = "{written}"\nmonths_back = 15\n'
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d%b%y", "%Y-%m-%d", "{financial_year}", "%%%d%b%y"],
+    ids=["a short year", "a long year", "a financial year", "after a percent sign"],
+)
+def test_a_day_of_an_edition_that_writes_its_year_loads(
+    tmp_path: Path, written: str
+) -> None:
+    text = GOVUK_SPREADSHEET.replace(
+        "[source.params]\n", EDITIONS_DATED.format(written=written), 1
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["filename_date"] == written
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d%b", "%m-%d", "17Sep", "%%y%d%b"],
+    ids=["a day and month", "a month and day", "no code", "a percent sign and y"],
+)
+def test_a_day_of_an_edition_that_writes_no_year_is_refused_as_it_loads(
+    tmp_path: Path, written: str
+) -> None:
+    # As strptime reads a day of no year as one of 1900, so the newest would be
+    # chosen by its day of the year alone
+    text = GOVUK_SPREADSHEET.replace(
+        "[source.params]\n", EDITIONS_DATED.format(written=written), 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        f"source.params.filename_date: {written} writes no year, by %Y or %y or"
+        " {financial_year}, so each edition's day would be read as one of 1900, and"
+        " the newest chosen by its day of the year alone"
+    ) in _problems(path=path)
 
 
 def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:

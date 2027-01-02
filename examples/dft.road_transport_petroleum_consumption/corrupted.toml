@@ -1,0 +1,54 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns before them
+
+# The build
+
+[[variants]]
+name = "the_latest_year_renamed"
+key = "all"
+# 2023 highlighted (Mt) for 2023 emphasised (Mt), before the changes, so
+# neither read as a period nor passed over
+build_error = "the table's header has 2023 highlighted (Mt) before Percentage change 1990 to 2023, the last column before its periods, and it reads as none of params.before_periods says a column before them does"
+
+[[variants]]
+name = "the_latest_year_given_only_before_the_years"
+key = "all"
+# 2024 emphasised (Mt) before years that end at 2023, as a release that gives
+# its latest year there alone would, so that year's figures are not lost
+build_error = "the table's header has 2024 emphasised (Mt) before its periods, a period's figures again as params.before_periods reads it, and its period, 2024, is none the table keeps"
+
+[[variants]]
+name = "the_emphasised_figures_not_the_latest_years"
+key = "all"
+# 2022's figures under 2023 emphasised (Mt), so not left out as 2023's copy
+build_error = "the table's header has 2023 emphasised (Mt) before its periods, a period's figures again as params.before_periods reads it, and a figure of it is"
+
+[[variants]]
+name = "a_column_added_before_the_years"
+key = "all"
+# Rank in 2023, after the changes and before the first year, so read as a
+# period, which fails as a year
+build_error = "conversion from `str` to `i64` failed in column 'period'"
+
+[[variants]]
+name = "a_fuel_added"
+key = "all"
+# Total biofuel consumption, a row the sheet has not had
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "every_figure_in_kilotonnes"
+key = "all"
+# Each figure in thousands of tonnes, though each year is headed in millions
+caught_by = [{ validator = "maximum", column_name = "value" }]

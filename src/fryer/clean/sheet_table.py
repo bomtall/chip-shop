@@ -8,7 +8,13 @@ from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import NOTE_OPENS
 from fryer.clean.unread_cells import unread_cells
 from fryer.clean.xls_unread import xls_unread
-from fryer.core.sheet_layout import GAP, TITLE_CELL, Cell, column_letters, one_line
+from fryer.core.sheet_layout import (
+    TITLE_CELL,
+    Cell,
+    column_letters,
+    one_line,
+    reads_as,
+)
 from fryer.core.workbook import WorkbookError, WorkbookFormat, open_workbook
 
 if TYPE_CHECKING:
@@ -82,27 +88,13 @@ def read_sheet(*, path: Path, sheet: str) -> SheetCells:
 
 def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:
     text = cells.text(cell=TITLE_CELL)
-    if text is None or not _titled(text=text, title=title):
+    if text is None or not reads_as(text=text, pattern=title):
         msg = (
             f"sheet {sheet} is titled {text or 'nothing'}, in"
             f" {TITLE_CELL.reference()}, where its title reads {title}: another"
             " table, as a release that numbers its sheets otherwise puts there"
         )
         raise CleanError(msg)
-
-
-def _titled(*, text: str, title: str) -> bool:
-    # Its start first, then each part after a gap, each after the last
-    start, *parts = title.split(GAP)
-    if not text.startswith(start):
-        return False
-    at = len(start)
-    for part in parts:
-        found = text.find(part, at)
-        if found < 0:
-            return False
-        at = found + len(part)
-    return True
 
 
 def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:

@@ -4,7 +4,7 @@ from pydantic import Field
 
 from fryer.core.period import KeyFormatError, Step, first_day, key_of, period_on
 from fryer.fetch.errors import FetchError
-from fryer.fetch.named_file import Wanted, wanted_of
+from fryer.fetch.named_file import MONTHS_BACK, Wanted, wanted_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -14,13 +14,6 @@ if TYPE_CHECKING:
     from fryer.fetch.located import Located
     from fryer.fetch.probed import Probed
     from fryer.store.fetch_record import Download
-
-# The parameter this pattern reads beside named_file's: how many months before
-# the clock's the newest file may be named for, as a source publishes a
-# month's figures some weeks after it ends. A file named for none of them
-# fails, so a source that stops, or names its file anew, is not read from an
-# older file without a word, and nor is one older than the key's last fetch
-MONTHS_BACK = "months_back"
 
 
 class WantedMonth(Wanted):
