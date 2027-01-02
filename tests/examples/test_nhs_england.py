@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from fryer.clean.error import CleanError
+from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
@@ -21,11 +22,14 @@ from fryer.core.graph import load_graph
 from fryer.core.keys import ALL_KEY, expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, key_of, period_on
 from fryer.core.publications import file_fields, publication_of
-from fryer.core.sheet_layout import layout_of
+from fryer.core.sheet_layout import Cell, column_letters, layout_of
 from fryer.core.wordpress_fields import lists_parents
+from fryer.core.workbook import open_workbook
 from fryer.fetch.errors import FetchError
+from fryer.fetch.http_file import media_types_of
 from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
+from tests.core.workbooks import Sheet, xls
 from tests.examples.derived_checks import derived_checks, derived_subject
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
@@ -63,19 +67,24 @@ UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
 NOVEMBER = f"{UPLOADS}/2026/12/November-2026-CSV-fixture.csv"
 INCOMPLETE = "nhs_england.rtt_incomplete_pathways"
 ADMITTED = "nhs_england.rtt_admitted_pathways"
+NON_ADMITTED = "nhs_england.rtt_non_admitted_pathways"
+NEW_PERIODS = "nhs_england.rtt_new_periods"
 # The referral to treatment measures, each by how its file's name starts
 RTT = {
     INCOMPLETE: "Incomplete-Provider",
     ADMITTED: "Admitted-Provider",
-    "nhs_england.rtt_non_admitted_pathways": "NonAdmitted-Provider",
-    "nhs_england.rtt_new_periods": "New-Periods-Provider",
+    NON_ADMITTED: "NonAdmitted-Provider",
+    NEW_PERIODS: "New-Periods-Provider",
 }
-# The month of 2023 each measure's listing starts in: every file of April
-# 2023 is an XLS workbook, and admitted pathways' of May 2023 too
-RTT_FIRST_MONTHS = {**dict.fromkeys(RTT, 5), ADMITTED: 6}
+# The types a workbook is served as, XLSX's and XLS's
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+XLS = "application/vnd.ms-excel"
 # Months of the incomplete pathways fixture before and after March 2025,
-# when the share waiting over 52 weeks was added
+# when the share waiting over 52 weeks was added, and its first month, an XLS
+# workbook, before October 2022 added the total waiting over 65 weeks
 BEFORE, AFTER = "2025-02", "2026-10"
+FIRST_XLS = "2022-09"
+OVER_65_WEEKS = "Total 65 plus weeks"
 PROVIDERS = "nhs_england.virtual_wards_by_provider"
 VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
@@ -432,19 +441,148 @@ def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) ->
         )
 
 
+# Each measure's first month: new periods' first published, incomplete
+# pathways' the last XLS one whose provider sheet writes no 104+, and the
+# others' the first after their XLS months of 2023, which write it
+RTT_STARTS = {
+    INCOMPLETE: _Month(year=2022, month=9),
+    ADMITTED: _Month(year=2023, month=6),
+    NON_ADMITTED: _Month(year=2023, month=5),
+    NEW_PERIODS: _Month(year=2016, month=4),
+}
+LAST_RTT = _Month(year=2026, month=10)
+# Each measure's months whose files are XLS workbooks, as the real page links
+# them: every month to September 2022, and April 2023
+XLS_MONTHS = {
+    INCOMPLETE: {"2022-09", "2023-04"},
+    ADMITTED: set[str](),
+    NON_ADMITTED: set[str](),
+    NEW_PERIODS: _months(
+        first=_Month(year=2016, month=4), last=_Month(year=2022, month=9)
+    )
+    | {"2023-04"},
+}
+
+
 @pytest.mark.parametrize(("asset", "file"), RTT.items())
 def test_each_rtt_listing_offers_its_own_measures_months_from_its_start(
     asset: str, file: str
 ) -> None:
     # Not the other measures' files of the same months, the commissioners', the
-    # zips of CSV files, the XLS workbooks or March 2023's, before the start
+    # zips of CSV files or the months before the start; an XLS workbook where
+    # its measure's source takes one
     offers = _offers(asset=asset, text=_listing(asset=asset))
 
-    assert set(offers) == _months(
-        first=_Month(year=2023, month=RTT_FIRST_MONTHS[asset]),
-        last=_Month(year=2026, month=10),
-    )
+    assert set(offers) == _months(first=RTT_STARTS[asset], last=LAST_RTT)
     assert all(f"/{file}-" in url for url in offers.values())
+    in_xls = {key for key, url in offers.items() if url.endswith(".xls")}
+    assert in_xls == XLS_MONTHS[asset]
+
+
+@pytest.mark.parametrize(
+    ("asset", "types"),
+    [
+        (INCOMPLETE, {XLSX, XLS}),
+        (ADMITTED, {XLSX}),
+        (NON_ADMITTED, {XLSX}),
+        (NEW_PERIODS, {XLSX, XLS}),
+    ],
+)
+def test_each_rtt_source_takes_a_workbook_of_its_months_types(
+    asset: str, types: set[str]
+) -> None:
+    # So an XLS workbook served as one is not refused as an error page
+    assert media_types_of(source=declared_source(asset=asset)) == types
+
+
+# Where a provider sheet is headed, and the column of its first band, >0-1
+PROVIDERS_SHEET = "Provider"
+HEADER_ROW = 14
+FIRST_BAND = 7
+
+
+def _as_xls(*, raw: Path, into: Path, dropped: str | None) -> Path:
+    # A fixture's sheet of providers written as an XLS workbook, as NHS
+    # England wrote its months to September 2022: each cell of the rows
+    # below the header from the first band on a number, as the source writes
+    # them, and the rest text; less the header's last column where it names
+    # one, as a month before it was added
+    workbook = open_workbook(data=served(raw=raw, into=into).read_bytes())
+    cells = sheet_cells(workbook=workbook, sheet=PROVIDERS_SHEET)
+    last = cells.first_column + len(cells.columns) - 1
+    if dropped is not None:
+        assert cells.text(cell=Cell(row=HEADER_ROW, column=last)) == dropped
+        last -= 1
+    written: dict[str, str | float] = {}
+    for column in range(cells.first_column, last + 1):
+        for row, text in enumerate(cells.column(number=column), start=1):
+            if text is None:
+                continue
+            figure = row > HEADER_ROW and column >= FIRST_BAND
+            reference = f"{column_letters(column=column)}{row}"
+            written[reference] = float(text) if figure and text != "-" else text
+    path = into / f"{raw.name}.xls"
+    path.write_bytes(xls(sheets=[Sheet(name=PROVIDERS_SHEET, cells=written)]))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("asset", "key"), [(INCOMPLETE, "2026-10"), (NEW_PERIODS, "2026-10")]
+)
+def test_an_xls_month_is_read_as_an_xlsx_one_is(
+    tmp_path: Path, asset: str, key: str
+) -> None:
+    # The same cells, as XLS, build the same table
+    raw = fixtures(asset=asset)[key]
+    written = _as_xls(raw=raw, into=tmp_path, dropped=None)
+
+    built = collected(asset=asset, key=key, raw=written)
+
+    assert built.equals(collected(asset=asset, key=key, raw=raw))
+
+
+def test_incomplete_pathways_before_october_2022_give_no_65_week_total(
+    tmp_path: Path,
+) -> None:
+    # As September 2022's XLS workbook, February 2025's fixture less its last
+    # column, Total 65 plus weeks, which October 2022 added
+    written = _as_xls(
+        raw=fixtures(asset=INCOMPLETE)[BEFORE],
+        into=tmp_path,
+        dropped=OVER_65_WEEKS,
+    )
+
+    month = collected(asset=INCOMPLETE, key=FIRST_XLS, raw=written)
+
+    assert month["over_65_weeks"].is_null().all()
+    assert month["over_78_weeks"].null_count() == 0
+
+
+def test_a_month_of_the_65_week_total_must_have_it(tmp_path: Path) -> None:
+    written = _as_xls(
+        raw=fixtures(asset=INCOMPLETE)[BEFORE],
+        into=tmp_path,
+        dropped=OVER_65_WEEKS,
+    )
+
+    with pytest.raises(CleanError) as refused:
+        collected(asset=INCOMPLETE, key="2022-10", raw=written)
+
+    assert f"{OVER_65_WEEKS} not in the table" in str(refused.value)
+
+
+def test_a_month_before_the_65_week_total_must_not_have_it(tmp_path: Path) -> None:
+    written = _as_xls(
+        raw=fixtures(asset=INCOMPLETE)[BEFORE], into=tmp_path, dropped=None
+    )
+
+    with pytest.raises(CleanError) as refused:
+        collected(asset=INCOMPLETE, key=FIRST_XLS, raw=written)
+
+    assert (
+        f"the source has {OVER_65_WEEKS}, declared absent from key {FIRST_XLS}"
+        in str(refused.value)
+    )
 
 
 def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:
