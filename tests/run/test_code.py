@@ -548,8 +548,8 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
     assert hashes.tables[asset].code_hash == (
         reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
     )
-    # Nor how the names of its files are read and checked, as of financial
-    # years, nor its workbooks' build
+    # Nor how the names of its files and the ends of their urls are read and
+    # checked, as of financial years, nor its workbooks' build
     listing = {
         "fryer.fetch.listing",
         "fryer.fetch.wordpress_pages",
@@ -561,6 +561,7 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
         "fryer.fetch.html_links",
         "fryer.fetch.released",
         "fryer.core.release_names",
+        "fryer.core.link_suffixes",
         "fryer.core.load",
     }
     for entry in (

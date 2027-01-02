@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from fryer.core.declaration import PER_PAGE_FIELD
+from fryer.core.link_suffixes import suffixes_of
 from fryer.core.period import first_day, key_of, period_on
 from fryer.core.wordpress_fields import (
     CONTENT_FIELD,
@@ -172,13 +173,14 @@ def start_of(*, listing: PageListing, step: Step) -> int:
 def named_files(
     *, text: str, listing: WordPressListing, asked: str
 ) -> Iterator[NamedFile]:
-    # Every file the pages link to whose url ends as the listing says and
-    # whose link's text starts with what one of its names reads; asked is the
-    # url the text answers, which a refusal names
+    # Every file the pages link to whose url ends as the listing says, with
+    # any of its suffixes, and whose link's text starts with what one of its
+    # names reads; asked is the url the text answers, which a refusal names
+    suffixes = suffixes_of(listing=listing)
     for page in _pages(text=text, url=asked):
         for link in links_in(html=page.html):
             url = urljoin(page.link, link.href)
-            if not urlsplit(url).path.endswith(listing.suffix):
+            if not urlsplit(url).path.endswith(suffixes):
                 continue
             named = _named(text=link.text, names=listing.names)
             if named is not None:

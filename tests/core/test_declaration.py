@@ -1402,6 +1402,35 @@ def test_a_name_no_listing_could_read_is_refused_as_it_loads(
     assert f"keys.listing.names: {name} {expected}" in _problems(path=path)
 
 
+def test_a_listing_of_files_of_more_than_one_format_loads(tmp_path: Path) -> None:
+    # Kept as written, as fryer.core.link_suffixes reads the parts
+    text = _pages(replace=('suffix = ".csv"', 'suffix = ".xlsx; .xls"'))
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert isinstance(declaration.keys.listing, PageListing)
+    assert declaration.keys.listing.suffix == ".xlsx; .xls"
+
+
+@pytest.mark.parametrize("suffix", [".xlsx;", "; .xls", ".xlsx;;.xls", ".xlsx;  "])
+@pytest.mark.parametrize(
+    "listed", [_pages(), newest(name="example.sales")], ids=["pages", "the newest"]
+)
+def test_a_suffix_with_an_empty_part_is_refused_as_it_loads(
+    tmp_path: Path, suffix: str, listed: str
+) -> None:
+    # Every url ends with the empty text, so it would read every link named so
+    assert listed.count('suffix = ".csv"') == 1
+    text = listed.replace('suffix = ".csv"', f'suffix = "{suffix}"')
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert f"keys.listing.suffix: {suffix} is how a file's url ends" in _problems(
+        path=path
+    )
+
+
 @pytest.mark.parametrize(
     ("replace", "expected"),
     [
