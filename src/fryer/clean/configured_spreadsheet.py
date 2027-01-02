@@ -7,11 +7,14 @@ from fryer.clean.group_rows import group_rows
 from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
 from fryer.clean.month_periods import month_periods
 from fryer.clean.period_cells import period_cells
+from fryer.clean.quarter_cells import quarter_cells
 from fryer.clean.rolling_periods import rolling_periods
 from fryer.clean.rows_elsewhere import rows_elsewhere
 from fryer.clean.sheet_periods import period_rows
-from fryer.clean.sheet_table import read_sheet_table
+from fryer.clean.sheet_table import read_table_past_blanks
 from fryer.clean.table import clean_table
+from fryer.core.header_blanks import header_blanks_of
+from fryer.core.quarter_cells import quarter_cells_of
 from fryer.core.sheet_layout import (
     after_periods_of,
     before_periods_of,
@@ -38,30 +41,38 @@ if TYPE_CHECKING:
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
-    # source names read as text by its header, each column named by its unit
-    # too where its source says a row of them is below the header, each row
-    # with the group the row at or above it leads where its source says which
-    # rows lead one, less the rows another declaration reads where its source
-    # names them by their label, less the subtotals that name no key where its
-    # source counts them, each cell of a column of periods as the period it
-    # names where its source says, the day of a date on another day than its
-    # period's first kept beside it, each cell of a column of periods of three
-    # months running as the sheet writes it, less a note's number, where its
-    # source says, as a row for each id and period where its source says its
-    # periods are columns, less the columns after them and before them where
-    # its source says how they start and how they read, each period's header in
-    # the unit its source says, if it says, each mark of a period's cell or
-    # header, revised or provisional, kept where the table declares its column,
-    # whether a period's header says it covers part of its year only, and its
-    # last quarter, kept where the table declares their columns, each period of
-    # a second kind read as its year beside its month where its source says how
-    # one is headed, each figure written as text read less the commas between
-    # its thousands and the revision's mark after it where its source says it
-    # may have them, the mark kept, less the rows that name no key and carry
-    # nothing where its source counts them, then cleaned as its columns
-    # declare. One module, as for a file of rows, so the code hash follows the
-    # reader as well as the cleaning
-    read = read_sheet_table(path=raw.path, layout=layout_of(source=raw.source))
+    # source names read as text by its header, run on past the cells its source
+    # says are blank, each column named by its unit too where its source says a
+    # row of them is below the header, each row with the group the row at or
+    # above it leads where its source says which rows lead one, less the rows
+    # another declaration reads where its source names them by their label,
+    # less the subtotals that name no key where its source counts them, each
+    # cell of a column of periods as the period it names where its source says,
+    # the day of a date on another day than its period's first kept beside it,
+    # each cell of a column of periods of three months running as the sheet
+    # writes it, less a note's number, and of one of quarters as its last month
+    # and its year in full, less its note's number and its mark, the mark kept
+    # where the table declares its column, where its source says, as a row for
+    # each id and period where its source says its periods are columns, less
+    # the columns after them and before them where its source says how they
+    # start and how they read, each period's header in the unit its source
+    # says, if it says, each mark of a period's cell or header, revised or
+    # provisional, kept where the table declares its column, whether a period's
+    # header says it covers part of its year only, and its last quarter, kept
+    # where the table declares their columns, each period of a second kind read
+    # as its year beside its month where its source says how one is headed,
+    # each figure written as text read less the commas between its thousands
+    # and the revision's mark after it where its source says it may have them,
+    # the mark kept, less the rows that name no key and carry nothing where its
+    # source counts them, then cleaned as its columns declare. One module, as
+    # for a file of rows, so the code hash follows the reader as well as the
+    # cleaning
+    layout = layout_of(source=raw.source)
+    read = read_table_past_blanks(
+        path=raw.path,
+        layout=layout,
+        blanks=header_blanks_of(source=raw.source, header=layout.header),
+    )
     groups = group_rows_of(source=raw.source)
     if groups is not None:
         read = group_rows(table=table, raw=read, groups=groups)
@@ -88,9 +99,10 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
 
 
 def _periods_read(*, table: Table, raw: pl.LazyFrame, source: Source) -> pl.LazyFrame:
-    # Each cell of a column of periods as the period it names, and of one of
-    # periods of three months running as the sheet writes it, where the
-    # source says, before any period column is read as rows
+    # Each cell of a column of periods as the period it names, of one of
+    # periods of three months running as the sheet writes it, and of one of
+    # quarters as the quarter it names, where the source says, before any
+    # period column is read as rows
     read = raw
     periods = period_cells_of(source=source)
     if periods is not None:
@@ -98,6 +110,9 @@ def _periods_read(*, table: Table, raw: pl.LazyFrame, source: Source) -> pl.Lazy
     rolling = rolling_periods_of(source=source)
     if rolling is not None:
         read = rolling_periods(table=table, raw=read, column=rolling)
+    quarters = quarter_cells_of(source=source)
+    if quarters is not None:
+        read = quarter_cells(table=table, raw=read, quarters=quarters)
     return read
 
 

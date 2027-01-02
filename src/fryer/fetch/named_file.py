@@ -5,7 +5,9 @@ from urllib.parse import unquote
 from pydantic import Field, ValidationError, model_validator
 
 from fryer.core.frozen import FrozenModel
+from fryer.core.header_blanks import BLANK_COLUMNS, UNHEADED_COLUMNS
 from fryer.core.period import Step, key_of, period_on
+from fryer.core.quarter_cells import QUARTER_CELLS, QUARTERS_FROM
 from fryer.core.release_names import FILENAME_DATE
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
@@ -81,10 +83,12 @@ class WantedTable(Wanted):
     # not: where it is, which a source of a workbook's table may not leave out;
     # whether the row below its header gives its columns' units and whether its
     # periods are columns, each false when left out, as the build reads it; and
-    # the row its rows start in, below its totals and a blank row, the unit its
-    # periods' header cells give, how its sheet's title reads, how the line
-    # below its rows starts, which column's cells are periods, which are
-    # periods of three months running, how many rows name no key and carry
+    # the row its rows start in, below its totals and a blank row, the
+    # columns its header leaves blank, read by a name given or blank
+    # throughout, the unit its periods' header cells give, how its sheet's
+    # title reads, how the line below its rows starts, which column's cells
+    # are periods, which are periods of three months running, which are
+    # quarters and the year of the first, how many rows name no key and carry
     # nothing, how many name no key and are subtotals, how each column after
     # its periods starts and each before them reads, which rows another
     # declaration reads, by the labels a column gives, how a period of a second
@@ -98,10 +102,12 @@ class WantedTable(Wanted):
         " sheet and first header cell of its table, whether the row below its"
         " header gives its columns' units and whether its periods are columns,"
         " each true or false, and the number of the row its rows start in, the"
-        " unit its periods' header cells give,"
+        " columns whose header cell is blank, by the names they are read by, and"
+        " those blank throughout, the unit its periods' header cells give,"
         " how its sheet's title reads, how the line below its rows starts, its"
         " column of periods written as people write them, its column of periods"
-        " of three months running, how many of its rows"
+        " of three months running, its column of quarters and the year of the"
+        " first, how many of its rows"
         " have an empty cell in their key and carry nothing, how many have one"
         " and are subtotals of others, how each column after its periods"
         " starts and each before them reads, the labels of the rows another"
@@ -116,6 +122,12 @@ class WantedTable(Wanted):
     header: str = Field(alias=HEADER, min_length=1, strict=True)
     units_row: bool = Field(alias=UNITS_ROW, default=False, strict=True)
     first_row: int | None = Field(default=None, alias=FIRST_ROW, ge=1, strict=True)
+    unheaded_columns: str | None = Field(
+        default=None, alias=UNHEADED_COLUMNS, min_length=1, strict=True
+    )
+    blank_columns: str | None = Field(
+        default=None, alias=BLANK_COLUMNS, min_length=1, strict=True
+    )
     period_columns: bool = Field(alias=PERIOD_COLUMNS, default=False, strict=True)
     period_unit: str | None = Field(
         default=None, alias=PERIOD_UNIT, min_length=1, strict=True
@@ -127,6 +139,12 @@ class WantedTable(Wanted):
     )
     rolling_periods: str | None = Field(
         default=None, alias=ROLLING_PERIODS, min_length=1, strict=True
+    )
+    quarter_cells: str | None = Field(
+        default=None, alias=QUARTER_CELLS, min_length=1, strict=True
+    )
+    quarters_from: int | None = Field(
+        default=None, alias=QUARTERS_FROM, ge=1, strict=True
     )
     keyless_rows: int | None = Field(
         default=None, alias=KEYLESS_ROWS, ge=1, strict=True

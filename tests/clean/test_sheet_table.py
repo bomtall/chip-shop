@@ -6,9 +6,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_table import read_sheet_table
+from fryer.clean.sheet_table import read_table_past_blanks
+from fryer.core.header_blanks import HeaderBlanks, UnheadedColumn
 from fryer.core.sheet_layout import Cell, SheetLayout, cell_at
 from fryer.core.workbook import ODS_CONTENT, WorkbookFormat
+from tests.clean.sheet_tables import read_sheet_table
 from tests.clean.visits import (
     ABOVE,
     CELLS,
@@ -407,6 +409,149 @@ def test_a_row_of_values_whose_first_cell_starts_as_the_footer_is_a_row(
         "Source: synthetic gallery",
         "Fixtureland Museum",
     ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_rows_end_at_a_footer_in_the_tables_last_column_right_below_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the ONS's workforce jobs write their enquiries line, a line alone in
+    # whichever column
+    read = _laid_out(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**CELLS, "D8": SOURCE_LINE["A8"]},
+        title=None,
+        footer=FOOTER,
+    )
+
+    assert read.collect().to_dict(as_series=False) == TABLE
+
+
+# The table with its column of sites unheaded, read by the name the layout
+# gives it, and a column blank throughout between the sites and the months,
+# as the ONS's workforce jobs lay out theirs, and the table as the reader
+# gives it
+SITES = UnheadedColumn(column=1, name="site")
+GAP = 2
+GAPPED_TABLE = {"site": TABLE["Site"]} | {
+    name: column for name, column in TABLE.items() if name != "Site"
+}
+
+
+def _gapped(*, cells: dict[str, Value]) -> dict[str, Value]:
+    # Every cell of the table but the sites' one column on, and the sites'
+    # header cell blank
+    moved: dict[str, Value] = {}
+    for reference, value in cells.items():
+        cell = cell_at(reference=reference)
+        on = cell.row >= cell_at(reference=HEADER).row and cell.column > 1
+        moved[Cell(row=cell.row, column=cell.column + on).reference()] = value
+    del moved[HEADER]
+    return moved
+
+
+def _read_gapped(
+    *,
+    tmp_path: Path,
+    form: WorkbookFormat,
+    cells: dict[str, Value],
+    blank_columns: tuple[int, ...],
+) -> pl.LazyFrame:
+    path = tmp_path / f"book.{form}"
+    path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
+    cell = cell_at(reference=HEADER)
+    layout = SheetLayout(
+        sheet=SHEET,
+        title=None,
+        header=cell,
+        units_row=False,
+        first_row=cell.row + 1,
+        footer=None,
+    )
+    blanks = HeaderBlanks(unheaded=(SITES,), blank_columns=blank_columns)
+    return read_table_past_blanks(path=path, layout=layout, blanks=blanks)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_runs_over_the_blank_cells_its_layout_names(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # A column whose header cell is blank read by the name given, and one
+    # blank throughout passed over, so the columns beyond are read too
+    read = _read_gapped(
+        tmp_path=tmp_path, form=form, cells=_gapped(cells=CELLS), blank_columns=(GAP,)
+    )
+
+    assert read.collect().to_dict(as_series=False) == GAPPED_TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    ("cell", "column"),
+    [
+        pytest.param("A4", "the sites'", id="unheaded"),
+        pytest.param("B4", "the blank", id="blank"),
+    ],
+)
+def test_a_blank_header_cell_a_release_heads_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cell: str, column: str
+) -> None:
+    # Rather than read the column by a name the sheet does not give it, or
+    # pass over a column the release has headed
+    cells = {**_gapped(cells=CELLS), cell: f"Synthetic {column} column"}
+
+    with pytest.raises(CleanError) as raised:
+        _read_gapped(tmp_path=tmp_path, form=form, cells=cells, blank_columns=(GAP,))
+
+    assert (
+        f"{cell} is headed Synthetic {column} column, where the source says the"
+        " table's header cell there is blank: a column a release heads"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "cell",
+    [
+        pytest.param("B6", id="in the table's rows"),
+        pytest.param("B5", id="in its first row"),
+        pytest.param("B7", id="in its last row"),
+    ],
+)
+def test_a_value_in_a_blank_column_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cell: str
+) -> None:
+    # Rather than being passed over unseen
+    cells = {**_gapped(cells=CELLS), cell: 950}
+
+    with pytest.raises(CleanError) as raised:
+        _read_gapped(tmp_path=tmp_path, form=form, cells=cells, blank_columns=(GAP,))
+
+    assert (
+        f"{cell} holds 950, where the source says column B is blank throughout: a"
+        " column a release fills"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_that_ends_before_a_blank_cell_its_layout_names_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As one a release cuts short would, so no column the layout names is
+    # left unread
+    with pytest.raises(CleanError) as raised:
+        _read_gapped(
+            tmp_path=tmp_path,
+            form=form,
+            cells=_gapped(cells=CELLS),
+            blank_columns=(GAP, 7),
+        )
+
+    assert (
+        "the table's header ends before column G, whose header cell the source"
+        " says is blank: a header a release cuts short"
+    ) in str(raised.value)
 
 
 # A row of units under the header, as the ONS writes one, a unit a column but

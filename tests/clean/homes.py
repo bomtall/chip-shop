@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fryer.clean.sheet_periods import period_rows
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.sheet_layout import Cell, SheetLayout
+from tests.clean.sheet_tables import read_sheet_table
 from tests.core.workbooks import Sheet, Value, workbook
 
 if TYPE_CHECKING:

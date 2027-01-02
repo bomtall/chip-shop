@@ -57,6 +57,9 @@ from tests.core.declarations import (
     PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
+    QUARTER_COLUMN,
+    QUARTER_SPREADSHEET,
+    QUARTERS,
     ROLLING,
     ROLLING_SPREADSHEET,
     SPREADSHEET,
@@ -2220,6 +2223,117 @@ def test_a_column_of_three_months_running_that_a_reader_adds_is_refused(
     ) in _problems(path=path)
 
 
+def test_a_table_whose_cells_of_a_column_are_quarters_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.prices", text=QUARTER_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    params = declaration.source.params
+    assert (params["quarter_cells"], params["quarters_from"]) == ("quarter", 1998)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            QUARTERS,
+            'quarter_cells = "quarters"\nquarters_from = 1998',
+            "source.params: params.quarter_cells names quarters, which the table"
+            " does not declare",
+            id="undeclared",
+        ),
+        pytest.param(
+            QUARTERS,
+            'quarter_cells = "quarter"',
+            "source.params: params.quarter_cells and params.quarters_from are given"
+            " together",
+            id="no first year",
+        ),
+        pytest.param(
+            QUARTERS,
+            f'{QUARTERS}\nperiod_cells = "quarter"',
+            "source.params: params.quarter_cells names quarter, which"
+            " params.period_cells or params.rolling_periods names too, whose cells"
+            " would be read as periods of two kinds",
+            id="periods of another kind too",
+        ),
+        pytest.param(
+            QUARTER_COLUMN,
+            QUARTER_COLUMN.replace('"%b %Y"', '"%b %y"'),
+            "table: params.quarter_cells writes each cell of quarter as its"
+            " quarter's last month and its year in full, as %b %Y writes them, so"
+            ' the table declares it as dtype = "date" and time_format = "%b %Y" in'
+            " every key",
+            id="two digits",
+        ),
+        pytest.param(
+            QUARTER_COLUMN,
+            '[table.columns.quarter]\ndtype = "str"\n',
+            'so the table declares it as dtype = "date"',
+            id="text",
+        ),
+        pytest.param(
+            QUARTER_COLUMN,
+            f'{QUARTER_COLUMN}time_format_in = {{ all = "%Y %b" }}\n',
+            'so the table declares it as dtype = "date"',
+            id="another format in a key",
+        ),
+        pytest.param(
+            '[table.columns.marked_revised]\ndtype = "bool"',
+            '[table.columns.marked_revised]\ndtype = "str"',
+            "table: params.quarter_cells adds marked_revised, true for each figure"
+            " of a period whose cell or header gives its mark",
+            id="a mark's column of text",
+        ),
+        pytest.param(
+            'unheaded_columns = "A: quarter"',
+            'unheaded_columns = "A: quarters"',
+            "source.params: params.unheaded_columns reads a column by the name"
+            " quarters, which the table reads no column by, so it would be passed"
+            " over unseen",
+            id="an unheaded column the table does not read",
+        ),
+        pytest.param(
+            'blank_columns = "B"',
+            'blank_columns = "B; B"',
+            "source.params: params.unheaded_columns and params.blank_columns give"
+            " column B more than once",
+            id="a blank column given twice",
+        ),
+    ],
+)
+def test_a_column_of_quarters_is_of_dates_the_table_declares(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a column misnamed is not read as it is written,
+    # nor one of them read as a period of two kinds, nor cast by another format
+    assert old in QUARTER_SPREADSHEET
+    text = QUARTER_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_column_of_quarters_that_a_reader_adds_is_refused(tmp_path: Path) -> None:
+    # A table of period columns gains its period once the sheet's own rows
+    # are read, so none of its cells would be read as one
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(
+        old, f'{old}quarter_cells = "period"\nquarters_from = 1998\n', 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.quarter_cells names period, which"
+        " params.period_columns adds once the sheet's own rows are read, so none"
+        " of its cells would be read as a quarter"
+    ) in _problems(path=path)
+
+
 def test_a_table_that_counts_its_rows_with_no_key_loads(tmp_path: Path) -> None:
     declaration = load_declaration(
         path=write_declaration(
@@ -2797,6 +2911,53 @@ def test_a_table_of_period_columns_and_cells_that_keeps_a_periods_mark_is_refuse
         " periods, its column's and its row's, either of which may be marked, so"
         " the table keeps no period's mark, as marked_revised would, until one"
         " needs it"
+    ) in _problems(path=path)
+
+
+# A column of quarters among a table of period columns' ids, read from its
+# own header cell
+QUARTERS_BY_AREA = """
+[table.columns.quarter]
+dtype = "date"
+source_name = "Quarter"
+time_format = "%b %Y"
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "other"),
+    [
+        pytest.param(
+            "example.homes",
+            FLAGGED_SPREADSHEET.replace(
+                "period_columns = true\n", f"period_columns = true\n{QUARTERS}\n", 1
+            )
+            + QUARTERS_BY_AREA,
+            "period_columns",
+            id="period columns",
+        ),
+        pytest.param(
+            "example.prices",
+            QUARTER_SPREADSHEET.replace(
+                QUARTERS, f'{QUARTERS}\nperiod_cells = "price"', 1
+            ),
+            "period_cells",
+            id="a column of periods",
+        ),
+    ],
+)
+def test_a_table_of_quarters_and_other_periods_that_keeps_a_mark_is_refused(
+    tmp_path: Path, name: str, text: str, other: str
+) -> None:
+    # As a table of period columns and cells is, as each figure has two
+    # periods, either of which may be marked, which one column could not tell
+    # apart
+    path = write_declaration(directory=tmp_path, name=name, text=text)
+
+    assert (
+        f"table: params.{other} and params.quarter_cells give each figure two"
+        " periods, either of which may be marked, so the table keeps no period's"
+        " mark, as marked_revised would, until one needs it"
     ) in _problems(path=path)
 
 

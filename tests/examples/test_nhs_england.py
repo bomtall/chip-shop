@@ -8,7 +8,6 @@ import pytest
 
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_cells import sheet_cells
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
     RAW_PREFIX,
@@ -31,6 +30,7 @@ from fryer.fetch.http_file import media_types_of
 from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
 from fryer.run.runner import BUILD_ERRORS
+from tests.clean.sheet_tables import read_sheet_table
 from tests.core.workbooks import Sheet, xls
 from tests.examples.derived_checks import derived_checks, derived_subject
 from tests.examples.golden import (
