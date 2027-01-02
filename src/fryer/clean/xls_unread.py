@@ -25,6 +25,10 @@ FORMULA = 0x0006
 # A formula's value that is no number, in the eight bytes a number's would
 # take: first a byte saying what it is, 3 for the empty text, and last 0xFFFF
 EMPTY_TEXT, NOT_A_NUMBER = 3, b"\xff\xff"
+# What xlrd raises beside XLRD_UNREAD once it keeps each cell's style, as
+# formatting_info has it: a style number of 0x8000 or more, which overflows the
+# signed short it keeps one in, though the file reads without its styles
+UNSTYLED = (*XLRD_UNREAD, OverflowError)
 UNKEPT = (
     "an error or a formula whose value the file keeps as no text, which fastexcel"
     " reads as empty"
@@ -62,7 +66,7 @@ def xls_unread(*, data: bytes, sheet: str) -> Misread:
         number = book.sheet_names().index(sheet)
         cells = book.sheet_by_index(number)
         kept_empty = _kept_empty(stream=workbook_stream(data=data), number=number)
-    except XLRD_UNREAD as error:
+    except UNSTYLED as error:
         msg = f"the cells of XLS sheet {sheet} do not read: {error!r}"
         raise CleanError(msg) from error
     found = {

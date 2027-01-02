@@ -23,6 +23,7 @@ from tests.clean.visits import (
     visits,
 )
 from tests.core.workbooks import (
+    CAPPED,
     DATE_STYLE,
     FORMATS,
     Crafted,
@@ -823,12 +824,6 @@ def test_a_cell_fastexcel_reads_otherwise_than_its_file_means_fails_the_build(
         f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
         f" D8, holds {holds}"
     ) in message
-
-
-# How NHS England's referral to treatment gives a median or a percentile wait
-# past its last band in its XLSX files: the number 104 under a format that
-# shows it as 104+, which its XLS files write as text
-CAPPED = '[<104]0.0;[>=104]"104+"'
 
 
 @pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])

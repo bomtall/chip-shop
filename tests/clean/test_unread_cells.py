@@ -3,6 +3,7 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.unread_cells import NAN, NO_REFERENCE, UNKEPT, unread_cells
 from tests.core.workbooks import (
+    CAPPED,
     DATE_STYLE,
     FORMATTED_STYLE,
     MAIN,
@@ -171,7 +172,6 @@ def test_a_sheet_whose_xml_does_not_read_fails_the_build(
 
 # How NHS England's referral to treatment gives a median or a percentile wait
 # past its last band: the number 104 under a format that shows it as 104+
-CAPPED = '[<104]0.0;[>=104]"104+"'
 CAPS = [
     Sheet(
         name=SHEET,

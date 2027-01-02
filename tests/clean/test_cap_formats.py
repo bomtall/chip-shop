@@ -1,11 +1,7 @@
 import pytest
 
 from fryer.clean.cap_formats import Miscapped, shown_cap, shows_cap
-
-# The format NHS England's referral to treatment gives a median or a
-# percentile wait in its XLSX files: to one decimal place under 104 weeks, and
-# 104+ from it, the last band's end
-CAPPED = '[<104]0.0;[>=104]"104+"'
+from tests.core.workbooks import CAPPED
 
 
 @pytest.mark.parametrize(

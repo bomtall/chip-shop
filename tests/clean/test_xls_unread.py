@@ -1,16 +1,20 @@
 import math
 import struct
 from datetime import date
+from typing import TYPE_CHECKING
 
 import pytest
 
 from fryer.clean.error import CleanError
+from fryer.clean.sheet_table import read_sheet
 from fryer.clean.unread_cells import NAN
 from fryer.clean.xls_unread import UNKEPT, xls_unread
 from tests.core.workbooks import (
     BOOLERR,
+    CAPPED,
     ERROR_CODES,
     GENERAL_XF,
+    LABELSST,
     Error,
     Formatted,
     Formula,
@@ -18,6 +22,9 @@ from tests.core.workbooks import (
     days_since_epoch,
     xls,
 )
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SHEET = "Table 1"
 SHEETS = [
@@ -97,12 +104,6 @@ def test_a_sheet_the_file_does_not_have_fails_the_build() -> None:
     assert "the cells of XLS sheet Table 2 do not read" in str(raised.value)
 
 
-# How NHS England's referral to treatment gives a median or a percentile wait
-# past its last band in its XLSX files, the number 104 under a format that
-# shows it as 104+, in an XLS file, as a crafted one may
-CAPPED = '[<104]0.0;[>=104]"104+"'
-
-
 def test_a_number_its_format_shows_as_a_cap_is_read_as_the_cap() -> None:
     # Row by row, and no other number, as 12.5 under the same format, 7 under
     # one with a + of an exponent's, or a text
@@ -121,6 +122,26 @@ def test_a_number_its_format_shows_as_a_cap_is_read_as_the_cap() -> None:
         ("B3", "104+"),
         ("A4", "104+"),
     ]
+
+
+def test_a_style_number_xlrd_cannot_keep_fails_the_build(tmp_path: Path) -> None:
+    # A text's style of 0x8000, which xlrd reads the file without but
+    # overflows keeping, as it keeps each cell's style to read its format, so
+    # the build fails, not the run
+    data = xls(sheets=[Sheet(name=SHEET, cells={"A1": "Median", "A2": 3.5})])
+    text = struct.pack("<2H3HI", LABELSST, 10, 0, 0, GENERAL_XF, 0)
+    assert data.count(text) == 1
+    path = tmp_path / "book.xls"
+    path.write_bytes(
+        data.replace(text, struct.pack("<2H3HI", LABELSST, 10, 0, 0, 0x8000, 0))
+    )
+
+    with pytest.raises(CleanError) as raised:
+        read_sheet(path=path, sheet=SHEET)
+
+    assert f"the cells of XLS sheet {SHEET} do not read: OverflowError(" in str(
+        raised.value
+    )
 
 
 def test_a_number_its_format_shows_as_a_cap_not_its_own_fails_the_build() -> None:

@@ -63,6 +63,12 @@ class Formatted:
     format: str
 
 
+# The format NHS England's referral to treatment gives a median or a
+# percentile wait in its XLSX files: to one decimal place under 104 weeks, the
+# last band's end, and 104+ from it
+CAPPED = '[<104]0.0;[>=104]"104+"'
+
+
 @dataclass(frozen=True, kw_only=True)
 class Crafted:
     # An XLSX or ODS cell as no writer writes one, as a crafted file may hold
