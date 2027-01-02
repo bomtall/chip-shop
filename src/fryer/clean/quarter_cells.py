@@ -114,8 +114,10 @@ def quarter_cells(
             first_year=quarters.first_year,
             header=header,
         )
-        # Each text once, as a text given twice is a quarter repeated, which
-        # fails above
+        # Each text once, as a text given twice within a century is a quarter
+        # repeated, which fails above; a century on, as JOBS01 would write
+        # Jun 59 again in 2059, both are read as the later, which the table's
+        # primary key then refuses as repeated
         read = read.with_columns(
             pl.col(header).replace_strict(
                 {each.cell.written: each.period() for each in read_quarters}

@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_table import read_sheet_table, read_table_past_blanks
+from fryer.clean.sheet_table import read_table_past_blanks
 from fryer.core.header_blanks import HeaderBlanks, UnheadedColumn
 from fryer.core.sheet_layout import Cell, SheetLayout, cell_at
 from fryer.core.workbook import ODS_CONTENT, WorkbookFormat
+from tests.clean.sheet_tables import read_sheet_table
 from tests.clean.visits import (
     ABOVE,
     CELLS,

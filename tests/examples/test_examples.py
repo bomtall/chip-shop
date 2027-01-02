@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.clean.sheet_periods import id_headers, period_of
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.golden import GOLDEN
 from fryer.core.graph import load_graph
@@ -21,6 +20,7 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     revision_marks_of,
 )
+from tests.clean.sheet_tables import read_sheet_table
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
     ASSETS,

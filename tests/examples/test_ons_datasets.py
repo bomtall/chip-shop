@@ -10,7 +10,7 @@ import pytest
 from fryer.clean.rolling_periods import YEAR_DIGITS
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import UNIT_CLOSES, UNIT_OPENS
-from fryer.clean.sheet_table import read_sheet_table, read_table_past_blanks
+from fryer.clean.sheet_table import read_table_past_blanks
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.header_blanks import header_blanks_of
 from fryer.core.quarter_cells import QUARTERS_FROM, quarter_cells_of
@@ -27,6 +27,7 @@ from fryer.core.sheet_layout import (
 )
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.named_file import WantedTable, wanted_of
+from tests.clean.sheet_tables import read_sheet_table
 from tests.core.declarations import POUNDS_MILLION
 from tests.core.workbooks import MAIN, Sheet, Value, xls
 from tests.examples.golden import (
@@ -353,9 +354,11 @@ PERIOD_COLUMN = "period"
 QUARTER_COLUMN = "quarter"
 # How long a quarter is as its cell writes it, less any note or mark, Mar 19
 QUARTER_WRITTEN = len("Mar 19")
-# What each sheet of a workbook may say apart from its others: its name, how
-# its title reads, and the year of its first quarter
-OWN_PARAMS = dict.fromkeys((SHEET, TITLE, QUARTERS_FROM))
+# What each sheet of a workbook may say apart from its others: its name, and,
+# of JOBS02's sheets, headed alike, how its title reads and the year of its
+# first quarter
+OWN_PARAMS = {"jobs02": (SHEET, TITLE, QUARTERS_FROM)}
+SHEET_ALONE = (SHEET,)
 # A cell of a workbook's parts, its value, and the type of one holding text
 CELL, HELD, TEXT = f"{{{MAIN}}}c", f"{{{MAIN}}}v", "s"
 GAS = "ons.gas_system_average_price"
@@ -1054,9 +1057,9 @@ def test_the_tables_of_a_labour_market_workbook_are_one_fixture(
             )
 
 
-@pytest.mark.parametrize("tables", WORKBOOKS.values())
+@pytest.mark.parametrize(("workbook", "tables"), WORKBOOKS.items())
 def test_the_tables_of_a_labour_market_workbook_are_declared_alike_but_their_sheets(
-    tables: tuple[str, ...],
+    workbook: str, tables: tuple[str, ...]
 ) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the others: each reads its own
@@ -1065,11 +1068,13 @@ def test_the_tables_of_a_labour_market_workbook_are_declared_alike_but_their_she
     sources = [declared_source(asset=asset) for asset in tables]
     columns = [declared_table(asset=asset).columns for asset in tables]
     first = sources[0].model_dump(exclude={"params"})
-    params = {**sources[0].params, **OWN_PARAMS}
+    own = dict.fromkeys(OWN_PARAMS.get(workbook, SHEET_ALONE))
+    params = {**sources[0].params, **own}
 
     for source, declared in zip(sources, columns, strict=True):
         assert source.model_dump(exclude={"params"}) == first
-        assert {**source.params, **OWN_PARAMS} == params
+        assert source.params.keys() == sources[0].params.keys()
+        assert {**source.params, **own} == params
         assert list(declared) == list(columns[0])
         for name, column in declared.items():
             assert column.model_dump(exclude={"source_name", "bounds"}) == columns[0][
@@ -1188,8 +1193,10 @@ def test_a_quarter_marked_revised_or_provisional_keeps_its_mark(
     asset: str, tmp_path: Path
 ) -> None:
     # True in the mark's column for every quarter whose cell gives it in round
-    # brackets, and false for every other, each fixture giving both, as the
-    # real sheets do, the newest quarter provisional
+    # brackets, and false for every other, each fixture giving both, though
+    # the real sheet of self-employment jobs not seasonally adjusted marks no
+    # quarter revised, and its newest quarter provisional, as every real
+    # sheet's is
     cells = _quarter_cells(asset=asset, tmp_path=tmp_path)
     built = collected(asset=asset, key=KEY, raw=fixtures(asset=asset)[KEY])
 

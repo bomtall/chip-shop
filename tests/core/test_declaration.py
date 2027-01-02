@@ -2914,6 +2914,53 @@ def test_a_table_of_period_columns_and_cells_that_keeps_a_periods_mark_is_refuse
     ) in _problems(path=path)
 
 
+# A column of quarters among a table of period columns' ids, read from its
+# own header cell
+QUARTERS_BY_AREA = """
+[table.columns.quarter]
+dtype = "date"
+source_name = "Quarter"
+time_format = "%b %Y"
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "other"),
+    [
+        pytest.param(
+            "example.homes",
+            FLAGGED_SPREADSHEET.replace(
+                "period_columns = true\n", f"period_columns = true\n{QUARTERS}\n", 1
+            )
+            + QUARTERS_BY_AREA,
+            "period_columns",
+            id="period columns",
+        ),
+        pytest.param(
+            "example.prices",
+            QUARTER_SPREADSHEET.replace(
+                QUARTERS, f'{QUARTERS}\nperiod_cells = "price"', 1
+            ),
+            "period_cells",
+            id="a column of periods",
+        ),
+    ],
+)
+def test_a_table_of_quarters_and_other_periods_that_keeps_a_mark_is_refused(
+    tmp_path: Path, name: str, text: str, other: str
+) -> None:
+    # As a table of period columns and cells is, as each figure has two
+    # periods, either of which may be marked, which one column could not tell
+    # apart
+    path = write_declaration(directory=tmp_path, name=name, text=text)
+
+    assert (
+        f"table: params.{other} and params.quarter_cells give each figure two"
+        " periods, either of which may be marked, so the table keeps no period's"
+        " mark, as marked_revised would, until one needs it"
+    ) in _problems(path=path)
+
+
 def test_a_column_of_periods_named_as_the_column_of_a_mark_is_refused(
     tmp_path: Path,
 ) -> None:

@@ -3,13 +3,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import Source
-from fryer.core.header_blanks import (
-    NO_BLANKS,
-    HeaderBlanks,
-    UnheadedColumn,
-    header_blanks_of,
-)
+from fryer.core.header_blanks import HeaderBlanks, UnheadedColumn, header_blanks_of
 from fryer.core.sheet_layout import Cell, LayoutError
+from tests.clean.sheet_tables import NO_BLANKS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

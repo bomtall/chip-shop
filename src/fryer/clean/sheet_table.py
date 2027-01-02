@@ -9,7 +9,6 @@ from fryer.clean.sheet_periods import NOTE_OPENS
 from fryer.clean.unread_cells import unread_cells
 from fryer.clean.xls_unread import xls_unread
 from fryer.core.frozen import FrozenModel
-from fryer.core.header_blanks import NO_BLANKS
 from fryer.core.sheet_layout import (
     TITLE_CELL,
     Cell,
@@ -42,15 +41,6 @@ class Header(FrozenModel):
     named: tuple[HeaderColumn, ...]
     blank: tuple[int, ...]
     stop: int
-
-
-def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
-    """Read the table on a workbook's sheet as text, a column per header cell.
-
-    As read_table_past_blanks reads it, where the source says no header cell
-    is blank.
-    """
-    return read_table_past_blanks(path=path, layout=layout, blanks=NO_BLANKS)
 
 
 def read_table_past_blanks(

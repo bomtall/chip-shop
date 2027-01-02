@@ -698,7 +698,8 @@ def _period_mark_problems(*, source: Source, table: Table) -> list[str]:
     # reader of its periods adds under the column's own name, a flag a row,
     # so no header cell is read into it. A table of period columns whose id
     # column of periods is read as people write them gives two periods a
-    # figure, each of which may be marked, so keeps no mark until one needs it
+    # figure, each of which may be marked, so keeps no mark until one needs it;
+    # as does one of quarters beside either
     reading = _periods_param(source=source)
     declared = [mark.column for mark in declared_marks(table=table)]
     if reading is None or not declared:
@@ -709,6 +710,21 @@ def _period_mark_problems(*, source: Source, table: Table) -> list[str]:
             " figure two periods, its column's and its row's, either of which may"
             f" be marked, so the table keeps no period's mark, as {declared[0]}"
             " would, until one needs it"
+        )
+        return [msg]
+    others = [
+        param
+        for param, given in (
+            (PERIOD_COLUMNS, period_columns_of(source=source)),
+            (PERIOD_CELLS, period_cells_of(source=source) is not None),
+        )
+        if given
+    ]
+    if others and quarter_cells_of(source=source) is not None:
+        msg = (
+            f"table: params.{others[0]} and params.{QUARTER_CELLS} give each figure"
+            " two periods, either of which may be marked, so the table keeps no"
+            f" period's mark, as {declared[0]} would, until one needs it"
         )
         return [msg]
     unread = [column for column in declared if not _is_flag(table=table, column=column)]

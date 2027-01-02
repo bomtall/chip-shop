@@ -62,10 +62,6 @@ class HeaderBlanks(FrozenModel):
         return [*(each.column for each in self.unheaded), *self.blank_columns]
 
 
-# A header whose every column its own cell heads, as every one was before
-NO_BLANKS = HeaderBlanks(unheaded=(), blank_columns=())
-
-
 def header_blanks_of(*, source: Source, header: Cell) -> HeaderBlanks:
     # None given, none, so a source that gives neither reads its header to its
     # first blank cell, as every one did before
