@@ -341,6 +341,22 @@ BEFORE_UNIT_SPREADSHEET = BEFORE_SPREADSHEET.replace(
 COMMAS_SPREADSHEET = SPREADSHEET.replace(
     'header = "A4"\n', 'header = "A4"\nfigure_commas = true\n', 1
 )
+# The visits, a count or a share past its cap written as 104+, as NHS England
+# writes a wait past its last band of weeks, each column's cap kept in a flag
+# the table declares beside it
+CAPPED_FLAGS = """
+[table.columns.visits_capped]
+dtype = "bool"
+
+[table.columns.share_capped]
+dtype = "bool"
+"""
+CAPPED_SPREADSHEET = (
+    SPREADSHEET.replace(
+        'header = "A4"\n', 'header = "A4"\ncapped_figures = "visits; share"\n', 1
+    )
+    + CAPPED_FLAGS
+)
 # The homes, each period's figure written as text with commas, as 1,250, and
 # a figure revised marked so after it, as 1,250 [r], which is kept in a flag
 # the table declares beside the value

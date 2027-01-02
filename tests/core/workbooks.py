@@ -56,6 +56,20 @@ class Markup:
 
 
 @dataclass(frozen=True, kw_only=True)
+class Formatted:
+    # An XLSX or XLS number under a number format of its own, as Excel writes
+    # one, such as [<104]0.0;[>=104]"104+", which shows 104 as 104+
+    value: float
+    format: str
+
+
+# The format NHS England's referral to treatment gives a median or a
+# percentile wait in its XLSX files: to one decimal place under 104 weeks, the
+# last band's end, and 104+ from it
+CAPPED = '[<104]0.0;[>=104]"104+"'
+
+
+@dataclass(frozen=True, kw_only=True)
 class Crafted:
     # An XLSX or ODS cell as no writer writes one, as a crafted file may hold
     # it: its attributes, after its reference in XLSX, and the XML within it,
@@ -78,6 +92,7 @@ Value = (
     | Formula
     | Duration
     | Markup
+    | Formatted
     | Crafted
 )
 
@@ -100,6 +115,19 @@ def cells_of(*, rows: Sequence[Sequence[Value | None]]) -> dict[str, Value]:
         for column, value in enumerate(fields, 1)
         if value is not None
     }
+
+
+def formats_of(*, sheets: Sequence[Sheet]) -> list[str]:
+    # Each number format a cell is given, once, in the order first given, each
+    # styled and numbered from the first after the built-in ones
+    return list(
+        dict.fromkeys(
+            value.format
+            for sheet in sheets
+            for value in sheet.cells.values()
+            if isinstance(value, Formatted)
+        )
+    )
 
 
 def workbook(*, form: WorkbookFormat, sheets: Sequence[Sheet]) -> bytes:
@@ -152,28 +180,32 @@ PARTS = "application/vnd.openxmlformats-officedocument.spreadsheetml"
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 # Excel counts days from 1899-12-30, a time of day as a fraction of one; the
 # styles are general, a date, a date with its time and a time of day, by
-# their built-in number formats
+# their built-in number formats, then one for each format a cell is given,
+# numbered from the first Excel gives a format of a file's own, in XLSX as in
+# XLS
 EPOCH = datetime(1899, 12, 30)  # noqa: DTZ001 - a day count, which has no zone
 DATE_STYLE, DATETIME_STYLE, TIME_STYLE = 1, 2, 3
-STYLES = (
-    f'{HEAD}<styleSheet xmlns="{MAIN}"><fonts count="1"><font/></fonts>'
-    '<fills count="1"><fill/></fills><borders count="1"><border/></borders>'
-    '<cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs><cellXfs count="4">'
+BUILT_IN_STYLES = (
     '<xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/>'
     '<xf numFmtId="22" applyNumberFormat="1"/>'
-    '<xf numFmtId="21" applyNumberFormat="1"/></cellXfs></styleSheet>'
+    '<xf numFmtId="21" applyNumberFormat="1"/>'
 )
 XLSX_STYLES = {
     Timed.DATE: DATE_STYLE,
     Timed.DATETIME: DATETIME_STYLE,
     Timed.TIME: TIME_STYLE,
 }
+FORMATTED_STYLE = TIME_STYLE + 1
+OWN_FORMAT = 164
 
 
 def xlsx(*, sheets: Sequence[Sheet]) -> bytes:
     texts: list[str] = []
+    formats = formats_of(sheets=sheets)
     parts = {
-        f"xl/worksheets/sheet{number}.xml": _worksheet(sheet=sheet, texts=texts)
+        f"xl/worksheets/sheet{number}.xml": _worksheet(
+            sheet=sheet, texts=texts, formats=formats
+        )
         for number, sheet in enumerate(sheets, start=1)
     }
     listed = "".join(
@@ -217,7 +249,7 @@ def xlsx(*, sheets: Sequence[Sheet]) -> bytes:
                 f' Type="{RELATIONS}/sharedStrings" Target="sharedStrings.xml"/>'
                 "</Relationships>"
             ),
-            "xl/styles.xml": STYLES,
+            "xl/styles.xml": _styles(formats=formats),
             "xl/sharedStrings.xml": (
                 f'{HEAD}<sst xmlns="{MAIN}" count="{len(texts)}"'
                 f' uniqueCount="{len(texts)}">{strings}</sst>'
@@ -227,13 +259,33 @@ def xlsx(*, sheets: Sequence[Sheet]) -> bytes:
     )
 
 
-def _worksheet(*, sheet: Sheet, texts: list[str]) -> str:
+def _styles(*, formats: Sequence[str]) -> str:
+    # Its own formats, if any, listed first, as a style sheet lists them
+    own = "".join(
+        f'<numFmt numFmtId="{OWN_FORMAT + place}" formatCode={quoteattr(code)}/>'
+        for place, code in enumerate(formats)
+    )
+    listed = f'<numFmts count="{len(formats)}">{own}</numFmts>' if formats else ""
+    formatted = "".join(
+        f'<xf numFmtId="{OWN_FORMAT + place}" applyNumberFormat="1"/>'
+        for place in range(len(formats))
+    )
+    return (
+        f'{HEAD}<styleSheet xmlns="{MAIN}">{listed}<fonts count="1"><font/></fonts>'
+        '<fills count="1"><fill/></fills><borders count="1"><border/></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs>'
+        f'<cellXfs count="{FORMATTED_STYLE + len(formats)}">{BUILT_IN_STYLES}'
+        f"{formatted}</cellXfs></styleSheet>"
+    )
+
+
+def _worksheet(*, sheet: Sheet, texts: list[str], formats: Sequence[str]) -> str:
     rows: dict[int, list[str]] = {}
     for reference, value in sorted(
         sheet.cells.items(), key=lambda each: _order(cell=cell_at(reference=each[0]))
     ):
         rows.setdefault(cell_at(reference=reference).row, []).append(
-            _xlsx_cell(reference=reference, value=value, texts=texts)
+            _xlsx_cell(reference=reference, value=value, texts=texts, formats=formats)
         )
     data = "".join(
         f'<row r="{row}">{"".join(cells)}</row>' for row, cells in rows.items()
@@ -246,7 +298,9 @@ def _worksheet(*, sheet: Sheet, texts: list[str]) -> str:
     )
 
 
-def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
+def _xlsx_cell(
+    *, reference: str, value: Value, texts: list[str], formats: Sequence[str]
+) -> str:
     match value:
         case str():
             if value not in texts:
@@ -256,9 +310,12 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
             kind, inner = ' t="b"', f"<v>{int(value)}</v>"
         case int() | float():
             kind, inner = "", f"<v>{_number(value=value)}</v>"
-        case date() | time():
-            style = XLSX_STYLES[timed(value=value)]
-            kind, inner = f' s="{style}"', f"<v>{days_since_epoch(value=value)!r}</v>"
+        case date() | time() | Formatted():
+            style = _xlsx_style(value=value, formats=formats)
+            kind, inner = (
+                f' s="{style}"',
+                f"<v>{_number(value=styled(value=value))}</v>",
+            )
         case Error():
             kind, inner = ' t="e"', f"<f>NA()</f><v>{escape(value.text)}</v>"
         case Formula():
@@ -272,6 +329,20 @@ def _xlsx_cell(*, reference: str, value: Value, texts: list[str]) -> str:
             msg = f"an XLSX file writes no {type(value).__name__}"
             raise ValueError(msg)
     return f'<c r="{reference}"{kind}>{inner}</c>'
+
+
+def _xlsx_style(*, value: date | time | Formatted, formats: Sequence[str]) -> int:
+    if isinstance(value, Formatted):
+        return FORMATTED_STYLE + formats.index(value.format)
+    return XLSX_STYLES[timed(value=value)]
+
+
+def styled(*, value: date | time | Formatted) -> float:
+    # The number a styled cell holds: a date's or a time's days since Excel's
+    # epoch, or a number's own
+    if isinstance(value, Formatted):
+        return value.value
+    return days_since_epoch(value=value)
 
 
 def timed(*, value: date | time) -> Timed:
@@ -321,6 +392,11 @@ COVERED = "<table:covered-table-cell/>"
 
 
 def ods(*, sheets: Sequence[Sheet]) -> bytes:
+    if formats_of(sheets=sheets):
+        # An XLSX or XLS file's own form: an ODS file styles a number by a
+        # style of its own, which no test here needs
+        msg = "an ODS file here writes no number format of a cell's own"
+        raise ValueError(msg)
     tables = "".join(_table(sheet=sheet) for sheet in sheets)
     content = (
         f'<?xml version="1.0" encoding="UTF-8"?><office:document-content {NAMESPACES}'
@@ -452,7 +528,7 @@ HEADER_ENTRIES, TABLE_ENTRIES, DIRECTORY_ENTRIES = 109, SECTOR // 4, SECTOR // 1
 UNUSED_ENTRY, STREAM_ENTRY, ROOT_ENTRY = 0, 2, 5
 # The records written, by their numbers in the BIFF8 specification, beside
 # those the reader of an XLS sheet's records reads too
-CODEPAGE, DATEMODE, FONT, XF = 0x0042, 0x0022, 0x0031, 0x00E0
+CODEPAGE, DATEMODE, FONT, FORMAT, XF = 0x0042, 0x0022, 0x0031, 0x041E, 0x00E0
 SST, CONTINUE, MERGEDCELLS = 0x00FC, 0x003C, 0x00E5
 LABELSST, NUMBER, BOOLERR = 0x00FD, 0x0203, 0x0205
 # What a BOF record starts: the workbook's own records, or a worksheet's
@@ -478,6 +554,9 @@ XLS_STYLES = {
     Timed.DATETIME: XLS_DATETIME_XF,
     Timed.TIME: XLS_TIME_XF,
 }
+# Then one for each number format a cell is given, each written in a FORMAT
+# record of its own number
+XLS_FORMATTED_XF = XLS_TIME_XF + 1
 # Excel's code for each of its errors
 ERROR_CODES = {
     "#NULL!": 0x00,
@@ -499,7 +578,8 @@ NUMBER_TOKEN, ERROR_TOKEN, TEXT_TOKEN = 0x1F, 0x1C, 0x17
 
 def xls(*, sheets: Sequence[Sheet]) -> bytes:
     texts: list[str] = []
-    bodies = [_xls_sheet(sheet=sheet, texts=texts) for sheet in sheets]
+    formats = formats_of(sheets=sheets)
+    bodies = [_xls_sheet(sheet=sheet, texts=texts, formats=formats) for sheet in sheets]
     # Ten point, in twentieths, plain, in the window's own colour and normal
     # weight, with no underline, family or character set
     font = struct.pack("<5H4B", 200, 0, 0x7FFF, 400, 0, 0, 0, 0, 0)
@@ -509,8 +589,25 @@ def xls(*, sheets: Sequence[Sheet]) -> bytes:
         + _record(kind=DATEMODE, data=struct.pack("<H", 0))
         + _record(kind=FONT, data=font + _text(text="Arial", count="<B"))
         + b"".join(
+            _record(
+                kind=FORMAT,
+                data=struct.pack("<H", OWN_FORMAT + place)
+                + _text(text=code, count="<H"),
+            )
+            for place, code in enumerate(formats)
+        )
+        + b"".join(
             _record(kind=XF, data=_style(xf=xf, number_format=number_format))
             for xf, number_format in NUMBER_FORMATS.items()
+        )
+        + b"".join(
+            _record(
+                kind=XF,
+                data=_style(
+                    xf=XLS_FORMATTED_XF + place, number_format=OWN_FORMAT + place
+                ),
+            )
+            for place in range(len(formats))
         )
     )
     given = sum(
@@ -577,7 +674,7 @@ def _strings(*, texts: Sequence[str], given: int) -> bytes:
     )
 
 
-def _xls_sheet(*, sheet: Sheet, texts: list[str]) -> bytes:
+def _xls_sheet(*, sheet: Sheet, texts: list[str], formats: Sequence[str]) -> bytes:
     placed = sorted(
         (
             (cell_at(reference=reference), value)
@@ -610,14 +707,17 @@ def _xls_sheet(*, sheet: Sheet, texts: list[str]) -> bytes:
         _bof(kind=WORKSHEET)
         + _record(kind=DIMENSIONS, data=bounds)
         + b"".join(
-            _xls_cell(cell=cell, value=value, texts=texts) for cell, value in placed
+            _xls_cell(cell=cell, value=value, texts=texts, formats=formats)
+            for cell, value in placed
         )
         + (_record(kind=MERGEDCELLS, data=merged) if merges else b"")
         + _record(kind=EOF, data=b"")
     )
 
 
-def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
+def _xls_cell(
+    *, cell: Cell, value: Value, texts: list[str], formats: Sequence[str]
+) -> bytes:
     style = GENERAL_XF
     match value:
         case str():
@@ -628,9 +728,9 @@ def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
             kind, held = BOOLERR, struct.pack("<2B", int(value), 0)
         case int() | float():
             kind, held = NUMBER, struct.pack("<d", value)
-        case date() | time():
-            style = XLS_STYLES[timed(value=value)]
-            kind, held = NUMBER, struct.pack("<d", days_since_epoch(value=value))
+        case date() | time() | Formatted():
+            style = _xls_style(value=value, formats=formats)
+            kind, held = NUMBER, struct.pack("<d", styled(value=value))
         case Crafted():
             # An XLSX file's XML, which an XLS file does not write
             msg = f"an XLS file writes no {type(value).__name__}"
@@ -649,6 +749,12 @@ def _xls_cell(*, cell: Cell, value: Value, texts: list[str]) -> bytes:
             raise ValueError(msg)
     place = struct.pack("<3H", cell.row - 1, cell.column - 1, style)
     return _record(kind=kind, data=place + held)
+
+
+def _xls_style(*, value: date | time | Formatted, formats: Sequence[str]) -> int:
+    if isinstance(value, Formatted):
+        return XLS_FORMATTED_XF + formats.index(value.format)
+    return XLS_STYLES[timed(value=value)]
 
 
 def _number_formula(*, value: Formula) -> bytes:

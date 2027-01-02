@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 from fryer.clean.after_periods import after_periods
 from fryer.clean.before_periods import before_periods
+from fryer.clean.capped_figures import capped_figures
 from fryer.clean.figure_cells import figure_cells
 from fryer.clean.group_rows import group_rows
 from fryer.clean.keyless_rows import keyless_rows, keyless_subtotals
@@ -13,6 +14,7 @@ from fryer.clean.rows_elsewhere import rows_elsewhere
 from fryer.clean.sheet_periods import period_rows
 from fryer.clean.sheet_table import read_table_past_blanks
 from fryer.clean.table import clean_table
+from fryer.core.capped_figures import capped_figures_of
 from fryer.core.header_blanks import header_blanks_of
 from fryer.core.quarter_cells import quarter_cells_of
 from fryer.core.sheet_layout import (
@@ -61,9 +63,11 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # header says it covers part of its year only, and its last quarter, kept
     # where the table declares their columns, each period of a second kind read
     # as its year beside its month where its source says how one is headed,
-    # each figure written as text read less the commas between its thousands
-    # and the revision's mark after it where its source says it may have them,
-    # the mark kept, less the rows that name no key and carry nothing where its
+    # each figure past its cap, as 104+, read as its number where its source
+    # says which columns may have one, the cap kept beside it, each figure
+    # written as text read less the commas between its thousands and the
+    # revision's mark after it where its source says it may have them, the
+    # mark kept, less the rows that name no key and carry nothing where its
     # source counts them, then cleaned as its columns declare. One module, as
     # for a file of rows, so the code hash follows the reader as well as the
     # cleaning
@@ -88,6 +92,9 @@ def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     read = _periods_read(table=table, raw=read, source=raw.source)
     if period_columns:
         read = _period_rows(table=table, raw=read, source=raw.source)
+    capped = capped_figures_of(source=raw.source)
+    if capped is not None:
+        read = capped_figures(table=table, raw=read, columns=capped)
     commas = figure_commas_of(source=raw.source)
     marks = revision_marks_of(source=raw.source)
     if commas or marks:
