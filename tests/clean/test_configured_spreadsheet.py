@@ -1,5 +1,5 @@
 import tomllib
-from datetime import date
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -12,11 +12,14 @@ from fryer.clean.period_cells import PUBLISHED_DAY
 from fryer.clean.raw_key import RawKey
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import Cell, cell_at
+from fryer.core.workbook import WorkbookFormat
 from tests.clean.homes import (
     AFTER_YEARS,
+    BEFORE_YEARS,
     CHANGE,
     CODES,
     COLUMNS,
+    EMPHASISED,
     NAMES,
     NOTES,
     YEARS,
@@ -29,20 +32,32 @@ from tests.core.declarations import (
     AFTER,
     AFTER_SPREADSHEET,
     AFTER_UNIT_SPREADSHEET,
+    BEFORE,
+    BEFORE_SPREADSHEET,
+    BEFORE_UNIT_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     COMMAS_SPREADSHEET,
     DAY_COLUMN,
     ELSEWHERE_SPREADSHEET,
+    FLAGGED_PERIOD_SPREADSHEET,
+    FLAGGED_SPREADSHEET,
+    FLAGGED_UNITS_ROW_SPREADSHEET,
+    GROUPED_MAP,
+    GROUPED_SPREADSHEET,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
     MARKED_SPREADSHEET,
     MONTHS_SPREADSHEET,
+    PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
+    PROVISIONAL_FLAG,
+    ROLLING_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
     UNIT_SPREADSHEET,
+    UNITS_ROW_SPREADSHEET,
     WIDE_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -52,11 +67,12 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from fryer.core.workbook import WorkbookFormat
 
 DECLARED = Declaration.model_validate(tomllib.loads(SPREADSHEET))
 WIDE = Declaration.model_validate(tomllib.loads(WIDE_SPREADSHEET))
 UNITS = Declaration.model_validate(tomllib.loads(UNIT_SPREADSHEET))
+PART_YEARS = Declaration.model_validate(tomllib.loads(PART_YEARS_SPREADSHEET))
+UNITS_ROW = Declaration.model_validate(tomllib.loads(UNITS_ROW_SPREADSHEET))
 # The homes' years, each headed with their unit, with no space before it, or
 # none, as a release may head them
 UNIT_YEARS = tuple(
@@ -170,6 +186,17 @@ MARKED = [False, True, False, False, False, False, False, False]
 # is: each of that year's too, its marker's among them
 HEADED_YEARS = (*TEXT_YEARS[:2], Column(header="2017 [r]", cells=TEXT_YEARS[2].cells))
 HEADED_MARKED = [False, True, True, False, False, True, False, True]
+# The homes' years headed with a period's marks, revised, provisional or both,
+# beside a note that is neither, and which rows each marks: every figure of
+# its year, a marker's too
+MARKED_YEARS = tuple(
+    Column(header=header, cells=year.cells)
+    for header, year in zip(
+        ("2015 [r] [Note 5]", "2016 [note 1]", "2017 [p] [r]"), YEARS, strict=True
+    )
+)
+HEADED_REVISED = [True, False, True, True, False, True, False, True]
+HEADED_PROVISIONAL = [False, False, True, False, False, True, False, True]
 
 # A year a release adds after the homes' last
 ADDED_YEAR = 2018
@@ -287,6 +314,57 @@ def test_whitespace_at_the_ends_of_a_text_cell_is_left_out(
     assert_frame_equal(
         _built(tmp_path=tmp_path, data=data, declared=mapped),
         BUILT.with_columns(pl.col("site").replace_strict(SITES)),
+    )
+
+
+def _month_as(*, dtype: str) -> Declaration:
+    # The visits with their month declared of another dtype
+    old = '[table.columns.month]\ndtype = "date"\n'
+    assert old in SPREADSHEET
+    return Declaration.model_validate(
+        tomllib.loads(
+            SPREADSHEET.replace(old, f'[table.columns.month]\ndtype = "{dtype}"\n')
+        )
+    )
+
+
+# A time of day alone, and midnight, which read as their times
+TIMES_OF_DAY = [time(12, 30, 5), time(0, 0)]
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize("when", TIMES_OF_DAY, ids=str)
+def test_a_time_of_day_is_built_as_its_time_in_a_column_of_text(
+    tmp_path: Path, form: WorkbookFormat, when: time
+) -> None:
+    # A time of day is a value of its own, which a column of text keeps
+    data = visits(form=form, cells={**CELLS, "B5": when}, merged=())
+
+    built = _built(tmp_path=tmp_path, data=data, declared=_month_as(dtype="str"))
+
+    assert built["month"].to_list() == [when.isoformat(), "2024-01-01", "2024-02-01"]
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize(
+    ("dtype", "day"),
+    [("date", date(2024, 1, 1)), ("datetime", datetime(2024, 1, 1, 9, 30))],  # noqa: DTZ001 - a sheet's time has no zone
+    ids=["date", "datetime"],
+)
+@pytest.mark.parametrize("when", TIMES_OF_DAY, ids=str)
+def test_a_time_of_day_fails_the_build_of_a_column_of_dates(
+    tmp_path: Path, form: WorkbookFormat, dtype: str, day: date, when: time
+) -> None:
+    # Not read as a day of 1899, day 0, which is no date, among days that
+    # read as the column declares
+    cells = {**CELLS, "B5": when, "B6": day, "B7": day}
+    data = visits(form=form, cells=cells, merged=())
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=_month_as(dtype=dtype))
+
+    assert f"failed in column 'month' for 1 out of 1 values: [\"{when}\"]" in str(
+        raised.value
     )
 
 
@@ -436,6 +514,30 @@ def test_a_period_whose_header_gives_a_footnote_is_built_without_it(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_a_part_year_is_built_as_its_year_flagged_where_the_table_keeps_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The homes' latest year headed as part of it only, as the Home Office
+    # heads its latest calendar year until December's release gives it whole:
+    # each of its figures flagged a part year, with the last quarter it
+    # covers, cast as declared, and every other year whole, with none; and a
+    # table that does not keep part years builds as before
+    latest = 2017
+    part = Column(header=f"{latest} (Q1 - Q3 only)", cells=YEARS[2].cells)
+    data = homes(form=form, columns=(CODES, NAMES, *YEARS[:2], part, NOTES))
+    in_part = pl.col("period") == latest
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=PART_YEARS),
+        HOMES.with_columns(
+            in_part.alias("part_year"),
+            pl.when(in_part).then(pl.lit(3, dtype=pl.Int64)).alias("last_quarter"),
+        ),
+    )
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -449,6 +551,47 @@ def test_a_period_headed_in_another_unit_than_its_source_says_fails_the_build(
 
     assert (
         f"the table's header has a period {other} in thousand {HOMES_UNIT}, where the"
+        f" source says its figures are in {HOMES_UNIT}"
+    ) in str(raised.value)
+
+
+def _over_units(*, years: Sequence[Column], last: str) -> tuple[Column, ...]:
+    # The homes, their years headed so, with a row of units below their
+    # header, as the ONS writes one: each id column's, and each year's, in
+    # round brackets, the last year's in the unit given
+    year_units = (*(f"({HOMES_UNIT})" for _ in years[:-1]), f"({last})")
+    units = ("(code)", "(name)", *year_units, "(text)")
+    return tuple(
+        Column(header=column.header, cells=(unit, *column.cells))
+        for column, unit in zip((CODES, NAMES, *years, NOTES), units, strict=True)
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_table_of_periods_over_a_row_of_units_is_built_in_its_unit(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each id column by its header and its unit, and each year's unit read
+    # after it, as if its header cell gave it, so checked as the source says
+    data = homes(form=form, columns=_over_units(years=YEARS, last=HOMES_UNIT))
+
+    built = _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
+
+    assert_frame_equal(built, HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_over_another_unit_than_its_source_says_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    other = f"thousand {HOMES_UNIT}"
+    data = homes(form=form, columns=_over_units(years=YEARS, last=other))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS_ROW)
+
+    assert (
+        f"the table's header has a period 2017 ({other}) in {other}, where the"
         f" source says its figures are in {HOMES_UNIT}"
     ) in str(raised.value)
 
@@ -530,6 +673,113 @@ def test_the_columns_after_the_periods_are_left_out_before_each_unit_is_read(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_before_the_periods_are_left_out_where_its_source_says(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The latest year's figure again, its share and its change since the
+    # first year, after the id columns, so the table builds as it would
+    # without them
+    data = homes(form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(BEFORE_SPREADSHEET))
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_before_the_periods_are_left_out_before_each_unit_is_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The percentage change's header gives (%) after it, which would fail as
+    # another unit than the source says were it read as a period, as it is
+    # where the source says no columns come before the years; left out first,
+    # the years, each headed in the unit or none, build as they would alone
+    data = homes(form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *UNIT_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(BEFORE_UNIT_SPREADSHEET))
+    percentage = BEFORE_YEARS[-1].header
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=UNITS)
+
+    assert f"the table's header has a period {percentage} in %, where" in str(
+        raised.value
+    )
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=declared), HOMES)
+
+
+# The homes' table, its source saying how the columns before its years read
+# and how the change after them starts
+BEFORE_AND_AFTER = Declaration.model_validate(
+    tomllib.loads(
+        BEFORE_SPREADSHEET.replace(
+            f'before_periods = "{BEFORE}"\n',
+            f'before_periods = "{BEFORE}"\nafter_periods = "Change"\n',
+            1,
+        )
+    )
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_columns_before_and_after_the_periods_are_left_out_together(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Where its source says how those on each side read, so the table builds
+    # as it would with neither
+    data = homes(
+        form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *YEARS, CHANGE, NOTES)
+    )
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=BEFORE_AND_AFTER), HOMES
+    )
+
+
+# The homes' table, its source saying the percentage change both follows its
+# years and comes before them, so a start and a part fit one header
+BOTH_FIT = Declaration.model_validate(
+    tomllib.loads(
+        BEFORE_SPREADSHEET.replace(
+            f'before_periods = "{BEFORE}"\n',
+            f'before_periods = "{BEFORE}"\nafter_periods = "Percentage change"\n',
+            1,
+        )
+    )
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_before_the_periods_that_a_start_fits_too_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The columns after the periods are left out first, so the percentage
+    # change before the years is taken for the first of them, and the years
+    # after it fail, neither side read unseen
+    data = homes(form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *YEARS, NOTES))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=BOTH_FIT)
+
+    assert (
+        f"the table's header has 2015 after {BEFORE_YEARS[-1].header}, the first"
+        " column after its periods"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_after_the_periods_that_a_part_fits_too_is_left_out(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the columns after the periods are left out first, so the columns
+    # before them never see it, and the table builds as it would with neither
+    data = homes(
+        form=form,
+        columns=(CODES, NAMES, *BEFORE_YEARS[:2], *YEARS, AFTER_YEARS[-1], NOTES),
+    )
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=BOTH_FIT), HOMES)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_periods_of_a_second_kind_are_read_where_its_source_says_how(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -579,6 +829,21 @@ def test_a_column_after_the_periods_its_source_does_not_declare_is_a_period(
 ) -> None:
     # As every header cell but the id columns is, so it fails as a year
     data = homes(form=form, columns=(CODES, NAMES, *YEARS, CHANGE, NOTES))
+
+    with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=WIDE)
+
+    assert "conversion from `str` to `i64` failed in column 'period'" in str(
+        raised.value
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_column_before_the_periods_its_source_does_not_declare_is_a_period(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As every header cell but the id columns is, so it fails as a year
+    data = homes(form=form, columns=(CODES, NAMES, EMPHASISED, *YEARS, NOTES))
 
     with pytest.raises(pl.exceptions.InvalidOperationError) as raised:
         _built(tmp_path=tmp_path, data=data, declared=WIDE)
@@ -795,6 +1060,47 @@ def test_months_in_capitals_are_built_above_their_source_line(
 
 
 @pytest.mark.parametrize("form", FORMATS)
+def test_periods_of_three_months_running_are_built_as_the_sheet_writes_them(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the ONS's Labour Force Survey writes each under its series
+    # identifiers' header, a note's number after a year left out, so a release
+    # that numbers its notes otherwise builds as the one before it
+    cells = _periods(
+        header="Dataset identifier code",
+        cells=("Oct-Dec 2010", "Nov-Jan 2011", "Dec-Feb 20111", "Jan-Mar 2011"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(ROLLING_SPREADSHEET)),
+    )
+
+    periods = ["Oct-Dec 2010", "Nov-Jan 2011", "Dec-Feb 2011", "Jan-Mar 2011"]
+    assert_frame_equal(built, _prices(period=pl.Series("period", periods)))
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_that_is_not_three_months_running_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a row of notes run on below the periods would be
+    cells = _periods(
+        header="Dataset identifier code",
+        cells=("Oct-Dec 2010", "Nov-Jan 2011", "Dec-Mar 2011", "Jan-Mar 2011"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+    declared = Declaration.model_validate(tomllib.loads(ROLLING_SPREADSHEET))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=declared)
+
+    assert "and Dec-Mar 2011 is none" in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
 def test_a_sheet_of_its_number_holding_another_table_fails_the_build(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
@@ -873,6 +1179,92 @@ def test_rows_another_declaration_reads_are_passed_over_before_periods_are_read(
     )
 
     assert_frame_equal(built, HOMES.filter(pl.col("area_name") == "Fixtureland"))
+
+
+# The homes' regions, each a row of its own before its areas, the first
+# two's and the third's, each region's cells by column, its figures its own
+REGION_CELLS: tuple[tuple[Value | None, Value | None], ...] = (
+    ("E99000010", "E99000020"),
+    ("Fixture Region", "Other Region"),
+    (1250, 40),
+    (1300, "[x]"),
+    (1955, None),
+    (None, "[note 3]"),
+)
+# The homes by region, a row for each area or region and year, in the order
+# the sheet reads, each with its region's code, a region's row with its own
+IN_REGIONS = (
+    pl.concat(
+        [
+            pl.DataFrame(
+                {
+                    "area_code": ["E99000010"] * 3,
+                    "area_name": ["Fixture Region"] * 3,
+                    "notes": [None] * 3,
+                    "period": [2015, 2016, 2017],
+                    "value": [1250, 1300, 1955],
+                },
+                schema=HOMES.schema,
+            ),
+            HOMES.head(6),
+            pl.DataFrame(
+                {
+                    "area_code": ["E99000020"] * 2,
+                    "area_name": ["Other Region"] * 2,
+                    "notes": ["[note 3]"] * 2,
+                    "period": [2015, 2016],
+                    "value": [40, None],
+                },
+                schema=HOMES.schema,
+            ),
+            HOMES.tail(2),
+        ]
+    )
+    .with_columns(pl.Series("group_name", ["E99000010"] * 9 + ["E99000020"] * 4))
+    .select("area_code", "area_name", "group_name", "notes", "period", "value")
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_each_row_is_built_with_its_group_before_periods_are_read(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a table of districts puts each combined authority's row before its
+    # districts: each row read with the group the row at or above it leads,
+    # a region's row kept with its own, so each of its periods' rows is too
+    led = _led(columns=COLUMNS, subtotals=REGION_CELLS)
+    declared = Declaration.model_validate(tomllib.loads(GROUPED_SPREADSHEET))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, IN_REGIONS)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_group_row_another_declaration_reads_still_names_its_group(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As each row is read with its group before the rows another declaration
+    # reads are passed over, so a table may read a group's rows without its
+    # group row, or its group row without them
+    led = _led(columns=COLUMNS, subtotals=REGION_CELLS)
+    text = GROUPED_SPREADSHEET.replace(
+        'group_named_by = "area_code"\n',
+        'group_named_by = "area_code"\nrows_elsewhere_by = "area_name"\n'
+        'rows_elsewhere = "Other Region"\n',
+        1,
+    ).replace(
+        GROUPED_MAP, GROUPED_MAP.replace(' "Other Region" = "Other Region",', ""), 1
+    )
+    declared = Declaration.model_validate(tomllib.loads(text))
+
+    built = _built(
+        tmp_path=tmp_path, data=homes(form=form, columns=led), declared=declared
+    )
+
+    assert_frame_equal(built, IN_REGIONS.filter(pl.col("area_name") != "Other Region"))
 
 
 @pytest.mark.parametrize("form", FORMATS)
@@ -965,14 +1357,138 @@ def test_a_wide_tables_period_headed_revised_is_built_with_each_figure_flagged(
 
 
 @pytest.mark.parametrize("form", FORMATS)
-def test_a_period_headed_revised_is_built_as_before_where_its_source_says_no_marks(
+def test_a_period_headed_revised_is_built_as_before_where_its_table_keeps_no_mark(
     tmp_path: Path, form: WorkbookFormat
 ) -> None:
-    # Its mark a note left out, as every other is, and no flag added
+    # Its mark a note left out, as every other is, and no flag added, where the
+    # table declares the column of neither mark
     years = (*YEARS[:2], Column(header="2017 [r]", cells=YEARS[2].cells))
     data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
 
     assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=WIDE), HOMES)
+
+
+def _flagged(
+    *, frame: pl.DataFrame, revised: Sequence[bool], provisional: Sequence[bool]
+) -> pl.DataFrame:
+    # Beside the columns of a period's marks, as a table that declares both
+    return frame.with_columns(
+        pl.Series("marked_revised", revised, dtype=pl.Boolean),
+        pl.Series("marked_provisional", provisional, dtype=pl.Boolean),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_wide_tables_periods_headed_with_marks_are_built_with_each_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each figure of a year whose header gives the mark, in the column of each
+    # mark the table declares, whatever note stands beside it, and every other
+    # figure false, though its source says nothing of its figures' marks
+    data = homes(form=form, columns=(CODES, NAMES, *MARKED_YEARS, NOTES))
+    declared = Declaration.model_validate(tomllib.loads(FLAGGED_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(frame=HOMES, revised=HEADED_REVISED, provisional=HEADED_PROVISIONAL),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_periods_headed_with_marks_over_a_row_of_units_are_built_with_each_flagged(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each year's unit read before its header cell's notes, as 2017 [p] [r]
+    # over (dwellings) reads 2017 (dwellings) [p] [r], so its unit is checked
+    # as its source says and its marks kept as the table declares, as where
+    # its header cell gives both
+    data = homes(form=form, columns=_over_units(years=MARKED_YEARS, last=HOMES_UNIT))
+    declared = Declaration.model_validate(tomllib.loads(FLAGGED_UNITS_ROW_SPREADSHEET))
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(frame=HOMES, revised=HEADED_REVISED, provisional=HEADED_PROVISIONAL),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_release_that_marks_no_period_builds_each_marks_column_false(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # On every build, whether or not a release writes a mark, in a table of
+    # period columns and in one of period cells
+    wide = _built(
+        tmp_path=tmp_path,
+        data=homes(form=form, columns=COLUMNS),
+        declared=Declaration.model_validate(tomllib.loads(FLAGGED_SPREADSHEET)),
+    )
+    cells = _periods(
+        header="Time period", cells=("Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026")
+    )
+    monthly = _built(
+        tmp_path=tmp_path,
+        data=workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)]),
+        declared=Declaration.model_validate(tomllib.loads(FLAGGED_PERIOD_SPREADSHEET)),
+    )
+
+    for built in (wide, monthly):
+        assert built["marked_revised"].to_list() == [False] * built.height
+        assert built["marked_provisional"].to_list() == [False] * built.height
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_figures_own_revision_mark_still_marks_it_beside_its_periods_marks(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As 16.2k reads it, where its source says its figures may carry it, the
+    # provisional mark of its period's header in a column of its own
+    years = (
+        TEXT_YEARS[0],
+        Column(header="2016 [p]", cells=TEXT_YEARS[1].cells),
+        TEXT_YEARS[2],
+    )
+    data = homes(form=form, columns=(CODES, NAMES, *years, NOTES))
+    declared = Declaration.model_validate(
+        tomllib.loads(MARKED_SPREADSHEET + PROVISIONAL_FLAG)
+    )
+
+    assert_frame_equal(
+        _built(tmp_path=tmp_path, data=data, declared=declared),
+        _flagged(
+            frame=HOMES,
+            revised=MARKED,
+            provisional=[False, True, False, False, True, False, True, False],
+        ),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_months_marks_are_built_in_the_columns_the_table_declares(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each row's month as before, and its marks beside it, whatever note
+    # stands beside them, so every figure of the month is marked
+    cells = _periods(
+        header="Time period",
+        cells=("July 2026", "Aug 2026 [r]", "Sep 2026 [note 5]", "Oct 2026 [p]"),
+    )
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(FLAGGED_PERIOD_SPREADSHEET)),
+    )
+
+    months = [date(2026, month, 1) for month in (7, 8, 9, 10)]
+    assert_frame_equal(
+        built,
+        _flagged(
+            frame=_monthly_prices(months=months, days=[None] * 4),
+            revised=[False, True, False, False],
+            provisional=[False, False, False, True],
+        ),
+    )
 
 
 @pytest.mark.parametrize(

@@ -23,7 +23,12 @@ SHEET = "Table_2"
 HEADER = Cell(row=3, column=1)
 # Where the reader finds it: its rows right below its header
 LAYOUT = SheetLayout(
-    sheet=SHEET, title=None, header=HEADER, first_row=HEADER.row + 1, footer=None
+    sheet=SHEET,
+    title=None,
+    header=HEADER,
+    units_row=False,
+    first_row=HEADER.row + 1,
+    footer=None,
 )
 ABOVE: dict[str, Value] = {
     "A1": "Table 2: Synthetic homes by area and year",
@@ -57,6 +62,14 @@ PERCENTAGE = Column(
     header="Percentage change 2016 to 2017 (%)", cells=(0.04, "[x]", "[x]")
 )
 AFTER_YEARS = (CHANGE, PERCENTAGE)
+# The columns a release may give before the first year, which are no period:
+# the latest year's figure again, headed by the year, its share of all the
+# areas' homes and its change since the first year, each headed by the years
+# it is of, so renamed as the year moves on
+EMPHASISED = Column(header="2017 emphasised (dwellings)", cells=(1300, 655, "[z]"))
+SHARE = Column(header="Share of all homes 2017", cells=(0.66, 0.34, "[z]"))
+SINCE = Column(header="Percentage change 2015 to 2017 (%)", cells=(0.08, "[x]", "[x]"))
+BEFORE_YEARS = (EMPHASISED, SHARE, SINCE)
 # The periods of a second kind a release may give after the last year, each
 # named by its month and year: the years ending in a month, as the Home Office
 # follows its calendar years with those ending in the latest quarter, one
@@ -109,9 +122,9 @@ def read_homes(
 
 
 def long_rows(
-    *, table: Table, raw: pl.LazyFrame, unit: str | None, marks: bool
+    *, table: Table, raw: pl.LazyFrame, unit: str | None
 ) -> list[dict[str, str | None]]:
     # Read as a row for each id and period, each a record, in the unit given,
-    # with the revision's mark of its period's header where marks is true
-    read = period_rows(table=table, raw=raw, unit=unit, marks=marks)
+    # with the marks of its period's header the table declares columns of
+    read = period_rows(table=table, raw=raw, unit=unit)
     return read.collect().to_dicts()

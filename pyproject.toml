@@ -13,10 +13,12 @@ dependencies = [
     "marimo==0.26.1",
     "polars==2.0.0", # a new major version, and its output feeds content hashes, so pinned exactly
     "pydantic>=2.14.1",
+    "xlrd==2.0.2", # finds an XLS file's error cells, which fastexcel reads as empty, so decides what fails a build; pinned exactly
 ]
 
 [project.scripts]
 fryer = "fryer.cli.main:entry"
+fryer-machine = "fryer.cli.machine_test:entry"
 
 [dependency-groups]
 dev = [

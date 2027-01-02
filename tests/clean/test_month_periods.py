@@ -71,12 +71,12 @@ def _rows(
     periods: MonthPeriods,
 ) -> list[dict[str, str | None]]:
     # Read as a row for each id and period first, as the build reads them, of
-    # a source that says its figures carry no revision's mark
+    # a table that keeps no period's mark
     table = DECLARED.table
     assert table is not None
     read = read_homes(tmp_path=tmp_path, form=form, columns=columns)
     rows = month_periods(
-        raw=period_rows(table=table, raw=read, unit=None, marks=False),
+        raw=period_rows(table=table, raw=read, unit=None),
         periods=periods,
     )
     return rows.collect().to_dicts()

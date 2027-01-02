@@ -2,18 +2,35 @@ import csv
 import io
 import shutil
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
 
+from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.part_years import (
+    LAST_QUARTER,
+    PART_YEAR,
+    PART_YEAR_COLUMNS,
+    keeps_part_years,
+)
+from fryer.core.period_marks import MARKED_PROVISIONAL, declared_marks
+from fryer.core.release_names import FILENAME_DATE
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
+    BEFORE_PERIODS,
     FIGURE_COMMAS,
+    GAP,
+    GROUP_MEMBERS,
+    GROUP_NAME,
+    GROUP_NAMED_BY,
+    GROUP_ROWS,
+    GROUP_ROWS_BY,
     HEADER,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
@@ -24,20 +41,24 @@ from fryer.core.sheet_layout import (
     PERIOD_MONTH,
     REVISION_MARKS,
     ROWS_ELSEWHERE,
+    ROWS_ELSEWHERE_BY,
     SHEET,
     VALUE,
     after_periods_of,
+    before_periods_of,
     cell_at,
+    group_rows_of,
     layout_of,
     month_periods_of,
     period_columns_of,
-    revision_marks_of,
+    reads_as,
     rows_elsewhere_of,
 )
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
-from fryer.fetch.named_file import FILENAME_PREFIX, FILENAME_SUFFIX
+from fryer.fetch.named_file import FILENAME_PREFIX, FILENAME_SUFFIX, MONTHS_BACK
+from fryer.validate.validator import ValidatorName
 from tests.clean.visits import MEDIA_TYPES
 from tests.examples.golden import (
     ASSETS,
@@ -52,7 +73,10 @@ from tests.examples.golden import (
 from tests.examples.zipped import served
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+
+    from fryer.core.declaration import Column
 
 
 def _fetched_by(*, pattern: FetchPattern) -> list[str]:
@@ -121,14 +145,20 @@ def test_the_six_datasets_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_eighty_seven_workbooks_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_thirty_five_workbooks_a_govuk_page_attaches() -> None:
     assert WORKBOOKS == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
         "defra.bat_populations",
+        "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_weight",
         "defra.farm_holdings_by_region",
         "defra.farmed_area_by_region",
+        "defra.food_and_drink_expenditure",
+        "defra.household_egg_purchases",
+        "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_weight",
         "defra.wild_bird_populations",
         "desnz.consumer_fuel_price_indices_monthly",
         "desnz.energy_supplier_switching_quarterly",
@@ -168,25 +198,67 @@ def test_the_eighty_seven_workbooks_a_govuk_page_attaches() -> None:
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
         "dft.road_goods_moved_by_commodity",
+        "dft.road_transport_petroleum_consumption",
         "dft.strategic_road_speeds_by_road",
         "dft.strategic_road_speeds_by_transport_body",
         "dft.terminal_passengers_at_summary_airports",
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
+        "dft.transport_greenhouse_gas_emissions_by_end_user",
+        "dft.transport_greenhouse_gas_emissions_by_industry",
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
         "home_office.actions_against_sponsors",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
+        "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
+        "home_office.asylum_claimants_by_nationality",
+        "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_claims",
         "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_claims_by_prior_route",
         "home_office.asylum_grants_by_type",
         "home_office.asylum_initial_decisions",
+        "home_office.asylum_initial_decisions_on_children",
+        "home_office.asylum_section_4_support_grants",
+        "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
+        "home_office.asylum_support_by_accommodation",
+        "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
         "home_office.citizenship_applications",
         "home_office.citizenship_grants",
+        "home_office.detention_entries_by_place",
+        "home_office.detention_leavers_by_length",
+        "home_office.detention_leavers_by_place",
+        "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
+        "home_office.extension_grants_by_category",
+        "home_office.extension_grants_by_previous_category",
+        "home_office.foreign_national_offender_returns_by_nationality",
+        "home_office.illegal_entry_arrivals_by_method",
         "home_office.other_british_nationality_grants_by_year",
+        "home_office.people_in_detention_by_place",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
+        "home_office.same_category_extension_grants",
+        "home_office.same_category_share_of_extension_grants",
+        "home_office.settlement_grants_by_category",
+        "home_office.settlement_grants_by_nationality",
+        "home_office.settlement_grants_to_partners",
+        "home_office.small_boat_arrivals_by_age_and_sex",
+        "home_office.small_boat_arrivals_by_nationality",
         "home_office.sponsor_licence_applications",
+        "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.ukraine_visa_schemes_by_year",
+        "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
@@ -370,6 +442,8 @@ TABLE_SHEET = "xl/worksheets/sheet2.xml"
 ODS_CONTENT = "content.xml"
 ODS_MIMETYPE = "mimetype"
 ODS_REPEATED = 'table:number-rows-repeated="'
+ODS_COLUMNS = 'table:number-columns-repeated="'
+ODS_VALUE = 'office:value="'
 # What each DfT, Defra, DCMS and MHCLG workbook's fixture names, by each column
 # that names a place, every one invented
 FAKE_NAMED = {
@@ -465,9 +539,20 @@ WIDE = [
 ENDED = [
     asset for asset in WIDE if AFTER_PERIODS in declared_source(asset=asset).params
 ]
+# The wide tables whose first period is preceded by columns that are no
+# period, each known by how it reads, which 16.2m takes up: DfT's ENV0101 and
+# ENV0201, each first giving the latest year's figure again, headed by the
+# year, its share of the total and its changes
+BEGUN = [
+    asset for asset in WIDE if BEFORE_PERIODS in declared_source(asset=asset).params
+]
+# The unaccompanied children's share of those claiming asylum, one row of
+# Asy_01a, whose change over the latest year the sheet gives as z
+UNACCOMPANIED_SHARE = "home_office.unaccompanied_children_share_of_asylum_claimants"
 # The wide tables that give periods of a second kind beside their own, which
-# 16.2r takes up, and those of them that are the Home Office's summary tables
-# of calendar years followed alike by the years ending in the latest quarter
+# 16.2r and 16.2u take up, and those of them that are the Home Office's
+# summary tables of calendar years followed alike by the years ending in the
+# latest quarter
 MONTHS = [
     asset for asset in WIDE if MONTH_PERIODS in declared_source(asset=asset).params
 ]
@@ -480,6 +565,32 @@ SUMMARIES = [
 # give it, its years ending in December, and how it heads the latest
 DECEMBER_RELEASE = "home_office.british_citizenship_by_route"
 DECEMBER = "December"
+# The years of the second kind each fixture gives, those ending in the latest
+# quarter, but the frozen tables', as their real sheets are: the appeals', at
+# the year ending March 2023, and the Ukraine schemes', at the year ending
+# September 2025, whose periods are quarters, so text
+LATEST_YEARS = [2025, 2026]
+FROZEN_YEARS = {
+    "home_office.asylum_appeal_success_rate": [2022, 2023],
+    "home_office.asylum_appeals": [2022, 2023],
+    "home_office.ukraine_visa_schemes_by_quarter": ["2024", "2025"],
+}
+# The summary table that gives the two years ending in the latest quarter
+# alone, of no calendar year, as its real sheet does
+YEARS_ENDING_ALONE = "home_office.foreign_national_offender_returns_by_nationality"
+# The summary table whose years ending end its sheet, with no change after
+# them, as note 16 of its real sheet says ages may be revised
+UNCHANGED = "home_office.small_boat_arrivals_by_age_and_sex"
+# The asylum support tables, which head the percentage change % change in the
+# latest year, where the other summary tables head it Percentage change in
+# the latest year (%), and those of them that give the people on support at
+# each month's end, each column a month
+SUPPORT = [
+    "home_office.asylum_section_4_support_grants",
+    "home_office.asylum_support_by_accommodation",
+    "home_office.asylum_support_by_group_type",
+]
+ON_SUPPORT = SUPPORT[1:]
 # The Home Office's tables of a row a quarter, each keyed by its quarter first,
 # and those of them by nationality, the detailed datasets a pivot table reads
 HOME_OFFICE = [
@@ -659,28 +770,88 @@ def test_no_other_code_of_a_net_additions_fixture_is_real(
     assert all(each[at : at + len(FAKE_CODE)] == FAKE_CODE for each in codes)
 
 
+# The params by which LT122_b reads each row with the combined authority it
+# is in, which LT_122 does not give
+COMBINED_AUTHORITY_ROWS = {
+    GROUP_ROWS_BY: "geography_type",
+    GROUP_ROWS: "Combined authority",
+    GROUP_NAMED_BY: "area_code",
+}
+
+
 def test_the_net_additions_by_combined_authority_are_declared_as_by_district() -> None:
     # Two sheets of one workbook, found alike, whose columns are declared alike
     # but for their bounds and the kinds of area, kept as written, as the
     # owners settled on 2026-12-31 that labels are, where 16.2l keeps them in
-    # lower case; and no row a subtotal with no code
+    # lower case, and the combined authority each row is read with, which the
+    # combined authorities' sheet alone gives; and no row a subtotal with no
+    # code
     sources = [
         declared_source(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
     ]
-    kinds = declared_table(asset=BY_COMBINED_AUTHORITY).columns["geography_type"].map
+    tables = [
+        declared_table(asset=asset) for asset in (NET_ADDITIONS, BY_COMBINED_AUTHORITY)
+    ]
+    kinds = tables[1].columns["geography_type"].map
     assert kinds is not None
+    ungrouped = {
+        name: column for name, column in tables[1].columns.items() if name != GROUP_NAME
+    }
+    params = _params_but(asset=BY_COMBINED_AUTHORITY, param=SHEET)
 
-    _alike_but(first=NET_ADDITIONS, second=BY_COMBINED_AUTHORITY, unlike=BOUNDS_AND_MAP)
+    assert tables[0].model_dump(exclude={"columns", "validators"}) == tables[
+        1
+    ].model_dump(exclude={"columns", "validators"})
+    assert not tables[0].validators
+    assert [validator.name for validator in tables[1].validators] == [
+        ValidatorName.PARTS_WITHIN_WHOLE
+    ]
+    assert next(iter(tables[1].columns)) == GROUP_NAME
+    _columns_alike_but(
+        firsts=tables[0].columns, seconds=ungrouped, unlike=BOUNDS_AND_MAP
+    )
     assert all(label == kept for label, kept in kinds.items())
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
     )
     assert KEYLESS_SUBTOTALS not in sources[1].params
     assert {
+        name: value for name, value in params.items() if name in COMBINED_AUTHORITY_ROWS
+    } == COMBINED_AUTHORITY_ROWS
+    # Which districts each combined authority leads is what the sheet is read
+    # for, so is not declared
+    assert GROUP_MEMBERS not in params
+    assert {
         name: value
         for name, value in sources[0].params.items()
         if name not in {SHEET, KEYLESS_SUBTOTALS}
-    } == _params_but(asset=BY_COMBINED_AUTHORITY, param=SHEET)
+    } == {
+        name: value
+        for name, value in params.items()
+        if name not in COMBINED_AUTHORITY_ROWS
+    }
+
+
+def test_each_area_by_combined_authority_is_read_with_the_one_it_is_in() -> None:
+    # Each combined authority with its own code, each district with that of
+    # the combined authority above it, and each combined authority's figures
+    # the sum of its districts', as a reader sums them again from the rows
+    # built
+    built = every_key(asset=BY_COMBINED_AUTHORITY)
+    authority = pl.col("geography_type") == "Combined authority"
+    authorities = built.filter(authority)
+    sums = (
+        built.filter(~authority)
+        .group_by(GROUP_NAME, PERIOD)
+        .agg(pl.col(VALUE).sum().alias("summed"))
+    )
+    summed = authorities.join(sums, on=[GROUP_NAME, PERIOD])
+
+    assert (authorities[GROUP_NAME] == authorities["area_code"]).all()
+    assert built[GROUP_NAME].n_unique() == authorities["area_code"].n_unique() > 1
+    assert summed.height == authorities.height
+    for value, total in summed.select(VALUE, "summed").iter_rows():
+        assert value == pytest.approx(total)
 
 
 @pytest.mark.parametrize(("asset", "codes"), CODED.items())
@@ -798,6 +969,35 @@ def _rows_read_elsewhere_first(*, raw: Path, asset: str, into: Path) -> int:
     )
 
 
+def _ods_row(*, text: str, sheet: str, row: int) -> int:
+    # Where the element of the sheet's row of this number starts. An ODS file
+    # numbers no row, so they are counted from the sheet's start, a row written
+    # once for several blank ones, as SC_01's, as each of them
+    at = text.index(f'table:name="{sheet}"')
+    counted = 0
+    while counted < row:
+        at = text.index("<table:table-row", at + 1)
+        counted += _rows_written(text=text, at=at)
+    return at
+
+
+def _ods_cell(*, text: str, row: int, column: int) -> int:
+    # Where the element of the row's cell in this column starts, the first
+    # column being 1, a cell written once for several, as a row's blank end
+    # is, as each of them
+    at = row
+    counted = 0
+    while counted < column:
+        at = text.index("<table:table-cell", at + 1)
+        tag = text[at : text.index(">", at)]
+        counted += (
+            int(tag.partition(ODS_COLUMNS)[2].partition('"')[0])
+            if ODS_COLUMNS in tag
+            else 1
+        )
+    return at
+
+
 def _number_of_first_row(
     *, raw: Path, asset: str, form: WorkbookFormat, last: bool, skipped: int
 ) -> Written:
@@ -815,15 +1015,10 @@ def _number_of_first_row(
     else:
         part = raw / ODS_CONTENT
         text = part.read_text(encoding="utf-8")
-        # An ODS file numbers no row, so they are counted from the sheet's
-        # start, a row written once for several blank ones, as SC_01's, as
-        # each of them
-        row = text.index(f'table:name="{params[SHEET]}"')
-        counted = 0
-        while counted <= header.row + skipped:
-            row = text.index("<table:table-row", row + 1)
-            counted += _rows_written(text=text, at=row)
-        opening, closing, row_end = 'office:value="', '"', "</table:table-row>"
+        row = _ods_row(
+            text=text, sheet=str(params[SHEET]), row=header.row + 1 + skipped
+        )
+        opening, closing, row_end = ODS_VALUE, '"', "</table:table-row>"
         # A row of no number, its figures written as text, gives its last as
         # its last cell's text
         written = opening not in text[row : text.index(row_end, row)]
@@ -860,18 +1055,96 @@ def _changed(*, asset: str, into: Path, last: bool) -> Path:
     return changed
 
 
+def _changed_with_its_copy(*, asset: str, into: Path) -> Path:
+    # A copy of the fixture with its first row's latest year one more, and
+    # that year's figure again before the years with it, as a release that
+    # revises the year gives both
+    changed = _changed(asset=asset, into=into, last=True)
+    found = {
+        last: _number_of_first_row(
+            raw=changed,
+            asset=asset,
+            form=_format_of(raw=fixtures(asset=asset)[KEY], into=into),
+            last=last,
+            skipped=_rows_read_elsewhere_first(
+                raw=fixtures(asset=asset)[KEY], asset=asset, into=into
+            ),
+        )
+        for last in (False, True)
+    }
+    first, latest = found[False], found[True]
+    text = first.part.read_text(encoding="utf-8")
+    first.part.write_text(
+        text[: first.start] + text[latest.start : latest.end] + text[first.end :],
+        encoding="utf-8",
+    )
+    return changed
+
+
 @pytest.mark.parametrize("asset", WORKBOOKS)
 def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     tmp_path: Path, asset: str
 ) -> None:
-    changed = _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
+    # A table whose latest year is given again before its years has both
+    # changed, as each release gives them alike
+    changed = (
+        _changed_with_its_copy(asset=asset, into=tmp_path)
+        if asset in BEGUN
+        else _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
+    )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
     assert content != read_golden(asset=asset).content[KEY]
 
 
-@pytest.mark.parametrize("asset", ENDED)
+# The wide tables whose first row read gives a number after its periods: all
+# of those followed by others but the asylum rates split from their counts
+# and the unaccompanied children's share, whose rows give z there, as the
+# real sheets do, as a test holds
+NOTHING_AFTER = [
+    "home_office.asylum_appeal_success_rate",
+    "home_office.asylum_summary_rates",
+    "home_office.unaccompanied_children_asylum_grant_rate",
+    UNACCOMPANIED_SHARE,
+]
+# Defra's family food tables, each found as the newest edition of its workbook
+# by the day in its name, whose years are followed by their percentage
+# changes, left out, among columns read as each food code's own, the last of
+# them the relative standard error of its latest three years
+FAMILY_FOOD = [
+    asset for asset in WORKBOOKS if FILENAME_DATE in declared_source(asset=asset).params
+]
+FIGURED_AFTER = [
+    asset for asset in ENDED if asset not in NOTHING_AFTER and asset not in FAMILY_FOOD
+]
+
+
+@pytest.mark.parametrize("asset", NOTHING_AFTER)
+def test_each_rate_gives_no_number_after_its_periods(
+    tmp_path: Path, asset: str
+) -> None:
+    # Its change over the latest year and that change's percentage, so none
+    # is there to change
+    source = declared_source(asset=asset)
+    starts = after_periods_of(source=source)
+    assert starts is not None
+    read = read_sheet_table(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect()
+    table = declared_table(asset=asset)
+    label = table.source_names()["measure"]
+    codes = table.columns["measure"].map
+    assert codes is not None
+    after = [name for name in read.columns if name.startswith(tuple(starts))]
+    rows = read.filter(pl.col(label).is_in(list(codes))).select(after).rows()
+
+    # One row a rate, as its labels' map names them
+    assert rows == [("z", "z")] * len(codes)
+
+
+@pytest.mark.parametrize("asset", FIGURED_AFTER)
 def test_a_change_to_a_column_after_the_periods_leaves_the_hash_as_it_is(
     tmp_path: Path, asset: str
 ) -> None:
@@ -882,6 +1155,134 @@ def test_a_change_to_a_column_after_the_periods_leaves_the_hash_as_it_is(
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
     assert content == read_golden(asset=asset).content[KEY]
+
+
+# How many months before the clock's the newest family food edition may be
+FAMILY_FOOD_MONTHS_BACK = 15
+
+
+def test_the_six_family_food_tables_are_each_read_from_the_newest_edition() -> None:
+    # By the day its name gives, as Defra attaches each edition beside those
+    # before it, the newest no more than 15 months before the clock's, as
+    # Defra publishes a year's edition in September, or before in October or
+    # November
+    assert FAMILY_FOOD == [
+        "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_weight",
+        "defra.food_and_drink_expenditure",
+        "defra.household_egg_purchases",
+        "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_weight",
+    ]
+    for asset in FAMILY_FOOD:
+        params = declared_source(asset=asset).params
+        assert params[FILENAME_DATE] == "%d%b%y", asset
+        assert params[MONTHS_BACK] == FAMILY_FOOD_MONTHS_BACK, asset
+
+
+# How long a calendar year is written, as 2015, and a financial year written
+# with no hyphen, as 201516
+YEAR = len("2015")
+UNHYPHENED = len("201516")
+# The columns each family food table reads alike: the food code and its
+# level, the columns after the years read as the code's own, and the year
+FOOD_CODE = (
+    "code",
+    "code_level",
+    "rse_indicator",
+    "significant_change",
+    "trend",
+    "three_year_relative_standard_error",
+    PERIOD,
+)
+
+
+def test_each_family_food_table_reads_a_code_and_its_years_alike() -> None:
+    # A copy in each declaration, as a declaration cannot leave its columns to
+    # another; so a change to one is made to the others
+    first, *rest = FAMILY_FOOD
+    tables = {asset: declared_table(asset=asset) for asset in FAMILY_FOOD}
+    sources = {asset: declared_source(asset=asset) for asset in FAMILY_FOOD}
+
+    for asset in rest:
+        assert tables[asset].primary_key == tables[first].primary_key, asset
+        assert sources[asset].url == sources[first].url, asset
+        assert after_periods_of(source=sources[asset]) == after_periods_of(
+            source=sources[first]
+        ), asset
+        for name in FOOD_CODE:
+            assert tables[asset].columns[name] == tables[first].columns[name], name
+
+
+@pytest.mark.parametrize("asset", FAMILY_FOOD)
+def test_each_family_food_fixture_keeps_its_years_as_each_is_headed(
+    asset: str,
+) -> None:
+    # A calendar year, as 2015, a financial year, as 2001-02, and one written
+    # with no hyphen, as 201516, a year of its own beside 2015, each as its
+    # column is headed
+    periods = set(every_key(asset=asset)[PERIOD])
+    calendar = [each for each in periods if len(each) == YEAR and each.isdigit()]
+    hyphened = [each for each in periods if each.partition("-")[2].isdigit()]
+    unhyphened = [
+        each for each in periods if len(each) == UNHYPHENED and each.isdigit()
+    ]
+
+    assert calendar
+    assert hyphened
+    assert unhyphened
+    assert {"2015", "201516"} <= periods
+    assert len(calendar) + len(hyphened) + len(unhyphened) == len(periods)
+
+
+# Each column after a family food table's years, and whether a change to its
+# figure changes what the table builds: the percentage changes are worked out
+# again from the years, so left out; the relative standard error of the latest
+# three years is read
+AFTER_THE_YEARS = [
+    ("Percentage change since 202324", False),
+    ("Percentage change since 202122", False),
+    ("Reliability of 3 year percent relative SE", True),
+]
+
+
+def _changed_under(*, asset: str, into: Path, header: str) -> Path:
+    # A copy of an ODS fixture with the number under this header cell, in the
+    # first row the table reads, one more
+    raw = fixtures(asset=asset)[KEY]
+    changed = into / raw.name
+    shutil.copytree(raw, changed)
+    source = declared_source(asset=asset)
+    start = cell_at(reference=str(source.params[HEADER]))
+    names = read_sheet_table(
+        path=served(raw=raw, into=into), layout=layout_of(source=source)
+    ).collect_schema()
+    skipped = _rows_read_elsewhere_first(raw=raw, asset=asset, into=into)
+    part = changed / ODS_CONTENT
+    text = part.read_text(encoding="utf-8")
+    row = _ods_row(
+        text=text, sheet=str(source.params[SHEET]), row=start.row + 1 + skipped
+    )
+    cell = _ods_cell(
+        text=text, row=row, column=start.column + names.names().index(header)
+    )
+    begins = text.index(ODS_VALUE, cell, text.index(">", cell)) + len(ODS_VALUE)
+    ends = text.index('"', begins)
+    value = str(float(text[begins:ends]) + 1)
+    part.write_text(text[:begins] + value + text[ends:], encoding="utf-8")
+    return changed
+
+
+@pytest.mark.parametrize(("header", "moves"), AFTER_THE_YEARS)
+@pytest.mark.parametrize("asset", FAMILY_FOOD)
+def test_a_change_after_the_years_moves_the_hash_where_it_is_read(
+    tmp_path: Path, asset: str, header: str, *, moves: bool
+) -> None:
+    changed = _changed_under(asset=asset, into=tmp_path, header=header)
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert (content != read_golden(asset=asset).content[KEY]) == moves
 
 
 # MHCLG's tables of an authority, each naming it and giving its code
@@ -1004,13 +1405,19 @@ WIDE_PAIRS = [
 ]
 
 
-def test_the_fifty_five_wide_tables_a_govuk_page_attaches() -> None:
+def test_the_one_hundred_and_three_wide_tables_a_govuk_page_attaches() -> None:
     assert WIDE == [
         "dcms.museum_and_gallery_visits_monthly",
         "dcms.museum_and_gallery_visits_quarterly",
         "defra.agri_environment_area_by_action",
+        "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_weight",
         "defra.farm_holdings_by_region",
         "defra.farmed_area_by_region",
+        "defra.food_and_drink_expenditure",
+        "defra.household_egg_purchases",
+        "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_weight",
         "dft.air_freight_at_summary_airports",
         "dft.air_freight_by_airport",
         "dft.air_freight_by_service",
@@ -1034,18 +1441,60 @@ def test_the_fifty_five_wide_tables_a_govuk_page_attaches() -> None:
         "dft.public_ev_charging_devices_per_100000_people_by_local_authority",
         "dft.road_goods_lifted_by_commodity",
         "dft.road_goods_moved_by_commodity",
+        "dft.road_transport_petroleum_consumption",
         "dft.strategic_road_speeds_by_road",
         "dft.strategic_road_speeds_by_transport_body",
         "dft.terminal_passengers_at_summary_airports",
         "dft.terminal_passengers_by_airport",
         "dft.terminal_passengers_by_service",
+        "dft.transport_greenhouse_gas_emissions_by_end_user",
+        "dft.transport_greenhouse_gas_emissions_by_industry",
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
+        "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
+        "home_office.asylum_claimants_by_nationality",
+        "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_grants_by_type",
+        "home_office.asylum_initial_decisions_on_children",
+        "home_office.asylum_section_4_support_grants",
+        "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
+        "home_office.asylum_support_by_accommodation",
+        "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_by_year",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
+        "home_office.detention_entries_by_place",
+        "home_office.detention_leavers_by_length",
+        "home_office.detention_leavers_by_place",
+        "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
+        "home_office.extension_grants_by_category",
+        "home_office.extension_grants_by_previous_category",
+        "home_office.foreign_national_offender_returns_by_nationality",
+        "home_office.illegal_entry_arrivals_by_method",
         "home_office.other_british_nationality_grants_by_year",
+        "home_office.people_in_detention_by_place",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
+        "home_office.same_category_extension_grants",
+        "home_office.same_category_share_of_extension_grants",
+        "home_office.settlement_grants_by_category",
+        "home_office.settlement_grants_by_nationality",
+        "home_office.settlement_grants_to_partners",
+        "home_office.small_boat_arrivals_by_age_and_sex",
+        "home_office.small_boat_arrivals_by_nationality",
+        "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.ukraine_visa_schemes_by_year",
+        "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.affordable_homes_by_tenure",
         "mhclg.affordable_homes_by_tenure_and_funding_stream",
         "mhclg.council_dwelling_stock_by_local_authority",
@@ -1064,8 +1513,14 @@ def test_the_fifty_five_wide_tables_a_govuk_page_attaches() -> None:
     ]
 
 
-def test_the_fifteen_wide_tables_whose_periods_are_followed_by_others() -> None:
+def test_the_fifty_seven_wide_tables_whose_periods_are_followed_by_others() -> None:
     assert ENDED == [
+        "defra.eating_out_purchases_by_volume",
+        "defra.eating_out_purchases_by_weight",
+        "defra.food_and_drink_expenditure",
+        "defra.household_egg_purchases",
+        "defra.household_purchases_by_volume",
+        "defra.household_purchases_by_weight",
         "dft.major_port_tonnage_by_quarter",
         "dft.major_port_tonnage_inwards_by_quarter",
         "dft.major_port_tonnage_outwards_by_quarter",
@@ -1073,10 +1528,46 @@ def test_the_fifteen_wide_tables_whose_periods_are_followed_by_others() -> None:
         "dft.major_port_units_inwards_by_quarter",
         "dft.major_port_units_outwards_by_quarter",
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
+        "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
+        "home_office.asylum_claimants_by_nationality",
+        "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_claims_awaiting_decision",
         "home_office.asylum_grants_by_type",
+        "home_office.asylum_initial_decisions_on_children",
+        "home_office.asylum_section_4_support_grants",
+        "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
+        "home_office.asylum_support_by_accommodation",
+        "home_office.asylum_support_by_group_type",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
+        "home_office.detention_entries_by_place",
+        "home_office.detention_leavers_by_length",
+        "home_office.detention_leavers_by_place",
+        "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
+        "home_office.extension_grants_by_category",
+        "home_office.extension_grants_by_previous_category",
+        "home_office.foreign_national_offender_returns_by_nationality",
+        "home_office.illegal_entry_arrivals_by_method",
+        "home_office.people_in_detention_by_place",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
+        "home_office.same_category_extension_grants",
+        "home_office.same_category_share_of_extension_grants",
+        "home_office.settlement_grants_by_category",
+        "home_office.settlement_grants_by_nationality",
+        "home_office.settlement_grants_to_partners",
+        "home_office.small_boat_arrivals_by_nationality",
+        "home_office.ukraine_visa_schemes_by_quarter",
+        "home_office.ukraine_visa_schemes_by_year",
+        "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
         "mhclg.council_tax_support_claimants_by_local_authority",
         "mhclg.council_tax_support_pensioner_claimants_by_local_authority",
         "mhclg.council_tax_support_working_age_claimants_by_local_authority",
@@ -1102,19 +1593,184 @@ def test_each_fixture_gives_the_columns_after_its_periods_its_source_declares(
         assert any(name.startswith(start) for name in header), start
 
 
+def test_the_five_wide_tables_whose_periods_are_preceded_by_others() -> None:
+    assert BEGUN == [
+        "dft.road_transport_petroleum_consumption",
+        "dft.transport_greenhouse_gas_emissions_by_end_user",
+        "dft.transport_greenhouse_gas_emissions_by_industry",
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
+    ]
+
+
+@pytest.mark.parametrize("asset", BEGUN)
+def test_each_fixture_gives_the_columns_before_its_periods_its_source_declares(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each part a header cell's, so the example reads each column it leaves
+    # out, as the real sheet gives it, the latest year's figure again by its
+    # gap, headed by the fixture's latest year
+    source = declared_source(asset=asset)
+    parts = before_periods_of(source=source)
+    assert parts is not None
+    header = read_sheet_table(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect_schema()
+
+    for part in parts:
+        assert any(reads_as(text=name, pattern=part) for name in header), part
+
+
+# The tables whose rows read give numbers in the columns before their periods
+# but the latest year's copy: all but the share, whose one row gives [z]
+# there, as the real sheet does
+SHARE_OF_EMISSIONS = "dft.transport_share_of_domestic_greenhouse_gas_emissions"
+FIGURED_BEFORE = [asset for asset in BEGUN if asset != SHARE_OF_EMISSIONS]
+ODS_CELL = "<table:table-cell"
+ODS_VALUE = 'office:value="'
+
+
+def _changed_but_the_copy(*, asset: str, into: Path) -> Path:
+    # A copy of the fixture with every number of the columns before its
+    # periods but the latest year's copy one more, in every row below its
+    # header, as a release that works out the share and changes anew gives
+    raw = fixtures(asset=asset)[KEY]
+    changed = into / raw.name
+    shutil.copytree(raw, changed)
+    source = declared_source(asset=asset)
+    parts = before_periods_of(source=source)
+    assert parts is not None
+    header = read_sheet_table(
+        path=served(raw=raw, into=into), layout=layout_of(source=source)
+    ).collect_schema()
+    # Each header cell's place in its row, as the table's header starts in
+    # column A, and each row is written cell by cell to its last
+    places = {
+        place
+        for place, name in enumerate(header)
+        if any(
+            reads_as(text=name, pattern=part)
+            for part in parts
+            if not part.startswith(GAP)
+        )
+    }
+    part = changed / ODS_CONTENT
+    before, sheet, after = part.read_text(encoding="utf-8").partition(
+        f'table:name="{source.params[SHEET]}"'
+    )
+    table, end, rest = after.partition("</table:table>")
+    lines = table.split("\n")
+    rows = [at for at, line in enumerate(lines) if line.startswith("<table:table-row>")]
+    below = rows[cell_at(reference=str(source.params[HEADER])).row :]
+    for at in below:
+        cells = lines[at].split(ODS_CELL)
+        for place in places:
+            cell = cells[place + 1]
+            if ODS_VALUE in cell:
+                start = cell.index(ODS_VALUE) + len(ODS_VALUE)
+                stop = cell.index('"', start)
+                cells[place + 1] = (
+                    cell[:start] + str(float(cell[start:stop]) + 1) + cell[stop:]
+                )
+        lines[at] = ODS_CELL.join(cells)
+    part.write_text(before + sheet + "\n".join(lines) + end + rest, encoding="utf-8")
+    return changed
+
+
+@pytest.mark.parametrize("asset", FIGURED_BEFORE)
+def test_a_change_to_the_share_and_changes_before_the_periods_leaves_the_hash(
+    tmp_path: Path, asset: str
+) -> None:
+    # Each worked out again from the years kept, so left out, and the table
+    # builds as before, though every one of their numbers changes
+    changed = _changed_but_the_copy(asset=asset, into=tmp_path)
+
+    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert (changed / ODS_CONTENT).read_text(encoding="utf-8") != (
+        fixtures(asset=asset)[KEY] / ODS_CONTENT
+    ).read_text(encoding="utf-8")
+    assert content == read_golden(asset=asset).content[KEY]
+
+
+@pytest.mark.parametrize("asset", BEGUN)
+def test_a_change_to_the_latest_years_figure_again_fails_the_build(
+    tmp_path: Path, asset: str
+) -> None:
+    # The first row's first number, the latest year's figure again, which is
+    # left out only as a copy of that year's, so one that is not fails
+    changed = _changed(asset=asset, into=tmp_path, last=False)
+
+    with pytest.raises(CleanError) as raised:
+        build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+
+    assert "emphasised (" in str(raised.value)
+    assert (
+        "a period's figures again as params.before_periods reads it, and a figure"
+        " of it is"
+    ) in str(raised.value)
+
+
+# The greenhouse gas tables of ENV0201, each of a sheet of its own, by
+# source, end user and industry, and the share split from the first
+GREENHOUSE_GASES = [
+    "dft.transport_greenhouse_gas_emissions_by_source",
+    "dft.transport_greenhouse_gas_emissions_by_end_user",
+    "dft.transport_greenhouse_gas_emissions_by_industry",
+]
+# What their params may differ by: the sheet each reads, how its share of the
+# total is headed before its years, and the rows another declaration reads
+BY_SHEET = frozenset({SHEET, BEFORE_PERIODS, ROWS_ELSEWHERE, ROWS_ELSEWHERE_BY})
+
+
+@pytest.mark.parametrize("asset", GREENHOUSE_GASES[1:])
+def test_each_greenhouse_gas_table_is_declared_as_by_source_but_for_its_sheet(
+    asset: str,
+) -> None:
+    # A copy in each declaration, as a declaration cannot leave its source or
+    # columns to another; so a change to one is made to the others: each its
+    # own sheet, its rows named by its own column, and its share's heading,
+    # but its years, figures and their bounds alike
+    first, other = (declaration(asset=each) for each in (GREENHOUSE_GASES[0], asset))
+    assert first.source is not None
+    assert other.source is not None
+    assert first.table is not None
+    assert other.table is not None
+    params = [
+        {name: value for name, value in source.params.items() if name not in BY_SHEET}
+        for source in (first.source, other.source)
+    ]
+
+    assert params[0] == params[1]
+    assert first.source.model_dump(exclude={"params"}) == other.source.model_dump(
+        exclude={"params"}
+    )
+    for name in (PERIOD, VALUE):
+        assert first.table.columns[name] == other.table.columns[name], name
+    firsts, others = (
+        before_periods_of(source=source) for source in (first.source, other.source)
+    )
+    assert firsts is not None
+    assert others is not None
+    assert (firsts[0], firsts[-1]) == (others[0], others[-1])
+
+
 @pytest.mark.parametrize("asset", MONTHS)
 def test_each_fixture_gives_periods_of_both_kinds_its_source_declares(
     asset: str,
 ) -> None:
     # Two of the second kind, a year apart, each with its month, beside the
-    # table's own, as the real sheet gives them
+    # table's own but where the sheet gives none, as the real sheet gives them
     built = every_key(asset=asset)
     named = built.filter(pl.col(MONTH_NAMED)).select(PERIOD, PERIOD_MONTH).unique()
     own = built.filter(~pl.col(MONTH_NAMED))
+    years = FROZEN_YEARS.get(asset, LATEST_YEARS)
 
-    assert named[PERIOD].sort().to_list() == [2025, 2026]
+    assert named[PERIOD].sort().to_list() == years
     assert named[PERIOD_MONTH].null_count() == 0
-    assert own[PERIOD_MONTH].null_count() == own.height > 0
+    assert own[PERIOD_MONTH].null_count() == own.height
+    assert (own.height > 0) == (asset != YEARS_ENDING_ALONE)
 
 
 def test_a_year_ending_in_december_is_kept_beside_the_calendar_year_it_is() -> None:
@@ -1135,22 +1791,389 @@ def test_each_home_office_summary_table_ends_its_years_alike() -> None:
     # Each a calendar year, followed by the years ending in the latest
     # quarter, read as periods of a second kind, and the change between them,
     # left out, a copy in each declaration, as a declaration cannot leave its
-    # params to another; so a change to one is made to the others
-    sources = [declared_source(asset=asset) for asset in SUMMARIES]
-    tables = [declared_table(asset=asset) for asset in SUMMARIES]
+    # params to another; so a change to one is made to the others, but that
+    # the asylum support tables head the percentage otherwise and that the
+    # arrivals by age and sex give no change
+    sources = {asset: declared_source(asset=asset) for asset in SUMMARIES}
+    tables = {asset: declared_table(asset=asset) for asset in SUMMARIES}
+    first = SUMMARIES[0]
 
     assert SUMMARIES == [
         "home_office.asylum_age_assessments",
+        "home_office.asylum_appeal_success_rate",
+        "home_office.asylum_appeals",
+        "home_office.asylum_claimants_by_age",
+        "home_office.asylum_claimants_by_nationality",
+        "home_office.asylum_claimants_by_prior_route_by_year",
         "home_office.asylum_grants_by_type",
+        "home_office.asylum_initial_decisions_on_children",
+        "home_office.asylum_section_4_support_grants",
+        "home_office.asylum_summary",
+        "home_office.asylum_summary_rates",
         "home_office.british_citizenship_by_route",
         "home_office.british_citizenship_refusals_by_reason",
+        "home_office.british_national_overseas_route_by_year",
+        "home_office.detention_entries_by_place",
+        "home_office.detention_leavers_by_length",
+        "home_office.detention_leavers_by_place",
+        "home_office.entry_clearance_visas_by_type",
+        "home_office.extension_grant_rates_by_category",
+        "home_office.extension_grants_by_category",
+        "home_office.illegal_entry_arrivals_by_method",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
+        "home_office.settlement_grants_by_category",
+        "home_office.settlement_grants_by_nationality",
+        "home_office.small_boat_arrivals_by_age_and_sex",
+        "home_office.small_boat_arrivals_by_nationality",
+        "home_office.ukraine_visa_schemes_by_year",
+        "home_office.unaccompanied_children_asylum_grant_rate",
+        "home_office.unaccompanied_children_share_of_asylum_claimants",
     ]
-    for source, table in zip(sources, tables, strict=True):
-        for param in (AFTER_PERIODS, MONTH_PERIODS):
-            assert source.params[param] == sources[0].params[param]
+    followed = [asset for asset in SUMMARIES if asset in ENDED]
+    assert [asset for asset in SUMMARIES if asset not in followed] == [UNCHANGED]
+    for asset in followed:
+        headed = next(
+            other for other in followed if (other in SUPPORT) == (asset in SUPPORT)
+        )
+        params = sources[asset].params
+        assert params[AFTER_PERIODS] == sources[headed].params[AFTER_PERIODS]
+    for asset in SUMMARIES:
+        params = sources[asset].params
+        assert params[MONTH_PERIODS] == sources[first].params[MONTH_PERIODS]
         for column in (PERIOD, PERIOD_MONTH, MONTH_NAMED):
-            assert table.columns[column] == tables[0].columns[column]
-        assert table.primary_key == ("measure", MONTH_NAMED, PERIOD)
+            assert tables[asset].columns[column] == tables[first].columns[column]
+        # A row a label, its one id column, keyed by it, the kind and the year,
+        # and by the group each row is read with first, where its rows come in
+        # groups, as Asy_01a's age bands do; and whether a year is part of it
+        # only, and its last quarter, after the value, where its latest year
+        # is headed so
+        grouped = (
+            (GROUP_NAME,) if group_rows_of(source=sources[asset]) is not None else ()
+        )
+        parts = PART_YEAR_COLUMNS if keeps_part_years(table=tables[asset]) else ()
+        columns = list(tables[asset].columns)
+        label = columns[len(grouped)]
+        assert columns == [
+            *grouped,
+            label,
+            PERIOD,
+            PERIOD_MONTH,
+            MONTH_NAMED,
+            VALUE,
+            *parts,
+        ]
+        assert tables[asset].primary_key == (*grouped, label, MONTH_NAMED, PERIOD)
+
+
+def test_the_arrivals_by_age_and_sex_end_their_sheet_with_the_years_ending(
+    tmp_path: Path,
+) -> None:
+    # So no column is left out after them, and one a release adds is read as
+    # a year, and fails as one, as a variant shows
+    source = declared_source(asset=UNCHANGED)
+    header = read_sheet_table(
+        path=served(raw=fixtures(asset=UNCHANGED)[KEY], into=tmp_path),
+        layout=layout_of(source=source),
+    ).collect_schema()
+
+    assert AFTER_PERIODS not in source.params
+    assert header.names()[-2:] == [
+        "Year ending September 2025",
+        "Year ending September 2026",
+    ]
+
+
+def test_the_asylum_support_tables_head_their_percentage_alike() -> None:
+    # As % change in the latest year, as no other summary table that gives
+    # the change does
+    starts = {declared_source(asset=asset).params[AFTER_PERIODS] for asset in SUPPORT}
+    others = {
+        declared_source(asset=asset).params[AFTER_PERIODS]
+        for asset in SUMMARIES
+        if asset not in {*SUPPORT, UNCHANGED}
+    }
+
+    assert len(starts) == len(others) == 1
+    assert starts != others
+
+
+def test_the_years_ending_alone_are_read_as_the_summary_tables_read_theirs() -> None:
+    # Headed year ending September 2026 [p], in lower case, as no other
+    # summary table heads them, and followed alike, its mark that each is
+    # provisional kept, as its sheet defines it
+    source = declared_source(asset=YEARS_ENDING_ALONE)
+    table = declared_table(asset=YEARS_ENDING_ALONE)
+    summary = declared_source(asset=SUMMARIES[0]).params
+    label, *added = table.columns
+
+    assert source.params[MONTH_PERIODS] == "year ending %B %Y"
+    assert source.params[AFTER_PERIODS] == summary[AFTER_PERIODS]
+    assert added == [PERIOD, PERIOD_MONTH, MONTH_NAMED, VALUE, MARKED_PROVISIONAL]
+    assert table.primary_key == (label, MONTH_NAMED, PERIOD)
+
+
+def test_the_people_on_support_are_declared_alike_but_for_their_rows() -> None:
+    # By accommodation and by group type, each column the end of a month,
+    # their labels and markers of no figure their own
+    first, second = ON_SUPPORT
+
+    _alike_but(first=first, second=second, unlike=BOUNDS_MAP_AND_NULLS)
+    _sheets_of_one_workbook(first=first, second=second)
+
+
+# The summary tables whose every column is the end of a month or a day, each
+# December's and then the latest quarter's and the same quarter's a year
+# before, so two of a year, and the two of 2025 each fixture gives
+DECEMBER_AND_SEPTEMBER = {
+    **dict.fromkeys(ON_SUPPORT, frozenset({date(2025, 9, 1), date(2025, 12, 1)})),
+    "home_office.people_in_detention_by_place": frozenset(
+        {date(2025, 9, 30), date(2025, 12, 31)}
+    ),
+}
+
+
+@pytest.mark.parametrize(("asset", "ends"), DECEMBER_AND_SEPTEMBER.items())
+def test_each_table_of_ends_is_read_at_each_end_two_of_a_year(
+    asset: str, ends: frozenset[date]
+) -> None:
+    # December's and the latest quarter's, as Dec 2025 and Sep 2025, or 31 Dec
+    # 2025 and 30 Sep 2025, each read as the date it is, as
+    # params.month_periods could not key them apart
+    periods = set(every_key(asset=asset)[PERIOD])
+
+    assert month_periods_of(source=declared_source(asset=asset)) is None
+    assert ends <= periods
+
+
+# The Home Office's summary tables whose rows come in groups, each led by a
+# row of its own, and the labels each gives under more than one group, so no
+# label alone is a key: none where a table reads one row of its sheet, as a
+# share split off its counts
+GROUPED = {
+    "home_office.asylum_claimants_by_age": {
+        "13 and under",
+        "14 to 15",
+        "16 to 17",
+        "18 and over",
+    },
+    "home_office.detention_entries_by_place": {"Colnbrook", "Yarl's Wood"},
+    "home_office.detention_leavers_by_place": {"Colnbrook", "Yarl's Wood"},
+    "home_office.extension_grants_by_previous_category": {
+        f"Previous category of leave group - {previous}"
+        for previous in ("Work", "Study", "Family", "Other", "Unknown")
+    },
+    "home_office.people_in_detention_by_place": {"Colnbrook", "Yarl's Wood"},
+    "home_office.same_category_extension_grants": set(),
+    "home_office.same_category_share_of_extension_grants": set(),
+    "home_office.settlement_grants_by_category": {"Main applicant", "Dependant"},
+    "home_office.settlement_grants_to_partners": {
+        (
+            "Granted settlement due to domestic violence after leave to remain"
+            " granted as a spouse (Other Category of Leave)"
+        )
+    },
+    "home_office.small_boat_arrivals_by_age_and_sex": {"Male", "Female", "Unknown"},
+    UNACCOMPANIED_SHARE: set(),
+}
+# Of those, the tables whose every group row that leads rows of its own is
+# their sum, as the real sheets' are, so a reader sums it again from the rows
+# built: not Asy_01a's, whose groups count those of no known age too, nor
+# Se_04's, whose grants after domestic violence are of another category than
+# the total above them
+SUMMED = [
+    "home_office.detention_entries_by_place",
+    "home_office.detention_leavers_by_place",
+    "home_office.extension_grants_by_previous_category",
+    "home_office.people_in_detention_by_place",
+    "home_office.settlement_grants_by_category",
+    "home_office.small_boat_arrivals_by_age_and_sex",
+]
+
+
+def test_the_home_office_summary_tables_whose_rows_come_in_groups() -> None:
+    assert list(GROUPED) == [
+        asset
+        for asset in WIDE
+        if asset.startswith("home_office.")
+        and group_rows_of(source=declared_source(asset=asset)) is not None
+    ]
+
+
+@pytest.mark.parametrize("asset", GROUPED)
+def test_each_group_leads_the_rows_its_source_names_and_no_others(asset: str) -> None:
+    # As the fixture gives them: each row that leads no group read with one
+    # whose source names it among the rows it leads, and each it names given,
+    # but the rows another declaration reads, which this one passes over
+    groups = group_rows_of(source=declared_source(asset=asset))
+    assert groups is not None
+    assert groups.members is not None
+    label = _label_of(asset=asset)
+    codes = _mapped(asset=asset, column=label)
+    led = every_key(asset=asset).filter(pl.col(label) != pl.col(GROUP_NAME))
+    named = {
+        (group, row)
+        for group, rows in groups.members.items()
+        for row in rows
+        if row in codes
+    }
+
+    assert set(led.select(GROUP_NAME, label).unique().iter_rows()) == named
+
+
+def _label_of(*, asset: str) -> str:
+    # The column of a grouped summary table's labels, the one after its group
+    return list(declared_table(asset=asset).columns)[1]
+
+
+@pytest.mark.parametrize(("asset", "repeated"), GROUPED.items())
+def test_each_label_given_under_more_than_one_group_is_read_with_each(
+    asset: str, repeated: set[str]
+) -> None:
+    # Each a key of its own with its group, as Colnbrook is both a removal
+    # centre and a short-term holding facility
+    label = _label_of(asset=asset)
+    pairs = every_key(asset=asset).select(GROUP_NAME, label).unique()
+
+    assert set(pairs.filter(pl.col(label).is_duplicated())[label]) == repeated
+
+
+@pytest.mark.parametrize("asset", SUMMED)
+def test_each_group_row_is_the_sum_of_the_rows_it_leads(asset: str) -> None:
+    built = every_key(asset=asset)
+    label = _label_of(asset=asset)
+    periods = [name for name in (PERIOD, MONTH_NAMED) if name in built.columns]
+    leads = pl.col(label) == pl.col(GROUP_NAME)
+    sums = (
+        built.filter(~leads)
+        .group_by(GROUP_NAME, *periods)
+        .agg(pl.col(VALUE).sum().alias("summed"))
+    )
+    summed = built.filter(leads).join(sums, on=[GROUP_NAME, *periods])
+
+    assert not summed.is_empty()
+    assert (summed[VALUE].fill_null(0) == summed["summed"]).all()
+
+
+# The summary tables by nationality, each naming those of the most in the
+# latest year ending, then the rows of the rest its sheet gives
+SUMMARY_NATIONALITIES = {
+    "home_office.asylum_claimants_by_nationality": {"Other", "Total"},
+    "home_office.foreign_national_offender_returns_by_nationality": {
+        "Other nationalities",
+        "Total",
+    },
+    "home_office.refugee_family_reunion_visas_by_nationality": {
+        "Other",
+        "Total grants",
+    },
+    "home_office.settlement_grants_by_nationality": {"Other", "Total"},
+    "home_office.small_boat_arrivals_by_nationality": {
+        "All other nationalities",
+        "Not currently recorded",
+        "Total",
+    },
+}
+
+
+def test_the_home_office_summary_tables_by_nationality() -> None:
+    assert list(SUMMARY_NATIONALITIES) == [
+        asset
+        for asset in WIDE
+        if asset.startswith("home_office.")
+        and "nationality" in declared_table(asset=asset).columns
+    ]
+
+
+@pytest.mark.parametrize(("asset", "rest"), SUMMARY_NATIONALITIES.items())
+def test_no_nationality_of_a_home_office_summary_fixture_is_real(
+    asset: str, rest: set[str]
+) -> None:
+    named = set(every_key(asset=asset)["nationality"])
+
+    assert rest <= named
+    assert all(each.startswith(FAKE_NAME) for each in named - rest)
+
+
+# The safe and legal routes summary tables, whose latest calendar year is
+# headed as the part of it its figures cover, as their real sheets head it
+# until December's release gives it whole, and the year and its last quarter
+PART_YEARS = [
+    asset for asset in WIDE if keeps_part_years(table=declared_table(asset=asset))
+]
+PART_HEADER = "<text:p>2026 (Q1 - Q3 only)</text:p>"
+PART = 2026
+PART_LAST_QUARTER = 3
+
+
+def test_the_tables_that_keep_a_part_year() -> None:
+    assert PART_YEARS == [
+        "home_office.british_national_overseas_route_by_year",
+        "home_office.people_offered_safe_and_legal_routes_by_route",
+        "home_office.people_resettled_by_scheme_and_age",
+        "home_office.refugee_family_reunion_visas_by_age",
+        "home_office.refugee_family_reunion_visas_by_nationality",
+        "home_office.ukraine_visa_schemes_by_year",
+    ]
+    first = declared_table(asset=PART_YEARS[0]).columns
+    for asset in PART_YEARS:
+        columns = declared_table(asset=asset).columns
+        for column in PART_YEAR_COLUMNS:
+            assert columns[column] == first[column], asset
+
+
+@pytest.mark.parametrize("asset", PART_YEARS)
+def test_each_part_year_fixture_flags_its_latest_calendar_year_alone(
+    asset: str,
+) -> None:
+    # Every figure of the year its header says it covers part of, a marker's
+    # too, with the last quarter it covers, and no other, a year ending in the
+    # latest quarter of the same year among them
+    built = every_key(asset=asset)
+    part = built.filter(pl.col(PART_YEAR))
+    whole = built.filter(~pl.col(PART_YEAR))
+    latest = built.filter(~pl.col(MONTH_NAMED) & (pl.col(PERIOD) == PART))
+
+    assert PART_HEADER in _sheet_of(asset=asset)
+    assert part.height > 0
+    assert part.equals(latest)
+    assert set(part[LAST_QUARTER]) == {PART_LAST_QUARTER}
+    assert whole[LAST_QUARTER].null_count() == whole.height
+    assert PART in whole.filter(pl.col(MONTH_NAMED))[PERIOD].to_list()
+
+
+# The visas granted, whose sheet writes each figure to 2021 as text, and the
+# arrivals by illegal routes, whose sheet heads 2022 with its note in a span
+# of its own
+VISAS = "home_office.entry_clearance_visas_by_type"
+WRITTEN_AS_TEXT = 2021
+ARRIVALS = "home_office.illegal_entry_arrivals_by_method"
+NOTED_YEAR = 2022
+NOTED = '<text:p>2022<text:s/><text:span text:style-name="T1">[Note 8]</text:span>'
+
+
+def test_the_visas_fixture_writes_its_first_year_as_text_as_its_sheet_does() -> None:
+    # With no commas, each read as the number it is
+    sheet = _sheet_of(asset=VISAS)
+    first = every_key(asset=VISAS).filter(
+        ~pl.col(MONTH_NAMED) & (pl.col(PERIOD) == WRITTEN_AS_TEXT)
+    )
+    written = first[VALUE].drop_nulls().to_list()
+
+    assert written
+    for value in written:
+        assert f'office:value-type="string"><text:p>{value}</text:p>' in sheet, value
+
+
+def test_the_arrivals_fixture_heads_a_year_with_its_note_as_its_sheet_does() -> None:
+    # 2022 [Note 8], its note left out of the year, as a note in square
+    # brackets is
+    years = every_key(asset=ARRIVALS).filter(~pl.col(MONTH_NAMED))[PERIOD]
+
+    assert NOTED in _sheet_of(asset=ARRIVALS)
+    assert NOTED_YEAR in years.to_list()
 
 
 @pytest.mark.parametrize("asset", WIDE)
@@ -1159,17 +2182,18 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
 ) -> None:
     # Its id columns, then the period, the month of a period of a second kind
     # and whether it is of that kind where it reads them, and the value the
-    # reader adds, and the flag of a revision's mark it adds beside the value
-    # where it reads one, so every wide table reads alike
+    # reader adds, and the columns of its periods' marks and of a part year it
+    # adds beside the value where the table declares them, so every wide
+    # table reads alike
     source = declared_source(asset=asset)
     table = declared_table(asset=asset)
     months = month_periods_of(source=source) is not None
-    marks = revision_marks_of(source=source)
     added = [
         PERIOD,
         *([PERIOD_MONTH, MONTH_NAMED] if months else []),
         VALUE,
-        *([MARKED_REVISED] if marks else []),
+        *(mark.column for mark in declared_marks(table=table)),
+        *(PART_YEAR_COLUMNS if keeps_part_years(table=table) else ()),
     ]
 
     assert table.primary_key[-1] == PERIOD
@@ -1182,6 +2206,7 @@ def test_each_wide_table_keys_by_its_period_last_and_declares_its_value_last(
 BOUNDS = frozenset({"bounds"})
 BOUNDS_AND_NULLS = frozenset({"bounds", "nulls"})
 BOUNDS_AND_MAP = frozenset({"bounds", "map"})
+BOUNDS_MAP_AND_NULLS = frozenset({"bounds", "map", "nulls"})
 
 
 def _alike_but(*, first: str, second: str, unlike: frozenset[str]) -> None:
@@ -1189,12 +2214,23 @@ def _alike_but(*, first: str, second: str, unlike: frozenset[str]) -> None:
     # another; so a change to one is made to the other, but for the fields of
     # each column named
     tables = [declared_table(asset=asset) for asset in (first, second)]
-    firsts, seconds = (table.columns for table in tables)
-    excluded = set(unlike)
 
     assert tables[0].model_dump(exclude={"columns"}) == tables[1].model_dump(
         exclude={"columns"}
     )
+    _columns_alike_but(
+        firsts=tables[0].columns, seconds=tables[1].columns, unlike=unlike
+    )
+
+
+def _columns_alike_but(
+    *,
+    firsts: Mapping[str, Column],
+    seconds: Mapping[str, Column],
+    unlike: frozenset[str],
+) -> None:
+    excluded = set(unlike)
+
     assert list(firsts) == list(seconds)
     for name, column in firsts.items():
         assert column.model_dump(exclude=excluded) == seconds[name].model_dump(
@@ -1214,6 +2250,14 @@ def _one_null_more(*, first: str, second: str, null: str) -> None:
 def _params_but(*, asset: str, param: str) -> dict[str, str | int | float | bool]:
     params = declared_source(asset=asset).params
     return {name: value for name, value in params.items() if name != param}
+
+
+def _sheet_of(*, asset: str) -> str:
+    # The text of an ODS fixture's content from its table's sheet on
+    raw = fixtures(asset=asset)[KEY] / ODS_CONTENT
+    return raw.read_text(encoding="utf-8").partition(
+        f'table:name="{declared_source(asset=asset).params[SHEET]}"'
+    )[2]
 
 
 def _sheets_of_one_workbook(*, first: str, second: str) -> None:
@@ -1246,10 +2290,7 @@ STRAY = "...."
 
 
 def test_the_pensioners_are_declared_as_those_of_working_age_but_for_a_null() -> None:
-    raw = fixtures(asset=PENSIONERS)[KEY] / ODS_CONTENT
-    sheet = raw.read_text(encoding="utf-8").partition(
-        f'table:name="{declared_source(asset=PENSIONERS).params[SHEET]}"'
-    )[2]
+    sheet = _sheet_of(asset=PENSIONERS)
 
     _alike_but(first=PENSIONERS, second=WORKING_AGE, unlike=BOUNDS_AND_NULLS)
     _one_null_more(first=PENSIONERS, second=WORKING_AGE, null=STRAY)
@@ -1305,12 +2346,50 @@ def test_two_workbooks_laid_out_alike_are_declared_alike_but_for_their_bounds(
 
 # The tables one sheet is split into, each reading its own rows by the label
 # a column gives, as BUS08b gives counts of passes and the older people's
-# passes per hundred eligible older people in one column of figures, so each
-# table's figures are in one unit
+# passes per hundred eligible older people in one column of figures, and
+# Asy_01a counts of people claiming asylum and the unaccompanied children's
+# share of them, so each table's figures are in one unit
 SPLIT_SHEETS = [
     (
         "dft.concessionary_travel_passes_by_authority",
         "dft.older_concessionary_passes_per_hundred_eligible_people_by_authority",
+    ),
+    ("home_office.asylum_claimants_by_age", UNACCOMPANIED_SHARE),
+    # The Home Office's summary tables that give rates among their counts,
+    # each split as BUS08b is, its counts under its own name
+    ("home_office.asylum_summary", "home_office.asylum_summary_rates"),
+    (
+        "home_office.asylum_initial_decisions_on_children",
+        "home_office.unaccompanied_children_asylum_grant_rate",
+    ),
+    ("home_office.asylum_appeals", "home_office.asylum_appeal_success_rate"),
+    (
+        "home_office.extension_grants_by_category",
+        "home_office.extension_grant_rates_by_category",
+    ),
+    # Defra's family food purchases, each row giving its unit, the household's
+    # by weight, by volume and, for eggs, by number, and the eating out
+    # purchases by weight and by volume
+    (
+        "defra.household_purchases_by_weight",
+        "defra.household_purchases_by_volume",
+        "defra.household_egg_purchases",
+    ),
+    ("defra.eating_out_purchases_by_weight", "defra.eating_out_purchases_by_volume"),
+    # And Exe_02, whose last two rows, the extensions in the same category as
+    # before and their share, are each split off as Asy_01a's share is, each
+    # pinned to its group
+    (
+        "home_office.extension_grants_by_previous_category",
+        "home_office.same_category_extension_grants",
+        "home_office.same_category_share_of_extension_grants",
+    ),
+    # And DfT's ENV0201a, whose one row of transport's share of the net
+    # domestic emissions is split off from its emissions, though its years are
+    # headed in millions of tonnes as theirs are
+    (
+        "dft.transport_greenhouse_gas_emissions_by_source",
+        "dft.transport_share_of_domestic_greenhouse_gas_emissions",
     ),
 ]
 
@@ -1328,35 +2407,51 @@ PASSING_OVER = [
 def test_every_table_that_passes_over_rows_is_of_a_split_sheet() -> None:
     # So each is held to the table that reads the rows it passes over, a
     # table added among them too
-    assert sorted(asset for pair in SPLIT_SHEETS for asset in pair) == PASSING_OVER
+    assert sorted(asset for split in SPLIT_SHEETS for asset in split) == PASSING_OVER
 
 
-@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
-def test_each_table_of_a_sheet_passes_over_the_rows_the_other_reads(
-    first: str, second: str
+@pytest.mark.parametrize("split", SPLIT_SHEETS)
+def test_each_table_of_a_sheet_passes_over_the_rows_the_others_read(
+    split: tuple[str, ...],
 ) -> None:
-    # By the labels the other's map reads, so a label added is read by
-    # neither, and fails both builds, as each variant of a measure added shows
-    for reading, passing in ((first, second), (second, first)):
+    # By the labels the others' maps read, so a label added is read by none,
+    # and fails every build, as each variant of a measure added shows
+    for passing in split:
         elsewhere = rows_elsewhere_of(source=declared_source(asset=passing))
         assert elsewhere is not None
-        codes = declared_table(asset=reading).columns[elsewhere.column].map
-        assert codes is not None
-        assert set(elsewhere.labels) == set(codes), passing
+        read = [
+            _mapped(asset=reading, column=elsewhere.column)
+            for reading in split
+            if reading != passing
+        ]
+        assert set(elsewhere.labels) == set().union(*read), passing
 
 
-@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+def _mapped(*, asset: str, column: str) -> set[str]:
+    # The labels a table's column reads, as its map gives them
+    codes = declared_table(asset=asset).columns[column].map
+    assert codes is not None
+    return set(codes)
+
+
+# Each table of a split sheet beside the first, which the others are declared
+# as
+SPLIT_PAIRS = [(split[0], other) for split in SPLIT_SHEETS for other in split[1:]]
+
+
+@pytest.mark.parametrize(("first", "second"), SPLIT_PAIRS)
 def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
     first: str, second: str
 ) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the other: alike but for the
-    # rows each passes over and the labels it reads, and its figures
+    # rows each passes over, the labels it reads and the groups it reads them
+    # in, where its rows come in groups, and its figures
     sources = [declared_source(asset=asset) for asset in (first, second)]
     tables = [declared_table(asset=asset) for asset in (first, second)]
     elsewhere = rows_elsewhere_of(source=sources[0])
     assert elsewhere is not None
-    labelled = [table.columns[elsewhere.column] for table in tables]
+    mapped = {elsewhere.column, GROUP_NAME}
 
     assert sources[0].model_dump(exclude={"params"}) == sources[1].model_dump(
         exclude={"params"}
@@ -1369,38 +2464,49 @@ def test_the_tables_of_a_sheet_are_declared_alike_but_for_their_rows(
     )
     assert list(tables[0].columns) == list(tables[1].columns)
     for name, column in tables[0].columns.items():
-        if name not in {elsewhere.column, VALUE}:
-            assert column == tables[1].columns[name], name
-    assert labelled[0].model_dump(exclude={"map"}) == labelled[1].model_dump(
-        exclude={"map"}
-    )
+        other = tables[1].columns[name]
+        if name in mapped:
+            assert column.model_dump(exclude={"map"}) == other.model_dump(
+                exclude={"map"}
+            ), name
+        elif name != VALUE:
+            assert column == other, name
 
 
-@pytest.mark.parametrize(("first", "second"), SPLIT_SHEETS)
+@pytest.mark.parametrize("split", SPLIT_SHEETS)
 def test_the_tables_of_a_sheet_build_each_of_its_figures_once_between_them(
-    tmp_path: Path, first: str, second: str
+    tmp_path: Path, split: tuple[str, ...]
 ) -> None:
-    # From one fixture, as both read one sheet, every period's cell it gives
-    # built by one table or the other, so nothing is passed over by both
-    raws = [fixtures(asset=asset)[KEY] for asset in (first, second)]
+    # From one fixture, as each reads one sheet, every period's cell it gives,
+    # less those of the columns before and after its periods, built by one
+    # table or another, so nothing is passed over by all
+    first = split[0]
+    raws = [fixtures(asset=asset)[KEY] for asset in split]
     parts = [
         sorted(path.relative_to(raw) for path in raw.rglob("*") if path.is_file())
         for raw in raws
     ]
+    source = declared_source(asset=first)
     read = read_sheet_table(
-        path=served(raw=raws[0], into=tmp_path),
-        layout=layout_of(source=declared_source(asset=first)),
+        path=served(raw=raws[0], into=tmp_path), layout=layout_of(source=source)
     ).collect()
     ids = id_headers(table=declared_table(asset=first))
-    periods = [name for name in read.columns if name not in ids]
+    after = tuple(after_periods_of(source=source) or ())
+    before = before_periods_of(source=source) or ()
+    periods = [
+        name
+        for name in read.columns
+        if name not in ids
+        and not name.startswith(after)
+        and not any(reads_as(text=name, pattern=part) for part in before)
+    ]
     given = read.select(periods).unpivot().drop_nulls()
 
-    assert parts[0] == parts[1]
-    for part in parts[0]:
-        assert (raws[0] / part).read_bytes() == (raws[1] / part).read_bytes(), part
-    assert every_key(asset=first).height + every_key(asset=second).height == (
-        given.height
-    )
+    for raw, held in zip(raws[1:], parts[1:], strict=True):
+        assert held == parts[0]
+        for part in held:
+            assert (raw / part).read_bytes() == (raws[0] / part).read_bytes(), part
+    assert sum(every_key(asset=asset).height for asset in split) == given.height
 
 
 # Live table 1000's completions by tenure, and by tenure and funding stream

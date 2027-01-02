@@ -1,0 +1,106 @@
+# Each variant is a fixture key with one defect, kept whole in corrupted/, by
+# its name, and judged as a run judges a new download of the key: by the raw
+# validators against the fixture readers see now, then built, then by the
+# validators the declaration attaches. It is caught by exactly the checks it
+# lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2017-Q1"
+# A server's error page, sent under the type asked for, each of its lines one
+# field, so as wide as its first
+caught_by = [{ validator = "raw_not_html" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "an_empty_download"
+key = "2017-Q1"
+caught_by = [{ validator = "raw_not_empty" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_download_cut_off_mid_row"
+key = "2017-Q1"
+# The last row, of the independent providers' total, stops after its fifth
+# field
+caught_by = [{ validator = "raw_field_count" }]
+
+[[variants]]
+name = "a_row_with_an_extra_field"
+key = "2017-Q1"
+caught_by = [{ validator = "raw_field_count" }]
+
+# The build
+
+[[variants]]
+name = "a_section_renamed"
+key = "2017-Q1"
+# Independent Sector Providers, as 2014-15's files head them
+build_error = "the file has no section led by Independent Providers"
+
+[[variants]]
+name = "a_month_written_otherwise"
+key = "2017-Q1"
+# Jan-17 for January 2017, over the acute trusts' first month
+build_error = "conversion from `str` to `date` failed in column 'month'"
+
+[[variants]]
+name = "a_percentage_without_its_sign"
+key = "2017-Q1"
+build_error = "not written as a percentage, with % after its number"
+
+[[variants]]
+name = "a_nil_return_among_the_figures"
+key = "2017-Q1"
+# As 2014-15's files write a provider's month that is no census of its
+# patients, which no file of these years does, though its notes say what it
+# would mean
+build_error = "conversion from `str` to `i64` failed in column 'assessed_admissions'"
+
+[[variants]]
+name = "a_code_marked_otherwise"
+key = "2015-Q4"
+# The mark the file's note defines written twice after a trust's code, as
+# 0R2**, which may be a mark of another kind, as ** is in the workbooks of
+# 2010-11, so it is not read as the code marked
+build_error = "which gives the mark params.key_marks names, *, otherwise than once after the key's text"
+
+# The table
+
+[[variants]]
+name = "a_provider_given_twice_in_a_month"
+key = "2017-Q1"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_code"
+key = "2017-Q1"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2017-Q1"
+caught_by = [{ validator = "minimum", column_name = "assessed_admissions" }]
+
+[[variants]]
+name = "a_row_of_englands_total"
+key = "2017-Q1"
+# England's row among the acute trusts, its figures written as theirs are
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "2017-Q1"
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "every_percentage_a_share_of_one"
+key = "2017-Q1"
+# 0.9526% for 95.26%
+caught_by = [{ validator = "maximum", column_name = "assessed_percentage" }]

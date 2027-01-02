@@ -24,8 +24,12 @@ step = "month"
 # to a spreadsheet; the other measures, the commissioners' files and the zip
 # of CSV files are passed over. A revised month's file replaces its link, so
 # the key moves to the new file. The start is June 2023, the month after
-# April and May 2023, whose files are XLS workbooks, which the build does
-# not read
+# April and May 2023, whose files are XLS workbooks, laid out alike but that
+# an XLS file writes a 95th percentile past the last band as the text 104+,
+# which an XLSX file holds as the number 104 under a format that shows 104+,
+# and both do: no declaration reads it, so they, and the XLSX months of
+# October 2022 to March 2023 before them, wait for step 16.3u, and the
+# listing's suffix and the source's media type are XLSX's alone
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39788&_fields=link,content", media_type = "application/json", names = ["Admitted Provider %b%y"], suffix = ".xlsx", start = "2023-06" }
 
 [table]
@@ -505,7 +509,8 @@ bounds = { minimum = [0, 10], maximum = [1_000, 50_000] }
 dtype = "i64"
 source_name = "Total number of completed pathways (with a known clock start)"
 
-# In weeks, up to 104, and - where fewer than 20 waits ended
+# In weeks, up to 104, which the cell's format shows as 104+ where past the
+# last band, and - where fewer than 20 waits ended
 [table.columns.median_weeks]
 dtype = "f64"
 source_name = "Average (median) waiting time (in weeks)"

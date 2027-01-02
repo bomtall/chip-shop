@@ -1,0 +1,29 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each of its periods, less the columns after them
+
+# The build
+
+[[variants]]
+name = "a_measure_added"
+key = "all"
+# Synthetic - Grants, a measure neither this table nor its counts have had, so
+# read here and refused by its map
+build_error = "incomplete mapping specified for `replace_strict`"
+
+# The built key
+
+[[variants]]
+name = "every_rate_as_a_percentage"
+key = "all"
+# Each rate written as a percentage, as 36 for 0.36, as its header's (%)
+# invites
+caught_by = [{ validator = "maximum", column_name = "value" }]

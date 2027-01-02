@@ -548,17 +548,20 @@ def test_nhs_englands_tables_are_hashed_by_the_file_fetch_and_build(
     assert hashes.tables[asset].code_hash == (
         reached_code(root=SRC, entries=(build_configured.__module__,)).code_hash
     )
-    # Nor how the names of its files are read and checked, as of financial
-    # years, nor its workbooks' build
+    # Nor how the names of its files and the ends of their urls are read and
+    # checked, as of financial years, nor its workbooks' build
     listing = {
         "fryer.fetch.listing",
         "fryer.fetch.wordpress_pages",
         "fryer.fetch.wordpress_newest",
         "fryer.fetch.wordpress_publications",
         "fryer.core.wordpress_fields",
+        "fryer.core.revision_dating",
+        "fryer.core.passed_revisions",
         "fryer.fetch.html_links",
         "fryer.fetch.released",
         "fryer.core.release_names",
+        "fryer.core.link_suffixes",
         "fryer.core.load",
     }
     for entry in (
@@ -586,9 +589,10 @@ def test_a_publication_is_hashed_by_the_file_fetch_and_its_own_build() -> None:
     )
     reader = reached_code(root=SRC, entries=(build_publications.__module__,))
     assert hashes.tables[vte].code_hash == reader.code_hash
-    # It reads the file as the config-driven build does, or in sections, and
-    # its key, so a change to how a key is written moves its hash
-    assert SECTION_READERS | {
+    # It reads the file as the config-driven build does, or in sections, a
+    # key's mark, and its key, so a change to how a key is written moves its
+    # hash
+    assert SECTION_READERS | KEY_MARK_READERS | {
         "fryer.clean.configured_publications",
         "fryer.core.publications",
         "fryer.clean.headed",
@@ -621,6 +625,7 @@ def test_the_reading_of_publications_is_reached_by_no_other_build() -> None:
         assert not {
             "fryer.clean.configured_publications",
             "fryer.core.publications",
+            *KEY_MARK_READERS,
         } & set(reached.modules), build.__module__
 
 
@@ -691,31 +696,50 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
 SPREADSHEET_READERS = frozenset(
     {
         "fryer.clean.after_periods",
+        "fryer.clean.before_periods",
+        "fryer.clean.group_rows",
         "fryer.clean.keyless_rows",
         "fryer.clean.month_periods",
         "fryer.clean.period_cells",
+        "fryer.clean.rolling_periods",
         "fryer.clean.rows_elsewhere",
+        "fryer.core.days",
+    }
+)
+# The modules the build of a spreadsheet shares with that of publications,
+# whose file in sections may be on a workbook's sheet: how a workbook is
+# opened and its sheet's cells read, and the cells fastexcel reads otherwise
+# than the file means found
+SHEET_READERS = frozenset(
+    {
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.unread_cells",
-        "fryer.core.days",
+        "fryer.clean.ods_unread",
+        "fryer.clean.xls_unread",
         "fryer.core.workbook",
+        "fryer.core.xls_records",
     }
 )
 # The modules the build of a spreadsheet shares with that of publications,
 # which reads a file in sections: how a figure written as text is read, and
-# what it reads of a period's name and a note's brackets
+# what it reads of a period's name, a note's brackets, a period's marks and a
+# part year
 FIGURE_READERS = frozenset(
     {
         "fryer.clean.figure_cells",
         "fryer.clean.figures",
         "fryer.clean.sheet_periods",
+        "fryer.core.part_years",
+        "fryer.core.period_marks",
         "fryer.core.sheet_layout",
     }
 )
 # The modules of the config-driven builds that only the build of
 # publications reaches, which read a file in sections
 SECTION_READERS = frozenset({"fryer.clean.sections", "fryer.core.sections"})
+# And those that read a key less the mark its source says it may end with
+KEY_MARK_READERS = frozenset({"fryer.clean.key_marks", "fryer.core.key_marks"})
 
 
 def test_a_spreadsheet_is_hashed_by_the_file_fetch_and_its_own_reader(
@@ -735,7 +759,7 @@ def test_a_spreadsheet_is_hashed_by_the_file_fetch_and_its_own_reader(
     )
     reader = reached_code(root=SRC, entries=(build_spreadsheet.__module__,))
     assert hashes.tables[visits].code_hash == reader.code_hash
-    assert SPREADSHEET_READERS | FIGURE_READERS | {
+    assert SPREADSHEET_READERS | SHEET_READERS | FIGURE_READERS | {
         "fryer.clean.configured_spreadsheet",
         "fryer.clean.table",
         "fryer.clean.cast",
@@ -801,11 +825,13 @@ def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:
 def test_the_reading_of_figures_is_reached_by_spreadsheets_and_publications_alone() -> (
     None
 ):
-    # So the sections a file of publications holds read their figures as a
-    # spreadsheet's are read, and no other dataset has a new data id
+    # So the sections a file of publications holds read their figures, and a
+    # workbook's sheet, as a spreadsheet's are read, and no other dataset has a
+    # new data id
+    shared = FIGURE_READERS | SHEET_READERS
     for build in (build_spreadsheet, build_publications):
         reached = reached_code(root=SRC, entries=(build.__module__,))
-        assert set(reached.modules) >= FIGURE_READERS, build.__module__
+        assert set(reached.modules) >= shared, build.__module__
     for build in (
         build_configured,
         build_zipped,
@@ -818,7 +844,7 @@ def test_the_reading_of_figures_is_reached_by_spreadsheets_and_publications_alon
         build_unquoted_header,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
-        assert not FIGURE_READERS & set(reached.modules), build.__module__
+        assert not shared & set(reached.modules), build.__module__
 
 
 def test_the_reading_of_sections_is_reached_by_no_other_build() -> None:
@@ -848,6 +874,14 @@ def test_the_params_of_sections_are_reached_where_a_declaration_is_checked() -> 
 
     assert {"fryer.core.fetch_pattern", "fryer.core.sections"} <= set(reached)
     assert "fryer.clean.sections" not in reached
+
+
+def test_the_param_of_a_keys_mark_is_reached_where_a_declaration_is_checked() -> None:
+    # As the params of sections are, and not its reader
+    reached = reached_code(root=SRC, entries=("fryer.report.price_paid",)).modules
+
+    assert "fryer.core.key_marks" in reached
+    assert "fryer.clean.key_marks" not in reached
 
 
 def test_an_unquoted_header_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:

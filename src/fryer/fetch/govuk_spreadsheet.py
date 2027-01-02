@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING
 
 from fryer.fetch.govuk_attachment import fetch_attached, probe_attached
-from fryer.fetch.named_file import WantedTable, wanted_of
+from fryer.fetch.named_file import WantedOfferedTable, wanted_of
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +23,7 @@ def fetch(
         client=client,
         source=source,
         located=located,
-        wanted=wanted_of(source=source, model=WantedTable),
+        wanted=wanted_of(source=source, model=WantedOfferedTable),
         into=into,
     )
 
@@ -34,5 +34,5 @@ def probe(*, client: HttpClient, source: Source, located: Located) -> Probed:
         client=client,
         source=source,
         located=located,
-        wanted=wanted_of(source=source, model=WantedTable),
+        wanted=wanted_of(source=source, model=WantedOfferedTable),
     )

@@ -1,0 +1,31 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_percentile_in_thousands_of_pounds"
+key = "all"
+# The median given in £ thousands, as a release in another unit would give it,
+# refused rather than read in the pounds the others are in
+build_error = "P50 (£) not in the table"
+
+# The built key
+
+[[variants]]
+name = "a_year_given_twice"
+key = "all"
+# The first row's year given on the second row too, as a release that repeats a
+# row would give it
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_figure_in_thousands"
+key = "all"
+# Each figure a thousandth of the fixture's, whole, its columns still headed in
+# £, as a file in thousands that did not say so would give them
+caught_by = [{ validator = "maximum", column_name = "p50" }, { validator = "maximum", column_name = "p99" }]

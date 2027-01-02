@@ -7,12 +7,14 @@ import polars as pl
 import pytest
 
 from fryer.clean.error import CleanError
+from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
     RAW_PREFIX,
     REPEAT,
     DiscoveredKeys,
+    DType,
     ListedKeys,
     NewestKeys,
     PageListing,
@@ -21,11 +23,15 @@ from fryer.core.graph import load_graph
 from fryer.core.keys import ALL_KEY, expected_keys
 from fryer.core.period import MONTHS, QUARTERS, Step, key_of, period_on
 from fryer.core.publications import file_fields, publication_of
-from fryer.core.sheet_layout import layout_of
+from fryer.core.sheet_layout import Cell, column_letters, layout_of, one_line
 from fryer.core.wordpress_fields import lists_parents
+from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.errors import FetchError
+from fryer.fetch.http_file import media_types_of
 from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
+from fryer.run.runner import BUILD_ERRORS
+from tests.core.workbooks import Sheet, xls
 from tests.examples.derived_checks import derived_checks, derived_subject
 from tests.examples.golden import (
     AFTER_EVERY_KEY,
@@ -63,19 +69,24 @@ UPLOADS = "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2"
 NOVEMBER = f"{UPLOADS}/2026/12/November-2026-CSV-fixture.csv"
 INCOMPLETE = "nhs_england.rtt_incomplete_pathways"
 ADMITTED = "nhs_england.rtt_admitted_pathways"
+NON_ADMITTED = "nhs_england.rtt_non_admitted_pathways"
+NEW_PERIODS = "nhs_england.rtt_new_periods"
 # The referral to treatment measures, each by how its file's name starts
 RTT = {
     INCOMPLETE: "Incomplete-Provider",
     ADMITTED: "Admitted-Provider",
-    "nhs_england.rtt_non_admitted_pathways": "NonAdmitted-Provider",
-    "nhs_england.rtt_new_periods": "New-Periods-Provider",
+    NON_ADMITTED: "NonAdmitted-Provider",
+    NEW_PERIODS: "New-Periods-Provider",
 }
-# The month of 2023 each measure's listing starts in: every file of April
-# 2023 is an XLS workbook, and admitted pathways' of May 2023 too
-RTT_FIRST_MONTHS = {**dict.fromkeys(RTT, 5), ADMITTED: 6}
+# The types a workbook is served as, XLSX's and XLS's
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+XLS = "application/vnd.ms-excel"
 # Months of the incomplete pathways fixture before and after March 2025,
-# when the share waiting over 52 weeks was added
+# when the share waiting over 52 weeks was added, and its first month, an XLS
+# workbook, before October 2022 added the total waiting over 65 weeks
 BEFORE, AFTER = "2025-02", "2026-10"
+FIRST_XLS = "2022-09"
+OVER_65_WEEKS = "Total 65 plus weeks"
 PROVIDERS = "nhs_england.virtual_wards_by_provider"
 VIRTUAL_WARDS = [PROVIDERS, "nhs_england.virtual_wards_by_icb"]
 WORKBOOKS = [*RTT, *VIRTUAL_WARDS]
@@ -432,19 +443,212 @@ def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) ->
         )
 
 
+# Each measure's first month: new periods' first published, incomplete
+# pathways' the last XLS one whose provider sheet writes no 104+, and the
+# others' the first after their XLS months of 2023, which write it
+RTT_STARTS = {
+    INCOMPLETE: _Month(year=2022, month=9),
+    ADMITTED: _Month(year=2023, month=6),
+    NON_ADMITTED: _Month(year=2023, month=5),
+    NEW_PERIODS: _Month(year=2016, month=4),
+}
+LAST_RTT = _Month(year=2026, month=10)
+# Each measure's months whose files are XLS workbooks, as the real page links
+# them: every month to September 2022, and April 2023
+XLS_MONTHS = {
+    INCOMPLETE: {"2022-09", "2023-04"},
+    ADMITTED: set[str](),
+    NON_ADMITTED: set[str](),
+    NEW_PERIODS: _months(
+        first=_Month(year=2016, month=4), last=_Month(year=2022, month=9)
+    )
+    | {"2023-04"},
+}
+
+
 @pytest.mark.parametrize(("asset", "file"), RTT.items())
 def test_each_rtt_listing_offers_its_own_measures_months_from_its_start(
     asset: str, file: str
 ) -> None:
     # Not the other measures' files of the same months, the commissioners', the
-    # zips of CSV files, the XLS workbooks or March 2023's, before the start
+    # zips of CSV files or the months before the start; an XLS workbook where
+    # its measure's source takes one
     offers = _offers(asset=asset, text=_listing(asset=asset))
 
-    assert set(offers) == _months(
-        first=_Month(year=2023, month=RTT_FIRST_MONTHS[asset]),
-        last=_Month(year=2026, month=10),
-    )
+    assert set(offers) == _months(first=RTT_STARTS[asset], last=LAST_RTT)
     assert all(f"/{file}-" in url for url in offers.values())
+    in_xls = {key for key, url in offers.items() if url.endswith(".xls")}
+    assert in_xls == XLS_MONTHS[asset]
+
+
+@pytest.mark.parametrize(
+    ("asset", "types"),
+    [
+        (INCOMPLETE, {XLSX, XLS}),
+        (ADMITTED, {XLSX}),
+        (NON_ADMITTED, {XLSX}),
+        (NEW_PERIODS, {XLSX, XLS}),
+    ],
+)
+def test_each_rtt_source_takes_a_workbook_of_its_months_types(
+    asset: str, types: set[str]
+) -> None:
+    # So an XLS workbook served as one is not refused as an error page
+    assert media_types_of(source=declared_source(asset=asset)) == types
+
+
+# How an XLS file writes a median or a percentile past the last band, where
+# an XLSX file holds the number 104 under a format that shows it so
+PAST_LAST_BAND = "104+"
+
+
+def _as_xls(
+    *,
+    asset: str,
+    raw: Path,
+    into: Path,
+    dropped: str | None,
+    past_last_band: str | None,
+) -> Path:
+    # A fixture's sheet of providers written as an XLS workbook, as NHS
+    # England wrote its months to September 2022: each cell below the header
+    # of a column the table declares a number a number, as the source writes
+    # them, but a text the column reads as null, and the rest text; less the
+    # header's last column where it names one, as a month before it was
+    # added; and, where it names a column, that column's first figure written
+    # as a wait past the last band, as an XLS file writes it
+    layout = layout_of(source=declared_source(asset=asset))
+    table = declared_table(asset=asset)
+    figures = {
+        each: table.columns[name]
+        for name, names in table.read_names().items()
+        if table.columns[name].dtype != DType.STR
+        for each in names
+    }
+    workbook = open_workbook(data=served(raw=raw, into=into).read_bytes())
+    cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
+    header = layout.header.row
+    last = cells.first_column + len(cells.columns) - 1
+    if dropped is not None:
+        assert cells.text(cell=Cell(row=header, column=last)) == dropped
+        last -= 1
+    headings = {
+        column: one_line(text=text)
+        for column in range(cells.first_column, last + 1)
+        if (text := cells.text(cell=Cell(row=header, column=column))) is not None
+    }
+    written: dict[str, str | float] = {}
+    for column in range(cells.first_column, last + 1):
+        figure = figures.get(headings.get(column, ""))
+        for row, text in enumerate(cells.column(number=column), start=1):
+            if text is None:
+                continue
+            number = figure is not None and row > header and text not in figure.nulls
+            written[f"{column_letters(column=column)}{row}"] = (
+                float(text) if number else text
+            )
+    if past_last_band is not None:
+        column = next(each for each, name in headings.items() if name == past_last_band)
+        written[f"{column_letters(column=column)}{layout.first_row}"] = PAST_LAST_BAND
+    path = into / f"{raw.name}.xls"
+    path.write_bytes(xls(sheets=[Sheet(name=layout.sheet, cells=written)]))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("asset", "key"), [(INCOMPLETE, "2026-10"), (NEW_PERIODS, "2026-10")]
+)
+def test_an_xls_month_is_read_as_an_xlsx_one_is(
+    tmp_path: Path, asset: str, key: str
+) -> None:
+    # The same cells, as XLS, build the same table
+    raw = fixtures(asset=asset)[key]
+    written = _as_xls(
+        asset=asset, raw=raw, into=tmp_path, dropped=None, past_last_band=None
+    )
+
+    built = collected(asset=asset, key=key, raw=written)
+
+    assert built.equals(collected(asset=asset, key=key, raw=raw))
+
+
+def test_incomplete_pathways_before_october_2022_give_no_65_week_total(
+    tmp_path: Path,
+) -> None:
+    # As September 2022's XLS workbook, February 2025's fixture less its last
+    # column, Total 65 plus weeks, which October 2022 added
+    written = _as_xls(
+        asset=INCOMPLETE,
+        raw=fixtures(asset=INCOMPLETE)[BEFORE],
+        into=tmp_path,
+        dropped=OVER_65_WEEKS,
+        past_last_band=None,
+    )
+
+    month = collected(asset=INCOMPLETE, key=FIRST_XLS, raw=written)
+
+    assert month["over_65_weeks"].is_null().all()
+    assert month["over_78_weeks"].null_count() == 0
+
+
+def test_a_month_of_the_65_week_total_must_have_it(tmp_path: Path) -> None:
+    written = _as_xls(
+        asset=INCOMPLETE,
+        raw=fixtures(asset=INCOMPLETE)[BEFORE],
+        into=tmp_path,
+        dropped=OVER_65_WEEKS,
+        past_last_band=None,
+    )
+
+    with pytest.raises(CleanError) as refused:
+        collected(asset=INCOMPLETE, key="2022-10", raw=written)
+
+    assert f"{OVER_65_WEEKS} not in the table" in str(refused.value)
+
+
+def test_a_month_before_the_65_week_total_must_not_have_it(tmp_path: Path) -> None:
+    written = _as_xls(
+        asset=INCOMPLETE,
+        raw=fixtures(asset=INCOMPLETE)[BEFORE],
+        into=tmp_path,
+        dropped=None,
+        past_last_band=None,
+    )
+
+    with pytest.raises(CleanError) as refused:
+        collected(asset=INCOMPLETE, key=FIRST_XLS, raw=written)
+
+    assert (
+        f"the source has {OVER_65_WEEKS}, declared absent from key {FIRST_XLS}"
+        in str(refused.value)
+    )
+
+
+@pytest.mark.parametrize(
+    ("asset", "name"),
+    [
+        (INCOMPLETE, "percentile_92_weeks"),
+        (ADMITTED, "percentile_95_weeks"),
+        (NON_ADMITTED, "median_weeks"),
+    ],
+)
+def test_a_wait_past_the_last_band_written_as_text_fails_the_build(
+    tmp_path: Path, asset: str, name: str
+) -> None:
+    # As an XLS month writes it, which no declaration reads, so admitted and
+    # non-admitted pathways start after their XLS months of 2023, and
+    # incomplete pathways' months before September 2022 are not taken
+    raw = fixtures(asset=asset)[AFTER]
+    column = declared_table(asset=asset).source_names()[name]
+    written = _as_xls(
+        asset=asset, raw=raw, into=tmp_path, dropped=None, past_last_band=column
+    )
+
+    with pytest.raises(BUILD_ERRORS) as refused:
+        collected(asset=asset, key=AFTER, raw=written)
+
+    assert name in str(refused.value)
+    assert PAST_LAST_BAND in str(refused.value)
 
 
 def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:
@@ -1019,36 +1223,61 @@ def test_the_latest_vte_passes_every_check_against_its_inputs(
 
 
 # VTE risk assessment's quarters before the collection stopped in 2020, each
-# file in two sections and linked from its year's page itself
+# file in two sections and linked from its year's page itself: those of
+# 2017-18 to 2019-20, each revision dated by its year's page, those of
+# 2015-16 and 2016-17, each dated by its heading, and those of 2014-15, each
+# dated by the last day its heading says
 BEFORE_2020 = "nhs_england.vte_risk_assessment_before_2020"
 BEFORE_2020_LATEST = "derived.vte_risk_assessment_before_2020_latest"
-SECTIONS = {"Acute Trusts", "Independent Providers"}
+BEFORE_2017 = "nhs_england.vte_risk_assessment_before_2017"
+BEFORE_2017_LATEST = "derived.vte_risk_assessment_before_2017_latest"
+BEFORE_2015 = "nhs_england.vte_risk_assessment_before_2015"
+BEFORE_2015_LATEST = "derived.vte_risk_assessment_before_2015_latest"
+BEFORE_2012 = "nhs_england.vte_risk_assessment_before_2012"
+BEFORE_2012_LATEST = "derived.vte_risk_assessment_before_2012_latest"
+IN_SECTIONS = [BEFORE_2020, BEFORE_2017, BEFORE_2015]
+LATEST_IN_SECTIONS = {
+    BEFORE_2020_LATEST: BEFORE_2020,
+    BEFORE_2017_LATEST: BEFORE_2017,
+    BEFORE_2015_LATEST: BEFORE_2015,
+    BEFORE_2012_LATEST: BEFORE_2012,
+}
+ACUTE_TRUSTS = "Acute Trusts"
+SECTIONS = {
+    BEFORE_2020: {ACUTE_TRUSTS, "Independent Providers"},
+    BEFORE_2017: {ACUTE_TRUSTS, "Independent Providers"},
+    BEFORE_2015: {ACUTE_TRUSTS, "Independent Sector Providers"},
+}
 # The first file of 2018-19's fourth quarter, whose independent providers are
 # headed with the third's months, as the real one's are
 MISHEADED = "2019-Q1"
 
 
-def test_the_vte_fixture_before_2020_holds_no_real_provider() -> None:
-    built = every_key(asset=BEFORE_2020)
+@pytest.mark.parametrize("asset", IN_SECTIONS)
+def test_the_vte_fixtures_in_sections_hold_no_real_provider(asset: str) -> None:
+    built = every_key(asset=asset)
 
     assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
     for name in ("org_name", "region"):
         assert all(FAKE_NAME in each for each in built[name]), name
 
 
-def test_each_vte_file_before_2020_gives_a_row_for_each_provider_and_month() -> None:
+@pytest.mark.parametrize("asset", IN_SECTIONS)
+def test_each_vte_file_in_sections_gives_a_row_for_each_provider_and_month(
+    asset: str,
+) -> None:
     # Its section's label as the file writes it, and each month its
     # section's heading names: those of its quarter, but for the independent
     # providers of the first file of 2018-19's fourth quarter
-    for key, raw in fixtures(asset=BEFORE_2020).items():
-        built = collected(asset=BEFORE_2020, key=key, raw=raw)
+    for key, raw in fixtures(asset=asset).items():
+        built = collected(asset=asset, key=key, raw=raw)
         first = publication_of(key=key).first_day
         months = {date(first.year, first.month + each, 1) for each in range(3)}
 
-        assert set(built["org_type"]) == SECTIONS, key
+        assert set(built["org_type"]) == SECTIONS[asset], key
         assert built.height == built["org_code"].n_unique() * len(months), key
         assert set(built["quarter"]) == {first}, key
-        acute = built.filter(pl.col("org_type") == "Acute Trusts")
+        acute = built.filter(pl.col("org_type") == ACUTE_TRUSTS)
         assert set(acute["month"]) == months, key
         if key != MISHEADED:
             assert set(built["month"]) == months, key
@@ -1147,41 +1376,343 @@ def test_each_vte_key_before_2020_says_the_day_its_year_page_was_put_up() -> Non
     }
 
 
-def test_the_latest_vte_before_2020_holds_each_quarters_file_published_last(
-    tmp_path: Path,
+@pytest.mark.parametrize(("latest", "asset"), LATEST_IN_SECTIONS.items())
+def test_the_latest_vte_in_sections_holds_each_quarters_file_published_last(
+    tmp_path: Path, latest: str, asset: str
 ) -> None:
-    every = fixtures(asset=BEFORE_2020)
-    last = [
-        key
-        for key in every
-        if "revised" in key or f"{key}-revised" not in " ".join(every)
-    ]
+    # The key of a quarter's file revised last sorts after its others
+    every = fixtures(asset=asset)
+    last = {key.partition("-revised")[0]: key for key in sorted(every)}.values()
     expected = pl.concat(
-        collected(asset=BEFORE_2020, key=key, raw=every[key]) for key in last
+        collected(asset=asset, key=key, raw=every[key]) for key in last
     )
-    inputs = derived_inputs(asset=BEFORE_2020_LATEST, key=ALL_KEY, location=tmp_path)
-    build = derived_build(declaration=declaration(asset=BEFORE_2020_LATEST))
+    inputs = derived_inputs(asset=latest, key=ALL_KEY, location=tmp_path)
+    build = derived_build(declaration=declaration(asset=latest))
 
-    latest = build.frame(inputs=inputs).collect()
+    held = build.frame(inputs=inputs).collect()
 
     order = ["quarter", "org_code", "month"]
-    assert len(last) == len({key.partition("-revised")[0] for key in every})
-    assert derived_keys(asset=BEFORE_2020_LATEST) == {
-        ALL_KEY: {BEFORE_2020: tuple(every)}
-    }
-    assert latest.sort(order).equals(expected.sort(order))
+    assert derived_keys(asset=latest) == {ALL_KEY: {asset: tuple(every)}}
+    assert held.sort(order).equals(expected.sort(order))
 
 
-def test_the_latest_vte_before_2020_passes_every_check_against_its_inputs(
-    tmp_path: Path,
+@pytest.mark.parametrize("latest", LATEST_IN_SECTIONS)
+def test_the_latest_vte_in_sections_passes_every_check_against_its_inputs(
+    tmp_path: Path, latest: str
 ) -> None:
     checks = derived_checks(
-        subject=derived_subject(
-            asset=BEFORE_2020_LATEST, key=ALL_KEY, location=tmp_path
-        )
+        subject=derived_subject(asset=latest, key=ALL_KEY, location=tmp_path)
     )
 
     assert [check for check in checks if not check.passed] == []
+
+
+def test_a_vte_figure_before_2017_is_read_as_its_file_writes_it() -> None:
+    # A provider's month as a whole percentage in 2015-16, its quarter's
+    # passed over; a code less the mark the first file of 2015-16's third
+    # quarter gives it and its revision does not; No Data as null; and a
+    # month of no admissions as 0%
+    every = fixtures(asset=BEFORE_2017)
+    figures = ["assessed_admissions", "total_admissions", "assessed_percentage"]
+
+    def first_month(*, key: Key, code: str) -> tuple[object, ...]:
+        built = collected(asset=BEFORE_2017, key=key, raw=every[key])
+        rows = built.filter(pl.col("org_code") == code).sort("month")
+        return rows.select(figures).row(0)
+
+    assert first_month(key="2015-Q2", code="0P1") == (23_044, 23_964, 96.0)
+    assert first_month(key="2016-Q1", code="0P1") == (23_492, 24_498, 95.89)
+    assert first_month(key="2015-Q4", code="0R2") == (12_636, 13_531, 93.0)
+    assert first_month(key="2015-Q4-revised-2016-05-04", code="0R2") == (
+        12_636,
+        13_531,
+        93.0,
+    )
+    assert first_month(key="2015-Q3", code="0S3") == (None, None, None)
+    assert first_month(key="2015-Q3", code="0V5W6") == (0, 0, 0.0)
+
+
+def test_a_vte_code_before_2017_is_read_less_its_mark_and_the_mark_kept() -> None:
+    # The first file of 2015-16's third quarter writes one trust's code with
+    # the * its note says marks data with quality issues, and its revision
+    # and every other file write the code bare, so the trust is one provider
+    # in both, marked in the first alone
+    marked = {
+        key: collected(asset=BEFORE_2017, key=key, raw=raw)
+        .filter(pl.col("marked_quality_issues"))
+        .select("org_code", "month")
+        .rows()
+        for key, raw in fixtures(asset=BEFORE_2017).items()
+    }
+    codes = {
+        key: set(collected(asset=BEFORE_2017, key=key, raw=raw)["org_code"])
+        for key, raw in fixtures(asset=BEFORE_2017).items()
+        if key.startswith("2015-Q4")
+    }
+
+    months = [date(2015, 10, 1), date(2015, 11, 1), date(2015, 12, 1)]
+    assert {key: rows for key, rows in marked.items() if rows} == {
+        "2015-Q4": [("0R2", month) for month in months]
+    }
+    assert codes["2015-Q4"] == codes["2015-Q4-revised-2016-05-04"]
+
+
+def test_the_vte_listing_before_2017_offers_each_csv_of_2015_16_and_2016_17() -> None:
+    # Each first file and each revision linked as a CSV, however its link
+    # writes the quarter and the year, 2015-16's first quarter's revision by
+    # its first year alone; the workbooks, the files of 2014-15, before the
+    # start, and those of 2017-18, which no name reads, are passed over
+    offers = _offers(asset=BEFORE_2017, text=_listing(asset=BEFORE_2017))
+
+    file = "VTE-Risk-Assessment-Quarter"
+    may, december = f"{UPLOADS}/2015/05/{file}", f"{UPLOADS}/2015/12/{file}"
+    june, year = f"{UPLOADS}/2016/06/{file}", f"{UPLOADS}/2016/09/{file}"
+    since = f"{UPLOADS}/2021/04/{file}_-"
+    assert offers == {
+        "2015-Q2": f"{may}-1-2015-16-CSV-44KB-fixture.csv",
+        "2015-Q2-revised-2015-12-05": (
+            f"{december}-1-2015-1-Revised-CSV-44KB-fixture.csv"
+        ),
+        "2015-Q3": f"{may}-2-2015-16-CSV-44KB-fixture.csv",
+        "2015-Q4": f"{december}-3-2015-16-CSV-44KB-fixture.csv",
+        "2015-Q4-revised-2016-05-04": (
+            f"{december}-3-2015-16-Revised-CSV-45KB-fixture.csv"
+        ),
+        "2016-Q1": f"{june}-4-2015-16-CSV-44KB-fixture.csv",
+        "2016-Q2": f"{year}-1-2016-17-CSV-48KB-fixture.csv",
+        "2016-Q2-revised-2017-05-23": f"{year}-1-2016-17-Revised-CSV-48KB-fixture.csv",
+        "2016-Q3": f"{year}-2-2016-17-CSV-42KB-fixture.csv",
+        "2016-Q3-revised-2017-05-23": f"{year}-2-2016-17-Revised-CSV-42KB-fixture.csv",
+        "2016-Q4": f"{year}-3-2016-17-CSV-46KB-fixture.csv",
+        "2016-Q4-revised-2018-11-20": (
+            f"{since}_3_-2016-17-Revised-CSV-46KB-fixture.csv"
+        ),
+        "2017-Q1": f"{year}-4-2016-17-CSV-47KB-fixture.csv",
+        "2017-Q1-revised-2018-11-20": (
+            f"{since}_4_-2016-17-Revised-CSV-47KB-fixture.csv"
+        ),
+    }
+
+
+def test_each_vte_revision_before_2017_says_the_day_its_heading_gives() -> None:
+    # Not the day its year's page was put up, before the revisions it links to
+    revised = {
+        key: set(collected(asset=BEFORE_2017, key=key, raw=raw)["revised_on"])
+        for key, raw in fixtures(asset=BEFORE_2017).items()
+        if "revised" in key
+    }
+
+    assert revised == {
+        "2015-Q2-revised-2015-12-05": {date(2015, 12, 5)},
+        "2015-Q4-revised-2016-05-04": {date(2016, 5, 4)},
+        "2016-Q2-revised-2017-05-23": {date(2017, 5, 23)},
+        "2016-Q3-revised-2017-05-23": {date(2017, 5, 23)},
+        "2016-Q4-revised-2018-11-20": {date(2018, 11, 20)},
+        "2017-Q1-revised-2018-11-20": {date(2018, 11, 20)},
+    }
+
+
+def test_a_vte_figure_before_2015_is_read_as_its_file_writes_it() -> None:
+    # A count padded with spaces or written bare, a percentage to one place
+    # or none; and a month marked in place of its figures, as each file marks
+    # it, its figures null and its mark kept beside them
+    every = fixtures(asset=BEFORE_2015)
+    columns = [
+        "assessed_admissions",
+        "total_admissions",
+        "assessed_percentage",
+        "marked_as",
+    ]
+
+    def month(*, key: Key, code: str, number: int) -> tuple[object, ...]:
+        built = collected(asset=BEFORE_2015, key=key, raw=every[key])
+        rows = built.filter(pl.col("org_code") == code).sort("month")
+        return rows.select(columns).row(number)
+
+    assert month(key="2014-Q2", code="0A1", number=0)[3] is None
+    assert month(key="2014-Q2", code="0C3", number=2) == (None, None, None, "No Data")
+    assert month(key="2014-Q2-revised-2015-05-01", code="0C3", number=2) == (
+        None,
+        None,
+        None,
+        "-",
+    )
+    assert month(key="2014-Q3", code="0B2", number=0)[3] == "Nil return"
+    assert month(key="2014-Q4", code="0B2", number=1)[3] == "Nil Return"
+    assert month(key="2014-Q4", code="0C3", number=2)[3] == "N/A"
+    assert month(key="2014-Q4", code="0E5F6", number=0)[3] == "-"
+    for key in every:
+        built = collected(asset=BEFORE_2015, key=key, raw=every[key])
+        marked = built.filter(pl.col("marked_as").is_not_null())
+        given = built.filter(pl.col("marked_as").is_null())
+        assert marked.select(columns[:3]).null_count().row(0) == (marked.height,) * 3
+        assert given.select(columns[:3]).null_count().row(0) == (0, 0, 0), key
+
+
+def test_the_vte_listing_before_2015_offers_each_csv_of_2014_15() -> None:
+    # Each first file and each revision linked as a CSV, however its link
+    # writes the quarter, the first quarter's two revisions under headings of
+    # their own; passed over: the workbooks, the monthly files, a link of no
+    # text, and the third quarter's revision, which the source says it passes
+    # over
+    offers = _offers(asset=BEFORE_2015, text=_listing(asset=BEFORE_2015))
+
+    july, year = f"{UPLOADS}/2014/07/VTE-Risk-Assessment", f"{UPLOADS}/2014/09"
+    file = f"{year}/VTE-Risk-Assessment-Quarter"
+    assert offers == {
+        "2014-Q2": f"{july}-Q1-2014-15-Data-CSV51KB-fixture.csv",
+        "2014-Q2-revised-2015-05-01": (
+            f"{year}/VTE-Risk-Assessment-Q1-2014-15-May-Revisions-CSV-49KB-fixture.csv"
+        ),
+        "2014-Q2-revised-2015-12-04": f"{file}-1-2014-15-Revised-CSV51KB-fixture.csv",
+        "2014-Q3": f"{file}-2-2014-15-CSV-50KB-fixture.csv",
+        "2014-Q3-revised-2015-12-04": f"{file}-2-2014-15-Revised-CSV-46KB-fixture.csv",
+        "2014-Q4": f"{file}-3-2014-15-CSV-47KB1-fixture.csv",
+        "2015-Q1": f"{file}-4-2014-15-CSV-48KB-fixture.csv",
+        "2015-Q1-revised-2015-12-04": f"{file}-4-2014-15-Revised-CSV-48KB-fixture.csv",
+    }
+
+
+def test_each_vte_revision_before_2015_says_the_last_day_its_heading_gives() -> None:
+    # As originally revised 1 May 2015, and then 4th December 2015, over the
+    # second quarter's, and revised 1 May 2015 over the first's of that month
+    revised = {
+        key: set(collected(asset=BEFORE_2015, key=key, raw=raw)["revised_on"])
+        for key, raw in fixtures(asset=BEFORE_2015).items()
+        if "revised" in key
+    }
+
+    assert revised == {
+        "2014-Q2-revised-2015-05-01": {date(2015, 5, 1)},
+        "2014-Q2-revised-2015-12-04": {date(2015, 12, 4)},
+        "2014-Q3-revised-2015-12-04": {date(2015, 12, 4)},
+        "2015-Q1-revised-2015-12-04": {date(2015, 12, 4)},
+    }
+
+
+def test_the_vte_revision_passed_over_must_still_be_linked() -> None:
+    # So the declaration names no revision the page no longer links, or
+    # dates otherwise, and its file linked under another key is seen
+    text = _listing(asset=BEFORE_2015)
+    unlinked = text.replace("Quarter-3-2014-15-Revised (CSV, 49KB)", "")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=BEFORE_2015, text=unlinked)
+
+    assert "links to no revision 2014-Q4-revised-2015-12-04, which its source" in (
+        str(raised.value)
+    )
+
+
+def test_a_file_linked_anew_under_the_vte_revision_passed_over_is_read() -> None:
+    # As a corrected file would be, put up under the same heading: the
+    # listing fails rather than pass it over as the file it replaces
+    passed = "VTE-Risk-Assessment-Quarter-3-2014-15-Revised-CSV-49KB"
+    text = _listing(asset=BEFORE_2015)
+    anew = text.replace(f"{passed}.csv", f"{passed}-corrected.csv")
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=BEFORE_2015, text=anew)
+
+    assert f"{passed}-corrected.csv for 2014-Q4-revised-2015-12-04, not" in (
+        str(raised.value)
+    )
+
+
+# The workbook of 2011-12's second quarter, its sections as its sheet labels
+# them, and the file it is served as
+WORKBOOK_SECTIONS = {"NHS acute providers(1)", "PCT Providers(1)", "IS Providers(1)"}
+WORKBOOK_KEY = "2011-Q3"
+
+
+def test_the_vte_workbook_before_2012_holds_no_real_provider() -> None:
+    built = every_key(asset=BEFORE_2012)
+
+    assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
+    assert all(FAKE_NAME in name for name in built["org_name"])
+
+
+def test_the_vte_workbook_before_2012_is_served_as_an_xls_workbook(
+    tmp_path: Path,
+) -> None:
+    raw = served(raw=fixtures(asset=BEFORE_2012)[WORKBOOK_KEY], into=tmp_path)
+
+    assert open_workbook(data=raw.read_bytes()).format == WorkbookFormat.XLS
+
+
+def test_the_vte_workbook_before_2012_gives_a_row_for_each_provider_and_month() -> None:
+    # In each section as the sheet labels it, of the months its headings
+    # name, though the independent providers' quarter is headed Q1 2011-12
+    built = collected(
+        asset=BEFORE_2012,
+        key=WORKBOOK_KEY,
+        raw=fixtures(asset=BEFORE_2012)[WORKBOOK_KEY],
+    )
+    months = {date(2011, 7, 1), date(2011, 8, 1), date(2011, 9, 1)}
+
+    assert set(built["org_type"]) == WORKBOOK_SECTIONS
+    assert set(built["month"]) == months
+    assert built.height == built["org_code"].n_unique() * len(months)
+    assert set(built["quarter"]) == {date(2011, 7, 1)}
+    assert set(built["revised_on"]) == {None}
+
+
+def test_a_vte_figure_before_2012_is_read_as_its_sheet_holds_it() -> None:
+    # A share of one as the cell holds it, the PCT provider's to three places,
+    # a count worked out from a share with its fraction, and a month marked
+    # in place of its figures, the mark merged over their cells, kept
+    built = collected(
+        asset=BEFORE_2012,
+        key=WORKBOOK_KEY,
+        raw=fixtures(asset=BEFORE_2012)[WORKBOOK_KEY],
+    )
+    columns = ["assessed_admissions", "total_admissions", "assessed_share", "marked_as"]
+
+    def month(*, code: str, number: int) -> tuple[object, ...]:
+        rows = built.filter(pl.col("org_code") == code).sort("month")
+        return rows.select(columns).row(number)
+
+    assert month(code="0A1", number=0) == (9_243.0, 11_133, 0.8302344381568311, None)
+    assert month(code="0P1", number=0)[2:] == (0.921, None)
+    later = "***provider submitted data for later months"
+    assert month(code="0N2", number=0) == (None, None, None, later)
+    assert month(code="0N2", number=2) == (116.45, 137, 0.85, None)
+    assert month(code="0N3", number=1)[3] == "**provider did not submit data return"
+    assert month(code="0N4", number=0)[3] == "*nil return"
+    marked = built.filter(pl.col("marked_as").is_not_null())
+    given = built.filter(pl.col("marked_as").is_null())
+    assert marked.select(columns[:3]).null_count().row(0) == (marked.height,) * 3
+    assert given.select(columns[:3]).null_count().row(0) == (0, 0, 0)
+
+
+def test_the_vte_listing_before_2012_offers_the_one_workbook_it_reads() -> None:
+    # The quarters before it, linked alike, are before the start, and the
+    # commentaries and 2011-12's third and fourth quarters, linked as CSVs and
+    # workbooks named otherwise, are passed over
+    offers = _offers(asset=BEFORE_2012, text=_listing(asset=BEFORE_2012))
+
+    assert offers == {
+        WORKBOOK_KEY: f"{UPLOADS}/2014/04/dh_132478-VTE-Q2-2011-12-fixture.xls"
+    }
+
+
+def test_a_vte_revision_before_2012_linked_later_fails_the_listing() -> None:
+    # As the page heads its quarters in bold text, not in headings, a revision
+    # says no day it was revised, rather than being dated by the page
+    text = _listing(asset=BEFORE_2012)
+    link = "VTE data Q2 2011-12</a>"
+    revised = (
+        f'{link}<br />\\n<a href=\\"{UPLOADS}/2014/04/VTE-Q2-2011-12-revised-fixture'
+        '.xls\\">VTE data Q2 2011-12 revised</a>'
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _offers(asset=BEFORE_2012, text=text.replace(link, revised))
+
+    assert (
+        "2011-12-revised-fixture.xls, under a heading that does not say once the"
+        " day it was revised, which dates it: ''"
+    ) in str(raised.value)
 
 
 def _invented(*, text: str) -> bool:

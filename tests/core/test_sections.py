@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fryer.core.declaration import Source
-from fryer.core.sections import Sections, sections_of
-from fryer.core.sheet_layout import LayoutError
+from fryer.core.sections import Block, Sections, sections_of
+from fryer.core.sheet_layout import Cell, LayoutError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -39,23 +39,80 @@ def test_a_source_without_sections_reads_its_file_as_before() -> None:
 def test_a_file_in_sections_is_read_as_its_params_say() -> None:
     params = {
         **SECTIONED,
+        "section_total": "TOTAL; Total",
         "period_totals": "Quarter; Year",
         "percentages": "assessed_percentage",
+        "marks": "-; Nil return",
     }
 
     assert sections_of(source=_source(params=params)) == Sections(
         labels=("Acute Trusts", "Independent Providers"),
-        total="TOTAL",
+        totals=("TOTAL", "Total"),
         period_totals=("Quarter", "Year"),
         percentages=("assessed_percentage",),
+        marks=("-", "Nil return"),
+        sheet=None,
+        periods_below=False,
+        untotalled=(),
+        after=(),
+        beside=None,
     )
 
 
-def test_a_section_needs_no_total_of_its_periods_nor_a_percentage() -> None:
+def test_a_workbooks_sections_are_read_as_their_params_say() -> None:
+    # As NHS England's VTE risk assessment of 2011-12's second quarter lays
+    # out its sheet
+    params = {
+        "sections": "NHS acute providers(1); PCT Providers(1); IS Providers(1)",
+        "section_total": "Total",
+        "sheet": "Q2 2011-12 VTE Risk Assessments",
+        "periods_below": True,
+        "untotalled_sections": "PCT Providers(1)",
+        "after_sections": "All providers of NHS funded acute care",
+        "beside_sections": "AA7:AB16",
+    }
+
+    sections = sections_of(source=_source(params=params))
+
+    assert sections is not None
+    assert sections.sheet == "Q2 2011-12 VTE Risk Assessments"
+    assert sections.periods_below
+    assert sections.untotalled == ("PCT Providers(1)",)
+    assert sections.after == ("All providers of NHS funded acute care",)
+    assert sections.beside == Block(
+        first=Cell(row=7, column=27), last=Cell(row=16, column=28)
+    )
+    assert sections.beside.reference() == "AA7:AB16"
+
+
+def test_a_block_of_one_cell_is_beside_the_sections() -> None:
+    sections = sections_of(
+        source=_source(params={**SECTIONED, "beside_sections": "C3:C3"})
+    )
+
+    assert sections is not None
+    assert sections.beside == Block(
+        first=Cell(row=3, column=3), last=Cell(row=3, column=3)
+    )
+
+
+def test_a_section_needs_no_total_of_its_periods_a_percentage_nor_a_mark() -> None:
     sections = sections_of(source=_source(params=SECTIONED))
 
     assert sections is not None
-    assert (sections.period_totals, sections.percentages) == ((), ())
+    assert (sections.period_totals, sections.percentages, sections.marks) == (
+        (),
+        (),
+        (),
+    )
+    # Nor a sheet, periods below its label, a section of no total, a row after
+    # the last nor a block beside, so a file of text is read as before
+    assert (sections.sheet, sections.periods_below, sections.untotalled) == (
+        None,
+        False,
+        (),
+    )
+    assert (sections.after, sections.beside) == ((), None)
 
 
 def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
@@ -68,7 +125,7 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
 
     assert sections is not None
     assert sections.labels == ("Acute Trusts", "Independent Providers")
-    assert sections.total == "TOTAL"
+    assert sections.totals == ("TOTAL",)
 
 
 @pytest.mark.parametrize(
@@ -103,24 +160,28 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         (
             {"sections": "Acute Trusts"},
             (
-                "params.section_total is the first field of the row that ends each"
-                " section's rows, its total, as TOTAL, which a file in sections"
-                " gives"
+                "params.section_total is the labels the row that ends each section's"
+                " rows, its total, gives in any of its id fields, as TOTAL, which a"
+                " file in sections gives"
             ),
         ),
         (
             {**SECTIONED, "section_total": "  "},
             (
-                "params.section_total is the first field of the row that ends each"
-                " section's rows, its total, as TOTAL, which a file in sections"
-                " gives"
+                "params.section_total is the labels the row that ends each section's"
+                " rows, its total, gives in any of its id fields, as TOTAL parted by"
+                " ;, and none of them empty, as a blank field ends no section"
             ),
+        ),
+        (
+            {**SECTIONED, "section_total": "TOTAL;"},
+            "and none of them empty, as a blank field ends no section: TOTAL;",
         ),
         (
             {**SECTIONED, "section_total": 1},
             (
-                "params.section_total is text: the first field of the row that ends"
-                " each section's rows"
+                "params.section_total is text: the labels the row that ends each"
+                " section's rows, its total, gives"
             ),
         ),
         (
@@ -145,6 +206,94 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
             {**SECTIONED, "percentages": "share;"},
             "and none of them empty, as no column is named so: share;",
         ),
+        (
+            {**SECTIONED, "marks": 0},
+            (
+                "params.marks is text: each text written in place of a period's"
+                " figures, the texts parted by ;"
+            ),
+        ),
+        (
+            {**SECTIONED, "marks": "-; ;Nil return"},
+            "and none of them empty, as a blank field is no figure: -; ;Nil return",
+        ),
+        (
+            {"marks": "-"},
+            (
+                "params.marks says how a file in sections is read, so is given only"
+                " beside params.sections"
+            ),
+        ),
+        (
+            {"periods_below": True, "beside_sections": "A1:B2"},
+            (
+                "params.periods_below, params.beside_sections says how a file in"
+                " sections is read, so is given only beside params.sections"
+            ),
+        ),
+        (
+            {**SECTIONED, "sheet": ""},
+            (
+                "params.sheet is text: the name of the sheet of a workbook the"
+                " sections are on"
+            ),
+        ),
+        (
+            {**SECTIONED, "periods_below": "yes"},
+            (
+                "params.periods_below is true or false: whether each section's"
+                " periods are on a row of their own, below its label"
+            ),
+        ),
+        (
+            {**SECTIONED, "untotalled_sections": "Independent Providers; Others"},
+            (
+                "params.untotalled_sections names Others, which leads no section"
+                " params.sections names"
+            ),
+        ),
+        (
+            {**SECTIONED, "untotalled_sections": "; Acute Trusts"},
+            "and none of them empty, as a blank field leads no section: ; Acute",
+        ),
+        (
+            {**SECTIONED, "after_sections": "England; TOTAL"},
+            (
+                "params.after_sections names TOTAL, which params.sections or"
+                " params.section_total names too, so the row would be read as both"
+            ),
+        ),
+        (
+            {**SECTIONED, "after_sections": "Acute Trusts"},
+            "params.after_sections names Acute Trusts, which params.sections or",
+        ),
+        (
+            {**SECTIONED, "after_sections": "England;"},
+            "and none of them empty, as a blank field is no row's label: England;",
+        ),
+        (
+            {**SECTIONED, "beside_sections": "AA7"},
+            (
+                "params.beside_sections is a block of cells beside the sections, its"
+                " first and last, as AA7:AB16: '' is not a cell"
+            ),
+        ),
+        (
+            {**SECTIONED, "beside_sections": "AA7:ab16"},
+            "as AA7:AB16: 'ab16' is not a cell",
+        ),
+        (
+            {**SECTIONED, "beside_sections": "AB7:AA16"},
+            (
+                "params.beside_sections is a block of cells beside the sections, its"
+                " first and last, as AA7:AB16, its first cell above and left of its"
+                " last: AB7:AA16"
+            ),
+        ),
+        (
+            {**SECTIONED, "beside_sections": "AA16:AB7"},
+            "its first cell above and left of its last: AA16:AB7",
+        ),
     ],
     ids=[
         "params of sections without them",
@@ -153,11 +302,27 @@ def test_each_part_is_read_as_one_line_whatever_its_spaces() -> None:
         "a label twice",
         "no total",
         "a total of spaces alone",
+        "a total empty among others",
         "a total not text",
         "no start of a total's period",
         "an empty start of a total's period",
         "percentages not text",
         "an empty percentage",
+        "marks not text",
+        "an empty mark",
+        "marks without sections",
+        "params of a workbook without sections",
+        "a sheet empty",
+        "periods below not a flag",
+        "a section of no total that no label leads",
+        "an empty section of no total",
+        "a row after the sections read as a total",
+        "a row after the sections read as a section",
+        "an empty row after the sections",
+        "a block of one cell",
+        "a block of no cell",
+        "a block of its columns backwards",
+        "a block of its rows backwards",
     ],
 )
 def test_params_of_sections_that_could_not_be_read_as_they_say_are_refused(

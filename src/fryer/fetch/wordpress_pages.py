@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from fryer.core.declaration import PER_PAGE_FIELD
+from fryer.core.link_suffixes import suffixes_of
 from fryer.core.period import first_day, key_of, period_on
 from fryer.core.wordpress_fields import (
     CONTENT_FIELD,
@@ -46,10 +47,11 @@ class _Page:
 @dataclass(frozen=True, kw_only=True)
 class LinkedFile:
     # A file a link goes to, the period its text names and what the text says
-    # after it, and when the page linking to it was published, where the
-    # answer says
+    # after it, the heading it is linked under, and when the page linking to
+    # it was published, where the answer says
     period: int
     after: str
+    heading: str
     url: str
     published: datetime | None
 
@@ -59,10 +61,11 @@ class NamedFile:
     # A file a link goes to, the day its text names, the first of its period
     # or one day alike for every link of a name of no period, what the text
     # says after what its name reads, such as the file's type and size or
-    # that it is revised, and when the page linking to it was published,
-    # where the answer says
+    # that it is revised, the heading it is linked under, and when the page
+    # linking to it was published, where the answer says
     day: date
     after: str
+    heading: str
     url: str
     published: datetime | None
 
@@ -157,6 +160,7 @@ def linked(
             yield LinkedFile(
                 period=period,
                 after=file.after,
+                heading=file.heading,
                 url=file.url,
                 published=file.published,
             )
@@ -169,19 +173,21 @@ def start_of(*, listing: PageListing, step: Step) -> int:
 def named_files(
     *, text: str, listing: WordPressListing, asked: str
 ) -> Iterator[NamedFile]:
-    # Every file the pages link to whose url ends as the listing says and
-    # whose link's text starts with what one of its names reads; asked is the
-    # url the text answers, which a refusal names
+    # Every file the pages link to whose url ends as the listing says, with
+    # any of its suffixes, and whose link's text starts with what one of its
+    # names reads; asked is the url the text answers, which a refusal names
+    suffixes = suffixes_of(listing=listing)
     for page in _pages(text=text, url=asked):
         for link in links_in(html=page.html):
             url = urljoin(page.link, link.href)
-            if not urlsplit(url).path.endswith(listing.suffix):
+            if not urlsplit(url).path.endswith(suffixes):
                 continue
             named = _named(text=link.text, names=listing.names)
             if named is not None:
                 yield NamedFile(
                     day=named.day,
                     after=named.after,
+                    heading=link.heading,
                     url=url,
                     published=page.published,
                 )

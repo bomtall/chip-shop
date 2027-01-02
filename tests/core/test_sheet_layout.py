@@ -11,15 +11,19 @@ from fryer.core.sheet_layout import (
     FIGURE_COMMAS,
     REVISION_MARKS,
     Cell,
+    GroupRows,
     LayoutError,
     MonthPeriods,
     MonthWritten,
     RowsElsewhere,
     SheetLayout,
     after_periods_of,
+    before_periods_of,
     cell_at,
     column_letters,
     figure_commas_of,
+    gaps_read,
+    group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
@@ -27,10 +31,21 @@ from fryer.core.sheet_layout import (
     period_cells_of,
     period_columns_of,
     period_unit_of,
+    reads_as,
     revision_marks_of,
+    rolling_periods_of,
     rows_elsewhere_of,
 )
-from tests.core.declarations import AFTER, ELSEWHERE, KEYLESS, MONTHS, SUBTOTALS
+from tests.core.declarations import (
+    AFTER,
+    BEFORE,
+    ELSEWHERE,
+    GROUPS,
+    KEYLESS,
+    MEMBERS,
+    MONTHS,
+    SUBTOTALS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -43,8 +58,9 @@ FETCH = {
 }
 NEEDS = "http_spreadsheet needs params.sheet and params.header"
 # The first row of a table headed in row 6, below a row of totals and a blank
-# row
+# row, and below its units too where they are in row 7
 BELOW_TOTALS = 9
+BELOW_UNITS_AND_TOTALS = 10
 # How a sheet named by its number is titled, and the source line right below
 # its rows
 TITLE = "Table 11: Synthetic visits by site"
@@ -109,6 +125,7 @@ def test_a_layout_is_the_sheet_and_the_header_its_source_names() -> None:
         sheet="Table 1",
         title=None,
         header=Cell(row=6, column=2),
+        units_row=False,
         first_row=7,
         footer=None,
     )
@@ -126,6 +143,7 @@ def test_a_layout_whose_rows_are_not_below_its_header_is_refused(first: int) -> 
             sheet="Table 1",
             title=None,
             header=Cell(row=6, column=2),
+            units_row=False,
             first_row=first,
             footer=None,
         )
@@ -167,6 +185,82 @@ def test_a_first_row_that_passes_no_row_over_or_is_no_number_is_refused(
         "params.first_row is the number of the row the table's rows start in, below"
         " its totals and the blank row that parts them from its rows: a whole"
         " number, from 8 for a header in row 6"
+    ) in str(raised.value)
+
+
+def test_a_layout_reads_its_header_over_a_row_of_units_where_its_source_says() -> None:
+    # Its rows right below the units, as the source names no first row
+    units = _source(params={"sheet": "Table 1", "header": "A4", "units_row": True})
+    # Its header on its own row, as before, when the source does not say
+    alone = _source(params={"sheet": "Table 1", "header": "A4"})
+
+    layout = layout_of(source=units)
+    assert (layout.units_row, layout.header_end(), layout.first_row) == (True, 5, 6)
+    layout = layout_of(source=alone)
+    assert (layout.units_row, layout.header_end(), layout.first_row) == (False, 4, 5)
+
+
+@pytest.mark.parametrize("units", ["true", 1, "(£)"])
+def test_whether_a_row_of_units_is_below_the_header_is_a_flag(
+    *, units: str | int
+) -> None:
+    source = _source(params={"sheet": "Table 1", "header": "A4", "units_row": units})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert (
+        "params.units_row is true or false: whether the row right below the header"
+        " gives the unit of each column"
+    ) in str(raised.value)
+
+
+def test_a_first_row_below_a_row_of_units_starts_below_its_totals() -> None:
+    # Below the header, its units, a row of totals and the blank row that
+    # parts them
+    params = {"sheet": "Table 1", "header": "B6", "units_row": True}
+    source = _source(params={**params, "first_row": BELOW_UNITS_AND_TOTALS})
+
+    assert layout_of(source=source).first_row == BELOW_UNITS_AND_TOTALS
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        pytest.param(8, id="right below the units"),
+        pytest.param(7, id="the units' own row"),
+    ],
+)
+def test_a_first_row_that_passes_no_row_below_the_units_over_is_refused(
+    *, first: int
+) -> None:
+    params = {"sheet": "Table 1", "header": "B6", "units_row": True}
+    source = _source(params={**params, "first_row": first})
+
+    with pytest.raises(LayoutError) as raised:
+        layout_of(source=source)
+
+    assert (
+        "params.first_row is the number of the row the table's rows start in, below"
+        " its totals and the blank row that parts them from its rows: a whole"
+        " number, from 9 for a header in row 6 and its units in row 7"
+    ) in str(raised.value)
+
+
+def test_a_layout_whose_rows_start_at_its_units_is_refused() -> None:
+    # As a record, so none built directly reads its units as a row
+    with pytest.raises(ValidationError) as raised:
+        SheetLayout(
+            sheet="Table 1",
+            title=None,
+            header=Cell(row=6, column=2),
+            units_row=True,
+            first_row=7,
+            footer=None,
+        )
+
+    assert (
+        "the first row, 7, is not below the header in row 6 and its units in row 7"
     ) in str(raised.value)
 
 
@@ -385,6 +479,30 @@ def test_a_column_of_periods_named_by_no_text_is_refused(
     )
 
 
+def test_a_source_names_the_column_whose_cells_are_three_months_running() -> None:
+    params = {"sheet": "1", "header": "A8"}
+    named = _source(params={**params, "rolling_periods": "period"})
+
+    assert rolling_periods_of(source=named) == "period"
+    # Every cell read as it is written, as before, when the source names none
+    assert rolling_periods_of(source=_source(params=params)) is None
+
+
+@pytest.mark.parametrize("column", ["", 1, False])
+def test_a_column_of_three_months_running_named_by_no_text_is_refused(
+    *, column: str | int | bool
+) -> None:
+    source = _source(params={"sheet": "1", "header": "A8", "rolling_periods": column})
+
+    with pytest.raises(LayoutError) as raised:
+        rolling_periods_of(source=source)
+
+    assert (
+        "params.rolling_periods is text: the name of the column the table declares"
+        in str(raised.value)
+    )
+
+
 def test_a_source_counts_the_rows_with_no_key_that_carry_nothing() -> None:
     counted = _source(params={"sheet": "1", "header": "A3", "keyless_rows": KEYLESS})
     uncounted = _source(params={"sheet": "1", "header": "A3"})
@@ -537,6 +655,154 @@ def test_starts_of_columns_after_periods_that_are_not_columns_are_refused(
         "params.after_periods says where the periods of a table of period columns"
         " end, so is given only beside params.period_columns = true"
     ) in str(raised.value)
+
+
+def test_a_source_says_how_each_column_before_its_periods_reads() -> None:
+    said = _source(params={**WIDE, "before_periods": BEFORE})
+    unsaid = _source(params=WIDE)
+
+    assert before_periods_of(source=said) == (
+        "... emphasised",
+        "Share of all homes",
+        "Percentage change",
+    )
+    # Every header cell but the id columns a period, as before, when the
+    # source says none
+    assert before_periods_of(source=unsaid) is None
+
+
+def test_each_part_is_read_as_one_line_as_a_header_cell_is() -> None:
+    # So a part is declared as the header cell reads
+    source = _source(
+        params={**WIDE, "before_periods": " ...  emphasised ;Share of\nall homes"}
+    )
+
+    assert before_periods_of(source=source) == ("... emphasised", "Share of all homes")
+
+
+@pytest.mark.parametrize("parts", ["", 1, True])
+def test_parts_that_are_no_text_are_refused(*, parts: str | int | bool) -> None:
+    source = _source(params={**WIDE, "before_periods": parts})
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods is text: how each column before the periods reads,"
+        " as a title does, around each ..., parted by ;"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        pytest.param("... emphasised;", id="last"),
+        pytest.param("; Share of all homes", id="first"),
+        pytest.param("... emphasised;  ;Share of all homes", id="spaces alone"),
+    ],
+)
+def test_an_empty_part_is_refused(parts: str) -> None:
+    # Which every header cell reads as, so every one would be left out
+    source = _source(params={**WIDE, "before_periods": parts})
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods is how each column before the periods reads, as a"
+        " title does, around each ..., parted by ;, and none of them empty, which"
+        f" every header cell reads as: {parts}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("parts", "refused"),
+    [
+        pytest.param("...; Share of all homes", "...", id="a gap"),
+        pytest.param("Share of all homes; ... ...", "... ...", id="two gaps"),
+        pytest.param("......", "......", id="two gaps with nothing between"),
+        pytest.param("...15; Share of all homes", "...15", id="a year's figures"),
+        pytest.param("... emphasised; ...(", "...(", id="a bracket"),
+        pytest.param("2015", "2015", id="a year"),
+        pytest.param("... (%)", "... (%)", id="a unit of no letter"),
+    ],
+)
+def test_a_part_of_no_letter_is_refused(parts: str, refused: str) -> None:
+    # Which a year's header cell may read as by its figures and brackets, and
+    # every header cell by a gap alone, so the years before the last such
+    # cell would be passed over
+    source = _source(params={**WIDE, "before_periods": parts})
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods gives a part with no letter outside its ..., which"
+        " a year's header cell may read as by its figures and brackets, or every"
+        f" header cell by a gap alone, so would pass periods over: {refused}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [
+        pytest.param({}, id="not given"),
+        pytest.param({"period_columns": False}, id="false"),
+    ],
+)
+def test_parts_of_columns_before_periods_that_are_not_columns_are_refused(
+    periods: dict[str, bool],
+) -> None:
+    # Nothing else starts a table's periods, so they would be left unread
+    source = _source(
+        params={"sheet": "Table_2", "header": "A3", **periods, "before_periods": BEFORE}
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        before_periods_of(source=source)
+
+    assert (
+        "params.before_periods says where the periods of a table of period columns"
+        " start, so is given only beside params.period_columns = true"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("pattern", "reads"),
+    [
+        pytest.param("2023 emphasised (Mt)", True, id="no gap"),
+        pytest.param("2023", True, id="its start alone"),
+        pytest.param("... emphasised", True, id="a gap first"),
+        pytest.param("... emphasised ...", True, id="a gap last too"),
+        pytest.param("2023 ... (Mt)", True, id="a gap between"),
+        pytest.param("2022 ...", False, id="another start"),
+        pytest.param("... highlighted", False, id="a part it does not hold"),
+        pytest.param("... (Mt) ... emphasised", False, id="parts out of order"),
+        pytest.param("... 2023 ... 2023", False, id="a part once only"),
+    ],
+)
+def test_a_text_reads_as_its_start_then_each_part_after_a_gap_in_order(
+    *, pattern: str, reads: bool
+) -> None:
+    assert reads_as(text="2023 emphasised (Mt)", pattern=pattern) == reads
+
+
+@pytest.mark.parametrize(
+    ("pattern", "gaps"),
+    [
+        pytest.param("2023 emphasised (Mt)", (), id="no gap"),
+        pytest.param("... emphasised", ("2023",), id="a gap first"),
+        pytest.param("... emphasised ...", ("2023", "(Mt)"), id="a gap last too"),
+        pytest.param("2023 ... (Mt)", ("emphasised",), id="a gap between"),
+        pytest.param("......(Mt)", ("", "2023 emphasised "), id="two gaps together"),
+        pytest.param("... highlighted", None, id="a part it does not hold"),
+    ],
+)
+def test_each_gap_stands_for_the_text_up_to_the_part_after_it(
+    pattern: str, gaps: tuple[str, ...] | None
+) -> None:
+    # And a gap last for the rest, as reads_as reads it
+    assert gaps_read(text="2023 emphasised (Mt)", pattern=pattern) == gaps
 
 
 # A table some of whose rows another declaration reads, each told by its
@@ -740,4 +1006,232 @@ def test_a_heading_of_a_second_kind_of_periods_that_are_not_columns_is_refused(
         "params.month_periods says how a table of period columns heads its"
         " periods of a second kind, so is given only beside params.period_columns"
         " = true"
+    ) in str(raised.value)
+
+
+# A table whose rows come in groups, each led by a row of its own, told by
+# its area's name and named by its area's code, as a source that says so
+# gives
+GROUP_PARAMS = {
+    **WIDE,
+    "group_rows_by": "area_name",
+    "group_rows": GROUPS,
+    "group_named_by": "area_code",
+}
+
+
+def test_a_source_says_which_rows_lead_a_group() -> None:
+    said = _source(params=GROUP_PARAMS)
+    unsaid = _source(params=WIDE)
+
+    assert group_rows_of(source=said) == GroupRows(
+        column="area_name",
+        labels=("Fixture Region", "Other Region"),
+        named_by="area_code",
+        members=None,
+    )
+    # No row leads a group, as before, when the source says none
+    assert group_rows_of(source=unsaid) is None
+
+
+def test_each_group_rows_label_is_read_less_the_spaces_at_its_ends() -> None:
+    # As a text cell is read, so the spaces beside a semicolon are no part of
+    # it, but those within it are
+    source = _source(
+        params={**GROUP_PARAMS, "group_rows": " Fixture  Region ;Other Region"}
+    )
+
+    groups = group_rows_of(source=source)
+
+    assert groups is not None
+    assert groups.labels == ("Fixture  Region", "Other Region")
+
+
+@pytest.mark.parametrize("left_out", ["group_rows", "group_rows_by", "group_named_by"])
+def test_the_rows_that_lead_a_group_are_given_by_all_three_params(
+    left_out: str,
+) -> None:
+    # The labels mean nothing without the column that gives them, nor either
+    # without the column that names each group
+    params = {name: value for name, value in GROUP_PARAMS.items() if name != left_out}
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=_source(params=params))
+
+    assert (
+        "params.group_rows, params.group_rows_by and params.group_named_by are"
+        " given together: the labels of the group rows, the column the table"
+        " declares that gives them, and the column whose cell of a group row"
+        " names its group"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "says"),
+    [
+        pytest.param(
+            "group_rows",
+            "the labels of the group rows, in the order the groups come, parted by ;",
+            id="the labels",
+        ),
+        pytest.param(
+            "group_rows_by",
+            "the name of the column the table declares whose label tells each"
+            " group row",
+            id="the column that tells them",
+        ),
+        pytest.param(
+            "group_named_by",
+            "the name of the column the table declares whose cell of a group row"
+            " names its group",
+            id="the column that names each group",
+        ),
+    ],
+)
+@pytest.mark.parametrize("given", ["", 1, True])
+def test_rows_that_lead_a_group_given_by_no_text_are_refused(
+    *, name: str, says: str, given: str | int | bool
+) -> None:
+    source = _source(params={**GROUP_PARAMS, name: given})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert f"params.{name} is text: {says}" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        pytest.param("Fixture Region;", id="last"),
+        pytest.param("; Fixture Region", id="first"),
+        pytest.param("Fixture Region;  ;Other Region", id="spaces alone"),
+    ],
+)
+def test_an_empty_label_of_a_group_row_is_refused(labels: str) -> None:
+    # Which no row gives, its empty cell being none
+    source = _source(params={**GROUP_PARAMS, "group_rows": labels})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_rows is the labels of the group rows, in the order the"
+        f" groups come, parted by ;, and none of them empty: {labels}"
+    ) in str(raised.value)
+
+
+def test_a_source_names_the_rows_each_group_row_leads() -> None:
+    # Each label less the spaces at its ends, as a text cell is read
+    source = _source(params={**GROUP_PARAMS, "group_members": MEMBERS})
+
+    groups = group_rows_of(source=source)
+
+    assert groups is not None
+    assert groups.members == {
+        "Fixture Region": ("Fixtureland", "Fixture-on-Sea"),
+        "Other Region": ("Fixture Vale",),
+    }
+
+
+def test_the_rows_each_group_row_leads_are_named_only_beside_the_group_rows() -> None:
+    # As they are the rows of groups no param names
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=_source(params={**WIDE, "group_members": MEMBERS}))
+
+    assert (
+        "params.group_members names the rows each group row leads, so is given"
+        " only with params.group_rows, params.group_rows_by and"
+        " params.group_named_by"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("members", "part"),
+    [
+        pytest.param(
+            "Fixture Region Fixtureland", "Fixture Region Fixtureland", id="no colon"
+        ),
+        pytest.param(
+            "New Region: Fixtureland", "New Region: Fixtureland", id="no group row"
+        ),
+        pytest.param(
+            "Fixture Region: Fixtureland |",
+            "Fixture Region: Fixtureland |",
+            id="an empty row",
+        ),
+        pytest.param("Other Region:", "Other Region:", id="no rows"),
+    ],
+)
+def test_rows_of_a_group_row_named_otherwise_are_refused(
+    members: str, part: str
+) -> None:
+    source = _source(params={**GROUP_PARAMS, "group_members": members})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_members is each group row's label, then : and the labels of"
+        " the rows it leads, parted by |, each group parted from the next by ;,"
+        " each group a group row params.group_rows names, and none of the labels"
+        f" empty: {part}"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        pytest.param(
+            "Other Region: Fixture Vale; Other Region: Fixtureland", id="a group twice"
+        ),
+        pytest.param("Other Region: Fixture Vale | Fixture Vale", id="a row twice"),
+    ],
+)
+def test_rows_of_a_group_row_given_more_than_once_are_refused(members: str) -> None:
+    # As which rows the group leads is left unsaid
+    source = _source(params={**GROUP_PARAMS, "group_members": members})
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_members gives the rows Other Region leads more than once,"
+        " or one of them twice"
+    ) in str(raised.value)
+
+
+def test_a_group_row_among_the_rows_another_leads_is_refused() -> None:
+    # As a row of its label leads a group of its own
+    source = _source(
+        params={
+            **GROUP_PARAMS,
+            "group_members": "Fixture Region: Fixtureland | Other Region",
+        }
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_members gives Other Region among the rows Fixture Region"
+        " leads, a group row's label, which leads a group of its own"
+    ) in str(raised.value)
+
+
+def test_a_label_of_a_group_row_given_twice_is_refused() -> None:
+    # As the order of the groups it would lead is left unsaid
+    source = _source(
+        params={
+            **GROUP_PARAMS,
+            "group_rows": "Other Region; Fixture Region; Other Region",
+        }
+    )
+
+    with pytest.raises(LayoutError) as raised:
+        group_rows_of(source=source)
+
+    assert (
+        "params.group_rows gives Other Region more than once, where it gives the"
+        " labels of the group rows in the order the groups come"
     ) in str(raised.value)

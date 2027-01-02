@@ -2,8 +2,24 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
-from fryer.core.publications import KEY_REVISED_ON
+from fryer.core.key_marks import KEY_MARKS, key_marks_of
+from fryer.core.part_years import LAST_QUARTER, PART_YEAR, PART_YEAR_COLUMNS
+from fryer.core.passed_revisions import (
+    REVISIONS_PASSED_OVER,
+    PassedRevisionsError,
+    revisions_passed_over_of,
+)
+from fryer.core.period_marks import MARK_COLUMNS, declared_marks
+from fryer.core.publications import KEY_MARKED, KEY_REVISED_ON
+from fryer.core.revision_dating import (
+    REVISIONS_DATED_BY,
+    RevisionDating,
+    RevisionDatingError,
+    revision_dating_of,
+)
 from fryer.core.sections import (
+    MARK,
+    MARKS,
     PERCENTAGES,
     SECTION_COLUMNS,
     SECTIONS,
@@ -12,6 +28,11 @@ from fryer.core.sections import (
 from fryer.core.sheet_layout import (
     ADDED,
     FIGURE_COMMAS,
+    GROUP_MEMBERS,
+    GROUP_NAME,
+    GROUP_NAMED_BY,
+    GROUP_ROWS,
+    GROUP_ROWS_BY,
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     MARKED_REVISED,
@@ -24,12 +45,16 @@ from fryer.core.sheet_layout import (
     PERIOD_MONTH,
     PERIOD_UNIT,
     REVISION_MARKS,
+    ROLLING_PERIODS,
     ROWS_ELSEWHERE,
     ROWS_ELSEWHERE_BY,
+    SHEET,
     VALUE,
     LayoutError,
     after_periods_of,
+    before_periods_of,
     figure_commas_of,
+    group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
     layout_of,
@@ -39,6 +64,7 @@ from fryer.core.sheet_layout import (
     period_columns_of,
     period_unit_of,
     revision_marks_of,
+    rolling_periods_of,
     rows_elsewhere_of,
 )
 from fryer.core.wordpress_fields import (
@@ -51,6 +77,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fryer.core.declaration import Declaration, Source, Table
+    from fryer.core.key_marks import KeyMarks
     from fryer.core.sections import Sections
 
 # Kept out of fryer.core.declaration, which every build reaches, so a new
@@ -81,7 +108,7 @@ class FetchPattern(StrEnum):
     SDMX_GROUPED_ZIP = auto()
     # The UKHSA data dashboard's API, every record of one metric a key
     UKHSA_PAGED = auto()
-    # One workbook, XLSX or ODS, from whose sheet the build reads the table
+    # One workbook, XLSX, ODS or XLS, from whose sheet the build reads the table
     # its source says is there
     HTTP_SPREADSHEET = auto()
     # One workbook an ONS dataset's page links to, found through the page each
@@ -108,8 +135,8 @@ class FetchPattern(StrEnum):
 
 # The params the config-driven build of a workbook's table alone reads: how
 # many of its rows have no key and carry nothing, how many have no key and are
-# subtotals, how its figures are written as text, and which of its rows
-# another declaration reads
+# subtotals, how its figures are written as text, which of its rows another
+# declaration reads, and which lead a group of the rows below them
 BUILT_PARAMS = (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
@@ -117,6 +144,10 @@ BUILT_PARAMS = (
     REVISION_MARKS,
     ROWS_ELSEWHERE,
     ROWS_ELSEWHERE_BY,
+    GROUP_ROWS,
+    GROUP_ROWS_BY,
+    GROUP_NAMED_BY,
+    GROUP_MEMBERS,
 )
 
 # The patterns that fetch features, a shape and its properties each, so the
@@ -149,10 +180,15 @@ def pattern_problems(*, declaration: Declaration) -> list[str]:
     # fetches, and text from any other, so a table that does not fit its
     # pattern is refused as it loads, not when it builds after its fetch has run
     source = declaration.source
-    # A source of publications that could not tell them apart is refused first,
-    # then one whose file in sections would not be read as it says
-    problems = _publication_problems(declaration=declaration) or _sections_problems(
-        declaration=declaration
+    # A source of publications that could not date, pass over or tell them
+    # apart is refused first, then one whose file in sections, or whose key's
+    # mark, would not be read as it says
+    problems = (
+        _revision_dating_problems(declaration=declaration)
+        or _passed_revisions_problems(declaration=declaration)
+        or _publication_problems(declaration=declaration)
+        or _sections_problems(declaration=declaration)
+        or _key_marks_problems(declaration=declaration)
     )
     if source is None or problems:
         return problems
@@ -208,11 +244,51 @@ def _unread_problems(*, declaration: Declaration, source: Source) -> list[str]:
     ]
 
 
+def _revision_dating_problems(*, declaration: Declaration) -> list[str]:
+    # How a revision is dated is said of a source of publications alone
+    source = declaration.source
+    if source is None or REVISIONS_DATED_BY not in source.params:
+        return []
+    pattern = FetchPattern.HTTP_PUBLICATIONS
+    if source.fetch != pattern:
+        msg = (
+            f"source.params: params.{REVISIONS_DATED_BY} says how {pattern} dates"
+            " each revision it keys, so a source of another pattern gives none"
+        )
+        return [msg]
+    try:
+        revision_dating_of(source=source)
+    except RevisionDatingError as error:
+        return [f"source.params: {error}"]
+    return []
+
+
+def _passed_revisions_problems(*, declaration: Declaration) -> list[str]:
+    # Which revisions a listing passes over is said of a source of
+    # publications alone, each by a revision's key
+    source = declaration.source
+    if source is None or REVISIONS_PASSED_OVER not in source.params:
+        return []
+    pattern = FetchPattern.HTTP_PUBLICATIONS
+    if source.fetch != pattern:
+        msg = (
+            f"source.params: params.{REVISIONS_PASSED_OVER} names revisions"
+            f" {pattern} would key, so a source of another pattern gives none"
+        )
+        return [msg]
+    try:
+        revisions_passed_over_of(source=source)
+    except PassedRevisionsError as error:
+        return [f"source.params: {error}"]
+    return []
+
+
 def _publication_problems(*, declaration: Declaration) -> list[str]:
     # A revision is keyed by the day the page linking to it was published,
-    # which a listing of WordPress pages alone reads, where it asks for it,
-    # and its rows are told from the first file's by that day, without which
-    # the rows of a period's files would be given alike
+    # which a listing of WordPress pages alone reads, where it asks for it, or
+    # by the day the heading it is linked under says, which such a listing
+    # reads too, and its rows are told from the first file's by that day,
+    # without which the rows of a period's files would be given alike
     pattern = FetchPattern.HTTP_PUBLICATIONS
     source, keys, table = declaration.source, declaration.keys, declaration.table
     if source is None or source.fetch != pattern:
@@ -224,7 +300,8 @@ def _publication_problems(*, declaration: Declaration) -> list[str]:
             " listing"
         )
         return [msg]
-    if not asks_when_published(listing=keys.listing):
+    dated_by_page = revision_dating_of(source=source) == RevisionDating.PAGE
+    if dated_by_page and not asks_when_published(listing=keys.listing):
         msg = (
             f"keys.listing.url: {pattern} keys each revision by when the page"
             " linking to it was published, so the listing asks for each page's"
@@ -256,17 +333,30 @@ def _sections_problems(*, declaration: Declaration) -> list[str]:
         sections = sections_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
-    if sections is None:
-        return []
     pattern = FetchPattern.HTTP_PUBLICATIONS
+    if sections is None:
+        # A sheet of publications is the one its sections are on, so is not
+        # given without them, where a spreadsheet's source names its own
+        if source.fetch == pattern and SHEET in source.params:
+            msg = (
+                f"source.params: params.{SHEET} names the sheet of a workbook a"
+                f" file in sections is on, so {pattern} gives it only beside"
+                f" params.{SECTIONS}"
+            )
+            return [msg]
+        return []
     if source.fetch != pattern or table is None or declaration.build is not None:
-        msg = (
-            f"source.params: params.{SECTIONS} is read by the config-driven build"
-            f" of {pattern} alone, so a source of no table, of one with a build of"
-            " its own, or of another pattern, gives none"
-        )
-        return [msg]
+        return [_publications_alone(param=SECTIONS)]
     return _sectioned_table_problems(sections=sections, table=table)
+
+
+def _publications_alone(*, param: str) -> str:
+    # A param of a source of publications that no build but theirs reads
+    return (
+        f"source.params: params.{param} is read by the config-driven build of"
+        f" {FetchPattern.HTTP_PUBLICATIONS} alone, so a source of no table, of one"
+        " with a build of its own, or of another pattern, gives none"
+    )
 
 
 def _sectioned_table_problems(*, sections: Sections, table: Table) -> list[str]:
@@ -299,6 +389,96 @@ def _sectioned_table_problems(*, sections: Sections, table: Table) -> list[str]:
             " the table does not declare an f64, as a percentage is read"
         )
         return [msg]
+    return _marked_table_problems(sections=sections, table=table)
+
+
+def _marked_table_problems(*, sections: Sections, table: Table) -> list[str]:
+    # A group's mark is read into a column of text where the source gives
+    # marks, and a mark is not a figure's null too, which would read the text
+    # two ways; a table of no marks reads no column of them
+    marked = [name for name, read in table.read_names().items() if read == (MARK,)]
+    if not sections.marks:
+        if marked:
+            msg = (
+                f"table: {', '.join(marked)} is read from {MARK}, which the reader"
+                f" adds where params.{MARKS} says what a group may give in place"
+                " of its figures, and the source gives none"
+            )
+            return [msg]
+        return []
+    if [table.columns[name].dtype for name in marked] != [DType.STR]:
+        msg = (
+            f"table: params.{MARKS} reads each group's mark into {MARK}, so the"
+            " table declares one column of text read from it by its name alone"
+        )
+        return [msg]
+    nulled = sorted(
+        {
+            mark
+            for column in table.columns.values()
+            for mark in sections.marks
+            if mark in column.nulls
+        }
+    )
+    if nulled:
+        msg = (
+            f"source.params: params.{MARKS} names {', '.join(nulled)}, which a"
+            " column reads as null too, so the text would be read two ways"
+        )
+        return [msg]
+    return []
+
+
+def _key_marks_problems(*, declaration: Declaration) -> list[str]:
+    # A key's mark is read off by the config-driven build of publications
+    # alone, which keeps it in the flag its reader adds, so a source of no
+    # such build gives none, and a table of publications reads the flag only
+    # where its source says which key's fields may end with which mark
+    source, table = declaration.source, declaration.table
+    if source is None:
+        return []
+    try:
+        marks = key_marks_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
+    if (
+        source.fetch != FetchPattern.HTTP_PUBLICATIONS
+        or table is None
+        or declaration.build is not None
+    ):
+        return [] if marks is None else [_publications_alone(param=KEY_MARKS)]
+    return _key_marked_problems(marks=marks, table=table)
+
+
+def _key_marked_problems(*, marks: KeyMarks | None, table: Table) -> list[str]:
+    # The mark is read off a key column of text, as a key is what it keeps
+    # from matching across files, into one flag the table declares, a bool
+    # read from the reader's own name for it alone
+    flags = [name for name, read in table.read_names().items() if read == (KEY_MARKED,)]
+    if marks is None:
+        if flags:
+            msg = (
+                f"table: {', '.join(flags)} is read from {KEY_MARKED}, which the"
+                f" reader adds where params.{KEY_MARKS} names a key column and the"
+                " mark its fields may end with, and the source gives none"
+            )
+            return [msg]
+        return []
+    column = marks.column
+    if column not in table.primary_key or table.columns[column].dtype != DType.STR:
+        msg = (
+            f"source.params: params.{KEY_MARKS} names {column}, which is no"
+            " column of text of the table's primary key, whose fields a mark is"
+            " read off"
+        )
+        return [msg]
+    if [table.columns[name].dtype for name in flags] != [DType.BOOL]:
+        msg = (
+            f"table: params.{KEY_MARKS} keeps the mark in {KEY_MARKED}, true where"
+            f" a field of {column} ends with it, so the table declares one bool"
+            " read from it by its name alone"
+        )
+        return [msg]
     return []
 
 
@@ -328,9 +508,13 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
     return (
         _paired_param_problems(source=source, periods=periods)
         or _period_cell_problems(source=source, table=table)
+        or _rolling_period_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
+        or _period_mark_problems(source=source, table=table)
+        or _part_year_problems(source=source, table=table)
         or _month_problems(source=source, table=table)
         or _elsewhere_problems(source=source, table=table)
+        or _group_problems(source=source, table=table)
     )
 
 
@@ -375,16 +559,46 @@ def _period_cell_problems(*, source: Source, table: Table) -> list[str]:
     column = period_cells_of(source=source)
     if column is None:
         return []
-    if column not in table.columns:
+    return _sheet_column_problems(
+        source=source,
+        table=table,
+        param=PERIOD_CELLS,
+        column=column,
+        why="so none of its cells would be read as a period",
+    )
+
+
+def _rolling_period_problems(*, source: Source, table: Table) -> list[str]:
+    # A column of periods of three months running is one the table declares
+    # and the sheet holds, as a column of periods written as people write them
+    # is, and text, as each is kept as the sheet writes it, a period no
+    # time_format reads; and not one whose cells are read as periods of
+    # another kind too, which would read each two ways
+    column = rolling_periods_of(source=source)
+    if column is None:
+        return []
+    problems = _sheet_column_problems(
+        source=source,
+        table=table,
+        param=ROLLING_PERIODS,
+        column=column,
+        why="so none of its cells would be read as a period",
+    )
+    if problems:
+        return problems
+    if column == period_cells_of(source=source):
         msg = (
-            f"source.params: params.{PERIOD_CELLS} names {column}, which the table"
-            " does not declare"
+            f"source.params: params.{PERIOD_CELLS} and params.{ROLLING_PERIODS}"
+            f" both name {column}, whose cells would be read as periods of two"
+            " kinds, so a source names a column in one of them"
         )
         return [msg]
-    adding = _adding_param(source=source, column=column)
-    if adding is not None:
-        added = _added_by(param=PERIOD_CELLS, column=column, adding=adding)
-        msg = f"{added}, so none of its cells would be read as a period"
+    if table.columns[column].dtype != DType.STR:
+        msg = (
+            f"table: params.{ROLLING_PERIODS} keeps each cell of {column} as the"
+            " sheet writes it, a period of three months running, which no"
+            ' time_format reads, so the table declares it as dtype = "str"'
+        )
         return [msg]
     return []
 
@@ -405,12 +619,7 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
             f" params.{PERIOD_COLUMNS}"
         )
         return [msg]
-    flag = table.columns.get(MARKED_REVISED)
-    if (
-        flag is None
-        or flag.dtype != DType.BOOL
-        or table.read_names()[MARKED_REVISED] != (MARKED_REVISED,)
-    ):
+    if not _is_flag(table=table, column=MARKED_REVISED):
         msg = (
             f"table: params.{REVISION_MARKS} adds {MARKED_REVISED} beside"
             f" {VALUE}, true where a period's cell marks its figure revised, so the"
@@ -418,6 +627,89 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
         )
         return [msg]
     return []
+
+
+def _period_mark_problems(*, source: Source, table: Table) -> list[str]:
+    # A period's mark is kept where the table declares its column, which the
+    # reader of its periods adds under the column's own name, a flag a row,
+    # so no header cell is read into it. A table of period columns whose id
+    # column of periods is read as people write them gives two periods a
+    # figure, each of which may be marked, so keeps no mark until one needs it
+    reading = _periods_param(source=source)
+    declared = [mark.column for mark in declared_marks(table=table)]
+    if reading is None or not declared:
+        return []
+    if period_columns_of(source=source) and period_cells_of(source=source) is not None:
+        msg = (
+            f"table: params.{PERIOD_COLUMNS} and params.{PERIOD_CELLS} give each"
+            " figure two periods, its column's and its row's, either of which may"
+            f" be marked, so the table keeps no period's mark, as {declared[0]}"
+            " would, until one needs it"
+        )
+        return [msg]
+    unread = [column for column in declared if not _is_flag(table=table, column=column)]
+    if unread:
+        msg = (
+            f"table: params.{reading} adds {unread[0]}, true for each figure of"
+            " a period whose cell or header gives its mark where the table"
+            " declares it, so the table declares it a bool read by its own name"
+            " alone"
+        )
+        return [msg]
+    return []
+
+
+def _part_year_problems(*, source: Source, table: Table) -> list[str]:
+    # A period whose header says it covers part of its year only is kept where
+    # the table declares the flag, which the reader of its period columns adds
+    # under its own name, the last quarter beside it, so the table declares
+    # both, read by those names alone, so no header cell is read into either,
+    # and keys by neither, as a part year is the period it names, which a
+    # later release gives whole. A table of no period columns reads a column
+    # of either name from its sheet, as any column
+    declared = [column for column in PART_YEAR_COLUMNS if column in table.columns]
+    if not (declared and period_columns_of(source=source)):
+        return []
+    if (
+        not _is_flag(table=table, column=PART_YEAR)
+        or not _is_added(table=table, column=LAST_QUARTER, dtype=DType.I64)
+        or any(column in table.primary_key for column in declared)
+    ):
+        msg = (
+            f"table: params.{PERIOD_COLUMNS} reads a period whose header says it"
+            " covers part of its year only, as 2026 (Q1 - Q3 only), as its year,"
+            f" adding {PART_YEAR}, true where it does, and {LAST_QUARTER}, the"
+            " last quarter it covers, where the table declares either, so the"
+            " table declares both, a bool and an i64, each read by its own name"
+            " alone, and keys by neither, as a part year is the period it names"
+        )
+        return [msg]
+    return []
+
+
+def _is_flag(*, table: Table, column: str) -> bool:
+    # Declared as the reader adds it: a bool, read by its own name alone
+    return _is_added(table=table, column=column, dtype=DType.BOOL)
+
+
+def _is_added(*, table: Table, column: str, dtype: DType) -> bool:
+    # Declared as a reader adds it: of its dtype, read by its own name alone
+    declared = table.columns.get(column)
+    return (
+        declared is not None
+        and declared.dtype == dtype
+        and table.read_names()[column] == (column,)
+    )
+
+
+def _periods_param(*, source: Source) -> str | None:
+    # The param whose reader reads the table's periods, and adds the columns
+    # of their marks, if any
+    if period_columns_of(source=source):
+        return PERIOD_COLUMNS
+    if period_cells_of(source=source) is not None:
+        return PERIOD_CELLS
+    return None
 
 
 def _month_problems(*, source: Source, table: Table) -> list[str]:
@@ -453,10 +745,11 @@ def _month_problems(*, source: Source, table: Table) -> list[str]:
 
 def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     # The rows another declaration reads are told by a column the table
-    # declares and the sheet holds: a table of period columns gains its
-    # period and value, the flag of a revision's mark and the month and kind
-    # of a period of a second kind where it reads them, once the sheet's own
-    # rows are read, so none of them tells one.
+    # declares and the sheet holds: a table of period columns gains its period
+    # and value, the columns of a period's marks, of a part year and the month
+    # and kind of a period of a second kind where it reads them, and a table
+    # of group rows the name of each row's group, once the sheet's own rows
+    # are read, so none of them tells one.
     # The column maps the labels the table reads, so a row of a label a
     # release adds, which neither declaration names, fails the build rather
     # than being read unseen; and a label its map reads is this table's, so
@@ -464,28 +757,24 @@ def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     elsewhere = rows_elsewhere_of(source=source)
     if elsewhere is None:
         return []
-    column = table.columns.get(elsewhere.column)
-    if column is None:
-        msg = (
-            f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
-            " which the table does not declare"
-        )
-        return [msg]
-    adding = _adding_param(source=source, column=elsewhere.column)
-    if adding is not None:
-        added = _added_by(
-            param=ROWS_ELSEWHERE_BY, column=elsewhere.column, adding=adding
-        )
-        msg = f"{added}, so it tells none of them"
-        return [msg]
-    if column.map is None:
+    problems = _sheet_column_problems(
+        source=source,
+        table=table,
+        param=ROWS_ELSEWHERE_BY,
+        column=elsewhere.column,
+        why="so it tells none of them",
+    )
+    if problems:
+        return problems
+    codes = table.columns[elsewhere.column].map
+    if codes is None:
         msg = (
             f"source.params: params.{ROWS_ELSEWHERE_BY} names {elsewhere.column},"
             " which has no map of the labels the table reads, so a row of a label"
             " a release adds would be read unseen rather than fail the build"
         )
         return [msg]
-    mapped = [label for label in elsewhere.labels if label in column.map]
+    mapped = [label for label in elsewhere.labels if label in codes]
     if mapped:
         msg = (
             f"source.params: params.{ROWS_ELSEWHERE} names {parted(texts=mapped)},"
@@ -496,15 +785,101 @@ def _elsewhere_problems(*, source: Source, table: Table) -> list[str]:
     return []
 
 
+def _group_problems(*, source: Source, table: Table) -> list[str]:
+    # Each row is read with the name of the group row at or above it, which
+    # the reader adds under its own name, so the table declares it, text read
+    # by that name alone, so no header cell is read into it. The group rows
+    # are told, and their groups named, by columns the table declares and the
+    # sheet holds, so by none a reader adds; and the column that tells them
+    # maps the labels the table reads, so a group row a release adds, which
+    # the source does not name, fails the build rather than being read unseen
+    # as a row of the group above it
+    groups = group_rows_of(source=source)
+    if groups is None:
+        return []
+    name = table.columns.get(GROUP_NAME)
+    if (
+        name is None
+        or name.dtype != DType.STR
+        or table.read_names()[GROUP_NAME] != (GROUP_NAME,)
+    ):
+        msg = (
+            f"table: params.{GROUP_ROWS} reads each row with the name of the group"
+            f" row at or above it, adding {GROUP_NAME}, so the table declares it,"
+            " a str read by its own name alone"
+        )
+        return [msg]
+    problems = [
+        problem
+        for param, column, why in (
+            (GROUP_ROWS_BY, groups.column, "so it tells none of the group rows"),
+            (GROUP_NAMED_BY, groups.named_by, "so it names none of their groups"),
+        )
+        for problem in _sheet_column_problems(
+            source=source, table=table, param=param, column=column, why=why
+        )
+    ]
+    if problems:
+        return problems
+    codes = table.columns[groups.column].map
+    if codes is None:
+        msg = (
+            f"source.params: params.{GROUP_ROWS_BY} names {groups.column}, which"
+            " has no map of the labels the table reads, so a group row a release"
+            " adds would be read unseen as a row of the group above it rather"
+            " than fail the build"
+        )
+        return [msg]
+    # A row a group leads is one the table reads, or one another declaration
+    # reads, which the table passes over by its label
+    elsewhere = rows_elsewhere_of(source=source)
+    passed = (
+        set(elsewhere.labels)
+        if elsewhere is not None and elsewhere.column == groups.column
+        else set()
+    )
+    led = {label for rows in (groups.members or {}).values() for label in rows}
+    unread = sorted(led - set(codes) - passed)
+    if unread:
+        msg = (
+            f"source.params: params.{GROUP_MEMBERS} gives {parted(texts=unread)},"
+            f" which the map of {groups.column} does not read, nor another"
+            " declaration, so no row of it would build"
+        )
+        return [msg]
+    return []
+
+
+def _sheet_column_problems(
+    *, source: Source, table: Table, param: str, column: str, why: str
+) -> list[str]:
+    # A column a param names that is read from the sheet's own rows is one the
+    # table declares, and none a reader adds once they are read; why says what
+    # would come of one that is
+    if column not in table.columns:
+        msg = (
+            f"source.params: params.{param} names {column}, which the table does"
+            " not declare"
+        )
+        return [msg]
+    adding = _adding_param(source=source, column=column)
+    if adding is not None:
+        added = _added_by(param=param, column=column, adding=adding)
+        return [f"{added}, {why}"]
+    return []
+
+
 def _adding_param(*, source: Source, column: str) -> str | None:
     # The param whose reader adds a column of this name once the sheet's own
     # rows are read, if any
-    if period_columns_of(source=source) and column in ADDED:
+    if period_columns_of(source=source) and column in (*ADDED, *PART_YEAR_COLUMNS):
         return PERIOD_COLUMNS
-    if revision_marks_of(source=source) and column == MARKED_REVISED:
-        return REVISION_MARKS
+    if column in MARK_COLUMNS:
+        return _periods_param(source=source)
     if month_periods_of(source=source) is not None and column in MONTH_ADDED:
         return MONTH_PERIODS
+    if group_rows_of(source=source) is not None and column == GROUP_NAME:
+        return GROUP_ROWS
     return None
 
 
@@ -535,13 +910,16 @@ def _layout_problems(*, source: Source) -> list[str]:
         period_columns_of(source=source)
         period_unit_of(source=source)
         period_cells_of(source=source)
+        rolling_periods_of(source=source)
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)
         after_periods_of(source=source)
+        before_periods_of(source=source)
         month_periods_of(source=source)
         figure_commas_of(source=source)
         revision_marks_of(source=source)
         rows_elsewhere_of(source=source)
+        group_rows_of(source=source)
     except LayoutError as error:
         return [f"source.params: {error}"]
     return []

@@ -1,0 +1,64 @@
+# Each variant is a fixture key with one defect, kept in corrupted/ by its
+# name, as the workbook's parts it changes, and judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. It is
+# caught by exactly the checks it lists, or refused by the build with the text
+# given
+
+# The defects every GOV.UK workbook could have are shown once, on
+# desnz.petroleum_product_prices_monthly, and those an ODS workbook shows its
+# own way on dft.bus_journeys_by_region; these are this table's own, read as a
+# row for each group, age band and period, less the columns after them, from
+# the one sheet it and
+# home_office.unaccompanied_children_share_of_asylum_claimants read, so one
+# fixture, whose share is passed over here
+
+# The build
+
+[[variants]]
+name = "a_group_row_dropped"
+key = "all"
+# Main applicants' row left out, whose bands would be read as every person's
+build_error = "params.group_rows names Main applicants, which no row of the table gives in measure: a group row declared wrong, or one a release dropped or renamed"
+
+[[variants]]
+name = "a_group_row_renamed"
+key = "all"
+# Main applicants only, a group the source does not name, whose bands would be
+# read as every person's
+build_error = "params.group_rows names Main applicants, which no row of the table gives in measure: a group row declared wrong, or one a release dropped or renamed"
+
+[[variants]]
+name = "the_groups_in_another_order"
+key = "all"
+# The unaccompanied children's group, its row and its bands, before the main
+# applicants'
+build_error = "the table's group rows give Main applicants after Unaccompanied asylum-seeking children (UASC), where params.group_rows gives them in the order Total people; Main applicants; Unaccompanied asylum-seeking children (UASC): a group row a release moved, or added out of place"
+
+[[variants]]
+name = "a_band_above_the_first_group_row"
+key = "all"
+# Every person's 13 and under before their row, so of no group
+build_error = "the table's first row gives 13 and under in measure, which is none of the group rows params.group_rows names, so it is of no group: a row a release added above the first group row"
+
+[[variants]]
+name = "a_group_added"
+key = "all"
+# Dependants, a group the source does not name, its row and bands after the
+# unaccompanied children's, so read with them, who lead no row of its label
+build_error = "the row that gives Dependants in measure is read with the group row Unaccompanied asylum-seeking children (UASC), whose rows params.group_members gives no such label: a row a release moved to another group, or added"
+
+# The built key
+
+[[variants]]
+name = "a_group_row_below_its_first_band"
+key = "all"
+# Main applicants' row after their 13 and under, which is read as every
+# person's, who have one already
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_count_in_thousands"
+key = "all"
+# Each count in thousands of people, rounded
+caught_by = [{ validator = "maximum", column_name = "value" }]

@@ -34,5 +34,5 @@ class RawWorkbook(RawValidator):
             column_name=None,
             passed=passed,
             measured=measured,
-            expected=f"an XLSX or ODS workbook with a sheet named {self.sheet}",
+            expected=f"an XLSX, ODS or XLS workbook with a sheet named {self.sheet}",
         )

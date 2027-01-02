@@ -1,0 +1,89 @@
+name = "home_office.small_boat_arrivals_by_nationality"
+description = "People arriving in the United Kingdom by small boat each year since 2018, by nationality: the twenty nationalities of the most arrivals in the latest year ending, the others, those of none recorded yet and the total, from the Home Office's immigration system statistics, its illegal entry routes summary table IER_02b; one key holding the calendar years and the two years ending in the latest quarter, each as last revised, the change between them left out."
+licence = "OGL-3.0"
+attribution = "Contains Home Office data © Crown copyright. This data is licensed under the Open Government Licence v3.0."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each quarter's release uploads the workbook anew, at a url of
+# its own and under a name of its quarter, as
+# illegal-entry-routes-to-the-uk-summary-sep-2026-tables.ods, so the file is
+# found by its name's start and end, which no other file the page attaches has
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/immigration-system-statistics-data-tables"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/immigration-system-statistics-data-tables"
+
+# The workbook's sheet IER_02b holds the table under its title and four lines
+# of links, its key and its source, a row a nationality and a column a calendar
+# year, which each February's release adds one to, so a release that adds a
+# line moves the header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "illegal-entry-routes-to-the-uk-summary-"
+filename_suffix = ".ods"
+sheet = "IER_02b"
+header = "A6"
+period_columns = true
+# The last year is followed, with no blank column between, by the two years
+# ending in the latest quarter, as Year ending September 2026, each the four
+# quarters to it, which no calendar year sums, so each is read, as the owners
+# decided on 2026-12-31: as a period of a second kind, its year, with its month
+# beside it, keyed apart from the calendar year of that year, as a year ending
+# in December, which December's release could give, is. One headed otherwise is
+# read as a calendar year, and fails as one
+month_periods = "Year ending %B %Y"
+# Then the change between them and its percentage, which each quarter renames,
+# and which December's release, whose latest year is a calendar year, may give
+# alone; each is worked out again from the years it is of, so is left out, and
+# a column after them that starts otherwise fails the build
+after_periods = "Change in the latest year; Percentage change in the latest year"
+
+# One key, all, as the sheet holds the whole series and each release replaces
+# it: the probe finds the new workbook by its url, and the key is fetched and
+# built again whole. The arrivals by every method are
+# home_office.illegal_entry_arrivals_by_method, from IER_01, and those by
+# small boat by age and sex home_office.small_boat_arrivals_by_age_and_sex,
+# from IER_02c
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each nationality, kind of year
+# and year
+header_row = true
+primary_key = ["nationality", "month_named", "period"]
+
+# The nationality, its header cell Nationality, kept as written, as an area's
+# name is, a note's number among it where the sheet gives one, as Albania [Note
+# 15], so a release may name others: the twenty of the most arrivals in the
+# latest year ending, Stateless and Refugee among them where they are; then All
+# other nationalities; those whose nationality is Not currently recorded; and
+# the Total
+[table.columns.nationality]
+dtype = "str"
+source_name = "Nationality"
+
+# The calendar year of the arrival, or the year a year ending in the latest
+# quarter ends in
+[table.columns.period]
+dtype = "i64"
+
+# The month a year ending in the latest quarter ends in, as its header names
+# it, as September; null for a calendar year
+[table.columns.period_month]
+dtype = "str"
+
+# Whether the year is one ending in the latest quarter, false for a calendar
+# year
+[table.columns.month_named]
+dtype = "bool"
+
+# People, z where a figure does not apply, as the sheet's shorthand says,
+# though no year's cell writes it now. The total has been up to about 45,800 a
+# year, in 2022, so a file in thousands is caught
+[table.columns.value]
+dtype = "i64"
+nulls = ["z"]
+bounds = { maximum = [10_000, 1_000_000] }

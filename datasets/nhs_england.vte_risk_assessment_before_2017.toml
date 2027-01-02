@@ -1,0 +1,156 @@
+name = "nhs_england.vte_risk_assessment_before_2017"
+description = "The admissions of patients aged 16 and over to each acute NHS trust and independent provider in England, those risk assessed for venous thromboembolism (VTE), and their percentage, by month, from NHS England's quarterly VTE risk assessment statistics of 2015-16 and 2016-17, one key per file of a quarter: its first and each revision, each revision dated by the day its heading says."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+
+[source]
+# Each of a quarter's files is a key, its first and each revision, which the
+# build adds to each row, as for nhs_england.vte_risk_assessment
+fetch = "http_publications"
+# No url: each quarter's file is uploaded under a name of its own, which only
+# the page linking to it gives
+hosts = ["www.england.nhs.uk"]
+terms = "https://www.england.nhs.uk/terms-and-conditions/"
+# A file of text, which the site serves as a stream of bytes, laid out as
+# nhs_england.vte_risk_assessment_before_2020's: its table in two sections,
+# its acute trusts and then its independent providers, each led by a row of
+# its label and the periods over its columns, a group a month and one for the
+# quarter, which totals them and is passed over, then a row naming its
+# columns, alike in each group, then a row a provider, and last its total,
+# passed over too, as it is the sum of the rows. The rows before them, a
+# title, in some files notes on what - , Nil return and N/A would mean, none
+# of which any provider's month is written as, or on a mark one code carries,
+# and England's figures, the sum of both sections', are passed over. Its
+# counts are written with commas between their thousands, as 7,916, and its
+# share as a percentage, as 92.33% or 96%. A provider's code may end with *,
+# which the first file of 2015-16's third quarter says, in its second line,
+# marks a provider whose data has quality issues after a recent change of its
+# local IT system, as it writes one trust's, RWW*, where that quarter's
+# revision and every other file write RWW: so the code is read less it, and
+# the mark kept beside it, as the owners decided on 2027-01-01. Each revision
+# is dated by the heading over its link, as Quarter 1 2016/17 Data (April,
+# May, June 2016; released 5 September 2016; originally revised 23 May 2017),
+# not by its year's page, which was put up before the revisions it links to
+params = { media_type = "application/octet-stream", sections = "Acute Trusts; Independent Providers", section_total = "TOTAL", period_totals = "Quarter", percentages = "assessed_percentage", key_marks = "org_code: *", revisions_dated_by = "heading" }
+
+# A key is a quarter's first file, keyed by the quarter, of the calendar, as
+# 2016-Q4 for October to December 2016, the third quarter of 2016-17; or a
+# revision of it, whose link says revised, keyed by the quarter and the day
+# its heading says it was revised, as 2016-Q4-revised-2018-11-20, and
+# derived.vte_risk_assessment_before_2017_latest holds each quarter's file
+# revised last
+[keys]
+kind = "discovered"
+step = "quarter"
+# The year pages under VTE risk assessment, from the statistics site's REST
+# API, with their links and html; when each was published is not asked for,
+# as no revision is dated by it. A quarter's file is its link of the quarter
+# and the financial year, to a CSV, as the first files are linked,
+# VTE-Risk-Assessment-Quarter 1 2016-17 (CSV, 48KB), and 2016-17's revisions,
+# VTE-Risk-Assessment-Quarter -1-2016-17-Revised (CSV, 48KB), and 2015-16's
+# third quarter's, VTE-Risk-Assessment-Quarter – 3 -2015-16-Revised (CSV,
+# 45KB); and its first quarter's revision, linked as
+# VTE-Risk-Assessment-Quarter-1-2015-1-Revised (CSV, 44KB), by the first year
+# of its financial year alone, followed by -1-, as no other link is written. A
+# revision is one whose link then says revised; the workbooks of each quarter
+# are passed over, and the names read no link of 2017-18 and after, which
+# nhs_england.vte_risk_assessment_before_2020 and
+# nhs_england.vte_risk_assessment read. The start is the first quarter of
+# 2015-16: the files of 2014-15 and before are laid out otherwise, with
+# monthly files beside the quarters', Independent Sector Providers, a total
+# in another field, - and Nil return among the figures, and headings that
+# say two days a quarter was revised, as originally revised 1 May 2015, and
+# then 4th December 2015
+listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=40937&_fields=link,content", media_type = "application/json", names = ["VTE-Risk-Assessment-Quarter {financial_quarter} {financial_year}", "VTE-Risk-Assessment-Quarter -{financial_quarter}-{financial_year}", "VTE-Risk-Assessment-Quarter – {financial_quarter} -{financial_year}", "VTE-Risk-Assessment-Quarter-{financial_quarter}-%Y-1-"], suffix = ".csv", start = "2015-Q2" }
+
+[table]
+# Each section's second row names its columns
+header_row = true
+# A row a provider and month of a file; a quarter's revision gives its rows
+# again, told apart by revised_on
+primary_key = ["org_code", "month"]
+
+# The section a provider's row is in, by its label as the file writes it:
+# Acute Trusts or Independent Providers
+[table.columns.org_type]
+dtype = "str"
+source_name = "section"
+
+# The provider's ODS code, three letters and digits for an NHS trust and some
+# independent providers and five for a site, some with a space at either end,
+# read less the * one trust's carries in the first file of 2015-16's third
+# quarter, as RWW*, so it matches the trust's code in every other file, that
+# quarter's revision among them, where it is RWW
+[table.columns.org_code]
+dtype = "str"
+source_name = "Org Code"
+
+# Whether the file writes the provider's code with the * after it that its
+# note says marks data with quality issues after a recent change of the
+# provider's local IT system: true in that trust's rows of the first file of
+# 2015-16's third quarter and false in every other, as no other file writes
+# or defines the mark
+[table.columns.marked_quality_issues]
+dtype = "bool"
+source_name = "key_marked"
+
+# The provider's NHS England region and name, as the source writes them: one
+# of four regions, as North of England or London
+[table.columns.region]
+dtype = "str"
+source_name = "Region"
+
+[table.columns.org_name]
+dtype = "str"
+source_name = "Org Name"
+
+# The month, by its first day, as each section's heading names it
+[table.columns.month]
+dtype = "date"
+source_name = "period"
+time_format = "%B %Y"
+
+# The admissions of patients aged 16 and over that were risk assessed for
+# VTE, and every such admission, No Data where a provider gave none: a
+# provider's largest from 28,622 to 34,048 assessed and 29,862 to 35,539
+# admitted in each file from April 2015 to March 2017, and England's 1.11 to
+# 1.27 million and 1.16 to 1.33 million a month, so the bounds, those of
+# nhs_england.vte_risk_assessment_before_2020, catch a row of England's
+# total, a file in thousands and a count below nought
+[table.columns.assessed_admissions]
+dtype = "i64"
+source_name = "VTE Risk Assessed Admissions"
+nulls = ["No Data"]
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.total_admissions]
+dtype = "i64"
+source_name = "Total Admissions"
+nulls = ["No Data"]
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+# The percentage of admissions risk assessed, from 0 to 100, as the source
+# gives it: a provider's month as a whole number in the files of 2015-16's
+# first three quarters, as 96%, and to two places after, its quarter's and the
+# totals to one or two; the acute trusts' headed % of and the independent
+# providers' Percentage of; 0% or 0.00% where a provider assessed none: each
+# file's lowest from 0 to 74 and highest 100, so the bounds catch a share of
+# one
+[table.columns.assessed_percentage]
+dtype = "f64"
+source_name = "% of admitted patients risk-assessed for VTE"
+also_named = ["Percentage of admitted patients risk-assessed for VTE"]
+nulls = ["No Data"]
+digits = 15
+bounds = { minimum = [0, 90], maximum = [50, 100] }
+
+# What the key says of its file, after the source's columns: the quarter, by
+# its first day, and the day its heading says it was revised, null for the
+# quarter's first file
+[table.columns.quarter]
+dtype = "date"
+source_name = "key_period"
+
+[table.columns.revised_on]
+dtype = "date"
+source_name = "key_revised_on"

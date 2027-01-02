@@ -1,3 +1,6 @@
+import math
+import struct
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -5,7 +8,7 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.sheet_layout import Cell, SheetLayout, cell_at
-from fryer.core.workbook import WorkbookFormat
+from fryer.core.workbook import ODS_CONTENT, WorkbookFormat
 from tests.clean.visits import (
     ABOVE,
     CELLS,
@@ -17,7 +20,19 @@ from tests.clean.visits import (
     TABLE,
     visits,
 )
-from tests.core.workbooks import FORMATS, Error, Sheet, Value, workbook
+from tests.core.workbooks import (
+    DATE_STYLE,
+    FORMATS,
+    Crafted,
+    Duration,
+    Error,
+    Formula,
+    Sheet,
+    Value,
+    changed,
+    days_since_epoch,
+    workbook,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,7 +57,12 @@ def _below(*, header: str) -> SheetLayout:
     # The table's rows right below its header, as a source names no first row
     cell = cell_at(reference=header)
     return SheetLayout(
-        sheet=SHEET, title=None, header=cell, first_row=cell.row + 1, footer=None
+        sheet=SHEET,
+        title=None,
+        header=cell,
+        units_row=False,
+        first_row=cell.row + 1,
+        footer=None,
     )
 
 
@@ -79,6 +99,7 @@ def _parted(
         sheet=SHEET,
         title=None,
         header=cell_at(reference=HEADER),
+        units_row=False,
         first_row=FIRST_ROW,
         footer=None,
     )
@@ -235,7 +256,12 @@ def _laid_out(
     path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
     cell = cell_at(reference=HEADER)
     layout = SheetLayout(
-        sheet=SHEET, title=title, header=cell, first_row=cell.row + 1, footer=footer
+        sheet=SHEET,
+        title=title,
+        header=cell,
+        units_row=False,
+        first_row=cell.row + 1,
+        footer=footer,
     )
     return read_sheet_table(path=path, layout=layout)
 
@@ -383,6 +409,79 @@ def test_a_row_of_values_whose_first_cell_starts_as_the_footer_is_a_row(
     ]
 
 
+# A row of units under the header, as the ONS writes one, a unit a column but
+# the share's, whose cell is left blank, and the table as the reader gives it,
+# each unit before any notes its header cell gives
+UNITS: dict[str, Value] = {"A5": "(name)", "B5": "(month)", "C5": "(number)"}
+UNITS_TABLE = {
+    "Site (name)": TABLE["Site"],
+    "Month (month)": TABLE["Month"],
+    "Visits (number) [note 1]": TABLE["Visits [note 1]"],
+    "Share of total": TABLE["Share of total"],
+}
+
+
+def _units(
+    *, tmp_path: Path, form: WorkbookFormat, cells: dict[str, Value], first_row: int
+) -> pl.LazyFrame:
+    # Headed in row 4 over its units in row 5
+    path = tmp_path / f"book.{form}"
+    path.write_bytes(visits(form=form, cells=cells, merged=NO_MERGES))
+    layout = SheetLayout(
+        sheet=SHEET,
+        title=None,
+        header=cell_at(reference=HEADER),
+        units_row=True,
+        first_row=first_row,
+        footer=None,
+    )
+    return read_sheet_table(path=path, layout=layout)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_column_is_named_by_its_header_and_the_unit_below_it(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each as one line, the unit as if on a line of its own, before the notes
+    # of a header cell that gives them, as a period's header cell writes a
+    # unit and notes, and the rows read from below the units, a column whose
+    # unit is blank named by its header
+    cells = {**ABOVE, **HEADING, **UNITS, **_down(cells=ROWS, rows=1)}
+
+    read = _units(tmp_path=tmp_path, form=form, cells=cells, first_row=6)
+
+    assert read.collect().to_dict(as_series=False) == UNITS_TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_the_rows_below_units_totals_and_a_blank_row_are_read_from_the_first_row(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The totals and the blank row counted from below the units
+    totals = _down(cells=TOTALS, rows=1)
+    cells = {**ABOVE, **HEADING, **UNITS, **totals, **_down(cells=ROWS, rows=3)}
+
+    read = _units(tmp_path=tmp_path, form=form, cells=cells, first_row=FIRST_ROW + 1)
+
+    assert read.collect().to_dict(as_series=False) == UNITS_TABLE
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_row_of_units_dropped_above_the_totals_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The totals read as units, and the blank row where a total is
+    cells = {**ABOVE, **HEADING, **TOTALS, **_down(cells=ROWS, rows=3)}
+
+    with pytest.raises(CleanError) as raised:
+        _units(tmp_path=tmp_path, form=form, cells=cells, first_row=FIRST_ROW + 1)
+
+    assert (
+        "row 6 is blank, where a row of the totals of the table headed at A4 is,"
+        " above its rows from row 8"
+    ) in str(raised.value)
+
+
 @pytest.mark.parametrize("form", FORMATS)
 def test_the_rows_below_totals_and_a_blank_row_are_read_from_the_first_row(
     tmp_path: Path, form: WorkbookFormat
@@ -473,9 +572,158 @@ def test_an_xlsx_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
     )
 
     assert (
-        "2 cells of sheet Table_1, the first D7, hold an error or a formula whose"
-        " value the file does not keep"
+        "2 cells of sheet Table_1 are not read as the file means them: the first,"
+        " D7, holds an error or a formula whose value the file does not keep, which"
+        " fastexcel reads as empty"
     ) in message
+
+
+def test_an_xls_cell_holding_an_error_or_no_text_fails_the_build(
+    tmp_path: Path,
+) -> None:
+    # fastexcel reads each as empty, so an error is found by its cell type and
+    # a formula whose value is kept as no text by its record, even below the
+    # table
+    cells = {
+        **CELLS,
+        "D7": Error(text="#N/A"),
+        "B9": Formula(formula="C7*2", value=None),
+        "D9": Error(text="#REF!"),
+    }
+
+    message = _refused(
+        tmp_path=tmp_path,
+        form=WorkbookFormat.XLS,
+        cells=cells,
+        header=HEADER,
+        merged=NO_MERGES,
+    )
+
+    assert (
+        "3 cells of sheet Table_1 are not read as the file means them: the first,"
+        " D7, holds an error or a formula whose value the file keeps as no text,"
+        " which fastexcel reads as empty"
+    ) in message
+
+
+@pytest.mark.parametrize(
+    ("form", "cell", "holds"),
+    [
+        pytest.param(
+            WorkbookFormat.XLSX,
+            Crafted(attributes=f's="{DATE_STYLE}"', xml="<v>nan</v>"),
+            "NaN, which is no number, and which fastexcel reads as the date"
+            " 1899-12-30 where the cell is styled as a date",
+            id="an xlsx date of nan",
+        ),
+        pytest.param(
+            WorkbookFormat.XLSX,
+            Crafted(attributes='t="s"', xml="<v>-1</v>"),
+            "the index '-1' among the shared strings, which is no whole number,"
+            " and which fastexcel reads as the first",
+            id="an xlsx text of no shared string",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Duration(text="PT1H"),
+            "a time of day or a duration, which is not read, however it is written",
+            id="an ods time written in part",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Duration(text="PT08H34M00S"),
+            "a time of day or a duration, which is not read, however it is written",
+            id="an ods time written in full",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Crafted(
+                attributes='office:value-type="boolean" office:boolean-value="1"',
+                xml="<text:p>TRUE</text:p>",
+            ),
+            "a boolean written '1', not true or false, which fastexcel may read as"
+            " false",
+            id="an ods flag written 1",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Crafted(
+                attributes=(
+                    'office:value-type="float" office:value="5"'
+                    ' table:number-columns-repeated="0"'
+                ),
+                xml="<text:p>5</text:p>",
+            ),
+            "a cell repeated '0' times, where ODS repeats one a whole number of"
+            " times from 1, and fastexcel reads 0 times as none",
+            id="an ods cell repeated 0 times",
+        ),
+    ],
+)
+def test_a_cell_fastexcel_reads_otherwise_than_its_file_means_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cell: Value, holds: str
+) -> None:
+    # Found in the file apart, even below the table, where fastexcel reads
+    # it as another value, or as empty, or as no cell at all
+    message = _refused(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**CELLS, "D8": cell},
+        header=HEADER,
+        merged=NO_MERGES,
+    )
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        f" D8, holds {holds}"
+    ) in message
+
+
+def test_an_xls_date_of_nan_fails_the_build(tmp_path: Path) -> None:
+    # Its number given as NaN, as a crafted file may hold it, which fastexcel
+    # reads as the date 1899-12-30
+    path = tmp_path / "book.xls"
+    data = visits(form=WorkbookFormat.XLS, cells=CELLS, merged=NO_MERGES)
+    day = struct.pack("<d", days_since_epoch(value=date(2024, 2, 1)))
+    assert data.count(day) == 1
+    path.write_bytes(data.replace(day, struct.pack("<d", math.nan)))
+
+    with pytest.raises(CleanError) as raised:
+        read_sheet_table(path=path, layout=_below(header=HEADER))
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        " B7, holds NaN, which is no number"
+    ) in str(raised.value)
+
+
+def test_an_ods_row_repeated_0_times_fails_the_build(tmp_path: Path) -> None:
+    # Which fastexcel reads as no row, the rows below it moving up into the
+    # table
+    path = tmp_path / "book.ods"
+    row = (
+        '<table:table-row><table:table-cell office:value-type="string">'
+        "<text:p>Fixture-on-Sea Gallery</text:p>"
+    )
+    path.write_bytes(
+        changed(
+            data=visits(form=WorkbookFormat.ODS, cells=CELLS, merged=NO_MERGES),
+            member=ODS_CONTENT,
+            old=row,
+            new=row.replace(
+                "<table:table-row>",
+                '<table:table-row table:number-rows-repeated="0">',
+            ),
+        )
+    )
+
+    with pytest.raises(CleanError) as raised:
+        read_sheet_table(path=path, layout=_below(header=HEADER))
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        " A6, holds the start of a row repeated '0' times"
+    ) in str(raised.value)
 
 
 def test_an_ods_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
@@ -489,7 +737,7 @@ def test_an_ods_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
         merged=NO_MERGES,
     )
 
-    assert "D7 holds the error #N/A" in message
+    assert f"D7 of sheet {SHEET} holds the error #N/A" in message
 
 
 def test_a_file_that_is_no_workbook_fails_the_build(tmp_path: Path) -> None:
@@ -499,4 +747,6 @@ def test_a_file_that_is_no_workbook_fails_the_build(tmp_path: Path) -> None:
     with pytest.raises(CleanError) as raised:
         read_sheet_table(path=path, layout=_below(header=HEADER))
 
-    assert "not an XLSX or ODS workbook, as not a zip" in str(raised.value)
+    assert (
+        "not an XLSX, ODS or XLS workbook, as neither a zip nor a compound file"
+    ) in str(raised.value)

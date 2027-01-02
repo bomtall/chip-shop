@@ -26,7 +26,8 @@ PARAMS: dict[str, object] = {
     "whole": ("code=QW",),
 }
 EXPECTED = (
-    "no year whose total of population where grouping=false is above that where code=QW"
+    "no year whose total of population where grouping=false is above that where"
+    " code=QW by more than 0"
 )
 
 
@@ -52,6 +53,56 @@ def test_a_whole_counted_as_a_part_is_caught_in_each_year_it_tips_over() -> None
     checked = _checked(data=taken)
 
     assert (checked.passed, checked.measured) == (False, "2")
+
+
+@pytest.mark.parametrize(("tolerance", "passed"), [(1, True), (0.25, False)])
+def test_parts_above_their_whole_pass_by_no_more_than_the_tolerance(
+    *, tolerance: float, passed: bool
+) -> None:
+    # As a whole of fractions differs from the sum of its parts in the last
+    # bits of a double: here the parts are half a person above it in the
+    # second year
+    above = PLACES.with_columns(
+        population=pl.when(pl.col("code") == "QA")
+        .then(pl.col("population") + 0.5)
+        .otherwise(pl.col("population"))
+    )
+
+    checked = _checked(data=above, tolerance=tolerance)
+
+    assert checked.passed is passed
+
+
+def test_the_check_says_any_value_of_a_column_and_every_column_it_is_given() -> None:
+    # As matching reads them: a row is a part if its grouping is false and its
+    # code is either of two, so the check says so
+    checked = _checked(
+        data=PLACES, parts=("grouping=false", "code=QA", "code=QB"), whole=("code=QW",)
+    )
+
+    assert (
+        "no year whose total of population where grouping=false and code=QA or QB"
+        " is above that where code=QW by more than 0"
+    ) in checked.expected
+    assert checked.passed
+
+
+def test_a_check_declared_with_no_tolerance_loads_and_checks_exactly() -> None:
+    # As every declaration of it before the tolerance was: parts a hundredth
+    # of a person above their whole in the second year are caught
+    validator = load_validator(name=ValidatorName.PARTS_WITHIN_WHOLE, params=PARAMS)
+    assert isinstance(validator, PartsWithinWhole)
+    above = PLACES.with_columns(
+        population=pl.when(pl.col("code") == "QA")
+        .then(pl.col("population") + 0.01)
+        .otherwise(pl.col("population"))
+    )
+
+    checked = validator.check(subject=subject_of(data=above))
+
+    assert validator.tolerance == 0
+    assert (checked.passed, checked.measured) == (False, "1")
+    assert "is above that where code=QW by more than 0" in checked.expected
 
 
 def test_a_year_without_its_whole_is_not_judged() -> None:

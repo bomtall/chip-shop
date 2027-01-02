@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.core.ids import ContentHash
+from fryer.core.sunk import sunk
 from fryer.store.content_hash import ContentHashError, parquet_hash
 from fryer.store.files import (
     READ_ONLY,
@@ -118,12 +119,14 @@ class ObjectStore:
         shutil.rmtree(holder)
 
     def size(self, *, content: ContentHash) -> int:
-        return sum(path.stat().st_size for path in self._files(content=content))
+        return sum(path.stat().st_size for path in self.files(content=content))
 
     def scan(self, *, content: ContentHash) -> pl.LazyFrame:
-        return pl.scan_parquet(self._files(content=content), glob=False)
+        return pl.scan_parquet(self.files(content=content), glob=False)
 
-    def _files(self, *, content: ContentHash) -> list[Path]:
+    def files(self, *, content: ContentHash) -> list[Path]:
+        # Its Parquet files, for a reader other than polars, as the console's
+        # DuckDB is
         folder = self._objects / checked(content=content)
         if not folder.is_dir():
             msg = f"no object {content}"
@@ -142,24 +145,26 @@ def _write(
     refuse_missing_key(primary_key=primary_key, names=names)
     order = [*primary_key, *(name for name in names if name not in primary_key)]
     unsorted = work / UNSORTED
-    table.sink_parquet(unsorted)
+    sunk(frame=table, path=unsorted)
     parts: list[Path] = []
     for number, rows in enumerate(
         _ranges(rows=pl.scan_parquet(unsorted, glob=False), order=order)
     ):
         part = work / f"{number}.parquet"
-        rows.sort(order).sink_parquet(part)
+        sunk(frame=rows.sort(order), path=part)
         parts.append(part)
     # The ranges in order are the rows sorted, read back as one, so the row
     # groups are cut where one sort of them all would cut them. Synced as it
-    # closes, so the bytes are on disk before the file is read back
-    pl.scan_parquet(parts, glob=False).sink_parquet(
-        path,
-        compression="zstd",
-        row_group_size=ROW_GROUP_SIZE,
-        sync_on_close="all",
-        metadata=geo_metadata(schema=schema),
-    )
+    # closes, so the bytes are on disk before the file is read back. Opened
+    # here, as sunk opens its file
+    with path.open("wb") as file:
+        pl.scan_parquet(parts, glob=False).sink_parquet(
+            file,
+            compression="zstd",
+            row_group_size=ROW_GROUP_SIZE,
+            sync_on_close="all",
+            metadata=geo_metadata(schema=schema),
+        )
 
 
 def _ranges(*, rows: pl.LazyFrame, order: list[str]) -> list[pl.LazyFrame]:

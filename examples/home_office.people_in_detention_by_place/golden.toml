@@ -1,0 +1,5 @@
+# The content hash each key's fixture builds to. A change here declares a change
+# to the data; it is made only by python -m tests.examples.regenerate
+
+[content]
+"all" = "7f349f207fe70a8b5f08928a79365ea33adac2bd15479bfcf3008d0a8e255ab8"

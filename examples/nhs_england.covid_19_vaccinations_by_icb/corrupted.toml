@@ -44,7 +44,7 @@ build_error = "Number of COVID vaccinations not in the table"
 [[variants]]
 name = "an_error_in_a_count"
 key = "all"
-build_error = "1 cells of sheet COVID vaccination by region ICB, the first E14, hold an error"
+build_error = "1 cells of sheet COVID vaccination by region ICB are not read as the file means them: the first, E14, holds an error"
 
 # The table
 

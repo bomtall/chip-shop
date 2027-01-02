@@ -1,0 +1,65 @@
+name = "derived.vte_risk_assessment_before_2017_latest"
+description = "The admissions of patients aged 16 and over to each acute NHS trust and independent provider in England, those risk assessed for venous thromboembolism (VTE), and their percentage, by month, each quarter of 2015-16 and 2016-17 as NHS England published it last: its latest revision, or its first file where it has none, from its quarterly VTE risk assessment statistics, in one key holding every quarter."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+build = "fryer.derive.revisions:vte_risk_assessment_before_2017_latest"
+
+# Every file of every quarter, so the one key is built again whenever a
+# quarter's file is listed anew
+[reads]
+"nhs_england.vte_risk_assessment_before_2017" = "all"
+
+# Every row of each quarter's file published last, and none of another, so a
+# provider a revision leaves out is left out here
+[table]
+primary_key = ["org_code", "month"]
+
+[table.columns.org_type]
+dtype = "str"
+
+[table.columns.org_code]
+dtype = "str"
+
+# Whether its file marks the provider's code with the * that says its data
+# has quality issues after a change of its local IT system: false in every
+# row, as the one file that marks a code, the first of 2015-16's third
+# quarter, is revised
+[table.columns.marked_quality_issues]
+dtype = "bool"
+
+[table.columns.region]
+dtype = "str"
+
+[table.columns.org_name]
+dtype = "str"
+
+[table.columns.month]
+dtype = "date"
+
+# Bounded as nhs_england.vte_risk_assessment_before_2017 bounds them, which
+# every file from April 2015 to March 2017 is held to
+[table.columns.assessed_admissions]
+dtype = "i64"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.total_admissions]
+dtype = "i64"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.assessed_percentage]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 90], maximum = [50, 100] }
+
+# The quarter, by its first day, and the day its heading says its file was
+# revised, null where the quarter's first file is the last
+[table.columns.quarter]
+dtype = "date"
+
+[table.columns.revised_on]
+dtype = "date"
+
+# A row of one file a provider and month, so no more rows than every file has
+[[table.validators]]
+name = "rows_not_multiplied"
+params = { driving = "nhs_england.vte_risk_assessment_before_2017" }

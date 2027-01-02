@@ -210,6 +210,15 @@ UNIT_SPREADSHEET = WIDE_SPREADSHEET.replace(
     f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
     1,
 )
+# The same table, each column's unit in a row of its own below its header, as
+# the ONS writes (year) or (£) under each header cell, so each id column is
+# declared by its header and its unit
+UNITS_ROW_SPREADSHEET = (
+    UNIT_SPREADSHEET.replace('header = "A3"\n', 'header = "A3"\nunits_row = true\n', 1)
+    .replace('source_name = "Area code"', 'source_name = "Area code (code)"', 1)
+    .replace('source_name = "Area name"', 'source_name = "Area name (name)"', 1)
+    .replace('source_name = "Notes"', 'source_name = "Notes (text)"', 1)
+)
 # The unit the ONS heads each year of its foreign direct investment tables
 # with, as 2016 (£ million)
 POUNDS_MILLION = "£ million"
@@ -229,6 +238,17 @@ SUBTOTALS_SPREADSHEET = WIDE_SPREADSHEET.replace(
 AFTER = "Change; Percentage change"
 AFTER_SPREADSHEET = WIDE_SPREADSHEET.replace(
     "period_columns = true\n", f'period_columns = true\nafter_periods = "{AFTER}"\n', 1
+)
+# How each column before the same table's years reads, the latest year's
+# figure again, headed by the year, its share of all the areas' homes and its
+# change since the first year, as tests.clean.homes lays them out after its
+# id columns, each renamed by a release as the year moves on; and the table
+# whose source says so
+BEFORE = "... emphasised; Share of all homes; Percentage change"
+BEFORE_SPREADSHEET = WIDE_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nbefore_periods = "{BEFORE}"\n',
+    1,
 )
 # How the header cell of each period of a second kind after the same table's
 # years reads, a year ending in a month, as tests.clean.homes lays them out;
@@ -269,10 +289,48 @@ ELSEWHERE_SPREADSHEET = WIDE_SPREADSHEET.replace(
 ).replace(
     'source_name = "Area name"\n', f'source_name = "Area name"\n{ELSEWHERE_MAP}', 1
 )
+# The same table, its areas in groups, each led by a row of its own, as a
+# table of districts puts each combined authority's row before its
+# districts: each group row told by its area's name, the regions' in the
+# order they come, and its group named by its area's code, which each row is
+# read with; the map of the area's name, a group row's among them, so a group
+# row a release adds fails the build; and the table whose source says so,
+# which declares the group's name
+GROUPS = "Fixture Region; Other Region"
+# And the rows each region leads, as a source that names them gives them: the
+# first region's two areas and the second's one, the spaces beside a colon, a
+# bar or a semicolon no part of a label
+MEMBERS = "Fixture Region: Fixtureland | Fixture-on-Sea ; Other Region:Fixture Vale"
+GROUPED_MAP = (
+    'map = { "Fixture Region" = "Fixture Region", "Fixtureland" = "Fixtureland",'
+    ' "Fixture-on-Sea" = "Fixture-on-Sea", "Other Region" = "Other Region",'
+    ' "Fixture Vale" = "Fixture Vale" }\n'
+)
+GROUP_COLUMN = '[table.columns.group_name]\ndtype = "str"\n\n'
+GROUPED_SPREADSHEET = (
+    WIDE_SPREADSHEET.replace(
+        "period_columns = true\n",
+        f'period_columns = true\ngroup_rows_by = "area_name"\ngroup_rows = "{GROUPS}"\n'
+        'group_named_by = "area_code"\n',
+        1,
+    )
+    .replace(
+        'source_name = "Area name"\n', f'source_name = "Area name"\n{GROUPED_MAP}', 1
+    )
+    .replace("[table.columns.notes]\n", f"{GROUP_COLUMN}[table.columns.notes]\n", 1)
+)
 # The same table, its source saying the unit its figures are in too, which
 # each year's header may give in round brackets, as the percentage change's
 # header gives its own, (%), after the years
 AFTER_UNIT_SPREADSHEET = AFTER_SPREADSHEET.replace(
+    "period_columns = true\n",
+    f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
+    1,
+)
+# And the same table, its source saying how the columns before its years
+# read instead, and the unit its figures are in, as the percentage change's
+# header gives its own, (%), before the years
+BEFORE_UNIT_SPREADSHEET = BEFORE_SPREADSHEET.replace(
     "period_columns = true\n",
     f'period_columns = true\nperiod_unit = "{HOMES_UNIT}"\n',
     1,
@@ -298,6 +356,30 @@ MARKED_SPREADSHEET = (
     )
     + MARKED_FLAG
 )
+# The column a period's provisional mark is kept in, as 2016 [p]; and the
+# homes, each period's marks its header gives kept, revised and provisional,
+# its figures written as numbers, as a table that declares both columns
+PROVISIONAL_FLAG = """
+[table.columns.marked_provisional]
+dtype = "bool"
+"""
+FLAGGED_SPREADSHEET = WIDE_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
+# The columns a part year is kept in, whether a period's header says it covers
+# part of its year only, as 2026 (Q1 - Q3 only), and the last quarter it
+# covers; and the homes, each period's part year kept, as a table that
+# declares both
+PART_YEAR_FLAG = """
+[table.columns.part_year]
+dtype = "bool"
+"""
+LAST_QUARTER = """
+[table.columns.last_quarter]
+dtype = "i64"
+"""
+PART_YEARS_SPREADSHEET = WIDE_SPREADSHEET + PART_YEAR_FLAG + LAST_QUARTER
+# And the homes over a row of units, keeping the marks their years' header
+# cells give
+FLAGGED_UNITS_ROW_SPREADSHEET = UNITS_ROW_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
 # The day a date cell of a column of months gives, where it is not the
 # month's first, which params.period_cells adds beside a column of dates
 # read by a time_format
@@ -354,6 +436,9 @@ dtype = "date"
 source_name = "Time period"
 time_format = "%b %Y"
 """
+# The same, each month's marks its cell gives kept, revised and provisional,
+# as a table that declares both columns
+FLAGGED_PERIOD_SPREADSHEET = PERIOD_SPREADSHEET + MARKED_FLAG + PROVISIONAL_FLAG
 # The same of a row a year, each year's cell giving notes after it too, as
 # 1994 [r] [Note 4], each a number, so of no published day
 YEARLY_SPREADSHEET = (
@@ -375,6 +460,22 @@ CAPITALS_SPREADSHEET = PERIOD_SPREADSHEET.replace(
     '[table.columns.month]\ndtype = "date"\nsource_name = "Date"\n'
     'time_format = "%Y %b"\n',
     1,
+)
+# The same of a row a period of three months running, as the ONS's Labour
+# Force Survey writes each, Jan-Mar 2026, under the header of its column of
+# series identifiers, each kept as text as the sheet writes it
+ROLLING = 'rolling_periods = "period"'
+ROLLING_PERIOD = """\
+[table.columns.period]
+dtype = "str"
+source_name = "Dataset identifier code"
+"""
+ROLLING_SPREADSHEET = (
+    PERIOD_SPREADSHEET.replace('period_cells = "month"', ROLLING, 1)
+    .replace(DAY_COLUMN, "", 1)
+    .replace(PERIOD_MONTH, ROLLING_PERIOD, 1)
+    .replace('primary_key = ["month"]', 'primary_key = ["period"]', 1)
+    .replace("a month a row", "three months running a row", 1)
 )
 # The same table on a sheet of a workbook a GOV.UK page attaches, found by how
 # its filename starts and ends

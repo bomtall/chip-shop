@@ -1,0 +1,39 @@
+# A trivial play, to show the throwaway VM can be set up: two checks and one
+# change, so a second run must report changed=0
+- name: Set up the throwaway VM
+  hosts: vm
+  become: true
+  tasks:
+    - name: The OS is the supported Ubuntu LTS
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '24.04'
+
+    - name: Find the second disk
+      ansible.builtin.stat:
+        path: /dev/disk/by-id/virtio-fryer-data
+        # The name is udev's link to the device; the device is what is judged
+        follow: true
+      register: data_disk
+
+    - name: The second disk is there
+      ansible.builtin.assert:
+        that:
+          - data_disk.stat.exists
+          - data_disk.stat.isblk
+
+    - name: Look for a partition table or filesystem on the second disk
+      ansible.builtin.command: blkid --probe /dev/disk/by-id/virtio-fryer-data
+      register: signatures
+      changed_when: false
+      # blkid's own status for a device that holds no known signature
+      failed_when: signatures.rc != 2
+
+    - name: Leave a marker
+      ansible.builtin.copy:
+        dest: /var/lib/fryer-machine-test
+        content: "set up by the machine test\n"
+        owner: root
+        group: root
+        mode: "0644"

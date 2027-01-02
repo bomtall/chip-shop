@@ -25,6 +25,8 @@ from tests.core.declarations import (
     AFTER,
     AFTER_SPREADSHEET,
     ARTICLE_PAGES,
+    BEFORE,
+    BEFORE_SPREADSHEET,
     CAPITALS_SPREADSHEET,
     DATASETS,
     DERIVED,
@@ -33,17 +35,30 @@ from tests.core.declarations import (
     ELSEWHERE_MAP,
     ELSEWHERE_SPREADSHEET,
     FEED_ITEMS,
+    FLAGGED_PERIOD_SPREADSHEET,
+    FLAGGED_SPREADSHEET,
     GOVUK_SPREADSHEET,
+    GROUP_COLUMN,
+    GROUPED_MAP,
+    GROUPED_SPREADSHEET,
+    GROUPS,
     HOMES_UNIT,
     KEYLESS,
     KEYLESS_SPREADSHEET,
+    LAST_QUARTER,
     MARKED_FLAG,
     MARKED_SPREADSHEET,
+    MEMBERS,
     MINIMAL,
     MONTHS,
     MONTHS_SPREADSHEET,
     NEWEST,
+    PART_YEAR_FLAG,
+    PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
+    PROVISIONAL_FLAG,
+    ROLLING,
+    ROLLING_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS,
     SUBTOTALS_SPREADSHEET,
@@ -968,10 +983,15 @@ def _sectioned(*, params: str, fetch: str, header_row: bool) -> str:
     return text + REVISED_ON + SECTION_AND_PERIOD
 
 
+# The same on a workbook's sheet
+ON_A_SHEET = IN_SECTIONS.replace(" }", ', sheet = "Figures" }')
+
+
+@pytest.mark.parametrize("params", [IN_SECTIONS, ON_A_SHEET], ids=["text", "sheet"])
 def test_a_source_of_publications_loads_with_its_file_in_sections(
-    tmp_path: Path,
+    tmp_path: Path, params: str
 ) -> None:
-    text = _sectioned(params=IN_SECTIONS, fetch="http_publications", header_row=True)
+    text = _sectioned(params=params, fetch="http_publications", header_row=True)
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     declaration = load_declaration(path=path)
@@ -996,7 +1016,10 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
                 fetch="http_publications",
                 header_row=True,
             ),
-            "source.params: params.section_total is the first field of the row",
+            (
+                "source.params: params.section_total is the labels the row that"
+                " ends each section's rows, its total, gives"
+            ),
         ),
         (
             _sectioned(params=IN_SECTIONS, fetch="http_publications", header_row=False),
@@ -1026,6 +1049,18 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
                 " does not declare an f64"
             ),
         ),
+        (
+            _sectioned(
+                params='params = { sheet = "Figures" }\n',
+                fetch="http_publications",
+                header_row=True,
+            ),
+            (
+                "source.params: params.sheet names the sheet of a workbook a file in"
+                " sections is on, so http_publications gives it only beside"
+                " params.sections"
+            ),
+        ),
     ],
     ids=[
         "another pattern",
@@ -1033,6 +1068,7 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
         "no header row",
         "no column of the period",
         "percentages not declared so",
+        "a sheet of no sections",
     ],
 )
 def test_a_file_in_sections_that_would_not_be_read_as_it_says_is_refused(
@@ -1043,15 +1079,375 @@ def test_a_file_in_sections_that_would_not_be_read_as_it_says_is_refused(
     assert expected in _problems(path=path)
 
 
+# A file in sections whose rows may give a mark in place of a period's
+# figures, and the column the table reads each mark into
+MARKED = IN_SECTIONS.replace(" }", ', marks = "-; Nil return" }')
+MARK = """
+[table.columns.marked_as]
+dtype = "str"
+source_name = "mark"
+"""
+
+
+def _marked(*, params: str, columns: str) -> str:
+    return (
+        _sectioned(params=params, fetch="http_publications", header_row=True) + columns
+    )
+
+
+def test_a_file_in_sections_of_marks_loads_with_a_column_of_them(
+    tmp_path: Path,
+) -> None:
+    text = _marked(params=MARKED, columns=MARK)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.table is not None
+    assert declaration.table.source_names()["marked_as"] == "mark"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            _marked(params=MARKED, columns=""),
+            (
+                "table: params.marks reads each group's mark into mark, so the"
+                " table declares one column of text read from it by its name alone"
+            ),
+        ),
+        (
+            _marked(params=MARKED, columns=MARK.replace('"str"', '"i64"')),
+            "table: params.marks reads each group's mark into mark",
+        ),
+        (
+            _marked(params=IN_SECTIONS, columns=MARK),
+            (
+                "table: marked_as is read from mark, which the reader adds where"
+                " params.marks says what a group may give in place of its figures,"
+                " and the source gives none"
+            ),
+        ),
+        (
+            _marked(
+                params=MARKED,
+                columns=MARK
+                + '\n[table.columns.count]\ndtype = "i64"\nnulls = ["Nil return"]\n',
+            ),
+            (
+                "source.params: params.marks names Nil return, which a column reads"
+                " as null too, so the text would be read two ways"
+            ),
+        ),
+    ],
+    ids=["no column of marks", "marks not text", "a column of no marks", "a null"],
+)
+def test_a_file_in_sections_whose_marks_would_not_be_kept_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+# A file in sections some of whose keys end with a mark, and the flag the
+# table keeps it in
+KEY_MARKED = IN_SECTIONS.replace(" }", ', key_marks = "id: *" }')
+FLAG = """
+[table.columns.id_marked]
+dtype = "bool"
+source_name = "key_marked"
+"""
+
+
+def test_a_source_of_publications_loads_with_a_keys_mark_and_its_flag(
+    tmp_path: Path,
+) -> None:
+    text = _marked(params=KEY_MARKED, columns=FLAG)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params["key_marks"] == "id: *"
+    assert declaration.table is not None
+    assert declaration.table.source_names()["id_marked"] == "key_marked"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            MINIMAL.replace(TERMS, TERMS + 'params = { key_marks = "id: *" }\n', 1)
+            + FLAG,
+            (
+                "source.params: params.key_marks is read by the config-driven build"
+                " of http_publications alone, so a source of no table, of one with a"
+                " build of its own, or of another pattern, gives none"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED.replace("id: *", "id *"), columns=FLAG),
+            (
+                "source.params: params.key_marks is a key column, a colon, then the"
+                " mark its fields may end with, as org_code: *, one column and one"
+                " mark"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED.replace("id: *", "id: A"), columns=FLAG),
+            (
+                "source.params: params.key_marks gives the mark A, where a mark is"
+                " one character that is no letter, digit or space"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED.replace("id: *", "kind: *"), columns=FLAG),
+            (
+                "source.params: params.key_marks names kind, which is no column of"
+                " text of the table's primary key, whose fields a mark is read off"
+            ),
+        ),
+        (
+            _marked(
+                params=KEY_MARKED.replace("id: *", "month: *"), columns=FLAG
+            ).replace('primary_key = ["id"]', 'primary_key = ["id", "month"]'),
+            "source.params: params.key_marks names month, which is no column of text",
+        ),
+        (
+            _marked(params=KEY_MARKED, columns=""),
+            (
+                "table: params.key_marks keeps the mark in key_marked, true where a"
+                " field of id ends with it, so the table declares one bool read from"
+                " it by its name alone"
+            ),
+        ),
+        (
+            _marked(params=KEY_MARKED, columns=FLAG.replace('"bool"', '"str"')),
+            "table: params.key_marks keeps the mark in key_marked",
+        ),
+        (
+            _marked(params=IN_SECTIONS, columns=FLAG),
+            (
+                "table: id_marked is read from key_marked, which the reader adds"
+                " where params.key_marks names a key column and the mark its fields"
+                " may end with, and the source gives none"
+            ),
+        ),
+    ],
+    ids=[
+        "another pattern",
+        "no colon",
+        "a mark a key could end with",
+        "no key column",
+        "a key column of no text",
+        "no flag",
+        "a flag of text",
+        "a flag of no mark",
+    ],
+)
+def test_a_keys_mark_that_would_not_be_read_off_and_kept_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+# A source of publications whose revisions are dated by the headings they are
+# linked under, not by their pages
+BY_HEADING = 'params = { revisions_dated_by = "heading" }\n'
+
+
+def _dated_by(*, params: str, fetch: str, url: str) -> str:
+    pages = _pages(replace=("pages?parent=7", url))
+    text = pages.replace('fetch = "http_file"', f'fetch = "{fetch}"', 1)
+    return text.replace(TERMS, TERMS + params, 1) + REVISED_ON
+
+
+@pytest.mark.parametrize("url", [PARTLY, DATED], ids=["undated", "dated"])
+@pytest.mark.parametrize("dating", ["heading", "heading_last_day"])
+def test_a_source_of_publications_dated_by_headings_loads(
+    tmp_path: Path, url: str, dating: str
+) -> None:
+    # Its pages need not be asked when they were published, as no revision is
+    # dated by it
+    params = BY_HEADING.replace('"heading"', f'"{dating}"')
+    text = _dated_by(params=params, fetch="http_publications", url=url)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params == {"revisions_dated_by": dating}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(
+            _dated_by(params=BY_HEADING, fetch="http_file", url=DATED),
+            "source.params: params.revisions_dated_by says how http_publications"
+            " dates each revision it keys, so a source of another pattern gives"
+            " none",
+            id="another pattern",
+        ),
+        pytest.param(
+            _dated_by(
+                params='params = { revisions_dated_by = "link" }\n',
+                fetch="http_publications",
+                url=DATED,
+            ),
+            "source.params: params.revisions_dated_by is 'link', which is none of"
+            " page, heading",
+            id="another way",
+        ),
+        pytest.param(
+            _dated_by(
+                params='params = { revisions_dated_by = "page" }\n',
+                fetch="http_publications",
+                url=PARTLY,
+            ),
+            "keys.listing.url: http_publications keys each revision by when the"
+            " page linking to it was published, so the listing asks for each"
+            " page's date_gmt",
+            id="by pages not asked when published",
+        ),
+    ],
+)
+def test_a_source_whose_revisions_could_not_be_dated_as_it_says_is_refused(
+    tmp_path: Path, text: str, expected: str
+) -> None:
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
+# A source of publications that passes over a revision its file cannot be
+# read in, by its key and its file's url
+PASSED = "2026-Q1-revised-2026-06-01 at https://data.example.org/q4-revised.csv"
+PASSED_OVER = f'params = {{ revisions_passed_over = "{PASSED}" }}\n'
+
+
+def test_a_source_of_publications_passing_over_a_revision_loads(
+    tmp_path: Path,
+) -> None:
+    text = _dated_by(params=PASSED_OVER, fetch="http_publications", url=DATED)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert declaration.source is not None
+    assert declaration.source.params == {"revisions_passed_over": PASSED}
+
+
+@pytest.mark.parametrize(
+    ("fetch", "passed_over", "expected"),
+    [
+        (
+            "http_file",
+            PASSED,
+            (
+                "source.params: params.revisions_passed_over names revisions"
+                " http_publications would key, so a source of another pattern"
+                " gives none"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1 at https://data.example.org/q4.csv",
+            (
+                "source.params: params.revisions_passed_over names 2026-Q1 at"
+                " https://data.example.org/q4.csv, which is no revision's key, as"
+                " 2014-Q4-revised-2015-12-04 is, then at and its file's url, and a"
+                " period's first file is never passed over"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q2-revised-2026-13-01 at https://data.example.org/q1-revised.csv",
+            (
+                "names 2026-Q2-revised-2026-13-01 at"
+                " https://data.example.org/q1-revised.csv, which is no revision's key"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01",
+            "names 2026-Q1-revised-2026-06-01, which is no revision's key",
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01 at http://data.example.org/q4-revised.csv",
+            (
+                "source.params: params.revisions_passed_over names"
+                " http://data.example.org/q4-revised.csv as the file of"
+                " 2026-Q1-revised-2026-06-01, which is no url of the source's hosts,"
+                " data.example.org"
+            ),
+        ),
+        (
+            "http_publications",
+            "2026-Q1-revised-2026-06-01 at https://other.example.org/q4-revised.csv",
+            "which is no url of the source's hosts, data.example.org",
+        ),
+        (
+            "http_publications",
+            f"{PASSED}; {PASSED.replace('q4-', 'q4-again-')}",
+            (
+                "source.params: params.revisions_passed_over names"
+                " 2026-Q1-revised-2026-06-01 more than once"
+            ),
+        ),
+        (
+            "http_publications",
+            f"{PASSED};",
+            (
+                "source.params: params.revisions_passed_over is each revision the"
+                " listing passes over, its key, at, and the url of its file, the"
+                " revisions parted by ;, and none of them empty, as a blank field"
+                " names no revision"
+            ),
+        ),
+    ],
+    ids=[
+        "another pattern",
+        "a first file",
+        "a key of no day",
+        "no url",
+        "a url not of https",
+        "a url of another host",
+        "a revision twice",
+        "an empty part",
+    ],
+)
+def test_a_source_passing_over_what_is_no_revision_is_refused(
+    tmp_path: Path, fetch: str, passed_over: str, expected: str
+) -> None:
+    params = PASSED_OVER.replace(PASSED, passed_over)
+    text = _dated_by(params=params, fetch=fetch, url=DATED)
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert expected in _problems(path=path)
+
+
 @pytest.mark.parametrize(
     "name",
     [
         "Sales-{financial_year}-%B",
         "Sales {financial_year}: Quarter {financial_quarter}",
+        "Sales-Quarter-{financial_quarter}-%Y-1-",
         "Sales of 100%% {financial_year}",
         "Sales %d %B %Y",
     ],
-    ids=["a month", "a quarter", "a percent sign", "strftime alone"],
+    ids=[
+        "a month",
+        "a quarter",
+        "a quarter of its first year",
+        "a percent sign",
+        "strftime alone",
+    ],
 )
 def test_a_name_a_listing_can_read_loads(tmp_path: Path, name: str) -> None:
     text = _pages(replace=("Monthly sales %B %Y", name))
@@ -1087,8 +1483,14 @@ def test_a_name_a_listing_can_read_loads(tmp_path: Path, name: str) -> None:
         pytest.param(
             "Sales: Quarter {financial_quarter}",
             "has {financial_quarter} without {financial_year}, the year it is a"
-            " quarter of",
+            " quarter of, or %Y and no other code, the first of its two",
             id="a quarter without its year",
+        ),
+        pytest.param(
+            "Sales: Quarter {financial_quarter}, %B %Y",
+            "has {financial_quarter} without {financial_year}, the year it is a"
+            " quarter of, or %Y and no other code",
+            id="a quarter of its first year and a month",
         ),
     ],
 )
@@ -1102,6 +1504,35 @@ def test_a_name_no_listing_could_read_is_refused_as_it_loads(
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     assert f"keys.listing.names: {name} {expected}" in _problems(path=path)
+
+
+def test_a_listing_of_files_of_more_than_one_format_loads(tmp_path: Path) -> None:
+    # Kept as written, as fryer.core.link_suffixes reads the parts
+    text = _pages(replace=('suffix = ".csv"', 'suffix = ".xlsx; .xls"'))
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    declaration = load_declaration(path=path)
+
+    assert isinstance(declaration.keys, DiscoveredKeys)
+    assert isinstance(declaration.keys.listing, PageListing)
+    assert declaration.keys.listing.suffix == ".xlsx; .xls"
+
+
+@pytest.mark.parametrize("suffix", [".xlsx;", "; .xls", ".xlsx;;.xls", ".xlsx;  "])
+@pytest.mark.parametrize(
+    "listed", [_pages(), newest(name="example.sales")], ids=["pages", "the newest"]
+)
+def test_a_suffix_with_an_empty_part_is_refused_as_it_loads(
+    tmp_path: Path, suffix: str, listed: str
+) -> None:
+    # Every url ends with the empty text, so it would read every link named so
+    assert listed.count('suffix = ".csv"') == 1
+    text = listed.replace('suffix = ".csv"', f'suffix = "{suffix}"')
+    path = write_declaration(directory=tmp_path, name="example.sales", text=text)
+
+    assert f"keys.listing.suffix: {suffix} is how a file's url ends" in _problems(
+        path=path
+    )
 
 
 @pytest.mark.parametrize(
@@ -1474,6 +1905,12 @@ def test_a_table_on_a_sheet_loads(tmp_path: Path) -> None:
             id="a first row that passes no row over",
         ),
         pytest.param(
+            'header = "A4"\n',
+            'header = "A4"\nunits_row = "(£)"\n',
+            "source.params: params.units_row is true or false",
+            id="a row of units that is no flag",
+        ),
+        pytest.param(
             "header_row = true\n",
             "",
             "table: http_spreadsheet reads a table by the names in its header",
@@ -1516,6 +1953,18 @@ def test_a_table_whose_totals_a_blank_row_parts_from_its_rows_loads(
 
     assert declaration.source is not None
     assert declaration.source.params["first_row"] == FIRST_ROW
+
+
+def test_a_table_headed_over_a_row_of_units_loads(tmp_path: Path) -> None:
+    header = 'header = "A4"\n'
+    text = SPREADSHEET.replace(header, f"{header}units_row = true\n", 1)
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["units_row"] is True
 
 
 def test_a_table_of_period_columns_loads(tmp_path: Path) -> None:
@@ -1696,6 +2145,81 @@ def test_a_column_whose_cells_are_periods_is_one_the_table_declares(
     assert expected in _problems(path=path)
 
 
+def test_a_table_whose_cells_of_a_column_are_three_months_running_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.prices", text=ROLLING_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["rolling_periods"] == "period"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            ROLLING,
+            'rolling_periods = "periods"',
+            "source.params: params.rolling_periods names periods, which the table"
+            " does not declare",
+            id="undeclared",
+        ),
+        pytest.param(
+            ROLLING,
+            "rolling_periods = 3",
+            "source.params: params.rolling_periods is text: the name of the column",
+            id="no text",
+        ),
+        pytest.param(
+            ROLLING,
+            f'{ROLLING}\nperiod_cells = "period"',
+            "source.params: params.period_cells and params.rolling_periods both"
+            " name period, whose cells would be read as periods of two kinds",
+            id="periods of another kind too",
+        ),
+        pytest.param(
+            'dtype = "str"\nsource_name = "Dataset identifier code"',
+            'dtype = "date"\nsource_name = "Dataset identifier code"',
+            "table: params.rolling_periods keeps each cell of period as the sheet"
+            " writes it, a period of three months running, which no time_format"
+            ' reads, so the table declares it as dtype = "str"',
+            id="a date",
+        ),
+    ],
+)
+def test_a_column_of_three_months_running_is_text_the_table_declares(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Refused as it loads, so a column misnamed is not read as it is written,
+    # nor one of them read as a period no time_format reads
+    assert old in ROLLING_SPREADSHEET
+    text = ROLLING_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_a_column_of_three_months_running_that_a_reader_adds_is_refused(
+    tmp_path: Path,
+) -> None:
+    # A table of period columns gains its period once the sheet's own rows
+    # are read, so none of its cells would be read as one
+    old = "period_columns = true\n"
+    assert old in WIDE_SPREADSHEET
+    text = WIDE_SPREADSHEET.replace(old, f'{old}rolling_periods = "period"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.rolling_periods names period, which"
+        " params.period_columns adds once the sheet's own rows are read, so none"
+        " of its cells would be read as a period"
+    ) in _problems(path=path)
+
+
 def test_a_table_that_counts_its_rows_with_no_key_loads(tmp_path: Path) -> None:
     declaration = load_declaration(
         path=write_declaration(
@@ -1849,7 +2373,13 @@ def test_a_count_of_subtotals_beside_one_of_rows_that_carry_nothing_is_refused(
     [
         pytest.param(WIDE_SPREADSHEET, "period", "period_columns", id="period"),
         pytest.param(WIDE_SPREADSHEET, "value", "period_columns", id="value"),
-        pytest.param(MARKED_SPREADSHEET, "marked_revised", "revision_marks", id="mark"),
+        pytest.param(MARKED_SPREADSHEET, "marked_revised", "period_columns", id="mark"),
+        pytest.param(
+            FLAGGED_SPREADSHEET,
+            "marked_provisional",
+            "period_columns",
+            id="provisional",
+        ),
         pytest.param(MONTHS_SPREADSHEET, "period_month", "month_periods", id="month"),
         pytest.param(MONTHS_SPREADSHEET, "month_named", "month_periods", id="its kind"),
     ],
@@ -2011,6 +2541,64 @@ def test_starts_of_the_columns_after_the_periods_are_checked_as_they_load(
     assert expected in _problems(path=path)
 
 
+def test_a_table_that_says_how_the_columns_before_its_periods_read_loads(
+    tmp_path: Path,
+) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=BEFORE_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["before_periods"] == BEFORE
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(
+            "period_columns = true\n",
+            "",
+            "source.params: params.before_periods says where the periods of a"
+            " table of period columns start, so is given only beside"
+            " params.period_columns = true",
+            id="periods not columns",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = ["... emphasised", "Share of all homes"]\n',
+            "source.params.before_periods.str: Input should be a valid string",
+            id="a list, which no param is",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... emphasised;"\n',
+            "source.params: params.before_periods is how each column before the"
+            " periods reads, as a title does, around each ..., parted by ;, and"
+            " none of them empty",
+            id="an empty part",
+        ),
+        pytest.param(
+            f'before_periods = "{BEFORE}"\n',
+            'before_periods = "... ; Share of all homes"\n',
+            "source.params: params.before_periods gives a part with no letter"
+            " outside its ...",
+            id="a gap alone",
+        ),
+    ],
+)
+def test_parts_of_the_columns_before_the_periods_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in BEFORE_SPREADSHEET
+    text = BEFORE_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
 def test_a_table_that_says_which_rows_another_declaration_reads_loads(
     tmp_path: Path,
 ) -> None:
@@ -2111,9 +2699,219 @@ def test_the_flag_of_a_revisions_mark_tells_no_rows_another_declaration_reads(
 
     assert (
         "source.params: params.rows_elsewhere_by names marked_revised, which"
-        " params.revision_marks adds once the sheet's own rows are read, so it"
+        " params.period_columns adds once the sheet's own rows are read, so it"
         " tells none of them"
     ) in _problems(path=path)
+
+
+# A table that keeps its periods' marks, revised and provisional, the name it
+# is declared by and the param whose reader reads its periods
+FLAGGED = [
+    pytest.param(
+        FLAGGED_SPREADSHEET, "example.homes", "period_columns", id="period columns"
+    ),
+    pytest.param(
+        FLAGGED_PERIOD_SPREADSHEET, "example.prices", "period_cells", id="period cells"
+    ),
+]
+
+
+@pytest.mark.parametrize(("declared", "name", "reading"), FLAGGED)
+def test_the_column_of_a_periods_mark_tells_no_rows_another_declaration_reads(
+    tmp_path: Path, declared: str, name: str, reading: str
+) -> None:
+    # As the reader of the table's periods adds it once the sheet's own rows
+    # are read, where the table declares it
+    old = 'header = "A'
+    assert old in declared
+    text = declared.replace(
+        old,
+        f'rows_elsewhere_by = "marked_provisional"\nrows_elsewhere = "true"\n{old}',
+        1,
+    )
+    path = write_declaration(directory=tmp_path, name=name, text=text)
+
+    assert (
+        "source.params: params.rows_elsewhere_by names marked_provisional, which"
+        f" params.{reading} adds once the sheet's own rows are read, so it tells"
+        " none of them"
+    ) in _problems(path=path)
+
+
+@pytest.mark.parametrize(("declared", "name", "reading"), FLAGGED)
+def test_a_table_that_keeps_its_periods_marks_loads(
+    tmp_path: Path, declared: str, name: str, reading: str
+) -> None:
+    # Whether or not its source says its figures may carry the revision's mark
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name=name, text=declared)
+    )
+
+    assert declaration.source is not None
+    assert reading in declaration.source.params
+    assert declaration.table is not None
+    assert declaration.table.columns["marked_revised"].dtype == "bool"
+    assert declaration.table.columns["marked_provisional"].dtype == "bool"
+
+
+@pytest.mark.parametrize(("declared", "name", "reading"), FLAGGED)
+@pytest.mark.parametrize(
+    "new",
+    [
+        pytest.param(PROVISIONAL_FLAG.replace('"bool"', '"str"'), id="not a bool"),
+        pytest.param(
+            f'{PROVISIONAL_FLAG}source_name = "Provisional"\n',
+            id="read from a header cell",
+        ),
+        pytest.param(
+            f'{PROVISIONAL_FLAG}also_named = ["Provisional"]\n', id="read from either"
+        ),
+    ],
+)
+def test_the_column_of_a_periods_mark_declared_otherwise_than_added_is_refused(
+    tmp_path: Path, declared: str, name: str, reading: str, new: str
+) -> None:
+    # The reader adds it under its own name, so no header cell is read into it
+    assert PROVISIONAL_FLAG in declared
+    text = declared.replace(PROVISIONAL_FLAG, new, 1)
+    path = write_declaration(directory=tmp_path, name=name, text=text)
+
+    assert (
+        f"table: params.{reading} adds marked_provisional, true for each figure of"
+        " a period whose cell or header gives its mark where the table declares"
+        " it, so the table declares it a bool read by its own name alone"
+    ) in _problems(path=path)
+
+
+def test_a_table_of_period_columns_and_cells_that_keeps_a_periods_mark_is_refused(
+    tmp_path: Path,
+) -> None:
+    # Each figure has two periods, its column's and its row's, either of which
+    # may be marked, which one column could not tell apart
+    old = "period_columns = true\n"
+    text = FLAGGED_SPREADSHEET.replace(old, f'{old}period_cells = "notes"\n', 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "table: params.period_columns and params.period_cells give each figure two"
+        " periods, its column's and its row's, either of which may be marked, so"
+        " the table keeps no period's mark, as marked_revised would, until one"
+        " needs it"
+    ) in _problems(path=path)
+
+
+def test_a_column_of_periods_named_as_the_column_of_a_mark_is_refused(
+    tmp_path: Path,
+) -> None:
+    # Its reader adds the column beside the periods it reads
+    old = 'period_cells = "month"'
+    assert old in FLAGGED_PERIOD_SPREADSHEET
+    text = FLAGGED_PERIOD_SPREADSHEET.replace(old, 'period_cells = "marked_revised"', 1)
+    path = write_declaration(directory=tmp_path, name="example.prices", text=text)
+
+    assert (
+        "source.params: params.period_cells names marked_revised, which"
+        " params.period_cells adds once the sheet's own rows are read, so none of"
+        " its cells would be read as a period"
+    ) in _problems(path=path)
+
+
+def test_a_table_that_keeps_its_part_years_loads(tmp_path: Path) -> None:
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=PART_YEARS_SPREADSHEET
+        )
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["part_year"].dtype == "bool"
+    assert declaration.table.columns["last_quarter"].dtype == "i64"
+
+
+PART_YEARS_DECLARED = (
+    "table: params.period_columns reads a period whose header says it covers part"
+    " of its year only, as 2026 (Q1 - Q3 only), as its year, adding part_year,"
+    " true where it does, and last_quarter, the last quarter it covers, where the"
+    " table declares either, so the table declares both, a bool and an i64, each"
+    " read by its own name alone, and keys by neither, as a part year is the"
+    " period it names"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(LAST_QUARTER, "", id="no last quarter"),
+        pytest.param(PART_YEAR_FLAG, "", id="no flag"),
+        pytest.param(
+            PART_YEAR_FLAG, PART_YEAR_FLAG.replace('"bool"', '"str"'), id="not a bool"
+        ),
+        pytest.param(
+            LAST_QUARTER,
+            LAST_QUARTER.replace('"i64"', '"str"'),
+            id="the quarter as text",
+        ),
+        pytest.param(
+            PART_YEAR_FLAG,
+            f'{PART_YEAR_FLAG}source_name = "Part year"\n',
+            id="the flag read from a header cell",
+        ),
+        pytest.param(
+            LAST_QUARTER,
+            f'{LAST_QUARTER}also_named = ["Quarter"]\n',
+            id="the quarter read from either",
+        ),
+        pytest.param(
+            'primary_key = ["area_code", "period"]',
+            'primary_key = ["area_code", "part_year", "period"]',
+            id="keyed by the flag",
+        ),
+    ],
+)
+def test_the_columns_of_a_part_year_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    # The reader of the table's period columns adds both under their own
+    # names, so no header cell is read into either
+    assert old in PART_YEARS_SPREADSHEET
+    text = PART_YEARS_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert PART_YEARS_DECLARED in _problems(path=path)
+
+
+@pytest.mark.parametrize("column", ["part_year", "last_quarter"])
+def test_the_columns_of_a_part_year_tell_no_rows_another_declaration_reads(
+    tmp_path: Path, column: str
+) -> None:
+    # As the reader adds them once the sheet's own rows are read, as it does
+    # the period and the value
+    old = "period_columns = true\n"
+    text = PART_YEARS_SPREADSHEET.replace(
+        old, f'{old}rows_elsewhere_by = "{column}"\nrows_elsewhere = "true"\n', 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        f"source.params: params.rows_elsewhere_by names {column}, which"
+        " params.period_columns adds once the sheet's own rows are read, so it"
+        " tells none of them"
+    ) in _problems(path=path)
+
+
+def test_a_table_of_no_period_columns_reads_a_part_year_column_from_its_sheet(
+    tmp_path: Path,
+) -> None:
+    # From its sheet, as any column, as no reader adds it there
+    text = SPREADSHEET + PART_YEAR_FLAG.replace(
+        '"bool"', '"str"\nsource_name = "Part year"'
+    )
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.table is not None
+    assert declaration.table.columns["part_year"].source_name == "Part year"
 
 
 def test_a_table_that_says_how_a_period_of_a_second_kind_is_headed_loads(
@@ -2219,6 +3017,172 @@ def test_the_month_of_a_period_of_a_second_kind_tells_no_rows_elsewhere(
     ) in _problems(path=path)
 
 
+def test_a_table_that_says_which_rows_lead_a_group_loads(tmp_path: Path) -> None:
+    # As a table of districts puts each combined authority's row before its
+    # districts
+    declaration = load_declaration(
+        path=write_declaration(
+            directory=tmp_path, name="example.homes", text=GROUPED_SPREADSHEET
+        )
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["group_rows"] == GROUPS
+
+
+def test_a_table_that_names_the_rows_each_group_row_leads_loads(
+    tmp_path: Path,
+) -> None:
+    # As a table of people by age names the bands each group of people has
+    old = 'group_named_by = "area_code"\n'
+    text = GROUPED_SPREADSHEET.replace(old, f'{old}group_members = "{MEMBERS}"\n', 1)
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.homes", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["group_members"] == MEMBERS
+
+
+GROUP_DECLARED = (
+    "table: params.group_rows reads each row with the name of the group row at"
+    " or above it, adding group_name, so the table declares it, a str read by"
+    " its own name alone"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param(GROUP_COLUMN, "", GROUP_DECLARED, id="the group not declared"),
+        pytest.param(
+            GROUP_COLUMN,
+            GROUP_COLUMN.replace('"str"', '"i64"'),
+            GROUP_DECLARED,
+            id="the group as a number",
+        ),
+        pytest.param(
+            GROUP_COLUMN,
+            f'{GROUP_COLUMN.rstrip()}\nsource_name = "Group"\n\n',
+            GROUP_DECLARED,
+            id="the group read from a header cell",
+        ),
+        pytest.param(
+            'group_rows_by = "area_name"\n',
+            'group_rows_by = "area"\n',
+            "source.params: params.group_rows_by names area, which the table does"
+            " not declare",
+            id="a column that tells them not declared",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "code"\n',
+            "source.params: params.group_named_by names code, which the table does"
+            " not declare",
+            id="a column that names them not declared",
+        ),
+        pytest.param(
+            'group_rows_by = "area_name"\n',
+            'group_rows_by = "period"\n',
+            "source.params: params.group_rows_by names period, which"
+            " params.period_columns adds once the sheet's own rows are read, so it"
+            " tells none of the group rows",
+            id="a column the reader of periods adds",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "group_name"\n',
+            "source.params: params.group_named_by names group_name, which"
+            " params.group_rows adds once the sheet's own rows are read, so it"
+            " names none of their groups",
+            id="the group itself",
+        ),
+        pytest.param(
+            'group_rows_by = "area_name"\n',
+            'group_rows_by = "group_name"\n',
+            "source.params: params.group_rows_by names group_name, which"
+            " params.group_rows adds once the sheet's own rows are read, so it"
+            " tells none of the group rows",
+            id="the group telling its rows",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "area_code"\nperiod_cells = "group_name"\n',
+            "source.params: params.period_cells names group_name, which"
+            " params.group_rows adds once the sheet's own rows are read, so none"
+            " of its cells would be read as a period",
+            id="the group as a column of periods",
+        ),
+        pytest.param(
+            GROUPED_MAP,
+            "",
+            "source.params: params.group_rows_by names area_name, which has no map"
+            " of the labels the table reads, so a group row a release adds would be"
+            " read unseen as a row of the group above it rather than fail the"
+            " build",
+            id="a column of no map",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            "",
+            "source.params: params.group_rows, params.group_rows_by and"
+            " params.group_named_by are given together",
+            id="no column names them",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "area_code"\n'
+            'group_members = "Fixture Region: Fixtureland | Fixture Town"\n',
+            "source.params: params.group_members gives Fixture Town, which the map"
+            " of area_name does not read, nor another declaration, so no row of it"
+            " would build",
+            id="a row the map does not read",
+        ),
+        pytest.param(
+            'group_named_by = "area_code"\n',
+            'group_named_by = "area_code"\ngroup_members = "Fixtureland"\n',
+            "source.params: params.group_members is each group row's label, then :"
+            " and the labels of the rows it leads",
+            id="rows of no group row",
+        ),
+        pytest.param(
+            'fetch = "http_spreadsheet"\n',
+            'fetch = "http_file"\n',
+            "source.params: params.group_rows is read by the config-driven build of"
+            " a workbook's table alone, so a source of no table, of one with a"
+            " build of its own, or of no workbook, gives none",
+            id="no build reads them",
+        ),
+    ],
+)
+def test_the_rows_that_lead_a_group_are_checked_as_they_load(
+    tmp_path: Path, old: str, new: str, expected: str
+) -> None:
+    # Before anything is fetched, as each layout parameter is
+    assert old in GROUPED_SPREADSHEET
+    text = GROUPED_SPREADSHEET.replace(old, new, 1)
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert expected in _problems(path=path)
+
+
+def test_the_name_of_a_rows_group_tells_no_rows_elsewhere(tmp_path: Path) -> None:
+    # As the reader adds it once the sheet's own rows are read, as it does the
+    # period and the value
+    old = 'group_named_by = "area_code"\n'
+    assert old in GROUPED_SPREADSHEET
+    text = GROUPED_SPREADSHEET.replace(
+        old, f'{old}rows_elsewhere_by = "group_name"\nrows_elsewhere = "Other"\n', 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.homes", text=text)
+
+    assert (
+        "source.params: params.rows_elsewhere_by names group_name, which"
+        " params.group_rows adds once the sheet's own rows are read, so it tells"
+        " none of them"
+    ) in _problems(path=path)
+
+
 NO_SHEET = 'sheet = "Table_1"\n'
 NO_CELL = ('header = "A4"\n', 'header = "A0"\n')
 
@@ -2316,6 +3280,52 @@ def test_a_table_on_a_sheet_a_govuk_page_attaches_loads(tmp_path: Path) -> None:
     assert declaration.source is not None
     assert declaration.source.fetch == "govuk_spreadsheet"
     assert declaration.source.params["filename_prefix"] == "visits_"
+
+
+# How a GOV.UK page's editions of the workbook are dated, as a source gives it
+EDITIONS_DATED = '[source.params]\nfilename_date = "{written}"\nmonths_back = 15\n'
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d%b%y", "%Y-%m-%d", "{financial_year}", "%%%d%b%y"],
+    ids=["a short year", "a long year", "a financial year", "after a percent sign"],
+)
+def test_a_day_of_an_edition_that_writes_its_year_loads(
+    tmp_path: Path, written: str
+) -> None:
+    text = GOVUK_SPREADSHEET.replace(
+        "[source.params]\n", EDITIONS_DATED.format(written=written), 1
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["filename_date"] == written
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d%b", "%m-%d", "17Sep", "%%y%d%b"],
+    ids=["a day and month", "a month and day", "no code", "a percent sign and y"],
+)
+def test_a_day_of_an_edition_that_writes_no_year_is_refused_as_it_loads(
+    tmp_path: Path, written: str
+) -> None:
+    # As strptime reads a day of no year as one of 1900, so the newest would be
+    # chosen by its day of the year alone
+    text = GOVUK_SPREADSHEET.replace(
+        "[source.params]\n", EDITIONS_DATED.format(written=written), 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        f"source.params.filename_date: {written} writes no year, by %Y or %y or"
+        " {financial_year}, so each edition's day would be read as one of 1900, and"
+        " the newest chosen by its day of the year alone"
+    ) in _problems(path=path)
 
 
 def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:

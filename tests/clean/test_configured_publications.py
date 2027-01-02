@@ -199,4 +199,97 @@ def test_a_source_of_sections_that_says_no_total_is_refused(tmp_path: Path) -> N
     with pytest.raises(CleanError) as raised:
         _sectioned(source=untotalled, data=SECTIONS, tmp_path=tmp_path)
 
-    assert "params.section_total is the first field of the row" in str(raised.value)
+    assert "params.section_total is the labels the row that ends each section's" in (
+        str(raised.value)
+    )
+
+
+# A source one of whose files writes a mark after a key, read less it, the
+# mark kept in a flag beside it, in a file read by its header row, by
+# position or in sections
+MARKED = Source(
+    fetch="http_publications",
+    hosts=("www.example.org",),
+    terms="Synthetic test data",
+    params={"key_marks": "code: *"},
+)
+FLAG = {"marked": Column(dtype=DType.BOOL, source_name="key_marked")}
+FLAGGED = Table(
+    primary_key=("code",), header_row=True, columns={"code": TEXT} | FLAG | SAID
+)
+
+
+def _marked(
+    *, source: Source, table: Table, data: bytes, tmp_path: Path
+) -> list[tuple[object, ...]]:
+    # Each row's key and its flag
+    raw = tmp_path / "file.csv"
+    raw.write_bytes(data)
+    built = build_publications(
+        table=table, raw=RawKey(path=raw, source=source, key=REVISION, into=tmp_path)
+    )
+    return built.select("code", "marked").collect().rows()
+
+
+def test_a_key_is_read_less_its_mark_and_the_mark_kept_beside_it(
+    tmp_path: Path,
+) -> None:
+    built = _marked(
+        source=MARKED,
+        table=FLAGGED,
+        data=b"code\n 0A1* \n0C3\n",
+        tmp_path=tmp_path,
+    )
+
+    assert built == [("0A1", True), ("0C3", False)]
+
+
+def test_a_key_is_read_less_its_mark_in_a_file_without_a_header_row(
+    tmp_path: Path,
+) -> None:
+    # The flag is no field of the file, so the file's fields are its other
+    # columns, by position
+    unheaded = Table(primary_key=("code",), columns=COUNTED | FLAG | SAID)
+
+    built = _marked(
+        source=MARKED, table=unheaded, data=b"0A1*,12\n0C3,7\n", tmp_path=tmp_path
+    )
+
+    assert built == [("0A1", True), ("0C3", False)]
+
+
+def test_a_key_is_read_less_its_mark_in_a_file_in_sections(tmp_path: Path) -> None:
+    source = Source(
+        fetch="http_publications",
+        hosts=("www.example.org",),
+        terms="Synthetic test data",
+        params={**IN_SECTIONS.params, **MARKED.params},
+    )
+    table = Table(
+        primary_key=SECTIONED.primary_key,
+        header_row=True,
+        columns=SECTIONED.columns | FLAG,
+    )
+    data = SECTIONS.replace(b"0C3,7,8", b"0C3*,7,8")
+
+    built = _marked(source=source, table=table, data=data, tmp_path=tmp_path)
+
+    assert built == [
+        ("0A1", False),
+        ("0A1", False),
+        ("0C3", True),
+        ("0C3", True),
+    ]
+
+
+def test_a_file_with_a_column_of_the_flag_the_reader_adds_is_refused(
+    tmp_path: Path,
+) -> None:
+    problem = _refusal(
+        table=HEADED,
+        data=b"code,count,key_marked\n0A1,12,true\n",
+        key=REVISION,
+        tmp_path=tmp_path,
+    )
+
+    assert "the file has a column key_marked, a name the reader adds" in problem

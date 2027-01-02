@@ -9,6 +9,8 @@ from fryer.clean.period_cells import PUBLISHED_DAY, period_cells
 from fryer.core.declaration import Declaration
 from tests.core.declarations import (
     CAPITALS_SPREADSHEET,
+    FLAGGED_PERIOD_SPREADSHEET,
+    MARKED_FLAG,
     PERIOD_SPREADSHEET,
     YEARLY_SPREADSHEET,
 )
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
     from fryer.core.declaration import Table
 
 PRICES = "Fixtureland"
+# The columns of a period's marks, revised and provisional
+MARKS = ("marked_revised", "marked_provisional")
 
 
 def _table(*, text: str) -> Table:
@@ -59,6 +63,75 @@ def test_a_month_is_read_less_the_notes_after_it() -> None:
     )
 
     assert read == ["Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", None]
+
+
+def test_a_months_marks_are_kept_in_the_columns_the_table_declares() -> None:
+    # Each mark alone, both, among other notes or after no space, true in its
+    # column; every other month false, a note that is neither mark, in
+    # capitals or numbered, among them; and an empty cell none
+    read = _frame(
+        text=FLAGGED_PERIOD_SPREADSHEET,
+        column="month",
+        header="Time period",
+        cells=[
+            "Jul 2026",
+            "Aug 2026 [r]",
+            "Sep 2026 [note 5]",
+            "Oct 2026 [p]",
+            "Nov 2026 [p] [r]",
+            "Dec 2026[r] [note 5]",
+            "Jan 2027 [R] [P]",
+            None,
+        ],
+    )
+
+    assert read["Time period"].to_list() == [
+        "Jul 2026",
+        "Aug 2026",
+        "Sep 2026",
+        "Oct 2026",
+        "Nov 2026",
+        "Dec 2026",
+        "Jan 2027",
+        None,
+    ]
+    assert read.select(MARKS).rows() == [
+        ("false", "false"),
+        ("true", "false"),
+        ("false", "false"),
+        ("false", "true"),
+        ("true", "true"),
+        ("true", "false"),
+        ("false", "false"),
+        (None, None),
+    ]
+
+
+def test_a_years_revision_mark_is_kept_where_the_table_declares_its_column() -> None:
+    # As air traffic's years are written, beside a note; the provisional mark,
+    # whose column the table does not declare, a note left out
+    read = _frame(
+        text=YEARLY_SPREADSHEET + MARKED_FLAG,
+        column="year",
+        header="Year",
+        cells=["1990 [Note 3]", "1994 [r] [Note 4]", "1995 [p]"],
+    )
+
+    assert read["Year"].to_list() == ["1990", "1994", "1995"]
+    assert read["marked_revised"].to_list() == ["false", "true", "false"]
+    assert "marked_provisional" not in read.columns
+
+
+def test_a_months_marks_are_left_out_where_the_table_declares_no_column() -> None:
+    read = _frame(
+        text=PERIOD_SPREADSHEET,
+        column="month",
+        header="Time period",
+        cells=["Aug 2026 [r]", "Oct 2026 [p]"],
+    )
+
+    assert read["Time period"].to_list() == ["Aug 2026", "Oct 2026"]
+    assert not set(MARKS) & set(read.columns)
 
 
 def test_a_month_named_in_full_or_in_capitals_is_named_as_b_writes_it() -> None:
@@ -261,12 +334,13 @@ def test_any_other_text_is_left_for_the_cast_to_read_or_refuse(cell: str) -> Non
 
 def test_a_column_of_periods_is_read_by_whichever_name_its_header_has() -> None:
     old = 'source_name = "Time period"\n'
-    assert old in PERIOD_SPREADSHEET
-    text = PERIOD_SPREADSHEET.replace(old, f'{old}also_named = ["Month"]\n', 1)
+    assert old in FLAGGED_PERIOD_SPREADSHEET
+    text = FLAGGED_PERIOD_SPREADSHEET.replace(old, f'{old}also_named = ["Month"]\n', 1)
 
-    read = _read(text=text, column="month", header="Month", cells=["June 2026 [r]"])
+    read = _frame(text=text, column="month", header="Month", cells=["June 2026 [r]"])
 
-    assert read == ["Jun 2026"]
+    assert read["Month"].to_list() == ["Jun 2026"]
+    assert read.select(MARKS).rows() == [("true", "false")]
 
 
 def test_a_header_cell_of_the_name_of_the_column_of_days_fails_the_build() -> None:
@@ -282,6 +356,27 @@ def test_a_header_cell_of_the_name_of_the_column_of_days_fails_the_build() -> No
     assert (
         "the table's header has published_day, the name of the column"
         " params.period_cells adds beside month"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("named", MARKS)
+def test_a_header_cell_of_the_name_of_a_marks_column_fails_the_build(
+    named: str,
+) -> None:
+    # It would be read in place of the marks the reader adds, and lost
+    raw = pl.LazyFrame(
+        {"Time period": ["Jul 2025"], named: ["true"]},
+        schema={"Time period": pl.String, named: pl.String},
+    )
+
+    with pytest.raises(CleanError) as raised:
+        period_cells(
+            table=_table(text=FLAGGED_PERIOD_SPREADSHEET), raw=raw, column="month"
+        )
+
+    assert (
+        f"the table's header has {named}, the name of the column params.period_cells"
+        " adds beside month"
     ) in str(raised.value)
 
 

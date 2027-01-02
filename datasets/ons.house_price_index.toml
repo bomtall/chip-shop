@@ -29,6 +29,7 @@ header = "A3"
 # the month is revised, [p] where it is provisional, or a note's number, as Sep
 # 2026 [note 5], and June and July 2023 are written in full; each month is read
 # less its note, and named as %b names it
+# A month's mark, [r] or [p], is kept in marked_revised or marked_provisional
 period_cells = "time_period"
 
 # One key, all, as the file holds the whole series, from January 2011, and each
@@ -58,6 +59,15 @@ time_format = "%b %Y"
 # month, as every cell does now, in words or as its first day
 [table.columns.published_day]
 dtype = "date"
+
+# Whether the month's cell marks its figures revised, [r], or provisional,
+# [p], among its notes, as Sep 2026 [r] and Oct 2026 [p] do, as the workbook's
+# notes say, each true for every figure of the month and false for every other
+[table.columns.marked_revised]
+dtype = "bool"
+
+[table.columns.marked_provisional]
+dtype = "bool"
 
 # Each index, to one decimal place. Hashed to 15 significant digits, every
 # digit a double holds for certain, so each is kept as written. The UK's has

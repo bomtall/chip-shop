@@ -366,7 +366,9 @@ class PageListing(FrozenModel):
     # what follows, such as the file's type and size, is passed over
     names: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
     # How a file's url ends, such as .csv, so a spreadsheet of the same period
-    # is passed over
+    # is passed over, or the ends it may have, parted by a semicolon, as
+    # .xlsx; .xls, where some keys' files are in another format, as
+    # fryer.core.link_suffixes reads it
     suffix: str = Field(min_length=1)
     # The oldest key offered, as a source may lay out its older releases
     # otherwise than its table reads them. Every key from it to the newest
@@ -431,7 +433,7 @@ class NewestListing(FrozenModel):
     # and size, is passed over
     names: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
     # How the file's url ends, such as .csv, so a spreadsheet of the same
-    # series is passed over
+    # series is passed over, or the ends it may have, as for a listing of pages
     suffix: str = Field(min_length=1)
 
 
