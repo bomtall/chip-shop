@@ -49,20 +49,32 @@ def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     table's first column starts with it and whose other cells are blank, as
     a source line right below them, with no blank row between, is.
     """
+    cells = read_sheet(path=path, sheet=layout.sheet)
+    if layout.title is not None:
+        _refuse_retitled(cells=cells, sheet=layout.sheet, title=layout.title)
+    return _table(cells=cells, layout=layout)
+
+
+def read_sheet(*, path: Path, sheet: str) -> SheetCells:
+    """Read every cell of a workbook's sheet as text, as sheet_cells reads it.
+
+    A file that is no workbook fastexcel and xlrd can read, a workbook
+    without the sheet, and a cell that holds an error, or a formula whose
+    value the file does not keep, which fastexcel reads as empty, fail the
+    build, so nothing is read from a sheet as other than it holds.
+    """
     data = path.read_bytes()
     try:
         workbook = open_workbook(data=data)
     except WorkbookError as error:
         raise CleanError(str(error)) from error
     sheets = workbook.reader.sheet_names
-    if layout.sheet not in sheets:
-        msg = f"the workbook has no sheet {layout.sheet}, only {', '.join(sheets)}"
+    if sheet not in sheets:
+        msg = f"the workbook has no sheet {sheet}, only {', '.join(sheets)}"
         raise CleanError(msg)
-    cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
-    if layout.title is not None:
-        _refuse_retitled(cells=cells, sheet=layout.sheet, title=layout.title)
-    _refuse_unread(form=workbook.format, data=data, sheet=layout.sheet)
-    return _table(cells=cells, layout=layout)
+    cells = sheet_cells(workbook=workbook, sheet=sheet)
+    _refuse_unread(form=workbook.format, data=data, sheet=sheet)
+    return cells
 
 
 def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:

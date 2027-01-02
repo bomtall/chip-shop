@@ -329,7 +329,7 @@ def text_of(*, source: Source, name: str, says: str) -> str | None:
 def _units_row_of(*, source: Source) -> bool:
     # False when not given, so a source that does not give it reads its header
     # from its own row alone, as every one did before
-    return _flag_of(
+    return flag_of(
         source=source,
         name=UNITS_ROW,
         says="whether the row right below the header gives the unit of each"
@@ -361,7 +361,7 @@ def _first_row(*, source: Source, header: Cell, units_row: bool) -> int:
 def period_columns_of(*, source: Source) -> bool:
     # False when not given, so a source that does not give it reads its table
     # as it is laid out, as every one did before
-    return _flag_of(
+    return flag_of(
         source=source,
         name=PERIOD_COLUMNS,
         says="whether each header cell but the id columns the table declares is a"
@@ -371,7 +371,7 @@ def period_columns_of(*, source: Source) -> bool:
 
 def figure_commas_of(*, source: Source) -> bool:
     # False when not given, so a figure is read as it is written, as before
-    return _flag_of(
+    return flag_of(
         source=source,
         name=FIGURE_COMMAS,
         says="whether a comma parts the thousands of each of the table's figures,"
@@ -381,7 +381,7 @@ def figure_commas_of(*, source: Source) -> bool:
 
 def revision_marks_of(*, source: Source) -> bool:
     # False when not given, so a figure is read as it is written, as before
-    return _flag_of(
+    return flag_of(
         source=source,
         name=REVISION_MARKS,
         says="whether a period's cell may carry a revision's mark after its figure,"
@@ -389,7 +389,7 @@ def revision_marks_of(*, source: Source) -> bool:
     )
 
 
-def _flag_of(*, source: Source, name: str, says: str) -> bool:
+def flag_of(*, source: Source, name: str, says: str) -> bool:
     flag = source.params.get(name, False)
     if not isinstance(flag, bool):
         msg = f"params.{name} is true or false: {says}"

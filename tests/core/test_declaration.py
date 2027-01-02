@@ -979,10 +979,15 @@ def _sectioned(*, params: str, fetch: str, header_row: bool) -> str:
     return text + REVISED_ON + SECTION_AND_PERIOD
 
 
+# The same on a workbook's sheet
+ON_A_SHEET = IN_SECTIONS.replace(" }", ', sheet = "Figures" }')
+
+
+@pytest.mark.parametrize("params", [IN_SECTIONS, ON_A_SHEET], ids=["text", "sheet"])
 def test_a_source_of_publications_loads_with_its_file_in_sections(
-    tmp_path: Path,
+    tmp_path: Path, params: str
 ) -> None:
-    text = _sectioned(params=IN_SECTIONS, fetch="http_publications", header_row=True)
+    text = _sectioned(params=params, fetch="http_publications", header_row=True)
     path = write_declaration(directory=tmp_path, name="example.sales", text=text)
 
     declaration = load_declaration(path=path)
@@ -1040,6 +1045,18 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
                 " does not declare an f64"
             ),
         ),
+        (
+            _sectioned(
+                params='params = { sheet = "Figures" }\n',
+                fetch="http_publications",
+                header_row=True,
+            ),
+            (
+                "source.params: params.sheet names the sheet of a workbook a file in"
+                " sections is on, so http_publications gives it only beside"
+                " params.sections"
+            ),
+        ),
     ],
     ids=[
         "another pattern",
@@ -1047,6 +1064,7 @@ def test_a_source_of_publications_loads_with_its_file_in_sections(
         "no header row",
         "no column of the period",
         "percentages not declared so",
+        "a sheet of no sections",
     ],
 )
 def test_a_file_in_sections_that_would_not_be_read_as_it_says_is_refused(

@@ -1,3 +1,4 @@
+import csv
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -7,7 +8,10 @@ from fryer.clean.error import CleanError
 from fryer.clean.sections import scan_sections
 from fryer.clean.table import clean_table
 from fryer.core.declaration import Column, DType, Table
-from fryer.core.sections import Sections
+from fryer.core.sections import Block, Sections
+from fryer.core.sheet_layout import Cell, column_letters
+from fryer.core.workbook import WorkbookFormat
+from tests.core.workbooks import FORMATS, Sheet, workbook
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,6 +24,11 @@ SECTIONS = Sections(
     period_totals=("Quarter",),
     percentages=("percentage",),
     marks=(),
+    sheet=None,
+    periods_below=False,
+    untotalled=(),
+    after=(),
+    beside=None,
 )
 TABLE = Table(
     primary_key=("code", "month"),
@@ -159,6 +168,11 @@ def test_every_group_is_read_where_no_period_totals_others(tmp_path: Path) -> No
         period_totals=(),
         percentages=(),
         marks=(),
+        sheet=None,
+        periods_below=False,
+        untotalled=(),
+        after=(),
+        beside=None,
     )
 
     read = _read(lines=LINES, tmp_path=tmp_path, sections=sections).collect()
@@ -198,6 +212,11 @@ def test_a_sections_total_is_found_in_whichever_id_field_holds_it(
         period_totals=SECTIONS.period_totals,
         percentages=SECTIONS.percentages,
         marks=(),
+        sheet=None,
+        periods_below=False,
+        untotalled=(),
+        after=(),
+        beside=None,
     )
     lines = _replaced(
         line=TRUSTS_TOTAL, by=TRUSTS_TOTAL.replace("TOTAL,,", ", Total ,")
@@ -227,6 +246,11 @@ MARKED = Sections(
     period_totals=SECTIONS.period_totals,
     percentages=SECTIONS.percentages,
     marks=("-", "Nil return", "No Data"),
+    sheet=None,
+    periods_below=False,
+    untotalled=(),
+    after=(),
+    beside=None,
 )
 MARKED_TABLE = Table(
     primary_key=TABLE.primary_key,
@@ -494,6 +518,15 @@ def test_a_file_not_laid_out_in_its_sections_is_refused(
     assert expected in _refusal(lines=lines, tmp_path=tmp_path)
 
 
+def test_a_file_that_ends_before_a_sections_names_is_refused(tmp_path: Path) -> None:
+    # Rather than reading past its last row
+    lines = [*LINES[:12], OTHERS]
+
+    assert (
+        "section Others has no row naming its columns before the file's end, at row 13"
+    ) in _refusal(lines=lines, tmp_path=tmp_path)
+
+
 def test_a_column_of_percentages_a_section_lacks_is_left_for_the_cleaning(
     tmp_path: Path,
 ) -> None:
@@ -505,3 +538,411 @@ def test_a_column_of_percentages_a_section_lacks_is_left_for_the_cleaning(
     ]
 
     assert "% assessed not in the table" in _refusal(lines=lines, tmp_path=tmp_path)
+
+
+def _sheet(*, rows: list[list[str | float | None]], merged: tuple[str, ...]) -> Sheet:
+    # Each row's fields as a sheet's cells from A, none where a field is None
+    return Sheet(
+        name="Figures",
+        cells={
+            f"{column_letters(column=column)}{row}": value
+            for row, fields in enumerate(rows, 1)
+            for column, value in enumerate(fields, 1)
+            if value is not None
+        },
+        merged=merged,
+    )
+
+
+def _on_a_sheet(
+    *,
+    rows: list[list[str | float | None]],
+    merged: tuple[str, ...],
+    form: WorkbookFormat,
+    tmp_path: Path,
+) -> Path:
+    path = tmp_path / f"file.{form}"
+    sheets = [
+        Sheet(name="Notes", cells={"A1": "FIXTURE"}),
+        _sheet(rows=rows, merged=merged),
+    ]
+    path.write_bytes(workbook(form=form, sheets=sheets))
+    return path
+
+
+# The sections of the file of text on a sheet of their own, each field a cell
+ON_A_SHEET = Sections(
+    labels=SECTIONS.labels,
+    totals=SECTIONS.totals,
+    period_totals=SECTIONS.period_totals,
+    percentages=SECTIONS.percentages,
+    marks=(),
+    sheet="Figures",
+    periods_below=False,
+    untotalled=(),
+    after=(),
+    beside=None,
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_sheets_sections_are_read_as_a_files_are(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    rows: list[list[str | float | None]] = [
+        [field or None for field in next(csv.reader([line]))] for line in LINES
+    ]
+    path = _on_a_sheet(rows=rows, merged=(), form=form, tmp_path=tmp_path)
+
+    read = scan_sections(path=path, sections=ON_A_SHEET, table=TABLE)
+
+    built = clean_table(table=TABLE, raw=read, key="all").collect()
+    assert built.equals(_built(lines=LINES, tmp_path=tmp_path))
+
+
+def test_a_workbook_without_the_sheet_of_its_sections_is_refused(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "file.xlsx"
+    path.write_bytes(
+        workbook(form=WorkbookFormat.XLSX, sheets=[Sheet(name="Notes", cells={})])
+    )
+
+    with pytest.raises(CleanError) as raised:
+        scan_sections(path=path, sections=ON_A_SHEET, table=TABLE)
+
+    assert "the workbook has no sheet Figures, only Notes" in str(raised.value)
+
+
+# Laid out as NHS England's workbook of VTE risk assessment of 2011-12's
+# second quarter is: a title, then each section led by its label alone, its
+# periods on the row below, each merged over its group, then its columns'
+# names, its rows, a month marked merged over its group, and its total, but
+# for the last, which gives none; England's row and a note below the last;
+# and the areas' codes beside the first section's rows
+WORKBOOK_TABLE = Table(
+    primary_key=("code", "month"),
+    header_row=True,
+    columns={
+        "kind": Column(dtype=DType.STR, source_name="section"),
+        "area": Column(dtype=DType.STR, source_name="Area"),
+        "area_code": Column(dtype=DType.STR, source_name="Area code"),
+        "code": Column(dtype=DType.STR, source_name="Code"),
+        "name": Column(dtype=DType.STR, source_name="Name"),
+        "month": Column(dtype=DType.DATE, source_name="period", time_format="%B %Y"),
+        "assessed": Column(dtype=DType.F64, source_name="Assessed", digits=15),
+        "admitted": Column(dtype=DType.I64, source_name="Admitted"),
+        "share": Column(dtype=DType.F64, source_name="Share", digits=15),
+        "marked": Column(dtype=DType.STR, source_name="mark"),
+    },
+)
+IN_A_WORKBOOK = Sections(
+    labels=("Trusts", "Others"),
+    totals=("Total",),
+    period_totals=("Quarter",),
+    percentages=(),
+    marks=("*nil return",),
+    sheet="Figures",
+    periods_below=True,
+    untotalled=("Others",),
+    after=("England",),
+    beside=Block(first=Cell(row=6, column=20), last=Cell(row=7, column=21)),
+)
+GROUPS = ("E", "G"), ("H", "J"), ("K", "M")
+WORKBOOK_PERIODS: list[str | float | None] = [
+    None,
+    None,
+    None,
+    None,
+    "April 2026",
+    None,
+    None,
+    "May 2026",
+    None,
+    None,
+    "Quarter 1 2026-27",
+]
+WORKBOOK_NAMES: list[str | float | None] = [
+    "Area",
+    "Area code",
+    "Code",
+    "Name",
+    *["Assessed", "Admitted", "Share"] * 3,
+]
+WORKBOOK_ROWS: list[list[str | float | None]] = [
+    ["FIXTURE risk assessments, April to May 2026"],
+    [],
+    ["Trusts"],
+    WORKBOOK_PERIODS,
+    WORKBOOK_NAMES,
+    [
+        "Q1",
+        "E1",
+        "0A1",
+        "FIXTURE NORTH",
+        1200,
+        1250,
+        0.96,
+        1210,
+        1260,
+        0.9603,
+        2410,
+        2510,
+        0.9602,
+        *[None] * 6,
+        "Q1",
+        "E1",
+    ],
+    [
+        "Q2",
+        "E2",
+        "0C3",
+        "FIXTURE VALLEY",
+        "*nil return",
+        None,
+        None,
+        4.5,
+        5,
+        0.9,
+        4.5,
+        5,
+        0.9,
+        *[None] * 6,
+        "Q2",
+        "E2",
+    ],
+    [
+        "Total",
+        None,
+        None,
+        None,
+        1200,
+        1250,
+        0.96,
+        1214.5,
+        1265,
+        0.96,
+        2414.5,
+        2515,
+        0.96,
+    ],
+    [],
+    ["Others"],
+    WORKBOOK_PERIODS,
+    WORKBOOK_NAMES,
+    ["Q1", "E1", "0D4", "FIXTURE SOUTH", 100, 100, 1, 10, 10, 1, 110, 110, 1],
+    [],
+    ["England", None, None, None, 1300, 1350, 0.96, 1310, 1360, 0.96, 2610, 2710, 0.96],
+    [],
+    ["*A note on what *nil return means"],
+]
+# Each period merged over its group, the mark over its month's cells and each
+# total's label over the id columns, as the real workbook merges them
+WORKBOOK_MERGED = (
+    *(f"{first}{row}:{last}{row}" for row in (4, 11) for first, last in GROUPS),
+    "E7:G7",
+    "A8:D8",
+)
+
+
+def _from_workbook(
+    *,
+    rows: list[list[str | float | None]],
+    sections: Sections,
+    form: WorkbookFormat,
+    tmp_path: Path,
+) -> pl.DataFrame:
+    path = _on_a_sheet(rows=rows, merged=WORKBOOK_MERGED, form=form, tmp_path=tmp_path)
+    read = scan_sections(path=path, sections=sections, table=WORKBOOK_TABLE)
+    return clean_table(table=WORKBOOK_TABLE, raw=read, key="all").collect()
+
+
+def _workbook_refusal(
+    *, rows: list[list[str | float | None]], sections: Sections, tmp_path: Path
+) -> str:
+    with pytest.raises(CleanError) as raised:
+        _from_workbook(
+            rows=rows, sections=sections, form=WorkbookFormat.XLS, tmp_path=tmp_path
+        )
+    return str(raised.value)
+
+
+def _with_row(
+    *, at: int, row: list[str | float | None]
+) -> list[list[str | float | None]]:
+    # The workbook's rows with the row of this number, from 1, replaced
+    return [
+        row if number == at else each for number, each in enumerate(WORKBOOK_ROWS, 1)
+    ]
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_workbooks_sections_are_read_as_its_sheet_lays_them_out(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Each section's periods below its label, the mark merged over a month's
+    # cells kept, the section of no total read to its blank row, and England's
+    # row, the note and the areas' codes beside the rows passed over
+    built = _from_workbook(
+        rows=WORKBOOK_ROWS, sections=IN_A_WORKBOOK, form=form, tmp_path=tmp_path
+    )
+
+    assert built.rows() == [
+        ("Trusts", "Q1", "E1", "0A1", "FIXTURE NORTH", APRIL, 1200.0, 1250, 0.96, None),
+        ("Trusts", "Q1", "E1", "0A1", "FIXTURE NORTH", MAY, 1210.0, 1260, 0.9603, None),
+        (
+            "Trusts",
+            "Q2",
+            "E2",
+            "0C3",
+            "FIXTURE VALLEY",
+            APRIL,
+            None,
+            None,
+            None,
+            "*nil return",
+        ),
+        ("Trusts", "Q2", "E2", "0C3", "FIXTURE VALLEY", MAY, 4.5, 5, 0.9, None),
+        ("Others", "Q1", "E1", "0D4", "FIXTURE SOUTH", APRIL, 100.0, 100, 1.0, None),
+        ("Others", "Q1", "E1", "0D4", "FIXTURE SOUTH", MAY, 10.0, 10, 1.0, None),
+    ]
+
+
+def test_a_section_of_no_total_may_run_to_the_files_end(tmp_path: Path) -> None:
+    sections = Sections(
+        labels=IN_A_WORKBOOK.labels,
+        totals=IN_A_WORKBOOK.totals,
+        period_totals=IN_A_WORKBOOK.period_totals,
+        percentages=(),
+        marks=IN_A_WORKBOOK.marks,
+        sheet="Figures",
+        periods_below=True,
+        untotalled=("Others",),
+        after=(),
+        beside=IN_A_WORKBOOK.beside,
+    )
+
+    built = _from_workbook(
+        rows=WORKBOOK_ROWS[:13],
+        sections=sections,
+        form=WorkbookFormat.XLS,
+        tmp_path=tmp_path,
+    )
+
+    assert built["code"].to_list()[-2:] == ["0D4", "0D4"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        (
+            _with_row(at=3, row=["Trusts", "FIXTURE"]),
+            (
+                "section Trusts gives more than its label on the row it leads with,"
+                " row 3 of the file, or a field before its periods on the row below,"
+                " where its periods are on a row of their own"
+            ),
+        ),
+        (
+            _with_row(at=11, row=["FIXTURE", *WORKBOOK_PERIODS[1:]]),
+            "section Others gives more than its label on the row it leads with, row 10",
+        ),
+        (
+            [
+                *WORKBOOK_ROWS[:13],
+                ["Total", None, None, None, 100, 100, 1],
+                *WORKBOOK_ROWS[13:],
+            ],
+            (
+                "row 14 of the file is a total, Total, among the rows of section"
+                " Others, which params.untotalled_sections says gives none"
+            ),
+        ),
+        (
+            WORKBOOK_ROWS[:11],
+            (
+                "section Others has no row naming its columns before the file's"
+                " end, at row 11"
+            ),
+        ),
+        (
+            _with_row(at=15, row=["All of England", None, None, None, 1300]),
+            (
+                "the row after the last section is not led by England, as"
+                " params.after_sections says, but row 15 is next"
+            ),
+        ),
+        (
+            WORKBOOK_ROWS[:14],
+            (
+                "the row after the last section is not led by England, as"
+                " params.after_sections says, but the file's end is next"
+            ),
+        ),
+        (
+            _with_row(at=17, row=["*A note", "FIXTURE"]),
+            (
+                "row 17 of the file is after the row of England, below the last"
+                " section, and is no note, one field alone, the first"
+            ),
+        ),
+        (
+            _with_row(at=17, row=[None, "*A note"]),
+            "row 17 of the file is after the row of England, below the last section",
+        ),
+        (
+            _with_row(at=7, row=[*WORKBOOK_ROWS[6][:20], "E9"]),
+            (
+                "Q2, E9, in T6:U7, the cells params.beside_sections says are beside"
+                " the sections, is given by no section's row among its id fields,"
+                " so would be lost"
+            ),
+        ),
+        (
+            [row[:13] for row in WORKBOOK_ROWS],
+            (
+                "the file holds nothing in T6:U7, the cells params.beside_sections"
+                " says are beside its sections, which may have moved"
+            ),
+        ),
+        (
+            _with_row(at=7, row=[*WORKBOOK_ROWS[6][:5], 5, *WORKBOOK_ROWS[6][6:]]),
+            (
+                "row 7 of the file gives *nil return, 5, a blank field under April"
+                " 2026, neither its figures nor one of params.marks, *nil return, in"
+                " each field, or in the first alone, merged, in place of them"
+            ),
+        ),
+    ],
+    ids=[
+        "a label not alone on its row",
+        "a field before the periods",
+        "a total in a section of none",
+        "a file ending before a section's names",
+        "england's row renamed",
+        "no row after the last section",
+        "a note of two fields",
+        "a note not in the first field",
+        "an area's code no row gives",
+        "the block beside moved",
+        "a mark beside a figure",
+    ],
+)
+def test_a_workbook_not_laid_out_as_its_sections_say_is_refused(
+    tmp_path: Path, rows: list[list[str | float | None]], expected: str
+) -> None:
+    assert expected in _workbook_refusal(
+        rows=rows, sections=IN_A_WORKBOOK, tmp_path=tmp_path
+    )
+
+
+def test_a_mark_in_a_groups_first_field_alone_is_refused_in_a_file_of_text(
+    tmp_path: Path,
+) -> None:
+    # As a file of text merges no cells, a mark is given in each field
+    lines = _replaced(line=VALLEY, by=" 0C3 , FIXTURE VALLEY , - ,,,90,90,100.00%,,,,")
+
+    with pytest.raises(CleanError) as raised:
+        _marked(lines=lines, tmp_path=tmp_path)
+
+    assert "in each field in place of them" in str(raised.value)

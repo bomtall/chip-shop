@@ -5,14 +5,18 @@ import polars as pl
 
 from fryer.clean.error import CleanError
 from fryer.clean.figure_cells import figure_cells
+from fryer.clean.sheet_table import read_sheet
 from fryer.core.frozen import FrozenModel
 from fryer.core.sections import (
+    AFTER_SECTIONS,
+    BESIDE_SECTIONS,
     MARK,
     MARKS,
     PERCENT_SIGN,
     PERCENTAGES,
     SECTION,
     SECTION_COLUMNS,
+    UNTOTALLED_SECTIONS,
 )
 from fryer.core.sheet_layout import PERIOD, one_line, parted
 
@@ -21,7 +25,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.core.declaration import Table
-    from fryer.core.sections import Sections
+    from fryer.core.sections import Block, Sections
 
 # A row of the file, each field as written, or None where it is blank
 type Row = tuple[str | None, ...]
@@ -50,6 +54,15 @@ class _Columns(FrozenModel):
     end: int
 
 
+class _Extent(FrozenModel):
+    # Where a section's rows are: from the place of the first to the place
+    # before end, its total's or the blank row that ends them, and the place
+    # of the first row after the section
+    first: int
+    end: int
+    after: int
+
+
 def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFrame:
     """Read a file that holds its table in sections, a row for each row and period.
 
@@ -73,40 +86,64 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     written as a percentage; and where the source gives marks, a group that
     gives one in place of its figures is read with them null and the mark
     beside them.
+
+    Where the source names a sheet, the file is a workbook, each row of the
+    sheet's cells a row of fields, as sheet_cells reads them, and a mark
+    merged over a group's cells, which reads in its first alone, is read as
+    given in each. Where it says so, each section's periods are on a row of
+    their own below the row of its label, which holds nothing else; a section
+    it says gives no total ends at a blank row, a total among its rows
+    failing; the row after the last section is England's, by its label,
+    passed over with the notes below it, each a row of one field; and a
+    block of cells beside the sections is passed over, each of its rows given
+    again by a section's row among its id fields, and failing where it is
+    not, or where the block holds nothing.
     """
-    read = pl.scan_csv(path, has_header=False, infer_schema=False, glob=False)
-    rows = [tuple(_field(text=each) for each in row) for row in read.collect().rows()]
+    read = _rows(path=path, sheet=sections.sheet)
+    block = sections.beside
+    beside = [] if block is None else _beside(rows=read, block=block)
+    rows = read if block is None else _without_beside(rows=read, block=block)
     starts = _starts(rows=rows, sections=sections)
     laid_out = [
-        _columns(
-            heading=rows[start.at], header=rows[start.at + 1], start=start, table=table
-        )
+        _columns(rows=rows, start=start, sections=sections, table=table)
         for start in starts
     ]
     _refuse_unled(
         rows=rows, first=starts[0], ids=len(laid_out[0].ids), sections=sections
     )
     frames = []
+    given: list[Row] = []
     for number, (start, columns) in enumerate(zip(starts, laid_out, strict=True)):
-        following = starts[number + 1].at if number + 1 < len(starts) else len(rows)
-        total = _total(
+        last = number + 1 == len(starts)
+        following = len(rows) if last else starts[number + 1].at
+        extent = _extent(
             rows=rows,
             start=start,
             following=following,
             ids=len(columns.ids),
             sections=sections,
         )
-        _refuse_unread(rows=rows, first=total + 1, following=following)
+        _refuse_after(
+            rows=rows,
+            first=extent.after,
+            following=following,
+            last=last,
+            sections=sections,
+        )
+        section_rows = rows[extent.first : extent.end]
+        given.extend(row[: len(columns.ids)] for row in section_rows)
         frames.append(
             _read(
-                rows=rows[start.at + 2 : total],
-                first=start.at + 2,
+                rows=section_rows,
+                first=extent.first,
                 start=start,
                 columns=columns,
                 sections=sections,
             )
         )
     _refuse_unlike(frames=frames, starts=starts)
+    if block is not None:
+        _refuse_beside_unread(beside=beside, given=given, block=block)
     every = pl.concat(frames)
     percentages = _percentages(frame=every, sections=sections, table=table)
     # Its figures carry no revision's mark, [r], which marks=False says, as
@@ -115,9 +152,79 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     return figure_cells(table=table, raw=percentages.lazy(), commas=True, marks=False)
 
 
+def _rows(*, path: Path, sheet: str | None) -> list[Row]:
+    # A file of text's rows of fields, or a workbook's sheet's rows of cells,
+    # from its first column, as sheet_cells reads them, less the whitespace
+    # at their ends
+    if sheet is None:
+        read = pl.scan_csv(path, has_header=False, infer_schema=False, glob=False)
+        return [
+            tuple(_field(text=each) for each in row) for row in read.collect().rows()
+        ]
+    cells = read_sheet(path=path, sheet=sheet)
+    columns = [
+        cells.column(number=number)
+        for number in range(1, cells.first_column + len(cells.columns))
+    ]
+    return [tuple(column[at] for column in columns) for at in range(cells.height)]
+
+
 def _field(*, text: str | None) -> str | None:
     # A field of spaces alone holds nothing, as an empty one does
     return text if text is not None and text.strip() else None
+
+
+def _beside(*, rows: Sequence[Row], block: Block) -> list[Row]:
+    # The rows of the block beside the sections that hold anything; a block
+    # that holds nothing fails, as what it named may have moved
+    columns = range(block.first.column - 1, block.last.column)
+    cells = [
+        tuple(row[each] if each < len(row) else None for each in columns)
+        for row in rows[block.first.row - 1 : block.last.row]
+    ]
+    held = [each for each in cells if any(each)]
+    if not held:
+        msg = (
+            f"the file holds nothing in {block.reference()}, the cells"
+            f" params.{BESIDE_SECTIONS} says are beside its sections, which may"
+            " have moved"
+        )
+        raise CleanError(msg)
+    return held
+
+
+def _without_beside(*, rows: Sequence[Row], block: Block) -> list[Row]:
+    # The rows with the block's cells blank, so no section reads them
+    columns = range(block.first.column - 1, block.last.column)
+    inside = range(block.first.row - 1, block.last.row)
+    return [
+        tuple(
+            None if at in inside and each in columns else field
+            for each, field in enumerate(row)
+        )
+        for at, row in enumerate(rows)
+    ]
+
+
+def _refuse_beside_unread(
+    *, beside: Sequence[Row], given: Sequence[Row], block: Block
+) -> None:
+    # Each row of the block is given again by a section's row, among its id
+    # fields, in order and run together, so nothing it holds is lost
+    for cells in beside:
+        width = len(cells)
+        if not any(
+            tuple(ids[at : at + width]) == cells
+            for ids in given
+            for at in range(len(ids) - width + 1)
+        ):
+            written = ", ".join(each or "a blank cell" for each in cells)
+            msg = (
+                f"{written}, in {block.reference()}, the cells"
+                f" params.{BESIDE_SECTIONS} says are beside the sections, is given"
+                " by no section's row among its id fields, so would be lost"
+            )
+            raise CleanError(msg)
 
 
 def _name(*, text: str | None) -> str | None:
@@ -172,6 +279,28 @@ def _refuse_unled(
             raise CleanError(msg)
 
 
+def _extent(
+    *, rows: Sequence[Row], start: _Start, following: int, ids: int, sections: Sections
+) -> _Extent:
+    # Where a section's rows are, below the rows it leads with: to its total,
+    # or, for a section that gives none, to a blank row
+    if start.label in sections.untotalled:
+        return _untotalled(
+            rows=rows, start=start, following=following, ids=ids, sections=sections
+        )
+    total = _total(
+        rows=rows, start=start, following=following, ids=ids, sections=sections
+    )
+    return _Extent(
+        first=_first_row(start=start, sections=sections), end=total, after=total + 1
+    )
+
+
+def _first_row(*, start: _Start, sections: Sections) -> int:
+    # Below its label and its periods, on one row or two, and its columns' names
+    return start.at + (3 if sections.periods_below else 2)
+
+
 def _total(
     *, rows: Sequence[Row], start: _Start, following: int, ids: int, sections: Sections
 ) -> int:
@@ -179,7 +308,7 @@ def _total(
     # row before it, or the next section or the file's end, means a row of the
     # section may be missing, or another table run into it
     totals = parted(texts=sections.totals)
-    for at in range(start.at + 2, following):
+    for at in range(_first_row(start=start, sections=sections), following):
         row = rows[at]
         if _total_of(row=row, ids=ids, sections=sections) is not None:
             return at
@@ -196,6 +325,39 @@ def _total(
     raise CleanError(msg)
 
 
+def _untotalled(
+    *, rows: Sequence[Row], start: _Start, following: int, ids: int, sections: Sections
+) -> _Extent:
+    # A section that gives no total ends at the first blank row, or the next
+    # section or the file's end; a total among its rows would be read as one
+    # of them, so fails
+    first = _first_row(start=start, sections=sections)
+    for at in range(first, following):
+        row = rows[at]
+        total = _total_of(row=row, ids=ids, sections=sections)
+        if total is not None:
+            msg = (
+                f"row {at + 1} of the file is a total, {total}, among the rows of"
+                f" section {start.label}, which params.{UNTOTALLED_SECTIONS} says"
+                " gives none"
+            )
+            raise CleanError(msg)
+        if not any(row):
+            return _Extent(first=first, end=at, after=at)
+    return _Extent(first=first, end=following, after=following)
+
+
+def _refuse_after(
+    *, rows: Sequence[Row], first: int, following: int, last: bool, sections: Sections
+) -> None:
+    # Past a section's rows, blank rows to the next section or the file's end,
+    # or, past the last where the source says, England's row and the notes
+    if last and sections.after:
+        _refuse_unclosed(rows=rows, first=first, sections=sections)
+    else:
+        _refuse_unread(rows=rows, first=first, following=following)
+
+
 def _refuse_unread(*, rows: Sequence[Row], first: int, following: int) -> None:
     # Between a section's total and the next section, or the file's end, the
     # rows are blank, so no table is put there unread
@@ -208,7 +370,58 @@ def _refuse_unread(*, rows: Sequence[Row], first: int, following: int) -> None:
             raise CleanError(msg)
 
 
-def _columns(*, heading: Row, header: Row, start: _Start, table: Table) -> _Columns:
+def _refuse_unclosed(*, rows: Sequence[Row], first: int, sections: Sections) -> None:
+    # After the last section, past blank rows, is England's row, by its label
+    # in its first field, then the notes, each a row of one field, the first,
+    # and blank rows, so no table is put there unread
+    rest = [at for at in range(first, len(rows)) if any(rows[at])]
+    labels = parted(texts=sections.after)
+    if not rest or _name(text=rows[rest[0]][0]) not in sections.after:
+        place = f"row {rest[0] + 1}" if rest else "the file's end"
+        msg = (
+            f"the row after the last section is not led by {labels}, as"
+            f" params.{AFTER_SECTIONS} says, but {place} is next"
+        )
+        raise CleanError(msg)
+    for at in rest[1:]:
+        if rows[at][0] is None or any(rows[at][1:]):
+            msg = (
+                f"row {at + 1} of the file is after the row of {labels}, below the"
+                " last section, and is no note, one field alone, the first"
+            )
+            raise CleanError(msg)
+
+
+def _columns(
+    *, rows: Sequence[Row], start: _Start, sections: Sections, table: Table
+) -> _Columns:
+    # The periods over each group, on the row of the section's label or the
+    # one below it, then the row naming the columns, which a file that ends
+    # before it lacks
+    if _first_row(start=start, sections=sections) > len(rows):
+        msg = (
+            f"section {start.label} has no row naming its columns before the"
+            f" file's end, at row {len(rows)}"
+        )
+        raise CleanError(msg)
+    if not sections.periods_below:
+        return _laid_out(
+            heading=rows[start.at], header=rows[start.at + 1], start=start, table=table
+        )
+    labelled, heading = rows[start.at], rows[start.at + 1]
+    if any(labelled[1:]) or heading[0] is not None:
+        msg = (
+            f"section {start.label} gives more than its label on the row it leads"
+            f" with, row {start.at + 1} of the file, or a field before its periods"
+            " on the row below, where its periods are on a row of their own"
+        )
+        raise CleanError(msg)
+    return _laid_out(
+        heading=heading, header=rows[start.at + 2], start=start, table=table
+    )
+
+
+def _laid_out(*, heading: Row, header: Row, start: _Start, table: Table) -> _Columns:
     # The periods start the groups, so the columns before the first are the
     # id columns, and each group is as wide as the others, to the last column
     # the header names
@@ -338,13 +551,17 @@ def _figures(
     marks = {each for each in figures if each in sections.marks}
     if not marks and None not in figures:
         return (*figures, None)
-    if marks and len(set(figures)) == 1:
+    # Given in each field, or, in a workbook, merged over the group's cells,
+    # which read as its first alone
+    merged = sections.sheet is not None and set(figures[1:]) == {None}
+    if marks and (len(set(figures)) == 1 or merged):
         return (*(None for _ in figures), *marks)
     written = ", ".join(each or "a blank field" for each in figures)
+    alone = ", or in the first alone, merged," if sections.sheet is not None else ""
     msg = (
         f"row {at + 1} of the file gives {written} under {period}, neither its"
         f" figures nor one of params.{MARKS}, {parted(texts=sections.marks)}, in"
-        " each field in place of them"
+        f" each field{alone} in place of them"
     )
     raise CleanError(msg)
 
