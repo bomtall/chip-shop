@@ -38,7 +38,7 @@ def xls_unread(*, data: bytes, sheet: str) -> list[Unread]:
     say which cells are formulas, each read as empty. A formula that gives the
     empty text is kept so too, and cannot be told from it, so it is found
     alike. And a number of NaN, by xlrd's value of each cell, which styled as
-    a date reads as 0 days, midnight, as a crafted file may hold it. Each is
+    a date reads as 1899-12-30, as a crafted file may hold it. Each is
     named as a sheet shows it, as B7, row by row. Called once the file is
     opened, so xlrd and the walk of its records read it.
     """

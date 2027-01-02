@@ -16,6 +16,7 @@ from tests.core.workbooks import (
     DATE_STYLE,
     DATEMODE,
     DATETIME_STYLE,
+    EPOCH,
     FORMATS,
     RECORD_LIMIT,
     TIME_STYLE,
@@ -294,34 +295,59 @@ def test_a_number_styled_as_a_date_under_a_day_reads_as_a_time_of_day(
     assert _text(cells=cells, reference="B2") == text
 
 
-def test_a_time_of_day_reads_as_its_time_in_an_xlsx_file_counting_from_1904() -> None:
-    # Day 0 of such a file is 1904-01-01, which fastexcel writes
-    data = changed(
-        data=workbook(
-            form=WorkbookFormat.XLSX,
-            sheets=[Sheet(name=SHEET, cells={"A1": time(12, 30, 5)})],
-        ),
-        member="xl/workbook.xml",
-        old="<sheets>",
-        new='<workbookPr date1904="1"/><sheets>',
-    )
-    cells = sheet_cells(workbook=open_workbook(data=data), sheet=SHEET)
+def _counting_from_1904(*, form: WorkbookFormat, cells: dict[str, Value]) -> SheetCells:
+    # The sheet's workbook made one that counts its days from 1904, as a
+    # file's own flag says
+    data = workbook(form=form, sheets=[Sheet(name=SHEET, cells=cells)])
+    match form:
+        case WorkbookFormat.XLSX:
+            data = changed(
+                data=data,
+                member="xl/workbook.xml",
+                old="<sheets>",
+                new='<workbookPr date1904="1"/><sheets>',
+            )
+        case _:
+            mode = struct.pack("<3H", DATEMODE, 2, 0)
+            assert data.count(mode) == 1
+            data = data.replace(mode, struct.pack("<3H", DATEMODE, 2, 1))
+    return sheet_cells(workbook=open_workbook(data=data), sheet=SHEET)
 
-    assert _text(cells=cells, reference="A1") == "12:30:05"
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize(
+    "cell",
+    [
+        EPOCH.date(),
+        datetime(1899, 12, 30, 12),  # noqa: DTZ001 - a sheet's time has no zone
+        time(12, 30, 5),
+    ],
+    ids=["day 0", "half a day", "a time of day"],
+)
+def test_a_number_under_a_day_in_a_file_counting_from_1904_fails_the_build(
+    form: WorkbookFormat, cell: Value
+) -> None:
+    # Day 0 of such a file is 1904-01-01, which Excel shows as a date, so a
+    # time of day and a date that day are told apart only by the cell's style
+    with pytest.raises(CleanError) as raised:
+        _counting_from_1904(form=form, cells={"A1": "Time", "B2": cell})
+
+    assert (
+        f"B2 of sheet {SHEET} holds a time of day or a date on 1904-01-01, day 0 of"
+        " a file that counts from 1904, which are told apart only by its style"
+    ) in str(raised.value)
 
 
-def test_a_time_of_day_reads_as_its_time_in_an_xls_file_counting_from_1904() -> None:
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+def test_a_day_or_more_in_a_file_counting_from_1904_reads_as_its_date(
+    form: WorkbookFormat,
+) -> None:
+    # A day and a half on from 1904-01-01, as the file counts
     when = datetime(1899, 12, 31, 12)  # noqa: DTZ001 - a sheet's time has no zone
-    data = xls(sheets=[Sheet(name=SHEET, cells={"A1": time(12, 30, 5), "A2": when})])
-    mode = struct.pack("<3H", DATEMODE, 2, 0)
-    assert data.count(mode) == 1
 
-    changed_mode = data.replace(mode, struct.pack("<3H", DATEMODE, 2, 1))
-    cells = sheet_cells(workbook=open_workbook(data=changed_mode), sheet=SHEET)
+    cells = _counting_from_1904(form=form, cells={"A1": "Time", "B2": when})
 
-    assert _text(cells=cells, reference="A1") == "12:30:05"
-    # A day and a half on from 1904-01-01, as the file now counts
-    assert _text(cells=cells, reference="A2") == "1904-01-02T12:00:00"
+    assert _text(cells=cells, reference="B2") == "1904-01-02T12:00:00"
 
 
 def _not_finite(*, shown: str) -> str:

@@ -75,8 +75,8 @@ def test_a_sheet_with_neither_has_none() -> None:
     ids=["a date", "a number"],
 )
 def test_a_date_or_a_number_of_nan_is_found(kept: date | float, written: float) -> None:
-    # Which fastexcel reads as 0 days, midnight, where it is styled as a
-    # date, its number given as NaN, as a crafted file may hold it
+    # Which fastexcel reads as the date 1899-12-30 where it is styled as one,
+    # its number given as NaN, as a crafted file may hold it
     data = xls(sheets=[Sheet(name=SHEET, cells={"A1": "Day", "B3": kept, "C3": 1.5})])
     number = struct.pack("<d", written)
     assert data.count(number) == 1

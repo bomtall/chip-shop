@@ -40,9 +40,13 @@ FLAGS = frozenset({"true", "false"})
 # a fraction, as 12:00:00.500
 MIDNIGHT = "00:00:00"
 # A day in milliseconds, as fastexcel reads a duration. An XLSX or XLS date or
-# time under a day is a time of day alone, day 0 being no date, as openpyxl
-# and xlrd read one, whichever day a file counts from
+# time under a day is a time of day alone in a file counting from 1900, whose
+# day 0 is no date, and which fastexcel writes as on 1899-12-31, as openpyxl
+# and xlrd read one. In a file counting from 1904, day 0 is 1904-01-01, a date
+# Excel shows, so such a cell is a time of day or a date that day, told apart
+# only by its style, which is not read, and it fails the build
 DAY = 86_400_000
+DAY_ZERO, DAY_ZERO_OF_1904 = "1899-12-31", "1904-01-01"
 # An ODS file keeps the text a formula's error shows, which fastexcel reads:
 # Excel's, which LibreOffice shows too, and LibreOffice's own, Err: and a
 # number. It reads an XLSX or XLS file's errors as empty, so they are found
@@ -79,15 +83,17 @@ def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:
     double, in full, with no exponent and a whole number without a point; a
     flag as true or false; a date of an XLSX or XLS file in ISO 8601, as a
     date alone at midnight, and a time of day alone, a number styled as a date
-    or time under a day, as its time, 12:30:05; and text, an ODS file's dates
-    among it, as written less the whitespace at its ends, spaces, tabs, line
-    breaks and non-breaking spaces alike. A cell holding only whitespace shows
-    nothing. A formula's value is the one the file keeps. An error, a number
-    that is not finite, as NaN, or a date too far from 1900 to be written fails
-    the build, naming its cell and sheet, as does a sheet fastexcel cannot
-    read, as one holding a flag of 2, naming its sheet. An ODS time of day or
-    duration, which fastexcel gives no text, reads as empty, as an XLSX or XLS
-    error does, for the reader of the table to refuse.
+    or time under a day in a file that counts from 1900, as its time,
+    12:30:05; and text, an ODS file's dates among it, as written less the
+    whitespace at its ends, spaces, tabs, line breaks and non-breaking spaces
+    alike. A cell holding only whitespace shows nothing. A formula's value is
+    the one the file keeps. An error, a number that is not finite, as NaN, a
+    date too far from 1900 to be written, or a number under a day in a file
+    that counts from 1904 fails the build, naming its cell and sheet, as does
+    a sheet fastexcel cannot read, as one holding a flag of 2, naming its
+    sheet. An ODS time of day or duration, which fastexcel gives no text, reads
+    as empty, as an XLSX or XLS error does, for the reader of the table to
+    refuse.
     """
     with _failing_build(sheet=sheet):
         sheets = {
@@ -198,7 +204,9 @@ def _text(  # noqa: PLR0913 - where a cell is and its file's format, for a refus
         if text is None:
             _refuse_untexted(sheet=sheet, form=form, column=column, row=row)
             return None
-        return _timed_text(text=text, milliseconds=milliseconds)
+        return _timed_text(
+            sheet=sheet, column=column, row=row, text=text, milliseconds=milliseconds
+        )
     if text is None:
         return None
     # The whitespace a source leaves at either end of a text, as after Wave 84,
@@ -251,10 +259,21 @@ def number_text(*, value: float) -> str:
     return format(Decimal(repr(value)), "f").removesuffix(".0")
 
 
-def _timed_text(*, text: str, milliseconds: int) -> str:
-    # A time of day alone as its time, and a date as its day and time
-    if 0 <= milliseconds < DAY:
+def _timed_text(
+    *, sheet: str, column: int, row: int, text: str, milliseconds: int
+) -> str:
+    # A time of day alone as its time, and a date as its day and time. A date
+    # of NaN, which fastexcel writes as on 1899-12-30, reads so, for
+    # fryer.clean.unread_cells or fryer.clean.xls_unread to find
+    day = text.partition(" ")[0]
+    if 0 <= milliseconds < DAY and day == DAY_ZERO:
         return _time_text(milliseconds=milliseconds)
+    if 0 <= milliseconds < DAY and day == DAY_ZERO_OF_1904:
+        holds = (
+            f"a time of day or a date on {DAY_ZERO_OF_1904}, day 0 of a file that"
+            " counts from 1904, which are told apart only by its style"
+        )
+        raise _unread(sheet=sheet, column=column, row=row, holds=holds)
     return _date_text(text=text)
 
 

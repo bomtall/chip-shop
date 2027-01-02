@@ -32,11 +32,10 @@ UNKEPT = (
 )
 # The text calamine reads as NaN, in any case and with a sign or none, as Rust
 # reads a float. fastexcel reads a number of NaN as NaN, which
-# fryer.clean.sheet_cells refuses, but a date of NaN as 0 days, whose text it
-# writes as 1899-12-30, and sheet_cells reads as midnight
+# fryer.clean.sheet_cells refuses, but a date of NaN as 1899-12-30
 NAN_TEXT = "nan"
 NAN = (
-    "NaN, which is no number, and which fastexcel reads as 0 days, midnight,"
+    "NaN, which is no number, and which fastexcel reads as the date 1899-12-30"
     " where the cell is styled as a date"
 )
 # What a part that does not read as the XML of a workbook raises
@@ -60,7 +59,7 @@ def unread_cells(*, data: bytes, sheet: str) -> list[Unread]:
     does not work formulas out may hold, each read as empty; a text whose
     index among the shared strings is no whole number, as -1, 1.0 or abc,
     read as the first; and a number of NaN, which styled as a date reads as
-    0 days, midnight, as a crafted file may hold them. Called once fastexcel has
+    1899-12-30, as a crafted file may hold them. Called once fastexcel has
     read the sheet, so its part is readable.
     """
     try:
@@ -70,9 +69,14 @@ def unread_cells(*, data: bytes, sheet: str) -> list[Unread]:
         ):
             unread = list(_unread(stream=stream))
     except NOT_XML as error:
-        msg = f"the XML of sheet {sheet} does not read: {error!r}"
-        raise CleanError(msg) from error
+        raise unreadable(sheet=sheet, error=error) from error
     return unread
+
+
+def unreadable(*, sheet: str, error: Exception) -> CleanError:
+    # What a sheet whose XML does not read fails with, in XLSX or ODS
+    msg = f"the XML of sheet {sheet} does not read: {error!r}"
+    return CleanError(msg)
 
 
 def _part(*, archive: zipfile.ZipFile, sheet: str) -> str:

@@ -8,7 +8,7 @@ import pytest
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.sheet_layout import Cell, SheetLayout, cell_at
-from fryer.core.workbook import WorkbookFormat
+from fryer.core.workbook import ODS_CONTENT, WorkbookFormat
 from tests.clean.visits import (
     ABOVE,
     CELLS,
@@ -612,8 +612,8 @@ def test_an_xls_cell_holding_an_error_or_no_text_fails_the_build(
         pytest.param(
             WorkbookFormat.XLSX,
             Crafted(attributes=f's="{DATE_STYLE}"', xml="<v>nan</v>"),
-            "NaN, which is no number, and which fastexcel reads as 0 days,"
-            " midnight, where the cell is styled as a date",
+            "NaN, which is no number, and which fastexcel reads as the date"
+            " 1899-12-30 where the cell is styled as a date",
             id="an xlsx date of nan",
         ),
         pytest.param(
@@ -628,6 +628,12 @@ def test_an_xls_cell_holding_an_error_or_no_text_fails_the_build(
             Duration(text="PT1H"),
             "a time of day or a duration, which is not read, however it is written",
             id="an ods time written in part",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Duration(text="PT08H34M00S"),
+            "a time of day or a duration, which is not read, however it is written",
+            id="an ods time written in full",
         ),
         pytest.param(
             WorkbookFormat.ODS,
@@ -675,7 +681,7 @@ def test_a_cell_fastexcel_reads_otherwise_than_its_file_means_fails_the_build(
 
 def test_an_xls_date_of_nan_fails_the_build(tmp_path: Path) -> None:
     # Its number given as NaN, as a crafted file may hold it, which fastexcel
-    # reads as 0 days, midnight
+    # reads as the date 1899-12-30
     path = tmp_path / "book.xls"
     data = visits(form=WorkbookFormat.XLS, cells=CELLS, merged=NO_MERGES)
     day = struct.pack("<d", days_since_epoch(value=date(2024, 2, 1)))
@@ -702,7 +708,7 @@ def test_an_ods_row_repeated_0_times_fails_the_build(tmp_path: Path) -> None:
     path.write_bytes(
         changed(
             data=visits(form=WorkbookFormat.ODS, cells=CELLS, merged=NO_MERGES),
-            member="content.xml",
+            member=ODS_CONTENT,
             old=row,
             new=row.replace(
                 "<table:table-row>",

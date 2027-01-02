@@ -4,7 +4,8 @@ import pytest
 
 from fryer.clean import ods_unread as ods_unread_module
 from fryer.clean.error import CleanError
-from fryer.clean.ods_unread import TIMED, ods_unread
+from fryer.clean.ods_unread import OFFICE, TABLE, TIMED, ods_unread
+from fryer.core.workbook import ODS_CONTENT as CONTENT
 from tests.core.workbooks import (
     Crafted,
     Duration,
@@ -17,7 +18,6 @@ from tests.core.workbooks import (
 )
 
 SHEET = "Table 1"
-CONTENT = "content.xml"
 # A row as the writer writes it, by the text of its first cell
 SECOND_ROW = (
     '<table:table-row><table:table-cell office:value-type="string">'
@@ -207,6 +207,61 @@ def test_a_cell_written_otherwise_than_as_libreoffice_writes_one_is_found(
     cell = Crafted(attributes=attributes, xml="<text:p>x</text:p>")
 
     assert list(_found(data=_alone(cells={"B2": cell}))) == ["B2"]
+
+
+# A namespace of none of ODF's, to which a crafted file may bind a prefix
+OTHER = "urn:example:other"
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        f'xmlns:office="{OTHER}" office:value-type="time" office:time-value="PT1H"',
+        f'xmlns:office="{OTHER}" office:value-type="boolean" office:boolean-value="1"',
+        f'xmlns:table="{OTHER}" table:number-columns-repeated="0"',
+        f'xmlns:o="{OFFICE}" o:value-type="time" o:time-value="PT08H00M00S"',
+        f'xmlns:t="{TABLE}" t:number-columns-repeated="0"',
+    ],
+    ids=[
+        "a time of office bound elsewhere",
+        "a boolean of office bound elsewhere",
+        "a repeat of table bound elsewhere",
+        "a time of office's namespace under another prefix",
+        "a repeat of table's namespace under another prefix",
+    ],
+)
+def test_a_cell_found_by_either_its_prefix_or_its_namespace_is_found(
+    attributes: str,
+) -> None:
+    # fastexcel reads each attribute by its name as written, prefix and all,
+    # as the first three it misreads, and XML by its namespace, as the last
+    # two, which fastexcel passes over
+    cell = Crafted(attributes=attributes, xml="<text:p>x</text:p>")
+
+    assert list(_found(data=_alone(cells={"B2": cell}))) == ["B2"]
+
+
+def test_an_attribute_of_no_prefix_is_of_neither_reading() -> None:
+    # Of no namespace, even where the element's default is office's, as XML
+    # gives none to an attribute without a prefix, and with no prefix for
+    # fastexcel to match, so the cell has no type to either, and no time
+    cell = Crafted(
+        attributes=f'xmlns="{OFFICE}" value-type="time"', xml="<text:p>x</text:p>"
+    )
+
+    assert _found(data=_alone(cells={"B2": cell})) == {}
+
+
+def test_a_cell_of_table_bound_elsewhere_is_placed_as_fastexcel_reads_it() -> None:
+    # By its name as written, as fastexcel reads three cells of it, so the
+    # time after it stands at E2
+    repeated = Crafted(
+        attributes=f'xmlns:table="{OTHER}" table:number-columns-repeated="3"',
+        xml="<text:p>again</text:p>",
+    )
+
+    cells: dict[str, Value] = {"B2": repeated, "C2": time(12, 0)}
+    assert _found(data=_alone(cells=cells)) == {"E2": TIMED}
 
 
 def test_a_time_typed_by_an_entity_the_file_declares_is_found() -> None:

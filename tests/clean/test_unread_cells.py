@@ -94,7 +94,7 @@ def test_a_text_whose_shared_index_is_a_whole_number_or_none_is_not(
     ids=["a number", "typed", "a date"],
 )
 def test_a_number_of_nan_is_found(attributes: str, written: str) -> None:
-    # Which fastexcel reads as 0 days, midnight, where it is styled as a date
+    # Which fastexcel reads as the date 1899-12-30 where it is styled as one
     found = unread_cells(
         data=_cell(cell=Crafted(attributes=attributes, xml=f"<v>{written}</v>")),
         sheet=SHEET,
