@@ -13,6 +13,13 @@ key = "all"
 # Its first period written as August to September, two months
 build_error = "and Aug-Sep 2018 is none"
 
+[[variants]]
+name = "a_period_dropped"
+key = "all"
+# September to November 2018 left out, each period below it moved up a
+# row, as a release that drops a period would give them
+build_error = "and Oct-Dec 2018 follows Aug-Oct 2018"
+
 # The built key
 
 [[variants]]

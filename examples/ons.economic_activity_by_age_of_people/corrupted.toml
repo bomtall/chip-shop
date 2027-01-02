@@ -5,14 +5,16 @@
 # and zipped; a file is the download as it is. It is caught by exactly the
 # checks it lists, or refused by the build with the text given
 
-# The built key
+# The build
 
 [[variants]]
 name = "a_period_given_twice"
 key = "all"
 # Its second period given the first's, as a release that repeats a row
 # would give it
-caught_by = [{ validator = "primary_key_unique" }]
+build_error = "and May-Jul 2011 follows May-Jul 2011"
+
+# The built key
 
 [[variants]]
 name = "every_level_in_thousands"

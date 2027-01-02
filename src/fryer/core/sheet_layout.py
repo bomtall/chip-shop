@@ -60,7 +60,8 @@ PERIOD_CELLS = "period_cells"
 # the last: its first and last month as %b writes each, a dash between, then
 # a space and the last month's year, as Jan-Mar 1971 or Nov-Jan 2026, each
 # read as the sheet writes it, its own period, less the number of a note run
-# on after its year, as Jun-Aug 20111 gives note 1 after Jun-Aug 2011
+# on after its year, as Jun-Aug 20111 gives note 1 after Jun-Aug 2011, and
+# each ending in the month after the one above it, oldest first
 ROLLING_PERIODS = "rolling_periods"
 # And, for a table that holds rows whose key has an empty cell and that carry
 # nothing, each figure empty or 0, as rows a source writes for flows it has no

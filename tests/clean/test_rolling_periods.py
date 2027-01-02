@@ -38,8 +38,8 @@ def _read(*, cells: Sequence[str | None], header: str = HEADER) -> pl.DataFrame:
 
 def test_a_period_of_three_months_running_is_kept_as_the_sheet_writes_it() -> None:
     # Over a year's end too, named by its last month's year; an empty cell
-    # stays empty
-    cells = ["Jan-Mar 1971", "Feb-Apr 1971", "Nov-Jan 2026", "Dec-Feb 2026", None]
+    # stays empty, and the period below it follows the one above it
+    cells = ["Oct-Dec 2025", "Nov-Jan 2026", None, "Dec-Feb 2026", "Jan-Mar 2026"]
 
     assert _read(cells=cells)[HEADER].to_list() == cells
 
@@ -47,13 +47,13 @@ def test_a_period_of_three_months_running_is_kept_as_the_sheet_writes_it() -> No
 def test_a_notes_number_after_a_periods_year_is_left_out() -> None:
     # As the ONS writes note 1 after the first period it applies to, so a
     # release that numbers its notes otherwise gives the same period
-    cells = ["May-Jul 2011", "Jun-Aug 20111", "Jan-Mar 20193", "Feb-Apr 201912"]
+    cells = ["May-Jul 2011", "Jun-Aug 20111", "Jul-Sep 20113", "Aug-Oct 201112"]
 
     assert _read(cells=cells)[HEADER].to_list() == [
         "May-Jul 2011",
         "Jun-Aug 2011",
-        "Jan-Mar 2019",
-        "Feb-Apr 2019",
+        "Jul-Sep 2011",
+        "Aug-Oct 2011",
     ]
 
 
@@ -113,3 +113,56 @@ def test_a_cell_of_another_form_fails_the_build(cell: str) -> None:
         f"params.rolling_periods reads column {HEADER} as periods of three months"
         f" running, as Jan-Mar 1971, and {cell} is none"
     ) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("cells", "refused"),
+    [
+        pytest.param(
+            ["Oct-Dec 2025", "Nov-Jan 2025", "Dec-Feb 2025", "Jan-Mar 2026"],
+            "Nov-Jan 2025 follows Oct-Dec 2025",
+            id="a year end under its first month's year",
+        ),
+        pytest.param(
+            ["Sep-Nov 2025", "Oct-Dec 2025", "Dec-Feb 2026", "Jan-Mar 2026"],
+            "Dec-Feb 2026 follows Oct-Dec 2025",
+            id="a period dropped",
+        ),
+        pytest.param(
+            ["Oct-Dec 2025", "Nov-Jan 2026", "Nov-Jan 2026", "Dec-Feb 2026"],
+            "Nov-Jan 2026 follows Nov-Jan 2026",
+            id="a period repeated",
+        ),
+        pytest.param(
+            ["Nov-Jan 2026", "Oct-Dec 2025", "Sep-Nov 2025"],
+            "Oct-Dec 2025 follows Nov-Jan 2026",
+            id="newest first",
+        ),
+        pytest.param(
+            ["Apr-Jun 2011", "May-Jul 2011", "Jun-Aug 1112", "Jul-Sep 2011"],
+            "Jun-Aug 1112 follows May-Jul 2011",
+            id="a short year run on to a note's number",
+        ),
+    ],
+)
+def test_periods_that_do_not_run_a_month_apart_fail_the_build(
+    cells: list[str], refused: str
+) -> None:
+    # Each ends in the month after the one above it, so a release that moves
+    # a period to another key, or drops or repeats one, is not read unseen
+    with pytest.raises(CleanError) as raised:
+        _read(cells=cells)
+
+    assert (
+        f"params.rolling_periods reads column {HEADER} as periods of three months"
+        f" running a month apart, oldest first, and {refused}: a period dropped"
+        " or repeated, or one whose year is not its last month's"
+    ) in str(raised.value)
+
+
+def test_a_period_is_judged_against_the_one_above_it_as_the_sheet_writes_each() -> None:
+    # Its note's number and all, so the refusal names the cells as written
+    with pytest.raises(CleanError) as raised:
+        _read(cells=["May-Jul 2011", "Jun-Aug 20111", "Aug-Oct 2011"])
+
+    assert "and Aug-Oct 2011 follows Jun-Aug 20111" in str(raised.value)

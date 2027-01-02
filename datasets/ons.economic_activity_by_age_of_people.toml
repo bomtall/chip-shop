@@ -26,10 +26,12 @@ filename_suffix = ".xls"
 sheet = "People"
 header = "A8"
 first_row = 10
-# Each period three months running, as Jan-Mar 1971, kept as the sheet
-# writes it, less the number of a note run on after its year, as
-# Jun-Aug 20111 gives note 1, that the periods from then to Dec-Feb 2019
-# were modelled to agree with the populations of 2019
+# Each period three months running, as Jan-Mar 1971, kept as the sheet writes
+# it, less the number of a note run on after its year, as Jun-Aug 20111 gives
+# note 1, that the periods from then to Dec-Feb 2019 were modelled to agree
+# with the populations of 2019; each ends in the month after the one above it,
+# the year turning where one ends in January, so a period dropped or repeated,
+# or given its first month's year, fails the build
 rolling_periods = "period"
 
 # One key, all, as the file holds the whole series, and each month's release

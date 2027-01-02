@@ -21,14 +21,23 @@ key = "all"
 # given another sheet's table would head them
 build_error = "MGSL not in the table, so cannot be renamed"
 
-# The built key
+[[variants]]
+name = "a_year_end_under_its_first_months_year"
+key = "all"
+# November 2011 to January 2012 and December 2011 to February 2012
+# written under 2011, the year of their first month, as the sheet's notes
+# write a period, which would put each under the key of the period a
+# year before
+build_error = "and Nov-Jan 2011 follows Oct-Dec 2011"
 
 [[variants]]
 name = "a_period_given_twice"
 key = "all"
 # Its second period given the first's, as a release that repeats a row
 # would give it
-caught_by = [{ validator = "primary_key_unique" }]
+build_error = "and Mar-May 2011 follows Mar-May 2011"
+
+# The built key
 
 [[variants]]
 name = "every_level_in_thousands"

@@ -26,9 +26,11 @@ filename_suffix = ".xls"
 sheet = "Women"
 header = "A9"
 first_row = 11
-# Each period three months running, as Jan-Mar 1971, kept as the sheet
-# writes it, less the number of a note run on after its year, as
-# Jan-Mar 20193 gives note 3, that the periods from then on were reweighted
+# Each period three months running, as Jan-Mar 1971, kept as the sheet writes
+# it, less the number of a note run on after its year, as Jan-Mar 20193 gives
+# note 3, that the periods from then on were reweighted; each ends in the month
+# after the one above it, the year turning where one ends in January, so a
+# period dropped or repeated, or given its first month's year, fails the build
 rolling_periods = "period"
 
 # One key, all, as the file holds the whole series, and each month's release
