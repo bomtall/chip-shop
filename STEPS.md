@@ -352,7 +352,7 @@ Decided 2026-12-29: the data is for answering questions, theme by theme, as the 
 
 ## Phase 18: Knowledge
 
-Decided 2026-12-31: research, reviews and reports of high standing, each tied to the questions it bears on, as the plan's [Knowledge](PLAN.md#knowledge-what-is-known-beyond-the-data) section sets out. 18.0 first, then 18.1. 18.2 to 18.4 and 18.6 need only 18.1; 18.5 and 18.7 need 17.1 too; 18.8 needs 17.2; 18.9 needs phase 15. 18.6 is the first of the publishers' own feeds; the others the plan's table marks for collecting, Our World in Data and the World Bank among them, follow as a step each, cut when 18.6 lands.
+Decided 2026-12-31: research, reviews and reports of high standing, each tied to the questions it bears on, as the plan's [Knowledge](PLAN.md#knowledge-what-is-known-beyond-the-data) section sets out. 18.0 first, then 18.1. 18.2 and 18.3 need 17.1 too, since each question declares the works and queries it reads. 18.4 needs 18.2, whose works it joins by DOI, and 18.5 needs 18.2 to 18.4. 18.6 needs 15.2, the feed fetch pattern. 18.7 needs 18.5, 15.3's dependent fetches and an answer to open question 4. 18.8 needs 18.5 and 17.2, and puts readings on each theme dashboard there is by then. 18.9 needs phase 15. 18.6 is the first of the publishers' own feeds; the others the plan's table marks for collecting, GOV.UK, Our World in Data and the World Bank among them, follow as a step each, cut when 18.6 lands.
 
 | | Id | Step | Done when |
 |---|---|---|---|
