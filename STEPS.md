@@ -350,3 +350,20 @@ Decided 2026-12-29: the data is for answering questions, theme by theme, as the 
 | ☐ | 17.5 | Hospitals and waiting times: waits by trust each month against the NHS's standards, where it sets one, and each trust's rank within the month, from the referral to treatment, A&E, cancelled operations and diagnostics data held | As 12.4 |
 | ☐ | 17.6 | Money going in and out, for a household: pay in real terms beside rents, energy, fuel, food prices and bus fares, for the UK and by region where the data has one | As 12.4 |
 | ☐ | 17.7 | Countries compared: each measure the world assets hold ranked within its year, so one country reads across health, wealth, safety, prices and air, with two countries side by side | As 12.4 |
+
+## Phase 18: Knowledge
+
+Decided 2026-12-31: research, reviews and reports of high standing, each tied to the questions it bears on, as the plan's [Knowledge](PLAN.md#knowledge-what-is-known-beyond-the-data) section sets out. 18.0 first, then 18.1. 18.2 and 18.3 need 17.1 too, since each question declares the works and queries it reads. 18.4 needs 18.2, whose works it joins by DOI, and 18.5 needs 18.2 to 18.4. 18.6 needs 15.2, the feed fetch pattern. 18.7 needs 18.5, 15.3's dependent fetches and an answer to open question 4. 18.8 needs 18.5 and 17.2, and puts readings on each theme dashboard there is by then. 18.9 needs phase 15. 18.6 is the first of the publishers' own feeds; the others the plan's table marks for collecting, GOV.UK, Our World in Data and the World Bank among them, follow as a step each, cut when 18.6 lands.
+
+| | Id | Step | Done when |
+|---|---|---|---|
+| ◐ | 18.0 | The knowledge section in PLAN.md: the kinds of knowledge and what counts as high standing, how it is collected and used, and the sources checked; and this phase | Every source the section names has its `robots.txt`, reach and terms recorded, and every step it names is in this file |
+| ☐ | 18.1 | The standing rules as config: the kinds as a `StrEnum`, and a file of publishers under `knowledge/` read into frozen models, each with its kinds, its basis and the page that says so | A publisher with no basis, or an unknown kind, fails to load; each kind's test is a function, with tests either side of its bar |
+| ☐ | 18.2 | OpenAlex: works for declared queries and named works, kept raw as fetched, built into `openalex.works` with each work's kind, venue, publisher, licence, citation percentile within field and year, and retraction flag | The example's works build; the build-twice check passes |
+| ☐ | 18.3 | Europe PMC, for the health and children's questions, with each article's licence and whether its full text is open | As 18.2 |
+| ☐ | 18.4 | Crossref's retractions and corrections, joined to works by DOI | A retracted work in the example is marked so, and a corrected one carries its correction |
+| ☐ | 18.5 | `derived.readings`: every work from every source, one row per DOI or address, judged by the standing rules and tied to the questions that name it or find it | Each of 17.1's questions lists its readings; a work that fails a rule is left out with its reason; a question naming a work that does not pass fails loudly |
+| ☐ | 18.6 | Parliament's library feeds, the briefings of the House of Commons Library, the House of Lords Library and POST, under the Open Parliament Licence | The example's briefings build, each with its publisher, date and licence |
+| ☐ | 18.7 | Wikipedia as a map: named articles read where its `robots.txt` allows, each with its quality class, and the works they cite with a DOI passed to 18.5 | A named article's cited works reach `derived.readings`, each judged on its own |
+| ☐ | 18.8 | The readings on the Questions page and on each theme's dashboard, under "What is known" | Each question shows its readings, each with its kind and standing, and one with none says so |
+| ☐ | 18.9 | Full text where the licence allows, and search, once phase 15's web archive and indexes land | A reading's text can be searched, and one whose licence forbids showing it shows only its metadata and link |
