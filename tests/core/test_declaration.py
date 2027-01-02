@@ -2994,6 +2994,52 @@ def test_a_table_on_a_sheet_a_govuk_page_attaches_loads(tmp_path: Path) -> None:
     assert declaration.source.params["filename_prefix"] == "visits_"
 
 
+# How a GOV.UK page's editions of the workbook are dated, as a source gives it
+EDITIONS_DATED = '[source.params]\nfilename_date = "{written}"\nmonths_back = 15\n'
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d%b%y", "%Y-%m-%d", "{financial_year}", "%%%d%b%y"],
+    ids=["a short year", "a long year", "a financial year", "after a percent sign"],
+)
+def test_a_day_of_an_edition_that_writes_its_year_loads(
+    tmp_path: Path, written: str
+) -> None:
+    text = GOVUK_SPREADSHEET.replace(
+        "[source.params]\n", EDITIONS_DATED.format(written=written), 1
+    )
+
+    declaration = load_declaration(
+        path=write_declaration(directory=tmp_path, name="example.visits", text=text)
+    )
+
+    assert declaration.source is not None
+    assert declaration.source.params["filename_date"] == written
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d%b", "%m-%d", "17Sep", "%%y%d%b"],
+    ids=["a day and month", "a month and day", "no code", "a percent sign and y"],
+)
+def test_a_day_of_an_edition_that_writes_no_year_is_refused_as_it_loads(
+    tmp_path: Path, written: str
+) -> None:
+    # As strptime reads a day of no year as one of 1900, so the newest would be
+    # chosen by its day of the year alone
+    text = GOVUK_SPREADSHEET.replace(
+        "[source.params]\n", EDITIONS_DATED.format(written=written), 1
+    )
+    path = write_declaration(directory=tmp_path, name="example.visits", text=text)
+
+    assert (
+        f"source.params.filename_date: {written} writes no year, by %Y or %y or"
+        " {financial_year}, so each edition's day would be read as one of 1900, and"
+        " the newest chosen by its day of the year alone"
+    ) in _problems(path=path)
+
+
 def test_a_workbook_kept_as_bytes_alone_needs_no_layout(tmp_path: Path) -> None:
     # Nothing reads a table from it
     text = SPREADSHEET.replace('sheet = "Table_1"\n', "", 1).partition("[table]")[0]

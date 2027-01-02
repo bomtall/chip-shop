@@ -242,21 +242,50 @@ def test_a_page_that_attaches_two_files_so_named_is_refused() -> None:
     ) in str(raised.value)
 
 
-def test_an_edition_older_than_the_key_was_last_fetched_from_is_never_taken(
-    tmp_path: Path,
+# Each edition named by the day it was published, the newest no more than 15
+# months before the clock's, which starts on 1 November 2026
+DATED = {
+    **PARAMS,
+    "filename_prefix": "synthetic_use_",
+    "filename_date": "%d%b%y",
+    "months_back": 15,
+}
+
+
+def _edition(*, name: str) -> dict[str, object]:
+    return attachment(filename=name, url=f"https://{ASSETS}/media/0a/{name}", size=1)
+
+
+@pytest.mark.parametrize(
+    ("attached", "last", "refused"),
+    [
+        pytest.param(
+            ["synthetic_use_6Nov25.csv"],
+            f"https://{ASSETS}/media/0a17Sep26/synthetic_use_17Sep26.csv",
+            "of 2026-09-17 or later, the day of"
+            f" https://{ASSETS}/media/0a17Sep26/synthetic_use_17Sep26.csv, which the"
+            " key was last fetched from",
+            # As the page would attach once this year's edition were withdrawn
+            id="older than the last fetched",
+        ),
+        pytest.param(
+            ["synthetic_use_17Jun25.csv", "synthetic_Use_16Sep26.csv"],
+            None,
+            "of 2025-08 or later, params.months_back's 15 months before the clock's"
+            " month, 2026-11, its newest being of 2025-06-17",
+            # As it would once an edition were named otherwise
+            id="older than the source allows",
+        ),
+    ],
+)
+def test_an_edition_older_than_readers_may_be_given_is_never_taken(
+    tmp_path: Path, attached: list[str], last: str | None, refused: str
 ) -> None:
-    # As the page would attach once this year's edition, each named by the day
-    # it was published, were withdrawn, leaving last year's
-    params = {**PARAMS, "filename_prefix": "synthetic_use_", "filename_date": "%d%b%y"}
-    source = _source(params=params)
-    older = attachment(
-        filename="synthetic_use_6Nov25.csv",
-        url=f"https://{ASSETS}/media/0a0b/synthetic_use_6Nov25.csv",
-        size=len(DATA),
-    )
-    last = f"https://{ASSETS}/media/0a0c/synthetic_use_17Sep26.csv"
+    source = _source(params=DATED)
     located = locate(source=source, keys=None, key="all", listed=None, fetched=last)
-    page = content_item(attachments=[older], updated=UPDATED)
+    page = content_item(
+        attachments=[_edition(name=name) for name in attached], updated=UPDATED
+    )
     routes = Routes(replies={PAGE: [page, page]})
 
     with _client(routes=routes) as client, pytest.raises(FetchError) as probed:
@@ -268,8 +297,7 @@ def test_an_edition_older_than_the_key_was_last_fetched_from_is_never_taken(
 
     for raised in (probed, fetched):
         assert (
-            f"{PAGE} attaches no file named synthetic_use_...{SUFFIX} of 2026-09-17"
-            f" or later, the day of {last}, which the key was last fetched from"
+            f"{PAGE} attaches no file named synthetic_use_...{SUFFIX} {refused}"
         ) in str(raised.value)
     assert routes.downloads() == [PAGE, PAGE]
     assert list(tmp_path.iterdir()) == []

@@ -239,11 +239,13 @@ FAMILY_FOOD = (
     "family-food-datasets"
 )
 ODS = MEDIA_TYPES["ods"]
-EDITIONS = {day: f"{MEDIA}/0e{day}/UKEOCons_{day}.ods" for day in ("6Nov25", "17Sep26")}
-OLDER, NEWER = EDITIONS.values()
+LAST_YEARS, THIS_YEARS = "UKEOCons_6Nov25.ods", "UKEOCons_17Sep26.ods"
+# Next year's edition, named otherwise than those before it
+RENAMED = "UKEOcons_16Sep27.ods"
+NEWER = f"{MEDIA}/0e/{THIS_YEARS}"
 
 
-def _editions(*, days: tuple[str, ...], into: Path) -> Routes:
+def _editions(*, names: tuple[str, ...], into: Path) -> Routes:
     # Each edition served as the fixture is
     data = zip_folder(
         folder=fixtures(asset=DRINKS)[KEY], to=into / "drinks.ods"
@@ -251,16 +253,19 @@ def _editions(*, days: tuple[str, ...], into: Path) -> Routes:
     page = content_item(
         attachments=[
             {
-                **workbook(filename=f"UKEOCons_{day}.ods", url=EDITIONS[day], size=1),
+                **workbook(filename=name, url=f"{MEDIA}/0e/{name}", size=1),
                 "content_type": ODS,
             }
-            for day in days
+            for name in names
         ],
         updated="2026-11-16T13:30:39+00:00",
     )
     served = Reply(status=200, headers={"content-type": ODS}, body=data)
     return Routes(
-        replies={FAMILY_FOOD: [page, page], **{EDITIONS[day]: [served] for day in days}}
+        replies={
+            FAMILY_FOOD: [page, page],
+            **{f"{MEDIA}/0e/{name}": [served] for name in names},
+        }
     )
 
 
@@ -270,7 +275,7 @@ def _drinks(*, tmp_path: Path) -> Graph:
 
 
 def test_a_run_fetches_the_newest_edition_the_page_attaches(tmp_path: Path) -> None:
-    routes = _editions(days=("17Sep26", "6Nov25"), into=tmp_path)
+    routes = _editions(names=(THIS_YEARS, LAST_YEARS), into=tmp_path)
 
     output = _run(
         tmp_path=tmp_path,
@@ -296,13 +301,13 @@ def test_an_edition_withdrawn_fails_the_run_and_readers_keep_it(tmp_path: Path) 
     _run(
         tmp_path=tmp_path,
         graph=graph,
-        routes=_editions(days=("6Nov25", "17Sep26"), into=tmp_path),
+        routes=_editions(names=(LAST_YEARS, THIS_YEARS), into=tmp_path),
         sleep=sleep,
     )
     store = DiskStore(location=tmp_path / "space")
     seen = store.resolve(asset=DRINKS)[KEY]
     sleep.clock.advance(by=timedelta(days=1))
-    routes = _editions(days=("6Nov25",), into=tmp_path)
+    routes = _editions(names=(LAST_YEARS,), into=tmp_path)
 
     again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
 
@@ -315,5 +320,38 @@ def test_an_edition_withdrawn_fails_the_run_and_readers_keep_it(tmp_path: Path) 
     ) in failed.error
     # The page asked by the probe and by the fetch it sends for; last year's
     # edition never fetched
+    assert routes.downloads() == [FAMILY_FOOD, FAMILY_FOOD]
+    assert store.resolve(asset=DRINKS)[KEY] == seen
+
+
+def test_an_edition_named_otherwise_fails_the_run_once_the_newest_is_too_old(
+    tmp_path: Path,
+) -> None:
+    # This year's edition, then, in January 2028, next year's named otherwise,
+    # which the page attaches beside those before it: this year's is then more
+    # months before the clock's than the declaration allows, so the run fails
+    # rather than go on reading it as the newest without a word
+    sleep = sleeper()
+    graph = _drinks(tmp_path=tmp_path)
+    _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_editions(names=(LAST_YEARS, THIS_YEARS), into=tmp_path),
+        sleep=sleep,
+    )
+    store = DiskStore(location=tmp_path / "space")
+    seen = store.resolve(asset=DRINKS)[KEY]
+    sleep.clock.advance(by=timedelta(days=427))
+    routes = _editions(names=(LAST_YEARS, THIS_YEARS, RENAMED), into=tmp_path)
+
+    again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert again.run.outcome == RunOutcome.FAILED
+    (failed,) = [result for result in again.results if isinstance(result, Failed)]
+    assert (failed.asset, failed.key) == (f"raw.{DRINKS}", KEY)
+    assert (
+        "months before the clock's month, 2028-01, its newest being of 2026-09-17:"
+        " an edition late, or one named otherwise"
+    ) in failed.error
     assert routes.downloads() == [FAMILY_FOOD, FAMILY_FOOD]
     assert store.resolve(asset=DRINKS)[KEY] == seen

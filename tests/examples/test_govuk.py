@@ -19,6 +19,7 @@ from fryer.core.part_years import (
     keeps_part_years,
 )
 from fryer.core.period_marks import MARKED_PROVISIONAL, declared_marks
+from fryer.core.release_names import FILENAME_DATE
 from fryer.core.sheet_layout import (
     AFTER_PERIODS,
     FIGURE_COMMAS,
@@ -50,7 +51,7 @@ from fryer.core.sheet_layout import (
 from fryer.core.vocabulary import ColumnKind
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
-from fryer.fetch.named_file import FILENAME_DATE, FILENAME_PREFIX, FILENAME_SUFFIX
+from fryer.fetch.named_file import FILENAME_PREFIX, FILENAME_SUFFIX, MONTHS_BACK
 from fryer.validate.validator import ValidatorName
 from tests.clean.visits import MEDIA_TYPES
 from tests.examples.golden import (
@@ -1106,9 +1107,15 @@ def test_a_change_to_a_column_after_the_periods_leaves_the_hash_as_it_is(
     assert content == read_golden(asset=asset).content[KEY]
 
 
+# How many months before the clock's the newest family food edition may be
+FAMILY_FOOD_MONTHS_BACK = 15
+
+
 def test_the_six_family_food_tables_are_each_read_from_the_newest_edition() -> None:
     # By the day its name gives, as Defra attaches each edition beside those
-    # before it
+    # before it, the newest no more than 15 months before the clock's, as
+    # Defra publishes a year's edition in September, or before in October or
+    # November
     assert FAMILY_FOOD == [
         "defra.eating_out_purchases_by_volume",
         "defra.eating_out_purchases_by_weight",
@@ -1118,7 +1125,9 @@ def test_the_six_family_food_tables_are_each_read_from_the_newest_edition() -> N
         "defra.household_purchases_by_weight",
     ]
     for asset in FAMILY_FOOD:
-        assert declared_source(asset=asset).params[FILENAME_DATE] == "%d%b%y", asset
+        params = declared_source(asset=asset).params
+        assert params[FILENAME_DATE] == "%d%b%y", asset
+        assert params[MONTHS_BACK] == FAMILY_FOOD_MONTHS_BACK, asset
 
 
 # How long a calendar year is written, as 2015, and a financial year written

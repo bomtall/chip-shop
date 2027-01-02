@@ -11,7 +11,8 @@ fetch = "govuk_spreadsheet"
 # before it, which the page's body no longer links, as UKExp_17Mar26.ods, so
 # the file is found by its name's start and end and the newest by that day,
 # written as %d%b%y; a file so named whose name gives no such day fails the
-# fetch, as does a newest older than the one the key was last fetched from
+# fetch, as does a newest older than the one the key was last fetched from,
+# or than params.months_back allows
 url = "https://www.gov.uk/api/content/government/statistical-data-sets/family-food-datasets"
 hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
 terms = "https://www.gov.uk/government/statistical-data-sets/family-food-datasets"
@@ -25,6 +26,13 @@ media_type = "application/vnd.oasis.opendocument.spreadsheet"
 filename_prefix = "UKExp_"
 filename_suffix = ".ods"
 filename_date = "%d%b%y"
+# An edition a year, of late in September, the next due in September 2027, and
+# before in October or November, so the newest may be 15 months before the
+# clock's month, giving a late edition three months; an edition named
+# otherwise, as UKexp_16Sep27.ods would be, leaves those before it so named,
+# so once the newest is older the fetch fails rather than read last year's
+# without a word
+months_back = 15
 sheet = "expenditure"
 header = "A5"
 period_columns = true

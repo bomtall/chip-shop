@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from fryer.fetch.errors import FetchError
 from fryer.fetch.json_pages import json_page
-from fryer.fetch.named_file import WantedOffered, chosen, wanted_of
+from fryer.fetch.named_file import Held, WantedOffered, chosen, newest, wanted_of
 from fryer.fetch.probed import Probed
 
 if TYPE_CHECKING:
@@ -99,13 +99,21 @@ def _attachment(
     wanted: WantedOffered,
     into: Path,
 ) -> Attachment:
+    # The newest edition where the page attaches each beside those before it,
+    # judged by where the key was last fetched from and the run's clock
     page = json_page(client=client, source=source, url=located.url, into=into)
+    held = Held(fetched=located.fetched, today=client.clock.now().date())
     return chosen(
-        offered=_attachments(parsed=page.parsed, url=located.url),
+        offered=newest(
+            offered=_attachments(parsed=page.parsed, url=located.url),
+            wanted=wanted,
+            holder=located.url,
+            verb="attaches",
+            held=held,
+        ),
         wanted=wanted,
         holder=located.url,
         verb="attaches",
-        fetched=located.fetched,
     )
 
 

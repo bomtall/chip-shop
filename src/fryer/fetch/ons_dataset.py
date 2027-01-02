@@ -99,7 +99,6 @@ def _current(
         wanted=sought,
         holder=f"the newest edition of {page}, {newest},",
         verb="holds",
-        fetched=located.fetched,
     )
     # A link that gives up https is not followed, as the client refuses a
     # redirect that does, nor its url made anew, as no page gave that url: a

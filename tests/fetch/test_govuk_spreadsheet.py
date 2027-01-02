@@ -156,7 +156,12 @@ def test_the_newest_edition_by_the_day_in_its_name_is_found_and_asked_after(
     tmp_path: Path,
 ) -> None:
     source = _source(
-        params={**PARAMS, "filename_prefix": EDITION, "filename_date": "%d%b%y"}
+        params={
+            **PARAMS,
+            "filename_prefix": EDITION,
+            "filename_date": "%d%b%y",
+            "months_back": 15,
+        }
     )
     page = content_item(attachments=[*OTHERS, *EDITIONS.values()], updated=UPDATED)
     served = Reply(status=200, headers={"content-type": XLSX}, body=DATA)
