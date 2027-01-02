@@ -14,8 +14,13 @@ terms = "https://www.england.nhs.uk/terms-and-conditions/"
 # other sheets, of those with a decision to admit, of the independent sector's
 # providers, notes and guidance, are passed over. An XLSX workbook, but for
 # September 2022 and April 2023, which are XLS workbooks laid out alike, each
-# served as its own type
-params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; application/vnd.ms-excel", sheet = "Provider", header = "B14" }
+# served as its own type. A median or a 92nd percentile past the last band,
+# 104 weeks, stands past its cap: an XLS file writes it as the text 104+, and
+# an XLSX file holds the number 104 under a format that shows 104+, which the
+# reader of its sheet reads as it shows, so each is read as 104, the cap kept
+# beside it. No month read gives one on this sheet, though each XLSX month's
+# format may show it, and the independent sector's sheet gives some
+params = { media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; application/vnd.ms-excel", sheet = "Provider", header = "B14", capped_figures = "median_weeks; percentile_92_weeks" }
 
 [keys]
 kind = "discovered"
@@ -27,11 +32,9 @@ step = "month"
 # the zip of CSV files are passed over. A revised month's file replaces its
 # link, so the key moves to the new file. Its url ends .xlsx or, for an XLS
 # workbook, .xls. The start is September 2022, the XLS month before October
-# 2022's XLSX, as an XLS file writes a median or a percentile past the last
-# band as the text 104+, which an XLSX file holds as the number 104 under a
-# format that shows 104+, so no declaration reads it: September 2022's and
-# April 2023's write it on the independent sector's sheet alone, and the XLS
-# months before are not checked for it
+# 2022's XLSX: the XLS months before are not checked, as for the month Total
+# 78 plus weeks was added, some month after April 2021, and wait for step
+# 16.3w, each in its layout
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39788&_fields=link,content", media_type = "application/json", names = ["Incomplete Provider %b%y"], suffix = ".xlsx; .xls", start = "2022-09" }
 
 [table]
@@ -515,19 +518,28 @@ source_name = "% within 18 weeks"
 digits = 15
 bounds = { minimum = [0, 0.5], maximum = [0.5, 1] }
 
-# In weeks, 104 where past the last band, which the cell's format shows as
-# 104+, and - where fewer than 20 wait
+# In weeks, up to 104, and - where fewer than 20 wait
 [table.columns.median_weeks]
 dtype = "f64"
 source_name = "Average (median) waiting time (in weeks)"
 digits = 15
 nulls = ["-"]
 
+# True where the median stands past its cap, 104 weeks, the last band's end,
+# so the figure beside it is the cap, not the wait, as an XLS file writes
+# 104+ and an XLSX file's format shows it; false elsewhere
+[table.columns.median_weeks_capped]
+dtype = "bool"
+
 [table.columns.percentile_92_weeks]
 dtype = "f64"
 source_name = "92nd percentile waiting time (in weeks)"
 digits = 15
 nulls = ["-"]
+
+# As for the median
+[table.columns.percentile_92_weeks_capped]
+dtype = "bool"
 
 # Those waiting more than 52, 78 and 65 weeks, in the source's order
 [table.columns.over_52_weeks]

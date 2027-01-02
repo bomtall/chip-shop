@@ -7,7 +7,8 @@ import polars as pl
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_cells import sheet_cells
+from fryer.clean.sheet_table import read_sheet
+from fryer.core.capped_figures import CAP_MARK, capped_figures_of, capped_flag
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
     RAW_PREFIX,
@@ -29,7 +30,6 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import media_types_of
 from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
-from fryer.run.runner import BUILD_ERRORS
 from tests.clean.sheet_tables import read_sheet_table
 from tests.core.workbooks import Sheet, xls
 from tests.examples.derived_checks import derived_checks, derived_subject
@@ -435,13 +435,16 @@ def _headings(*, asset: str, into: Path) -> dict[Key, list[str]]:
 def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) -> None:
     # A cell to each column the key's file has, in the declared order, each by
     # one of the names its column is read by, as some releases head a column
-    # otherwise and some have a column others do not
+    # otherwise and some have a column others do not; but the flags the reader
+    # adds beside the figures that may stand past a cap
     table = declared_table(asset=asset)
+    capped = capped_figures_of(source=declared_source(asset=asset)) or ()
+    added = {capped_flag(column=name) for name in capped}
     for key, heading in _headings(asset=asset, into=tmp_path).items():
         names = [
             each
             for name, each in table.read_names().items()
-            if table.columns[name].held_in(key=key)
+            if table.columns[name].held_in(key=key) and name not in added
         ]
         assert len(heading) == len(names), heading
         assert all(cell in each for cell, each in zip(heading, names, strict=True)), (
@@ -450,21 +453,22 @@ def test_each_workbook_is_headed_as_the_source_is(tmp_path: Path, asset: str) ->
 
 
 # Each measure's first month: new periods' first published, incomplete
-# pathways' the last XLS one whose provider sheet writes no 104+, and the
-# others' the first after their XLS months of 2023, which write it
+# pathways' the last XLS one whose layout is checked, and the others' the
+# first of Total 65 plus weeks
 RTT_STARTS = {
     INCOMPLETE: _Month(year=2022, month=9),
-    ADMITTED: _Month(year=2023, month=6),
-    NON_ADMITTED: _Month(year=2023, month=5),
+    ADMITTED: _Month(year=2022, month=10),
+    NON_ADMITTED: _Month(year=2022, month=10),
     NEW_PERIODS: _Month(year=2016, month=4),
 }
 LAST_RTT = _Month(year=2026, month=10)
 # Each measure's months whose files are XLS workbooks, as the real page links
-# them: every month to September 2022, and April 2023
+# them: every month to September 2022, April 2023, and admitted pathways' May
+# 2023
 XLS_MONTHS = {
     INCOMPLETE: {"2022-09", "2023-04"},
-    ADMITTED: set[str](),
-    NON_ADMITTED: set[str](),
+    ADMITTED: {"2023-04", "2023-05"},
+    NON_ADMITTED: {"2023-04"},
     NEW_PERIODS: _months(
         first=_Month(year=2016, month=4), last=_Month(year=2022, month=9)
     )
@@ -491,8 +495,8 @@ def test_each_rtt_listing_offers_its_own_measures_months_from_its_start(
     ("asset", "types"),
     [
         (INCOMPLETE, {XLSX, XLS}),
-        (ADMITTED, {XLSX}),
-        (NON_ADMITTED, {XLSX}),
+        (ADMITTED, {XLSX, XLS}),
+        (NON_ADMITTED, {XLSX, XLS}),
         (NEW_PERIODS, {XLSX, XLS}),
     ],
 )
@@ -504,8 +508,10 @@ def test_each_rtt_source_takes_a_workbook_of_its_months_types(
 
 
 # How an XLS file writes a median or a percentile past the last band, where
-# an XLSX file holds the number 104 under a format that shows it so
+# an XLSX file holds the number 104 under a format that shows it so, as the
+# owners decided on 2027-01-02 read as the cap, 104, the cap kept beside it
 PAST_LAST_BAND = "104+"
+CAP = 104
 
 
 def _as_xls(
@@ -519,10 +525,11 @@ def _as_xls(
     # A fixture's sheet of providers written as an XLS workbook, as NHS
     # England wrote its months to September 2022: each cell below the header
     # of a column the table declares a number a number, as the source writes
-    # them, but a text the column reads as null, and the rest text; less the
-    # header's last column where it names one, as a month before it was
-    # added; and, where it names a column, that column's first figure written
-    # as a wait past the last band, as an XLS file writes it
+    # them, but a text the column reads as null, or a figure past its cap, as
+    # an XLSX file's format shows it, which an XLS file writes as text, and the
+    # rest text; less the header's last column where it names one, as a month
+    # before it was added; and, where it names a column, that column's first
+    # figure written as a wait past the last band, as an XLS file writes it
     layout = layout_of(source=declared_source(asset=asset))
     table = declared_table(asset=asset)
     figures = {
@@ -531,8 +538,7 @@ def _as_xls(
         if table.columns[name].dtype != DType.STR
         for each in names
     }
-    workbook = open_workbook(data=served(raw=raw, into=into).read_bytes())
-    cells = sheet_cells(workbook=workbook, sheet=layout.sheet)
+    cells = read_sheet(path=served(raw=raw, into=into), sheet=layout.sheet)
     header = layout.header.row
     last = cells.first_column + len(cells.columns) - 1
     if dropped is not None:
@@ -549,7 +555,12 @@ def _as_xls(
         for row, text in enumerate(cells.column(number=column), start=1):
             if text is None:
                 continue
-            number = figure is not None and row > header and text not in figure.nulls
+            number = (
+                figure is not None
+                and row > header
+                and text not in figure.nulls
+                and not text.endswith(CAP_MARK)
+            )
             written[f"{column_letters(column=column)}{row}"] = (
                 float(text) if number else text
             )
@@ -561,13 +572,11 @@ def _as_xls(
     return path
 
 
-@pytest.mark.parametrize(
-    ("asset", "key"), [(INCOMPLETE, "2026-10"), (NEW_PERIODS, "2026-10")]
-)
-def test_an_xls_month_is_read_as_an_xlsx_one_is(
-    tmp_path: Path, asset: str, key: str
-) -> None:
-    # The same cells, as XLS, build the same table
+@pytest.mark.parametrize("asset", RTT)
+def test_an_xls_month_is_read_as_an_xlsx_one_is(tmp_path: Path, asset: str) -> None:
+    # The same cells, as XLS, build the same table, a wait an XLSX cell's
+    # format shows past its cap, as 104+, as an XLS file writes it as text
+    key = AFTER
     raw = fixtures(asset=asset)[key]
     written = _as_xls(
         asset=asset, raw=raw, into=tmp_path, dropped=None, past_last_band=None
@@ -638,23 +647,40 @@ def test_a_month_before_the_65_week_total_must_not_have_it(tmp_path: Path) -> No
         (NON_ADMITTED, "median_weeks"),
     ],
 )
-def test_a_wait_past_the_last_band_written_as_text_fails_the_build(
+def test_a_wait_past_the_last_band_written_as_text_is_read_as_its_cap(
     tmp_path: Path, asset: str, name: str
 ) -> None:
-    # As an XLS month writes it, which no declaration reads, so admitted and
-    # non-admitted pathways start after their XLS months of 2023, and
-    # incomplete pathways' months before September 2022 are not taken
+    # As an XLS month writes it, in a row whose XLSX cell is no cap: read as
+    # the cap, 104, and flagged capped, every other cell as the XLSX month's
     raw = fixtures(asset=asset)[AFTER]
     column = declared_table(asset=asset).source_names()[name]
     written = _as_xls(
         asset=asset, raw=raw, into=tmp_path, dropped=None, past_last_band=column
     )
+    flag = capped_flag(column=name)
 
-    with pytest.raises(BUILD_ERRORS) as refused:
-        collected(asset=asset, key=AFTER, raw=written)
+    month = collected(asset=asset, key=AFTER, raw=written)
 
-    assert name in str(refused.value)
-    assert PAST_LAST_BAND in str(refused.value)
+    xlsx = collected(asset=asset, key=AFTER, raw=raw)
+    assert not xlsx[flag][0]
+    assert month[name][0] == CAP
+    assert month[flag][0]
+    assert month[1:].equals(xlsx[1:])
+
+
+@pytest.mark.parametrize("asset", [ADMITTED, NON_ADMITTED])
+def test_a_wait_an_xlsx_format_shows_past_its_cap_is_read_as_the_cap(
+    asset: str,
+) -> None:
+    # 104, the cap, flagged so beside it, as October 2026's fixture gives one
+    # provider's 95th percentile of its services named Other; every other
+    # figure not capped
+    month = collected(asset=asset, key=AFTER, raw=fixtures(asset=asset)[AFTER])
+    capped = month.filter(month["percentile_95_weeks_capped"])
+
+    assert capped["treatment_function_code"].to_list() == ["X02"]
+    assert capped["percentile_95_weeks"].to_list() == [CAP]
+    assert not month["median_weeks_capped"].any()
 
 
 def test_both_virtual_ward_tables_are_read_from_one_file_a_month() -> None:

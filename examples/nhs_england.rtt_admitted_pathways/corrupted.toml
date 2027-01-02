@@ -43,6 +43,13 @@ key = "2026-10"
 # n/a where the source writes -
 build_error = "conversion from `str` to `f64` failed in column 'median_weeks'"
 
+[[variants]]
+name = "a_wait_shown_as_a_cap_not_its_own"
+key = "2026-10"
+# 110 under the format that shows a number from 104 as 104+, where the source
+# holds 104, the cap, so the file and its format would give two figures
+build_error = 'DL21, holds the number 110 under the format [<104]0.0;[>=104]"104+", which shows it as 104+, a cap that is not its own, so it is read as neither'
+
 # The table
 
 [[variants]]

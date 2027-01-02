@@ -1,6 +1,7 @@
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
+from fryer.core.capped_figures import CAPPED_FIGURES, capped_figures_of, capped_flag
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
 from fryer.core.header_blanks import UNHEADED_COLUMNS, header_blanks_of
 from fryer.core.key_marks import KEY_MARKS, key_marks_of
@@ -75,6 +76,7 @@ from fryer.core.sheet_set import (
     layouts_of,
     sheet_set_of,
 )
+from fryer.core.vocabulary import NUMBER_DTYPES
 from fryer.core.wordpress_fields import (
     FIELDS_FIELD,
     PUBLISHED_FIELD,
@@ -82,7 +84,7 @@ from fryer.core.wordpress_fields import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from fryer.core.declaration import Declaration, Source, Table
     from fryer.core.key_marks import KeyMarks
@@ -143,14 +145,15 @@ class FetchPattern(StrEnum):
 
 # The params the config-driven build of a workbook's table alone reads: how
 # many of its rows have no key and carry nothing, how many have no key and are
-# subtotals, how its figures are written as text, which of its rows another
-# declaration reads, which lead a group of the rows below them, and which
-# sheets it is read across
+# subtotals, how its figures are written as text, which may stand past a cap,
+# which of its rows another declaration reads, which lead a group of the rows
+# below them, and which sheets it is read across
 BUILT_PARAMS = (
     KEYLESS_ROWS,
     KEYLESS_SUBTOTALS,
     FIGURE_COMMAS,
     REVISION_MARKS,
+    CAPPED_FIGURES,
     ROWS_ELSEWHERE,
     ROWS_ELSEWHERE_BY,
     GROUP_ROWS,
@@ -524,6 +527,7 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         or _quarter_cell_problems(source=source, table=table)
         or _unheaded_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
+        or _capped_problems(source=source, table=table)
         or _period_mark_problems(source=source, table=table)
         or _part_year_problems(source=source, table=table)
         or _month_problems(source=source, table=table)
@@ -700,6 +704,68 @@ def _mark_problems(*, source: Source, table: Table) -> list[str]:
             f"table: params.{REVISION_MARKS} adds {MARKED_REVISED} beside"
             f" {VALUE}, true where a period's cell marks its figure revised, so the"
             " table declares it, a bool read by its own name alone"
+        )
+        return [msg]
+    return []
+
+
+def _capped_problems(*, source: Source, table: Table) -> list[str]:
+    # A figure past its cap is read as its number in a column the table
+    # declares a number outside its key, the cap kept in a flag beside each
+    # column, which the reader adds under its own name, so the table declares
+    # it, a bool read by that name alone. Not of period columns, whose figures
+    # are read into one value, and by a pattern whose fetch reads no param of
+    # the layout, as those that find their workbook by its name read every one
+    # in their fetch, whose hash a new one would move for every file they
+    # fetch, so they take none until a source of theirs needs it
+    try:
+        columns = capped_figures_of(source=source)
+    except LayoutError as error:
+        return [f"source.params: {error}"]
+    if columns is None:
+        return []
+    if SPREADSHEET_PATTERNS.get(source.fetch) == LayoutReader.FETCH:
+        msg = (
+            f"source.params: params.{CAPPED_FIGURES} is read by the build of"
+            f" {FetchPattern.HTTP_SPREADSHEET} alone, as {source.fetch} reads the"
+            " params of its layout in its fetch, so a source of it gives none"
+        )
+        return [msg]
+    if period_columns_of(source=source):
+        msg = (
+            f"source.params: params.{CAPPED_FIGURES} names the columns whose"
+            f" figures may stand past a cap, where params.{PERIOD_COLUMNS} reads"
+            f" every figure into {VALUE}, so a source gives one or the other"
+        )
+        return [msg]
+    return _capped_column_problems(columns=columns, table=table)
+
+
+def _capped_column_problems(*, columns: Sequence[str], table: Table) -> list[str]:
+    # Each column a figure of which may be capped, and the flag beside it
+    figures = [
+        name
+        for name, column in table.columns.items()
+        if column.dtype in NUMBER_DTYPES and name not in table.primary_key
+    ]
+    unread = [name for name in columns if name not in figures]
+    if unread or len(set(columns)) != len(columns):
+        named = unread[0] if unread else "a column twice"
+        msg = (
+            f"source.params: params.{CAPPED_FIGURES} names {named}, where each it"
+            " names is a column the table declares a number outside its key, once"
+        )
+        return [msg]
+    unflagged = [
+        capped_flag(column=name)
+        for name in columns
+        if not _is_flag(table=table, column=capped_flag(column=name))
+    ]
+    if unflagged:
+        msg = (
+            f"table: params.{CAPPED_FIGURES} adds {unflagged[0]} beside the column"
+            " it names, true where a figure stands past its cap, so the table"
+            " declares it, a bool read by its own name alone"
         )
         return [msg]
     return []
