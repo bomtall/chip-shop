@@ -1,3 +1,4 @@
+from datetime import date
 from operator import attrgetter
 from typing import TYPE_CHECKING
 
@@ -7,16 +8,21 @@ from fryer.clean.error import CleanError
 from fryer.clean.figure_cells import figure_cells
 from fryer.clean.sheet_table import read_sheet
 from fryer.core.frozen import FrozenModel
+from fryer.core.months import MONTH_NAMES
+from fryer.core.period import MONTHS
 from fryer.core.sections import (
     AFTER_SECTIONS,
     BESIDE_SECTIONS,
+    IDS_BESIDE_PERIODS,
     MARK,
     MARKS,
+    MONTHS_WITHOUT_YEAR,
     PERCENT_SIGN,
     PERCENTAGES,
     SECTION,
     SECTION_COLUMNS,
     UNTOTALLED_SECTIONS,
+    sheet_of,
 )
 from fryer.core.sheet_layout import PERIOD, one_line, parted
 
@@ -25,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.core.declaration import Table
+    from fryer.core.publications import Publication
     from fryer.core.sections import Block, Sections
 
 # A row of the file, each field as written, or None where it is blank
@@ -63,7 +70,9 @@ class _Extent(FrozenModel):
     after: int
 
 
-def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFrame:
+def scan_sections(
+    *, path: Path, sections: Sections, table: Table, publication: Publication
+) -> pl.LazyFrame:
     """Read a file that holds its table in sections, a row for each row and period.
 
     Each section is led by a row whose first field is its label, as the
@@ -88,18 +97,24 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     beside them.
 
     Where the source names a sheet, the file is a workbook, each row of the
-    sheet's cells a row of fields, as sheet_cells reads them, and a mark
-    merged over a group's cells, which reads in its first alone, is read as
-    given in each. Where it says so, each section's periods are on a row of
-    their own below the row of its label, which holds nothing else; a section
-    it says gives no total ends at a blank row, a total among its rows
-    failing; the row after the last section is England's, by its label,
+    sheet's cells a row of fields, as sheet_cells reads them, the sheet named
+    for the quarter the key's period starts in where its name says so, and a
+    mark merged over a group's cells, which reads in its first alone, is read
+    as given in each. Where it says so, each section's periods are on a row of
+    their own below the row of its label, which holds nothing else, and its
+    id columns may be named beside them, the row below naming the groups'
+    columns alone; each period may name its month alone, read as that month
+    of the key's period, with its year, a month of no other failing; a
+    section it says gives no total ends at a blank row, a total among its
+    rows failing; the row after the last section is England's, by its label,
     passed over with the notes below it, each a row of one field; and a
     block of cells beside the sections is passed over, each of its rows given
     again by a section's row among its id fields, and failing where it is
     not, or where the block holds nothing.
     """
-    read = _rows(path=path, sheet=sections.sheet)
+    read = _rows(
+        path=path, sheet=sheet_of(sections=sections, first_day=publication.first_day)
+    )
     block = sections.beside
     beside = [] if block is None else _beside(rows=read, block=block)
     rows = read if block is None else _without_beside(rows=read, block=block)
@@ -111,6 +126,7 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
     _refuse_unled(
         rows=rows, first=starts[0], ids=len(laid_out[0].ids), sections=sections
     )
+    months = _months(publication=publication)
     frames = []
     given: list[Row] = []
     for number, (start, columns) in enumerate(zip(starts, laid_out, strict=True)):
@@ -143,7 +159,9 @@ def scan_sections(*, path: Path, sections: Sections, table: Table) -> pl.LazyFra
                 rows=section_rows,
                 first=extent.first,
                 start=start,
-                columns=columns,
+                columns=_read_groups(
+                    columns=columns, sections=sections, months=months, start=start
+                ),
                 sections=sections,
             )
         )
@@ -174,6 +192,16 @@ def _rows(*, path: Path, sheet: str | None) -> list[Row]:
         for number in range(1, cells.first_column + len(cells.columns))
     ]
     return [tuple(column[at] for column in columns) for at in range(cells.height)]
+
+
+def _months(*, publication: Publication) -> list[date]:
+    # The first day of each month of the key's period, in order
+    months = []
+    day = publication.first_day.replace(day=1)
+    while day <= publication.last_day:
+        months.append(day)
+        day = date(day.year + day.month // MONTHS, day.month % MONTHS + 1, 1)
+    return months
 
 
 def _field(*, text: str | None) -> str | None:
@@ -416,16 +444,39 @@ def _columns(
             heading=rows[start.at], header=rows[start.at + 1], start=start, table=table
         )
     labelled, heading = rows[start.at], rows[start.at + 1]
-    if any(labelled[1:]) or heading[0] is not None:
+    header = rows[start.at + 2]
+    if any(labelled[1:]) or (
+        heading[0] is not None and not sections.ids_beside_periods
+    ):
         msg = (
             f"section {start.label} gives more than its label on the row it leads"
             f" with, row {start.at + 1} of the file, or a field before its periods"
             " on the row below, where its periods are on a row of their own"
         )
         raise CleanError(msg)
-    return _laid_out(
-        heading=heading, header=rows[start.at + 2], start=start, table=table
-    )
+    if sections.ids_beside_periods:
+        # Each id column's name moved to the row below, where its field is
+        # blank, so the section is laid out as one that names every column there
+        ids = _ids_beside(heading=heading, header=header, start=start)
+        header = (*heading[:ids], *header[ids:])
+        heading = (*(None for _ in range(ids)), *heading[ids:])
+    return _laid_out(heading=heading, header=header, start=start, table=table)
+
+
+def _ids_beside(*, heading: Row, header: Row, start: _Start) -> int:
+    # How many id columns the row of the periods names before them: the fields
+    # before the first the row below names, each named above and blank below,
+    # as each id column's name is merged over both rows
+    named = [at for at, field in enumerate(header) if field is not None]
+    ids = named[0] if named else 0
+    if not ids or None in heading[:ids]:
+        msg = (
+            f"section {start.label} does not name its id columns on the row of its"
+            f" periods, row {start.at + 2} of the file, before them, each above a"
+            f" blank field, as params.{IDS_BESIDE_PERIODS} says"
+        )
+        raise CleanError(msg)
+    return ids
 
 
 def _laid_out(*, heading: Row, header: Row, start: _Start, table: Table) -> _Columns:
@@ -511,6 +562,29 @@ def _refuse_past_end(
             raise CleanError(msg)
 
 
+def _read_groups(
+    *, columns: _Columns, sections: Sections, months: Sequence[date], start: _Start
+) -> _Columns:
+    # The section's columns with the groups it reads alone, but for those
+    # whose periods total the others, each period with its year where the
+    # source says its months are named without it
+    return _Columns(
+        ids=columns.ids,
+        figures=columns.figures,
+        groups=tuple(
+            _Group(
+                period=_dated(period=group.period, months=months, start=start),
+                at=group.at,
+            )
+            if sections.months_without_year
+            else group
+            for group in columns.groups
+            if not group.period.startswith(sections.period_totals)
+        ),
+        end=columns.end,
+    )
+
+
 def _read(
     *,
     rows: Sequence[Row],
@@ -519,14 +593,9 @@ def _read(
     columns: _Columns,
     sections: Sections,
 ) -> pl.DataFrame:
-    # A row for each of the section's rows and period it reads
+    # A row for each of the section's rows and each group it reads
     ids = len(columns.ids)
     width = len(columns.figures)
-    read = [
-        group
-        for group in columns.groups
-        if not group.period.startswith(sections.period_totals)
-    ]
     records = [
         (
             start.label,
@@ -540,11 +609,27 @@ def _read(
             ),
         )
         for at, row in enumerate(rows, first)
-        for group in read
+        for group in columns.groups
     ]
     marked = [MARK] if sections.marks else []
     names = [SECTION, *columns.ids, PERIOD, *columns.figures, *marked]
     return pl.DataFrame(records, schema=dict.fromkeys(names, pl.String), orient="row")
+
+
+def _dated(*, period: str, months: Sequence[date], start: _Start) -> str:
+    # A month named alone, as July, with the year it is of in the key's
+    # period, as July 2010, as a period naming its year is written; one named
+    # otherwise, or of no month of the period, would be dated wrongly, so fails
+    for month in months:
+        if MONTH_NAMES[month.month - 1] == period:
+            return f"{period} {month.year}"
+    named = ", ".join(MONTH_NAMES[month.month - 1] for month in months)
+    msg = (
+        f"section {start.label} heads a group of its columns {period}, not a month"
+        f" of its key's period named alone, {named}, as"
+        f" params.{MONTHS_WITHOUT_YEAR} says each is"
+    )
+    raise CleanError(msg)
 
 
 def _figures(

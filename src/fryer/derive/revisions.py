@@ -54,6 +54,16 @@ def vte_risk_assessment_before_2012_latest(
     )
 
 
+def vte_risk_assessment_before_2011_latest(
+    *, vte_risk_assessment_before_2011: pl.LazyFrame
+) -> pl.LazyFrame:
+    # The same of 2010-11's second to fourth quarters, the first published,
+    # each as a workbook alone, laid out otherwise
+    return published_last(
+        frame=vte_risk_assessment_before_2011, period=QUARTER, revised_on=REVISED_ON
+    )
+
+
 def published_last(
     *, frame: pl.LazyFrame, period: str, revised_on: str
 ) -> pl.LazyFrame:

@@ -23,6 +23,7 @@ from fryer.core.sheet_layout import LayoutError
 if TYPE_CHECKING:
     from fryer.clean.raw_key import RawKey
     from fryer.core.declaration import Table
+    from fryer.core.publications import Publication
     from fryer.core.sections import Sections
 
 
@@ -44,7 +45,7 @@ def build_publications(*, table: Table, raw: RawKey) -> pl.LazyFrame:
         marks = key_marks_of(source=raw.source)
     except LayoutError as error:
         raise CleanError(str(error)) from error
-    scanned = _scanned(table=table, raw=raw, sections=sections)
+    scanned = _scanned(table=table, raw=raw, sections=sections, publication=publication)
     read = (
         scanned
         if marks is None
@@ -64,7 +65,13 @@ def build_publications(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     return clean_table(table=table, raw=added, key=raw.key)
 
 
-def _scanned(*, table: Table, raw: RawKey, sections: Sections | None) -> pl.LazyFrame:
+def _scanned(
+    *,
+    table: Table,
+    raw: RawKey,
+    sections: Sections | None,
+    publication: Publication,
+) -> pl.LazyFrame:
     if sections is None and not table.header_row:
         return scan_headerless_csv(
             path=raw.path, names=file_fields(table=table, key=raw.key)
@@ -72,7 +79,9 @@ def _scanned(*, table: Table, raw: RawKey, sections: Sections | None) -> pl.Lazy
     headed = (
         scan_headed_csv(path=raw.path, quotes_empty_fields=table.quotes_empty_fields)
         if sections is None
-        else scan_sections(path=raw.path, sections=sections, table=table)
+        else scan_sections(
+            path=raw.path, sections=sections, table=table, publication=publication
+        )
     )
     clashing = [each for each in ADDED if each in headed.collect_schema().names()]
     if clashing:
