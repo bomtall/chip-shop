@@ -1,3 +1,6 @@
+import math
+import struct
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,7 +20,19 @@ from tests.clean.visits import (
     TABLE,
     visits,
 )
-from tests.core.workbooks import FORMATS, Error, Formula, Sheet, Value, workbook
+from tests.core.workbooks import (
+    DATE_STYLE,
+    FORMATS,
+    Crafted,
+    Duration,
+    Error,
+    Formula,
+    Sheet,
+    Value,
+    changed,
+    days_since_epoch,
+    workbook,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -557,8 +572,9 @@ def test_an_xlsx_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:
     )
 
     assert (
-        "2 cells of sheet Table_1, the first D7, hold an error or a formula whose"
-        " value the file does not keep, which fastexcel reads as empty"
+        "2 cells of sheet Table_1 are not read as the file means them: the first,"
+        " D7, holds an error or a formula whose value the file does not keep, which"
+        " fastexcel reads as empty"
     ) in message
 
 
@@ -584,9 +600,124 @@ def test_an_xls_cell_holding_an_error_or_no_text_fails_the_build(
     )
 
     assert (
-        "3 cells of sheet Table_1, the first D7, hold an error or a formula whose"
-        " value the file keeps as no text, which fastexcel reads as empty"
+        "3 cells of sheet Table_1 are not read as the file means them: the first,"
+        " D7, holds an error or a formula whose value the file keeps as no text,"
+        " which fastexcel reads as empty"
     ) in message
+
+
+@pytest.mark.parametrize(
+    ("form", "cell", "holds"),
+    [
+        pytest.param(
+            WorkbookFormat.XLSX,
+            Crafted(attributes=f's="{DATE_STYLE}"', xml="<v>nan</v>"),
+            "NaN, which is no number, and which fastexcel reads as 0 days,"
+            " midnight, where the cell is styled as a date",
+            id="an xlsx date of nan",
+        ),
+        pytest.param(
+            WorkbookFormat.XLSX,
+            Crafted(attributes='t="s"', xml="<v>-1</v>"),
+            "the index '-1' among the shared strings, which is no whole number,"
+            " and which fastexcel reads as the first",
+            id="an xlsx text of no shared string",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Duration(text="PT1H"),
+            "a time of day or a duration, which is not read, however it is written",
+            id="an ods time written in part",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Crafted(
+                attributes='office:value-type="boolean" office:boolean-value="1"',
+                xml="<text:p>TRUE</text:p>",
+            ),
+            "a boolean written '1', not true or false, which fastexcel may read as"
+            " false",
+            id="an ods flag written 1",
+        ),
+        pytest.param(
+            WorkbookFormat.ODS,
+            Crafted(
+                attributes=(
+                    'office:value-type="float" office:value="5"'
+                    ' table:number-columns-repeated="0"'
+                ),
+                xml="<text:p>5</text:p>",
+            ),
+            "a cell repeated '0' times, where ODS repeats one a whole number of"
+            " times from 1, and fastexcel reads 0 times as none",
+            id="an ods cell repeated 0 times",
+        ),
+    ],
+)
+def test_a_cell_fastexcel_reads_otherwise_than_its_file_means_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, cell: Value, holds: str
+) -> None:
+    # Found in the file apart, even below the table, where fastexcel reads
+    # it as another value, or as empty, or as no cell at all
+    message = _refused(
+        tmp_path=tmp_path,
+        form=form,
+        cells={**CELLS, "D8": cell},
+        header=HEADER,
+        merged=NO_MERGES,
+    )
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        f" D8, holds {holds}"
+    ) in message
+
+
+def test_an_xls_date_of_nan_fails_the_build(tmp_path: Path) -> None:
+    # Its number given as NaN, as a crafted file may hold it, which fastexcel
+    # reads as 0 days, midnight
+    path = tmp_path / "book.xls"
+    data = visits(form=WorkbookFormat.XLS, cells=CELLS, merged=NO_MERGES)
+    day = struct.pack("<d", days_since_epoch(value=date(2024, 2, 1)))
+    assert data.count(day) == 1
+    path.write_bytes(data.replace(day, struct.pack("<d", math.nan)))
+
+    with pytest.raises(CleanError) as raised:
+        read_sheet_table(path=path, layout=_below(header=HEADER))
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        " B7, holds NaN, which is no number"
+    ) in str(raised.value)
+
+
+def test_an_ods_row_repeated_0_times_fails_the_build(tmp_path: Path) -> None:
+    # Which fastexcel reads as no row, the rows below it moving up into the
+    # table
+    path = tmp_path / "book.ods"
+    row = (
+        '<table:table-row><table:table-cell office:value-type="string">'
+        "<text:p>Fixture-on-Sea Gallery</text:p>"
+    )
+    path.write_bytes(
+        changed(
+            data=visits(form=WorkbookFormat.ODS, cells=CELLS, merged=NO_MERGES),
+            member="content.xml",
+            old=row,
+            new=row.replace(
+                "<table:table-row>",
+                '<table:table-row table:number-rows-repeated="0">',
+            ),
+        )
+    )
+
+    with pytest.raises(CleanError) as raised:
+        read_sheet_table(path=path, layout=_below(header=HEADER))
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        " A6, holds the start of a row repeated '0' times"
+    ) in str(raised.value)
 
 
 def test_an_ods_cell_holding_an_error_fails_the_build(tmp_path: Path) -> None:

@@ -56,7 +56,7 @@ build_error = "Total within 18 weeks not in the table"
 name = "an_error_in_a_count"
 key = "2026-10"
 # #N/A where a formula found nothing, which fastexcel would read as empty
-build_error = "1 cells of sheet Provider, the first J16, hold an error"
+build_error = "1 cells of sheet Provider are not read as the file means them: the first, J16, holds an error"
 
 # The table
 

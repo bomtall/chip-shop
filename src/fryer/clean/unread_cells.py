@@ -1,5 +1,6 @@
 import io
 import zipfile
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
 
@@ -20,20 +21,47 @@ ROOT = "/"
 # both the transitional and the strict namespaces name them so
 SHEET, RELATIONSHIP, ROW, CELL = "sheet", "Relationship", "row", "c"
 FORMULA, VALUE = "f", "v"
-# A cell whose type is e holds an error
-ERROR = "e"
+# A cell whose type is e holds an error, one of s the index of its text among
+# the shared strings, and one of n, or of no type, a number, which a style
+# may make a date
+ERROR, SHARED, NUMBER = "e", "s", "n"
 NO_REFERENCE = "a cell with no reference"
+UNKEPT = (
+    "an error or a formula whose value the file does not keep, which fastexcel"
+    " reads as empty"
+)
+# The text calamine reads as NaN, in any case and with a sign or none, as Rust
+# reads a float. fastexcel reads a number of NaN as NaN, which
+# fryer.clean.sheet_cells refuses, but a date of NaN as 0 days, whose text it
+# writes as 1899-12-30, and sheet_cells reads as midnight
+NAN_TEXT = "nan"
+NAN = (
+    "NaN, which is no number, and which fastexcel reads as 0 days, midnight,"
+    " where the cell is styled as a date"
+)
 # What a part that does not read as the XML of a workbook raises
 NOT_XML = (KeyError, ET.ParseError, *UNREADABLE)
 
 
-def unread_cells(*, data: bytes, sheet: str) -> list[str]:
-    """Find the cells of an XLSX sheet that fastexcel reads as empty and are not.
+@dataclass(frozen=True, kw_only=True)
+class Unread:
+    # A cell fastexcel reads otherwise than its file means, found in the file
+    # apart: where it is, as a sheet shows it, as B7, and what it holds, as a
+    # refusal says it
+    reference: str
+    holds: str
+
+
+def unread_cells(*, data: bytes, sheet: str) -> list[Unread]:
+    """Find the cells of an XLSX sheet that fastexcel reads otherwise than it means.
 
     One holding an error, as #N/A, which a formula may give, or a formula
     whose value the file does not keep, as a file written by a program that
-    does not work formulas out may hold. Each is named as a sheet shows it,
-    as B7. Called once fastexcel has read the sheet, so its part is readable.
+    does not work formulas out may hold, each read as empty; a text whose
+    index among the shared strings is no whole number, as -1, 1.0 or abc,
+    read as the first; and a number of NaN, which styled as a date reads as
+    0 days, midnight, as a crafted file may hold them. Called once fastexcel has
+    read the sheet, so its part is readable.
     """
     try:
         with (
@@ -72,17 +100,37 @@ def _id(*, element: ET.Element) -> str | None:
     )
 
 
-def _unread(*, stream: IO[bytes]) -> Iterator[str]:
+def _unread(*, stream: IO[bytes]) -> Iterator[Unread]:
     # A row at a time, each forgotten once judged, so a large sheet is read in
     # little memory
     for _, element in ET.iterparse(stream):  # noqa: S314 - expat 2.6 and later, as Python 3.14 has, refuses the entity attacks, and ElementTree fetches no external entity
         name = _local(name=element.tag)
         if name == CELL:
-            held = {_local(name=child.tag) for child in element}
-            if element.get("t") == ERROR or (FORMULA in held and VALUE not in held):
-                yield element.get("r", NO_REFERENCE)
+            holds = _holds(element=element)
+            if holds is not None:
+                yield Unread(reference=element.get("r", NO_REFERENCE), holds=holds)
         if name == ROW:
             element.clear()
+
+
+def _holds(*, element: ET.Element) -> str | None:
+    # What a cell holds that fastexcel reads otherwise, or None
+    held = {_local(name=child.tag): child.text or "" for child in element}
+    kind = element.get("t", NUMBER)
+    value = held.get(VALUE)
+    if kind == ERROR or (FORMULA in held and value is None):
+        return UNKEPT
+    if value is None or value == "":
+        # No value, or an empty one, which fastexcel reads as empty
+        return None
+    if kind == SHARED and not (value.isascii() and value.isdigit()):
+        return (
+            f"the index {value!r} among the shared strings, which is no whole"
+            " number, and which fastexcel reads as the first"
+        )
+    if kind == NUMBER and value.lower().lstrip("+-") == NAN_TEXT:
+        return NAN
+    return None
 
 
 def _parsed(*, data: bytes) -> ET.Element:
