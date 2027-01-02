@@ -393,8 +393,7 @@ def test_a_source_without_its_params_asks_nothing(
 
     assert (
         "ons_dataset needs params.media_type, params.filename_prefix,"
-        " params.filename_suffix, params.sheet and params.header, each text, and"
-        " no others"
+        " params.filename_suffix and params.header, each text, and no others"
     ) in message
     assert routes.seen == []
 

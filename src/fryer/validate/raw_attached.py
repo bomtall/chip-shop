@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Protocol
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.publications import file_fields, publication_of
 from fryer.core.sections import sections_of, sheet_of
-from fryer.core.sheet_layout import layout_of
+from fryer.core.sheet_set import layouts_of
 from fryer.core.written_header import written_header
 from fryer.core.zip_members import members_of, positional_names
 from fryer.validate.raw_checks import (
@@ -142,9 +142,12 @@ def _workbook(
     if table is None:
         return ()
     # The config-driven build reads the table from one sheet of an XLSX, ODS
-    # or XLS workbook, so an error page, another kind of file or a workbook
-    # without the sheet would not build
-    return (RawNotHtml(), RawWorkbook(sheet=layout_of(source=source).sheet))
+    # or XLS workbook, or from each of several, so an error page, another kind
+    # of file or a workbook without a sheet it reads would not build
+    return (
+        RawNotHtml(),
+        *(RawWorkbook(sheet=layout.sheet) for layout in layouts_of(source=source)),
+    )
 
 
 def _pages(

@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from fryer.clean.unread_cells import Shown
     from fryer.core.header_blanks import HeaderBlanks
     from fryer.core.sheet_layout import SheetLayout
+    from fryer.core.workbook import Workbook
 
 
 class HeaderColumn(FrozenModel):
@@ -103,10 +104,7 @@ def read_sheet(*, path: Path, sheet: str) -> SheetCells:
     writes one as text, so both read alike.
     """
     data = path.read_bytes()
-    try:
-        workbook = open_workbook(data=data)
-    except WorkbookError as error:
-        raise CleanError(str(error)) from error
+    workbook = workbook_of(data=data)
     sheets = workbook.reader.sheet_names
     if sheet not in sheets:
         msg = f"the workbook has no sheet {sheet}, only {', '.join(sheets)}"
@@ -114,6 +112,15 @@ def read_sheet(*, path: Path, sheet: str) -> SheetCells:
     cells = sheet_cells(workbook=workbook, sheet=sheet)
     shown = _refuse_unread(form=workbook.format, data=data, sheet=sheet)
     return cells.with_texts(texts={each.cell: each.text for each in shown})
+
+
+def workbook_of(*, data: bytes) -> Workbook:
+    # As open_workbook opens it, a file that is no workbook it reads failing
+    # the build
+    try:
+        return open_workbook(data=data)
+    except WorkbookError as error:
+        raise CleanError(str(error)) from error
 
 
 def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:

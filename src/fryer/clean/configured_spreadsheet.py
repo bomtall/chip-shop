@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from fryer.clean.across_sheets import read_sheets
 from fryer.clean.after_periods import after_periods
 from fryer.clean.before_periods import before_periods
 from fryer.clean.capped_figures import capped_figures
@@ -12,10 +13,8 @@ from fryer.clean.quarter_cells import quarter_cells
 from fryer.clean.rolling_periods import rolling_periods
 from fryer.clean.rows_elsewhere import rows_elsewhere
 from fryer.clean.sheet_periods import period_rows
-from fryer.clean.sheet_table import read_table_past_blanks
 from fryer.clean.table import clean_table
 from fryer.core.capped_figures import capped_figures_of
-from fryer.core.header_blanks import header_blanks_of
 from fryer.core.quarter_cells import quarter_cells_of
 from fryer.core.sheet_layout import (
     after_periods_of,
@@ -24,7 +23,6 @@ from fryer.core.sheet_layout import (
     group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
-    layout_of,
     month_periods_of,
     period_cells_of,
     period_columns_of,
@@ -43,40 +41,36 @@ if TYPE_CHECKING:
 
 def build_spreadsheet(*, table: Table, raw: RawKey) -> pl.LazyFrame:
     # The build of a workbook that names none: the table on the sheet its
-    # source names read as text by its header, run on past the cells its source
-    # says are blank, each column named by its unit too where its source says a
-    # row of them is below the header, each row with the group the row at or
-    # above it leads where its source says which rows lead one, less the rows
-    # another declaration reads where its source names them by their label,
-    # less the subtotals that name no key where its source counts them, each
-    # cell of a column of periods as the period it names where its source says,
-    # the day of a date on another day than its period's first kept beside it,
-    # each cell of a column of periods of three months running as the sheet
-    # writes it, less a note's number, and of one of quarters as its last month
-    # and its year in full, less its note's number and its mark, the mark kept
-    # where the table declares its column, where its source says, as a row for
-    # each id and period where its source says its periods are columns, less
-    # the columns after them and before them where its source says how they
-    # start and how they read, each period's header in the unit its source
-    # says, if it says, each mark of a period's cell or header, revised or
-    # provisional, kept where the table declares its column, whether a period's
-    # header says it covers part of its year only, and its last quarter, kept
-    # where the table declares their columns, each period of a second kind read
-    # as its year beside its month where its source says how one is headed,
-    # each figure past its cap, as 104+, read as its number where its source
-    # says which columns may have one, the cap kept beside it, each figure
-    # written as text read less the commas between its thousands and the
-    # revision's mark after it where its source says it may have them, the
-    # mark kept, less the rows that name no key and carry nothing where its
+    # source names, or on each of the sheets it names, each row with its
+    # sheet's name, read as text by its header, run on past the cells its
+    # source says are blank, each column named by its unit too where its source
+    # says a row of them is below the header, each row with the group the row
+    # at or above it leads where its source says which rows lead one, less the
+    # rows another declaration reads where its source names them by their
+    # label, less the subtotals that name no key where its source counts them,
+    # each cell of a column of periods as the period it names where its source
+    # says, the day of a date on another day than its period's first kept
+    # beside it, each cell of a column of periods of three months running as
+    # the sheet writes it, less a note's number, and of one of quarters as its
+    # last month and its year in full, less its note's number and its mark, the
+    # mark kept where the table declares its column, where its source says, as
+    # a row for each id and period where its source says its periods are
+    # columns, less the columns after them and before them where its source
+    # says how they start and how they read, each period's header in the unit
+    # its source says, if it says, each mark of a period's cell or header,
+    # revised or provisional, kept where the table declares its column, whether
+    # a period's header says it covers part of its year only, and its last
+    # quarter, kept where the table declares their columns, each period of a
+    # second kind read as its year beside its month where its source says how
+    # one is headed, each figure past its cap, as 104+, read as its number
+    # where its source says which columns may have one, the cap kept beside it,
+    # each figure written as text read less the commas between its thousands
+    # and the revision's mark after it where its source says it may have them,
+    # the mark kept, less the rows that name no key and carry nothing where its
     # source counts them, then cleaned as its columns declare. One module, as
     # for a file of rows, so the code hash follows the reader as well as the
     # cleaning
-    layout = layout_of(source=raw.source)
-    read = read_table_past_blanks(
-        path=raw.path,
-        layout=layout,
-        blanks=header_blanks_of(source=raw.source, header=layout.header),
-    )
+    read = read_sheets(path=raw.path, source=raw.source)
     groups = group_rows_of(source=raw.source)
     if groups is not None:
         read = group_rows(table=table, raw=read, groups=groups)

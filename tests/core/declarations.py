@@ -540,6 +540,39 @@ GOVUK_WIDE_SPREADSHEET = WIDE_SPREADSHEET.replace(
     1,
 )
 
+# WIDE_SPREADSHEET's table read across two sheets of its workbook, a region
+# each, each laid out alike, as Defra gives its family food figures a sheet a
+# region, beside a cover and notes, which are passed over; each row keyed by
+# its sheet's name, in a column the table declares
+REGIONS = ("Fixture North", "Fixture South")
+OTHER_SHEETS = ("Cover", "Notes")
+SHEETS_KEY = "region"
+SHEETS_COLUMN = f'[table.columns.{SHEETS_KEY}]\ndtype = "str"\n\n'
+SHEETS_PARAMS = (
+    f'sheets = "{"; ".join(REGIONS)}"\nsheets_keyed_by = "{SHEETS_KEY}"\n'
+    f'sheets_passed_over = "{"; ".join(OTHER_SHEETS)}"\n'
+)
+
+
+def across_sheets(*, text: str) -> str:
+    # A declaration of WIDE_SPREADSHEET's sheet read across the regions' sheets
+    return (
+        text.replace('sheet = "Table_2"\n', SHEETS_PARAMS, 1)
+        .replace(
+            'primary_key = ["area_code", "period"]',
+            f'primary_key = ["{SHEETS_KEY}", "area_code", "period"]',
+            1,
+        )
+        .replace(
+            "[table.columns.area_code]\n",
+            f"{SHEETS_COLUMN}[table.columns.area_code]\n",
+            1,
+        )
+    )
+
+
+SHEETS_SPREADSHEET = across_sheets(text=WIDE_SPREADSHEET)
+
 # Keys a page of links lists, at MINIMAL's url with each key in it
 DISCOVERED = """\
 kind = "discovered"

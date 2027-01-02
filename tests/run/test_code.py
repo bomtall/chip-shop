@@ -695,6 +695,7 @@ def test_the_ukhsa_reader_is_reached_by_no_other_build() -> None:
 # The modules only the build of a spreadsheet reaches
 SPREADSHEET_READERS = frozenset(
     {
+        "fryer.clean.across_sheets",
         "fryer.clean.after_periods",
         "fryer.clean.before_periods",
         "fryer.clean.capped_figures",
@@ -707,6 +708,7 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.rows_elsewhere",
         "fryer.core.days",
         "fryer.core.quarter_cells",
+        "fryer.core.sheet_set",
     }
 )
 # The modules the build of a spreadsheet shares with that of publications,
@@ -889,6 +891,14 @@ def test_the_param_of_a_keys_mark_is_reached_where_a_declaration_is_checked() ->
 
     assert "fryer.core.key_marks" in reached
     assert "fryer.clean.key_marks" not in reached
+
+
+def test_the_params_of_sheets_are_reached_where_a_declaration_is_checked() -> None:
+    # As the params of sections are, and not the reader across sheets
+    reached = reached_code(root=SRC, entries=("fryer.report.price_paid",)).modules
+
+    assert "fryer.core.sheet_set" in reached
+    assert "fryer.clean.across_sheets" not in reached
 
 
 def test_the_params_of_quarters_are_reached_where_a_declaration_is_checked() -> None:

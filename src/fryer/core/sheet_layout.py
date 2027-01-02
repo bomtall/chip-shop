@@ -310,6 +310,24 @@ def layout_of(*, source: Source) -> SheetLayout:
             " key's table is on, and the first cell of the table's header, as A6"
         )
         raise LayoutError(msg)
+    return _layout(source=source, sheet=sheet, header=header)
+
+
+def layout_on(*, source: Source, sheet: str) -> SheetLayout:
+    # The layout the source gives its table, on the sheet of this name, as a
+    # table read across several sheets is laid out alike on each
+    header = source.params.get(HEADER)
+    if not isinstance(header, str):
+        msg = (
+            f"{source.fetch} needs params.{HEADER}: the first cell of the table's"
+            " header, as A6"
+        )
+        raise LayoutError(msg)
+    return _layout(source=source, sheet=sheet, header=header)
+
+
+def _layout(*, source: Source, sheet: str, header: str) -> SheetLayout:
+    # Each caller has checked the header is given, so each path checks it once
     cell = cell_at(reference=header)
     units = _units_row_of(source=source)
     return SheetLayout(
@@ -633,7 +651,7 @@ def rows_elsewhere_of(*, source: Source) -> RowsElsewhere | None:
         says="the name of the column the table declares whose label tells the"
         " rows another declaration reads",
     )
-    labels = _labels_of(
+    labels = labels_of(
         source=source,
         name=ROWS_ELSEWHERE,
         says="the labels of the rows another declaration reads",
@@ -658,7 +676,7 @@ def group_rows_of(*, source: Source) -> GroupRows | None:
         says="the name of the column the table declares whose label tells each"
         " group row",
     )
-    labels = _labels_of(
+    labels = labels_of(
         source=source,
         name=GROUP_ROWS,
         says="the labels of the group rows, in the order the groups come",
@@ -737,7 +755,7 @@ def _members_of(*, text: str, labels: tuple[str, ...]) -> dict[str, tuple[str, .
     return members
 
 
-def _labels_of(*, source: Source, name: str, says: str) -> tuple[str, ...] | None:
+def labels_of(*, source: Source, name: str, says: str) -> tuple[str, ...] | None:
     # A param of labels parted by semicolons, None when not given. Each label
     # less the spaces at its ends, as a text cell is read, so the spaces
     # beside a semicolon are no part of it; says names the labels

@@ -34,6 +34,7 @@ from fryer.core.sheet_layout import (
     TITLE,
     UNITS_ROW,
 )
+from fryer.core.sheet_set import SHEETS, SHEETS_KEYED_BY, SHEETS_PASSED_OVER
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import MEDIA_TYPE
 from fryer.fetch.released import released_on
@@ -80,7 +81,9 @@ class Wanted(FrozenModel):
 
 class WantedTable(Wanted):
     # As Wanted, and how the build reads the file's table, which the fetch does
-    # not: where it is, which a source of a workbook's table may not leave out;
+    # not: where it is, which a source of a workbook's table may not leave out,
+    # on one sheet, or across several, with the column naming each row's and
+    # the workbook's other sheets;
     # whether the row below its header gives its columns' units and whether its
     # periods are columns, each false when left out, as the build reads it; and
     # the row its rows start in, below its totals and a blank row, the
@@ -116,9 +119,11 @@ class WantedTable(Wanted):
         " the column that gives them and the column that names each group, and"
         " the rows each leads, if it says, and whether a comma parts its"
         " figures' thousands and a revision's mark may follow a figure, true or"
-        " false"
+        " false; the sheets of its table may be given in place of its sheet,"
+        " with the column naming each row's sheet and the workbook's other"
+        " sheets"
     )
-    sheet: str = Field(alias=SHEET, min_length=1, strict=True)
+    sheet: str | None = Field(default=None, alias=SHEET, min_length=1, strict=True)
     header: str = Field(alias=HEADER, min_length=1, strict=True)
     units_row: bool = Field(alias=UNITS_ROW, default=False, strict=True)
     first_row: int | None = Field(default=None, alias=FIRST_ROW, ge=1, strict=True)
@@ -181,6 +186,24 @@ class WantedTable(Wanted):
     group_members: str | None = Field(
         default=None, alias=GROUP_MEMBERS, min_length=1, strict=True
     )
+    sheets: str | None = Field(default=None, alias=SHEETS, min_length=1, strict=True)
+    sheets_keyed_by: str | None = Field(
+        default=None, alias=SHEETS_KEYED_BY, min_length=1, strict=True
+    )
+    sheets_passed_over: str | None = Field(
+        default=None, alias=SHEETS_PASSED_OVER, min_length=1, strict=True
+    )
+
+    @model_validator(mode="after")
+    def _sheet_or_sheets(self) -> Self:
+        # Where the table is, which may not be left out
+        if (self.sheet is None) == (self.sheets is None):
+            msg = (
+                f"params.{SHEET} or params.{SHEETS} is given, and not both: the"
+                " sheet a key's table is on, or the sheets it is read across"
+            )
+            raise ValueError(msg)
+        return self
 
 
 def wanted_of[Params: Wanted](*, source: Source, model: type[Params]) -> Params:

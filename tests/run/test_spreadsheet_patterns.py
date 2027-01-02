@@ -68,5 +68,5 @@ def test_each_spreadsheet_pattern_says_whether_its_fetch_reads_the_layout(
         )
 
     reads = reader == LayoutReader.FETCH
-    assert ("params.sheet and params.header" in str(raised.value)) == reads
+    assert ("params.filename_suffix and params.header" in str(raised.value)) == reads
     assert (routes.seen == []) == reads
