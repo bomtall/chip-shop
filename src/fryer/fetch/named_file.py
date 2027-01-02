@@ -307,10 +307,11 @@ def newest[File: Named](
     none is so named, the files offered are kept as they are. holder and verb
     name what offers them, as chosen's do. A file so named whose name gives no
     day so written is refused, naming it, as which edition it is is not known.
-    So is a newest older than the file the key was last fetched from, where
-    that file is so named, so an edition withdrawn never puts readers back on
-    the one before it without a word; and one more months before the clock's
-    than the source allows, as an edition named otherwise would leave those
+    So is a newest of a month after the clock's, as a day mistyped would be;
+    one older than the file the key was last fetched from, where that file is
+    so named, so an edition withdrawn never puts readers back on the one
+    before it without a word; and one more months before the clock's than the
+    source allows, as an edition named otherwise would leave those
     before it so named, to be read without a word, as newest_month_file
     refuses an older month and a late one.
     """
@@ -336,8 +337,10 @@ def newest[File: Named](
         )
         raise FetchError(msg)
     latest = max(each.day for each in editions if each.day is not None)
-    refused = _older(latest=latest, wanted=wanted, dated=dated, held=held) or _late(
-        latest=latest, dated=dated, held=held
+    refused = (
+        _ahead(latest=latest, held=held)
+        or _older(latest=latest, wanted=wanted, dated=dated, held=held)
+        or _late(latest=latest, dated=dated, held=held)
     )
     if refused is not None:
         msg = (
@@ -373,6 +376,21 @@ def _older(*, latest: date, wanted: Wanted, dated: Dated, held: Held) -> str | N
         f"of {last} or later, the day of {held.fetched}, which the key was last"
         f" fetched from, its newest being of {latest}: no older file is taken for"
         " the newest"
+    )
+
+
+def _ahead(*, latest: date, held: Held) -> str | None:
+    # Why the newest is refused as of a month after the clock's, as a day
+    # mistyped would be, which would be taken for the newest and then held to,
+    # as no file after it is newer; None where it is not. newest_month_file
+    # asks after no month after the clock's
+    now = period_on(step=Step.MONTH, day=held.today)
+    if period_on(step=Step.MONTH, day=latest) <= now:
+        return None
+    return (
+        f"of {key_of(step=Step.MONTH, period=now)}, the clock's month, or before,"
+        f" its newest being of {latest}, after it: a day mistyped, as 17Sep62 for"
+        " 17Sep26, which would be taken for the newest"
     )
 
 

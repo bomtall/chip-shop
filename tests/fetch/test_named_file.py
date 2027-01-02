@@ -261,14 +261,39 @@ def test_an_edition_older_than_the_key_was_last_fetched_from_is_refused(
     "today",
     [
         # The clock's month 15 months after September 2026's, at its end, or
-        # of the newest itself, or before it, as a clock behind would be
+        # the newest's own, at its start, before the newest's day
         date(2027, 12, 31),
         date(2026, 9, 1),
-        date(2026, 8, 31),
     ],
 )
 def test_a_newest_as_old_as_the_source_allows_is_chosen(today: date) -> None:
     assert _newest(names=EDITIONS, today=today).filename == EDITIONS[1]
+
+
+@pytest.mark.parametrize(
+    ("names", "today", "newest"),
+    [
+        # A day mistyped, 62 for 26, beside the editions
+        pytest.param([*EDITIONS, f"{PREFIX}17Sep62{SUFFIX}"], TODAY, "2062-09-17"),
+        # The newest of a month after the clock's, as a clock behind would see
+        pytest.param(EDITIONS, date(2026, 8, 31), "2026-09-17"),
+    ],
+    ids=["a day mistyped", "a clock behind"],
+)
+def test_a_newest_of_a_month_after_the_clocks_is_refused(
+    names: list[str], today: date, newest: str
+) -> None:
+    # It would be taken for the newest, and held to, as no edition after it
+    # would be newer
+    with pytest.raises(FetchError) as raised:
+        _newest(names=names, today=today)
+
+    month = f"{today:%Y-%m}"
+    assert (
+        f"{PAGE} attaches no file named {PREFIX}...{SUFFIX} of {month}, the clock's"
+        f" month, or before, its newest being of {newest}, after it: a day"
+        " mistyped, as 17Sep62 for 17Sep26, which would be taken for the newest"
+    ) in str(raised.value)
 
 
 def test_a_newest_older_than_the_source_allows_is_refused() -> None:

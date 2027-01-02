@@ -26,12 +26,12 @@ media_type = "application/vnd.oasis.opendocument.spreadsheet"
 filename_prefix = "UKExp_"
 filename_suffix = ".ods"
 filename_date = "%d%b%y"
-# An edition a year, of late in September, the next due in September 2027, and
-# before in October or November, so the newest may be 15 months before the
-# clock's month, giving a late edition three months; an edition named
-# otherwise, as UKexp_16Sep27.ods would be, leaves those before it so named,
-# so once the newest is older the fetch fails rather than read last year's
-# without a word
+# An edition a year or more, the page attaching those of 17 March and 17
+# September 2026, the next due in September 2027, as its cover says, so the
+# newest may be 15 months before the clock's month, giving that edition three
+# months to be late; an edition named otherwise, as UKexp_16Sep27.ods would
+# be, leaves those before it so named, so once the newest is older the fetch
+# fails rather than read last year's without a word
 months_back = 15
 sheet = "expenditure"
 header = "A5"
