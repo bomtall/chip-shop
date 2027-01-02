@@ -177,7 +177,7 @@ As the data is, in code, with no model in the run path:
 
 ### The sources, checked 2026-12-31
 
-Each source was sent one request and its `robots.txt` read on 2026-12-31. Its own terms were read the same day. CORE's terms and Wikipedia's `robots.txt` were read again on 2027-01-02. "Turned away" means it answered 403, or a bot check, to a client that is not a browser. Where `robots.txt` disallows the path, that one request was the only one, and none is sent again.
+Each source was sent one request and its `robots.txt` read on 2026-12-31. Its own terms were read the same day. GOV.UK was read on 2027-01-01, and CORE's terms and Wikipedia's `robots.txt` again on 2027-01-02. "Turned away" means it answered 403, or a bot check, to a client that is not a browser. Where `robots.txt` disallows the path, that one request was the only one, and none is sent again.
 
 | Source | What it gives | `robots.txt` and reach | Terms | Use |
 |---|---|---|---|---|
@@ -1807,4 +1807,4 @@ The three items that gate the first merge are under Start here. The rest, with t
 - Source reachability came from requests to each source on 2026-10-09.
 - Virtualisation on GitHub's hosted runners: [community discussion](https://github.com/orgs/community/discussions/8305).
 - The school performance site's `robots.txt` and the [DfE statistics API](https://api.education.gov.uk/statistics/v1/publications) were read on 2026-10-10.
-- The knowledge sources were each sent one request, and their `robots.txt` read, on 2026-12-31. Their terms were read the same day, and the standing rules were tried on 25 queries to OpenAlex and on the statistics of the 155 journals they returned.
+- The knowledge sources were each sent one request, and their `robots.txt` read, on 2026-12-31, GOV.UK on 2027-01-01. Their terms were read the same day, CORE's again on 2027-01-02, when Wikipedia's `robots.txt` was read again too, and the standing rules were tried on 25 queries to OpenAlex and on the statistics of the 155 journals they returned.
