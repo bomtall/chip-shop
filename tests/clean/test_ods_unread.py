@@ -252,7 +252,68 @@ def test_an_attribute_of_no_prefix_is_of_neither_reading() -> None:
     assert _found(data=_alone(cells={"B2": cell})) == {}
 
 
-def test_a_cell_of_table_bound_elsewhere_is_placed_as_fastexcel_reads_it() -> None:
+@pytest.mark.parametrize(
+    ("attributes", "written", "bound"),
+    [
+        (f'xmlns:table="{OTHER}" table:number-columns-repeated="3"', "3 times", "once"),
+        (f'xmlns:t="{TABLE}" t:number-columns-repeated="3"', "once", "3 times"),
+    ],
+    ids=["table bound elsewhere", "table's namespace under another prefix"],
+)
+def test_a_repeat_that_only_one_reading_gives_is_found(
+    attributes: str, written: str, bound: str
+) -> None:
+    # Which fastexcel and XML would repeat otherwise, the only oddity of its
+    # file, so its bytes alone send it to be walked. The time after it stands
+    # where fastexcel puts it, after its repeats as written
+    cell = Crafted(attributes=attributes, xml="<text:p>again</text:p>")
+    cells: dict[str, Value] = {"B2": cell, "C2": "after"}
+
+    assert _found(data=_alone(cells=cells)) == {
+        "B2": (
+            f"a cell repeated {written} by its prefix, as fastexcel reads it, and"
+            f" {bound} by its namespace, a prefix bound to another namespace"
+            " parting them"
+        )
+    }
+
+
+def test_a_repeat_of_table_bound_elsewhere_with_spaces_is_found() -> None:
+    # The binding written otherwise than as LibreOffice writes one, with a
+    # space before its =, so its bytes send the file to be walked. The repeat
+    # of the empty rows to the sheet's end, of that table too, is found after
+    declared = f'xmlns:table="{TABLE}"'
+    cell = Crafted(
+        attributes='table:number-columns-repeated="3"', xml="<text:p>again</text:p>"
+    )
+    data = changed(
+        data=_alone(cells={"B2": cell}),
+        member=CONTENT,
+        old=declared,
+        new=f'xmlns:table ="{OTHER}"',
+    )
+
+    assert list(_found(data=data)) == ["B2", "A3"]
+
+
+def test_a_prefix_longer_than_table_is_no_binding_of_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As LibreOffice binds tableooo to a namespace of its own, which leaves
+    # the file told plain from its bytes, with no walk
+    monkeypatch.delattr(ods_unread_module, "_Walk")
+    declared = f'xmlns:table="{TABLE}"'
+    data = changed(
+        data=_alone(cells={"B1": 1.5}),
+        member=CONTENT,
+        old=declared,
+        new=f'xmlns:tableooo="http://openoffice.org/2009/table" {declared}',
+    )
+
+    assert _found(data=data) == {}
+
+
+def test_the_cells_after_a_repeat_of_table_bound_elsewhere_stand_as_read() -> None:
     # By its name as written, as fastexcel reads three cells of it, so the
     # time after it stands at E2
     repeated = Crafted(
@@ -261,7 +322,7 @@ def test_a_cell_of_table_bound_elsewhere_is_placed_as_fastexcel_reads_it() -> No
     )
 
     cells: dict[str, Value] = {"B2": repeated, "C2": time(12, 0)}
-    assert _found(data=_alone(cells=cells)) == {"E2": TIMED}
+    assert list(_found(data=_alone(cells=cells))) == ["B2", "E2"]
 
 
 def test_a_time_typed_by_an_entity_the_file_declares_is_found() -> None:

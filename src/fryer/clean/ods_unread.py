@@ -19,34 +19,51 @@ OFFICE = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
 PARTS = " "
 
 
-@dataclass(frozen=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True, eq=False)
 class Named:
     # A name ODF gives, as written with the prefix ODF writes, which is how
-    # fastexcel matches it, and by its namespace, which is how XML reads it;
-    # a crafted file may bind a prefix to another namespace, so that the two
-    # part
+    # fastexcel matches it, and by its namespace, which is how XML reads it,
+    # each as the end of the name expat gives, its name and prefix, or as its
+    # start, its namespace and name; a crafted file may bind a prefix to
+    # another namespace, so that the two part. Each is a constant, told by
+    # itself alone, so a walk's lookup by one hashes as fast as by a string
     written: str
     bound: str
 
 
 def _named(*, prefix: str, namespace: str, name: str) -> Named:
-    return Named(written=f"{prefix}:{name}", bound=f"{namespace}{PARTS}{name}")
+    return Named(
+        written=f"{PARTS}{name}{PARTS}{prefix}", bound=f"{namespace}{PARTS}{name}"
+    )
 
 
-SHEET = _named(prefix="table", namespace=TABLE, name="table")
-NAME = _named(prefix="table", namespace=TABLE, name="name")
-ROW = _named(prefix="table", namespace=TABLE, name="table-row")
-CELLS = frozenset(
-    _named(prefix="table", namespace=TABLE, name=name).written
-    for name in ("table-cell", "covered-table-cell")
+def _of_table(*, name: str) -> Named:
+    return _named(prefix=TABLE_PREFIX, namespace=TABLE, name=name)
+
+
+def _of_office(*, name: str) -> Named:
+    return _named(prefix=OFFICE_PREFIX, namespace=OFFICE, name=name)
+
+
+# The prefixes ODF writes, and how many times a row or cell is repeated, by
+# the start of its name, as number-rows-repeated
+TABLE_PREFIX, OFFICE_PREFIX = "table", "office"
+REPEAT = "repeated"
+ROWS, COLUMNS = "number-rows-", "number-columns-"
+SHEET = _of_table(name="table")
+NAME = _of_table(name="name")
+ROW = _of_table(name="table-row")
+CELLS = tuple(
+    _of_table(name=name).written for name in ("table-cell", "covered-table-cell")
 )
-ROWS_REPEATED = _named(prefix="table", namespace=TABLE, name="number-rows-repeated")
-COLUMNS_REPEATED = _named(
-    prefix="table", namespace=TABLE, name="number-columns-repeated"
-)
-VALUE_TYPE = _named(prefix="office", namespace=OFFICE, name="value-type")
-BOOLEAN_VALUE = _named(prefix="office", namespace=OFFICE, name="boolean-value")
+ROWS_REPEATED = _of_table(name=ROWS + REPEAT)
+COLUMNS_REPEATED = _of_table(name=COLUMNS + REPEAT)
+VALUE_TYPE = _of_office(name="value-type")
+BOOLEAN_VALUE = _of_office(name="boolean-value")
+# The attributes read, by either reading of the name expat gives one
 ATTRIBUTES = (NAME, ROWS_REPEATED, COLUMNS_REPEATED, VALUE_TYPE, BOOLEAN_VALUE)
+BY_WRITTEN = {each.written.removeprefix(PARTS): each for each in ATTRIBUTES}
+BY_BOUND = {each.bound: each for each in ATTRIBUTES}
 TIME, BOOLEAN = "time", "boolean"
 # A boolean as LibreOffice writes one. ODS allows 1 and 0 too, as XML
 # Schema's boolean does, but fastexcel reads 1 as false, and reading it as
@@ -60,7 +77,8 @@ TIMED = (
 # How what the walk finds is written in a file whose first bytes are those of
 # its declaration, as UTF-8 and every encoding that keeps ASCII write them: a
 # time or a boolean by its type, the word alone between quotes, "time", and a
-# repeat by the word repeated, as table:number-rows-repeated="3", unless
+# repeat by the word repeated, as table:number-rows-repeated="3", with the
+# prefix table bound to ODF's namespace wherever the file binds it, unless
 # through a reference to a character, as &#116;, or to an entity that a
 # declaration of them names, which comes before the first element, as the
 # references XML names itself give no letter or digit
@@ -71,8 +89,17 @@ DECLARATION, DECLARED, MARKUP = b"<?xml", b"?>", b"<"
 NOT_ELEMENTS = (b"!", b"?")
 CHARACTER = b"&#"
 TYPES = tuple(word.encode() for word in (TIME, BOOLEAN))
-QUOTES = (b'"', b"'")
-REPEATED, COUNTED, QUOTE = b"repeated", b'-repeated="', b'"'
+QUOTE = b'"'
+QUOTES = (QUOTE, b"'")
+# What may follow an attribute's name, as a binding's prefix: its =, or the
+# spaces XML allows before it, else the name is longer, as the tableooo
+# LibreOffice binds
+EQUALS, SPACES = b"=", (b" ", b"\t", b"\n", b"\r")
+REPEATED = REPEAT.encode()
+COUNTED = REPEATED + EQUALS + QUOTE
+COUNTS = tuple(f"{TABLE_PREFIX}:{kind}".encode() for kind in (ROWS, COLUMNS))
+BINDS_TABLE = f"xmlns:{TABLE_PREFIX}".encode()
+TABLE_BOUND = BINDS_TABLE + EQUALS + QUOTE + TABLE.encode() + QUOTE
 # What a file that does not read as the XML of an ODS workbook raises
 NOT_XML = (KeyError, expat.ExpatError, *UNREADABLE)
 
@@ -109,12 +136,14 @@ def _plain(*, content: bytes) -> bool:
     # from its bytes in a few passes, far faster than a walk, which takes
     # longer than fastexcel's four reads, so a file that holds none, as no real
     # one looked at does, is not walked: written none of the ways above, and
-    # every repeat a count from 1 in double quotes
+    # every repeat a count from 1 in double quotes, of the prefix table bound
+    # to ODF's table namespace, so both readings of it agree
     return (
         _declared_alone(content=content)
         and CHARACTER not in content
         and not any(_quoted(content=content, word=word) for word in TYPES)
         and _counted(content=content)
+        and _table_bound(content=content)
     )
 
 
@@ -139,13 +168,13 @@ def _quoted(*, content: bytes, word: bytes) -> bool:
 
 
 def _counted(*, content: bytes) -> bool:
-    # Whether each repeated is a repeat's count from 1 in double quotes
+    # Whether each repeated is a row's or a cell's count from 1 in double
+    # quotes, as table:number-rows-repeated="3"
     at = content.find(REPEATED)
     while at >= 0:
-        start = at - 1
-        if not content.startswith(COUNTED, start):
+        if not (content.endswith(COUNTS, 0, at) and content.startswith(COUNTED, at)):
             return False
-        opened = start + len(COUNTED)
+        opened = at + len(COUNTED)
         closed = content.find(QUOTE, opened)
         if closed < 0:
             return False
@@ -156,19 +185,18 @@ def _counted(*, content: bytes) -> bool:
     return True
 
 
-def _written(*, name: str) -> str:
-    # A name as the file writes it, with its prefix where it has one
-    _, _, rest = name.partition(PARTS)
-    if not rest:
-        return name
-    local, _, prefix = rest.partition(PARTS)
-    return f"{prefix}:{local}" if prefix else local
-
-
-def _bound(*, name: str) -> str:
-    # A name by its namespace, where it has one
-    namespace, _, rest = name.partition(PARTS)
-    return f"{namespace}{PARTS}{rest.partition(PARTS)[0]}" if rest else name
+def _table_bound(*, content: bytes) -> bool:
+    # Whether every binding of the prefix table is to ODF's table namespace,
+    # written so
+    at = content.find(BINDS_TABLE)
+    while at >= 0:
+        after = content[at + len(BINDS_TABLE) : at + len(BINDS_TABLE) + 1]
+        if after in SPACES or (
+            after == EQUALS and not content.startswith(TABLE_BOUND, at)
+        ):
+            return False
+        at = content.find(BINDS_TABLE, at + len(BINDS_TABLE))
+    return True
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -183,16 +211,19 @@ class _Readings:
 
 
 def _readings(*, attributes: dict[str, str]) -> _Readings:
-    written = {_written(name=name): value for name, value in attributes.items()}
-    bound = {_bound(name=name): value for name, value in attributes.items()}
-    return _Readings(
-        written={
-            each: written[each.written]
-            for each in ATTRIBUTES
-            if each.written in written
-        },
-        bound={each: bound[each.bound] for each in ATTRIBUTES if each.bound in bound},
-    )
+    # One pass over the attributes, keeping those either reading names. One
+    # of no prefix has no namespace either, and is none ODF's
+    written: dict[Named, str] = {}
+    bound: dict[Named, str] = {}
+    for name, value in attributes.items():
+        _, parts, rest = name.partition(PARTS)
+        if not parts:
+            continue
+        if (by_written := BY_WRITTEN.get(rest)) is not None:
+            written[by_written] = value
+        if (by_bound := BY_BOUND.get(name.rpartition(PARTS)[0])) is not None:
+            bound[by_bound] = value
+    return _Readings(written=written, bound=bound)
 
 
 def _whole(*, count: str) -> int | None:
@@ -201,6 +232,10 @@ def _whole(*, count: str) -> int | None:
     if digits.isascii() and digits.isdigit() and int(digits) > 0:
         return int(digits)
     return None
+
+
+def _times(*, count: str | None) -> str:
+    return "once" if count is None else f"{count} times"
 
 
 class _Walk:
@@ -222,12 +257,14 @@ class _Walk:
         return self._found
 
     def start(self, name: str, attributes: dict[str, str], /) -> None:
-        # Called by expat, as it calls a handler, at each element's start
-        written = _written(name=name)
-        if written == SHEET.written:
-            readings = _readings(attributes=attributes)
-            self._within = readings.written.get(NAME) == self._sheet
-        elif self._within and written == ROW.written:
+        # Called by expat, as it calls a handler, at each element's start,
+        # each told by its name as written, the end of the name expat gives,
+        # a cell asked after first, as most elements of a sheet are cells
+        if self._within and name.endswith(CELLS):
+            # Once a row has started, as a cell before any has no place
+            if self._row:
+                self._cell(readings=_readings(attributes=attributes))
+        elif self._within and name.endswith(ROW.written):
             self._row = self._next_row
             self._next_column = 1
             self._next_row += self._repeats(
@@ -236,17 +273,17 @@ class _Walk:
                 what="the start of a row",
                 column=1,
             )
-        elif self._within and self._row and written in CELLS:
-            # Once a row has started, as a cell before any has no place
-            self._cell(readings=_readings(attributes=attributes))
+        elif name.endswith(SHEET.written):
+            readings = _readings(attributes=attributes)
+            self._within = readings.written.get(NAME) == self._sheet
 
     def _cell(self, *, readings: _Readings) -> None:
         for reading in readings.each():
             kind = reading.get(VALUE_TYPE)
-            written = reading.get(BOOLEAN_VALUE, "")
             if kind == TIME:
                 self._find(column=self._next_column, holds=TIMED)
                 break
+            written = reading.get(BOOLEAN_VALUE, "")
             if kind == BOOLEAN and written not in BOOLEANS:
                 self._find(
                     column=self._next_column,
@@ -267,13 +304,17 @@ class _Walk:
         self, *, readings: _Readings, key: Named, what: str, column: int
     ) -> int:
         # How many times a row or a cell is repeated, as fastexcel counts it,
-        # once where not said; a count ODS does not allow, by either reading,
-        # is found, and counted as once so the rest are named where they stand
+        # once where not said. A count ODS does not allow, by either reading,
+        # is found, as is a count the two readings part on, as fastexcel and
+        # XML would repeat the cell otherwise, and each counted as once so the
+        # rest are named where they stand
+        written, bound = readings.written.get(key), readings.bound.get(key)
+        if written is None and bound is None:
+            return 1
         wrong = [
-            written
-            for reading in readings.each()
-            if (written := reading.get(key)) is not None
-            and _whole(count=written) is None
+            count
+            for count in (written, bound)
+            if count is not None and _whole(count=count) is None
         ]
         if wrong:
             self._find(
@@ -284,7 +325,16 @@ class _Walk:
                     " none"
                 ),
             )
-        return _whole(count=readings.written.get(key, "1")) or 1
+        elif written != bound:
+            self._find(
+                column=column,
+                holds=(
+                    f"{what} repeated {_times(count=written)} by its prefix, as"
+                    f" fastexcel reads it, and {_times(count=bound)} by its"
+                    " namespace, a prefix bound to another namespace parting them"
+                ),
+            )
+        return _whole(count=written or "1") or 1
 
     def _find(self, *, column: int, holds: str) -> None:
         reference = Cell(row=self._row, column=column).reference()
