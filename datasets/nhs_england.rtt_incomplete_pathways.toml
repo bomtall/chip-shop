@@ -34,7 +34,7 @@ step = "month"
 # workbook, .xls. The start is September 2022, the XLS month before October
 # 2022's XLSX: the XLS months before are not checked, as for the month Total
 # 78 plus weeks was added, some month after April 2021, and wait for step
-# 16.3v, each in its layout
+# 16.3w, each in its layout
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39788&_fields=link,content", media_type = "application/json", names = ["Incomplete Provider %b%y"], suffix = ".xlsx; .xls", start = "2022-09" }
 
 [table]

@@ -31,7 +31,7 @@ step = "month"
 # link, so the key moves to the new file. Its url ends .xlsx or, for an XLS
 # workbook, .xls. The start is October 2022, the first month of Total 65 plus
 # weeks, which September 2022's XLS workbook and every month before it lack:
-# those months, each in its layout, wait for step 16.3v
+# those months, each in its layout, wait for step 16.3w
 listing = { kind = "wordpress_pages", url = "https://www.england.nhs.uk/statistics/wp-json/wp/v2/pages?parent=39788&_fields=link,content", media_type = "application/json", names = ["NonAdmitted Provider %b%y"], suffix = ".xlsx; .xls", start = "2022-10" }
 
 [table]
