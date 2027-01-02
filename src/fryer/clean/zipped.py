@@ -8,6 +8,7 @@ from fryer.clean.headed import scan_headed_csv
 from fryer.clean.headerless import scan_headerless_csv
 from fryer.clean.repeats import number_repeats
 from fryer.clean.table import clean_rows
+from fryer.core.sunk import sunk
 from fryer.core.zip_members import (
     ADDED,
     MEMBER,
@@ -115,7 +116,7 @@ def _member(
     # is refused before a row is read
     _cleaned(table=table, key=key, name=name, raw=read)
     text = path.with_suffix(".parquet")
-    read.sink_parquet(text)
+    sunk(frame=read, path=text)
     return _sliced(table=table, key=key, name=name, text=text)
 
 
@@ -128,7 +129,7 @@ def _sliced(*, table: Table, key: Key, name: str, text: Path) -> list[Path]:
     for offset in range(0, max(count, 1), CLEANED_AT_ONCE):
         part = text.with_name(f"{text.stem}-{offset}.parquet")
         sliced = rows.slice(offset, CLEANED_AT_ONCE)
-        _cleaned(table=table, key=key, name=name, raw=sliced).sink_parquet(part)
+        sunk(frame=_cleaned(table=table, key=key, name=name, raw=sliced), path=part)
         parts.append(part)
     return parts
 
