@@ -1,0 +1,170 @@
+name = "ons.self_employment_jobs_by_industry_not_seasonally_adjusted"
+description = "Self-employment jobs in the UK by industry, in thousands, a column for each of the twenty sections of the Standard Industrial Classification 2007, then all services and all jobs, not seasonally adjusted, at the end of each quarter since March 1996, from the ONS's JOBS02 table, its sheet SEJ NSA; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to its one edition's file, current, and to
+# each version before it, each release renaming the file for its month, as
+# jobs02dec2026.xls, so the file is found by how its name starts and ends,
+# the versions passed over
+url = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/workforcejobsbyindustryjobs02"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/workforcejobsbyindustryjobs02"
+
+[source.params]
+# Published as XLS alone, which the ONS serves as application/vnd.ms-excel
+media_type = "application/vnd.ms-excel"
+filename_prefix = "jobs02"
+filename_suffix = ".xls"
+# Its sheet SEJ NSA, of self-employment jobs not seasonally adjusted; its other
+# five sheets are read by
+# ons.workforce_jobs_by_industry_not_seasonally_adjusted,
+# ons.workforce_jobs_by_industry_seasonally_adjusted,
+# ons.employee_jobs_by_industry_not_seasonally_adjusted,
+# ons.employee_jobs_by_industry_seasonally_adjusted and
+# ons.self_employment_jobs_by_industry_seasonally_adjusted. Each sheet is
+# headed alike, so each is told by its title too, which names the jobs it
+# counts and whether they are seasonally adjusted
+sheet = "SEJ NSA"
+title = "JOBS02...Self-Employment jobs by industry (not seasonally adjusted)"
+# Headed by its row of each section's code, in row 5 below the row that
+# names each, its quarters from row 6, then a column blank throughout, B,
+# between the quarters and the figures
+header = "A5"
+blank_columns = "B"
+# Each quarter by its last month and its year's last two digits, as Mar 96,
+# from March 1996, each a quarter on from the one above it, marked (r)
+# where revised and (p) where provisional, and a note's number after some,
+# as Mar 19 (r) 3 or Mar 193, that the Labour Force Survey's reweighting
+# moved the series from then; read as Mar 2019, less the note, the mark
+# kept in marked_revised or marked_provisional
+quarter_cells = "quarter"
+quarters_from = 1996
+
+# One key, all, as the file holds the whole series, and each quarter's release
+# replaces it with one a quarter longer, revised, under a new name: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["quarter"]
+
+# The quarter, as the date that starts its last month, in the column headed
+# by the words that name the row of sections' codes
+[table.columns.quarter]
+dtype = "date"
+source_name = "SIC 2007 sections"
+time_format = "%b %Y"
+
+# Whether the quarter's cell marks its figures revised, (r), or provisional,
+# (p), as Jun 24 (r) and Sep 26 (p) do, each true for every figure of the
+# quarter and false for every other
+[table.columns.marked_revised]
+dtype = "bool"
+
+[table.columns.marked_provisional]
+dtype = "bool"
+
+# Each column by its section's code, as the Standard Industrial
+# Classification 2007 names it, so a column moved fails the build; each
+# figure in thousands of jobs, as the sheet's unit line says and the file
+# keeps it
+
+[table.columns.agriculture_forestry_and_fishing_thousands]
+dtype = "i64"
+source_name = "A"
+
+[table.columns.mining_and_quarrying_thousands]
+dtype = "i64"
+source_name = "B"
+
+[table.columns.manufacturing_thousands]
+dtype = "i64"
+source_name = "C"
+
+[table.columns.electricity_gas_steam_and_air_conditioning_supply_thousands]
+dtype = "i64"
+source_name = "D"
+
+[table.columns.water_supply_sewerage_waste_and_remediation_thousands]
+dtype = "i64"
+source_name = "E"
+
+[table.columns.construction_thousands]
+dtype = "i64"
+source_name = "F"
+
+[table.columns.wholesale_and_retail_trade_and_motor_repair_thousands]
+dtype = "i64"
+source_name = "G"
+
+[table.columns.transport_and_storage_thousands]
+dtype = "i64"
+source_name = "H"
+
+[table.columns.accommodation_and_food_service_thousands]
+dtype = "i64"
+source_name = "I"
+
+[table.columns.information_and_communication_thousands]
+dtype = "i64"
+source_name = "J"
+
+[table.columns.financial_and_insurance_thousands]
+dtype = "i64"
+source_name = "K"
+
+[table.columns.real_estate_thousands]
+dtype = "i64"
+source_name = "L"
+
+[table.columns.professional_scientific_and_technical_thousands]
+dtype = "i64"
+source_name = "M"
+
+[table.columns.administrative_and_support_service_thousands]
+dtype = "i64"
+source_name = "N"
+
+[table.columns.public_administration_and_defence_thousands]
+dtype = "i64"
+source_name = "O"
+
+[table.columns.education_thousands]
+dtype = "i64"
+source_name = "P"
+
+[table.columns.human_health_and_social_work_thousands]
+dtype = "i64"
+source_name = "Q"
+
+[table.columns.arts_entertainment_and_recreation_thousands]
+dtype = "i64"
+source_name = "R"
+
+[table.columns.other_service_activities_thousands]
+dtype = "i64"
+source_name = "S"
+
+[table.columns.private_households_thousands]
+dtype = "i64"
+source_name = "T"
+
+# All services, sections G to T, and all jobs, A to T, as the sheet gives
+# them, each rounded apart from its sections
+[table.columns.all_services_thousands]
+dtype = "i64"
+source_name = "G-T"
+
+# Bounded from every quarter of the real file, which ran from 3.178 million, in
+# June 2000, to 4.687 million, in December 2019, so a file in jobs, or in
+# millions, is caught
+[table.columns.all_jobs_thousands]
+dtype = "i64"
+source_name = "A-T"
+bounds = { minimum = [1_000, 4_000], maximum = [2_000, 10_000] }

@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_table import read_sheet_table, workbook_of
+from fryer.clean.sheet_table import read_table_past_blanks, workbook_of
+from fryer.core.header_blanks import header_blanks_of
 from fryer.core.sheet_layout import column_letters, layout_of, parted
 from fryer.core.sheet_set import (
     SHEETS,
@@ -27,26 +28,26 @@ def read_sheets(*, path: Path, source: Source) -> pl.LazyFrame:
     """Read a workbook's table from the sheet its source names, or across several.
 
     Where the source names one sheet, the table on it is read as
-    read_sheet_table reads it. Where it names several, each laid out alike,
-    as Defra gives its family food figures a sheet a region, each laid out
-    as the UK's sheet is, the workbook holds those sheets and the others the
-    source names, and no other, so a sheet a release adds, drops or renames
-    fails the build rather than being read, or left unread, unseen. Each
-    sheet's table is read as read_sheet_table reads it, in the one layout
-    the source gives, and is headed as the first sheet's, each column named
-    alike and in the same order, so a sheet laid out otherwise fails, as one
-    of another year or column does. Its rows follow those of the sheet
-    before it, in the order the source names the sheets, each with its
-    sheet's name, as the workbook writes it, in a column of the name the
-    source gives, which no sheet's header may name, as it would be read into
-    it, then replaced.
+    read_table_past_blanks reads it, run on past the cells the source says
+    are blank. Where it names several, each laid out alike, as Defra gives
+    its family food figures a sheet a region, each laid out as the UK's
+    sheet is, the workbook holds those sheets and the others the source
+    names, and no other, so a sheet a release adds, drops or renames fails
+    the build rather than being read, or left unread, unseen. Each sheet's
+    table is read so, in the one layout the source gives, and is headed as
+    the first sheet's, each column named alike and in the same order, so a
+    sheet laid out otherwise fails, as one of another year or column does.
+    Its rows follow those of the sheet before it, in the order the source
+    names the sheets, each with its sheet's name, as the workbook writes it,
+    in a column of the name the source gives, which no sheet's header may
+    name, as it would be read into it, then replaced.
     """
     sheets = sheet_set_of(source=source)
     if sheets is None:
-        return read_sheet_table(path=path, layout=layout_of(source=source))
+        return _read(path=path, source=source, layout=layout_of(source=source))
     _refuse_other_sheets(path=path, sheets=sheets)
     layouts = layouts_of(source=source)
-    reads = [read_sheet_table(path=path, layout=layout) for layout in layouts]
+    reads = [_read(path=path, source=source, layout=layout) for layout in layouts]
     first, *others = layouts
     heading = reads[0].collect_schema().names()
     for layout, read in zip(others, reads[1:], strict=True):
@@ -68,6 +69,15 @@ def read_sheets(*, path: Path, source: Source) -> pl.LazyFrame:
             for layout, read in zip(layouts, reads, strict=True)
         ],
         how="vertical",
+    )
+
+
+def _read(*, path: Path, source: Source, layout: SheetLayout) -> pl.LazyFrame:
+    # One sheet's table, run on past the cells the source says are blank
+    return read_table_past_blanks(
+        path=path,
+        layout=layout,
+        blanks=header_blanks_of(source=source, header=layout.header),
     )
 
 

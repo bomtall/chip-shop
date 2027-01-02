@@ -702,19 +702,23 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.keyless_rows",
         "fryer.clean.month_periods",
         "fryer.clean.period_cells",
+        "fryer.clean.quarter_cells",
         "fryer.clean.rolling_periods",
         "fryer.clean.rows_elsewhere",
         "fryer.core.days",
+        "fryer.core.quarter_cells",
         "fryer.core.sheet_set",
     }
 )
 # The modules the build of a spreadsheet shares with that of publications,
 # whose file in sections may be on a workbook's sheet: how a workbook is
-# opened and its sheet's cells read, and the cells fastexcel reads otherwise
-# than the file means found
+# opened and its sheet's cells read, its table's header past the blank cells
+# its source names, and the cells fastexcel reads otherwise than the file
+# means found
 SHEET_READERS = frozenset(
     {
         "fryer.clean.sheet_table",
+        "fryer.core.header_blanks",
         "fryer.clean.sheet_cells",
         "fryer.clean.unread_cells",
         "fryer.clean.ods_unread",
@@ -892,6 +896,14 @@ def test_the_params_of_sheets_are_reached_where_a_declaration_is_checked() -> No
 
     assert "fryer.core.sheet_set" in reached
     assert "fryer.clean.across_sheets" not in reached
+
+
+def test_the_params_of_quarters_are_reached_where_a_declaration_is_checked() -> None:
+    # As the params of sections are, and not their reader
+    reached = reached_code(root=SRC, entries=("fryer.report.price_paid",)).modules
+
+    assert "fryer.core.quarter_cells" in reached
+    assert "fryer.clean.quarter_cells" not in reached
 
 
 def test_an_unquoted_header_zip_is_hashed_by_the_zip_fetch_and_its_own_build() -> None:

@@ -11,7 +11,6 @@ import pytest
 from fryer.clean.across_sheets import read_sheets
 from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import id_headers, period_of
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
 from fryer.core.fetch_pattern import FetchPattern
 from fryer.core.part_years import (
@@ -67,6 +66,7 @@ from fryer.core.workbook import WorkbookFormat, open_workbook
 from fryer.fetch.http_file import MEDIA_TYPE
 from fryer.fetch.named_file import FILENAME_PREFIX, FILENAME_SUFFIX, MONTHS_BACK
 from fryer.validate.validator import ValidatorName
+from tests.clean.sheet_tables import read_sheet_table
 from tests.clean.visits import MEDIA_TYPES
 from tests.examples.golden import (
     ASSETS,

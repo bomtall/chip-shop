@@ -9,11 +9,11 @@ from fryer.clean.across_sheets import read_sheets
 from fryer.clean.configured_spreadsheet import build_spreadsheet
 from fryer.clean.error import CleanError
 from fryer.clean.raw_key import RawKey
-from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import Declaration
 from fryer.core.sheet_layout import layout_of
 from fryer.core.workbook import WorkbookFormat
 from tests.clean.homes import CODES, COLUMNS, NAMES, NOTES, YEARS, Column, laid_out
+from tests.clean.sheet_tables import read_sheet_table
 from tests.core.declarations import (
     OTHER_SHEETS,
     REGIONS,

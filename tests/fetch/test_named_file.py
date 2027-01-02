@@ -449,9 +449,10 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
     message = str(raised.value)
     assert (
         "and no others but params.sheet, params.units_row, params.first_row,"
-        " params.period_columns,"
+        " params.unheaded_columns, params.blank_columns, params.period_columns,"
         " params.period_unit, params.title, params.footer, params.period_cells,"
-        " params.rolling_periods, params.keyless_rows, params.keyless_subtotals,"
+        " params.rolling_periods, params.quarter_cells, params.quarters_from,"
+        " params.keyless_rows, params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
         " params.before_periods, params.rows_elsewhere, params.rows_elsewhere_by,"
         " params.month_periods,"
@@ -582,6 +583,50 @@ def test_a_first_row_of_no_row_is_refused(*, first: int | bool | str) -> None:
     assert "the number of the row its rows start in" in str(raised.value)
 
 
+def test_a_source_may_say_its_headers_blank_cells_and_its_quarters() -> None:
+    # A column its header leaves blank, read by a name given, one blank
+    # throughout, and a column of quarters from a year, which the build reads
+    # and the fetch does not
+    params = {
+        **PARAMS,
+        "sheet": "Current",
+        "header": "A6",
+        "unheaded_columns": "A: quarter",
+        "blank_columns": "B",
+        "quarter_cells": "quarter",
+        "quarters_from": 1959,
+    }
+
+    wanted = wanted_of(
+        source=_source(fetch="ons_dataset", params=params), model=WantedTable
+    )
+
+    assert (
+        wanted.unheaded_columns,
+        wanted.blank_columns,
+        wanted.quarter_cells,
+        wanted.quarters_from,
+    ) == ("A: quarter", "B", "quarter", 1959)
+
+
+@pytest.mark.parametrize("first", [0, True, "1959"])
+def test_a_first_quarters_year_of_no_year_is_refused(
+    *, first: int | bool | str
+) -> None:
+    params = {
+        **PARAMS,
+        "sheet": "Current",
+        "header": "A6",
+        "quarter_cells": "quarter",
+        "quarters_from": first,
+    }
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(source=_source(fetch="ons_dataset", params=params), model=WantedTable)
+
+    assert "its column of quarters and the year of the first" in str(raised.value)
+
+
 def test_a_source_may_say_its_figures_are_written_as_text() -> None:
     # With commas between their thousands and a revision's mark after them,
     # which the build reads and the fetch does not
@@ -661,10 +706,11 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix and"
             " params.header, each text, and no others but params.sheet,"
-            " params.units_row, params.first_row, params.period_columns,"
-            " params.period_unit,"
+            " params.units_row, params.first_row, params.unheaded_columns,"
+            " params.blank_columns, params.period_columns, params.period_unit,"
             " params.title,"
             " params.footer, params.period_cells, params.rolling_periods,"
+            " params.quarter_cells, params.quarters_from,"
             " params.keyless_rows, params.keyless_subtotals,"
             " params.figure_commas, params.revision_marks,"
             " params.after_periods, params.before_periods, params.rows_elsewhere,"
