@@ -6,7 +6,7 @@ from fryer.clean.error import CleanError
 from fryer.clean.ods_unread import ods_unread
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import NOTE_OPENS
-from fryer.clean.unread_cells import unread_cells
+from fryer.clean.unread_cells import Misread, unread_cells
 from fryer.clean.xls_unread import xls_unread
 from fryer.core.sheet_layout import (
     TITLE_CELL,
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.clean.sheet_cells import SheetCells
+    from fryer.clean.unread_cells import Shown
     from fryer.core.sheet_layout import SheetLayout
 
 
@@ -70,7 +71,10 @@ def read_sheet(*, path: Path, sheet: str) -> SheetCells:
     A file that is no workbook fastexcel and xlrd can read, a workbook
     without the sheet, and a cell that holds an error, or a formula whose
     value the file does not keep, which fastexcel reads as empty, fail the
-    build, so nothing is read from a sheet as other than it holds.
+    build, so nothing is read from a sheet as other than it holds. A number
+    an XLSX or XLS file's format shows as a cap in its place, as 104 under
+    [<104]0.0;[>=104]"104+", reads as the cap it shows, 104+, as an XLS file
+    writes one as text, so both read alike.
     """
     data = path.read_bytes()
     try:
@@ -82,8 +86,8 @@ def read_sheet(*, path: Path, sheet: str) -> SheetCells:
         msg = f"the workbook has no sheet {sheet}, only {', '.join(sheets)}"
         raise CleanError(msg)
     cells = sheet_cells(workbook=workbook, sheet=sheet)
-    _refuse_unread(form=workbook.format, data=data, sheet=sheet)
-    return cells
+    shown = _refuse_unread(form=workbook.format, data=data, sheet=sheet)
+    return cells.with_texts(texts={each.cell: each.text for each in shown})
 
 
 def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:
@@ -97,22 +101,29 @@ def _refuse_retitled(*, cells: SheetCells, sheet: str, title: str) -> None:
         raise CleanError(msg)
 
 
-def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:
+def _refuse_unread(
+    *, form: WorkbookFormat, data: bytes, sheet: str
+) -> tuple[Shown, ...]:
     # What fastexcel reads otherwise than the file means, found apart: in an
     # XLSX sheet's XML, as an error, which it reads as empty; in an XLS
     # sheet's cells and records, alike; and in an ODS sheet's XML, as a time,
     # which it reads as empty unless written in full, though an ODS file keeps
-    # an error's text, which sheet_cells refuses
+    # an error's text, which sheet_cells refuses. Each fails the build, but a
+    # number an XLSX or XLS file's format shows as a cap, which is given back
+    # to be read as the cap
     match form:
         case WorkbookFormat.XLSX:
-            unread = unread_cells(data=data, sheet=sheet)
+            misread = unread_cells(data=data, sheet=sheet)
         case WorkbookFormat.XLS:
-            unread = xls_unread(data=data, sheet=sheet)
+            misread = xls_unread(data=data, sheet=sheet)
         case _:
             # The type checker holds that no other format is left, so a format
             # added must say here how what fastexcel misreads in it is found
             assert_type(form, Literal[WorkbookFormat.ODS])
-            unread = ods_unread(data=data, sheet=sheet)
+            misread = Misread(
+                unread=tuple(ods_unread(data=data, sheet=sheet)), shown=()
+            )
+    unread = misread.unread
     if unread:
         first = unread[0]
         msg = (
@@ -120,6 +131,7 @@ def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:
             f" them: the first, {first.reference}, holds {first.holds}"
         )
         raise CleanError(msg)
+    return misread.shown
 
 
 def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:

@@ -697,6 +697,7 @@ SPREADSHEET_READERS = frozenset(
     {
         "fryer.clean.after_periods",
         "fryer.clean.before_periods",
+        "fryer.clean.capped_figures",
         "fryer.clean.group_rows",
         "fryer.clean.keyless_rows",
         "fryer.clean.month_periods",
@@ -709,9 +710,11 @@ SPREADSHEET_READERS = frozenset(
 # The modules the build of a spreadsheet shares with that of publications,
 # whose file in sections may be on a workbook's sheet: how a workbook is
 # opened and its sheet's cells read, and the cells fastexcel reads otherwise
-# than the file means found
+# than the file means found, a number a format shows as a cap among them
 SHEET_READERS = frozenset(
     {
+        "fryer.clean.cap_formats",
+        "fryer.core.capped_figures",
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.unread_cells",

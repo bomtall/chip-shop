@@ -1,12 +1,15 @@
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.unread_cells import NAN, UNKEPT, unread_cells
+from fryer.clean.unread_cells import NAN, NO_REFERENCE, UNKEPT, unread_cells
 from tests.core.workbooks import (
     DATE_STYLE,
+    FORMATTED_STYLE,
     MAIN,
+    RELATIONS,
     Crafted,
     Error,
+    Formatted,
     Formula,
     Sheet,
     changed,
@@ -28,12 +31,14 @@ SHEETS = [
         },
     ),
 ]
-# The namespace of strict OOXML, which some programs write in place of Excel's
+# The namespace of strict OOXML, which some programs write in place of Excel's,
+# and of its relationships
 STRICT = "http://purl.oclc.org/ooxml/spreadsheetml/main"
+STRICT_RELATIONS = "http://purl.oclc.org/ooxml/officeDocument/relationships"
 
 
 def _found(*, data: bytes) -> list[str]:
-    return [each.reference for each in unread_cells(data=data, sheet=SHEET)]
+    return [each.reference for each in unread_cells(data=data, sheet=SHEET).unread]
 
 
 def _cell(*, cell: Crafted) -> bytes:
@@ -46,7 +51,7 @@ def _cell(*, cell: Crafted) -> bytes:
 
 def test_an_error_or_a_formula_with_no_value_kept_is_found() -> None:
     # In the sheet read alone, not the cover's
-    found = unread_cells(data=xlsx(sheets=SHEETS), sheet=SHEET)
+    found = unread_cells(data=xlsx(sheets=SHEETS), sheet=SHEET).unread
 
     assert [each.reference for each in found] == ["A2", "C3", "A4"]
     assert {each.holds for each in found} == {UNKEPT}
@@ -68,7 +73,7 @@ def test_a_text_whose_shared_index_is_no_whole_number_is_found(index: str) -> No
     found = unread_cells(
         data=_cell(cell=Crafted(attributes='t="s"', xml=f"<v>{index}</v>")),
         sheet=SHEET,
-    )
+    ).unread
 
     assert [each.reference for each in found] == ["B2"]
     assert (
@@ -98,7 +103,7 @@ def test_a_number_of_nan_is_found(attributes: str, written: str) -> None:
     found = unread_cells(
         data=_cell(cell=Crafted(attributes=attributes, xml=f"<v>{written}</v>")),
         sheet=SHEET,
-    )
+    ).unread
 
     assert [each.reference for each in found] == ["B2"]
     assert found[0].holds == NAN
@@ -162,3 +167,116 @@ def test_a_sheet_whose_xml_does_not_read_fails_the_build(
         unread_cells(data=data, sheet=SHEET)
 
     assert f"the XML of sheet {SHEET} does not read" in str(raised.value)
+
+
+# How NHS England's referral to treatment gives a median or a percentile wait
+# past its last band: the number 104 under a format that shows it as 104+
+CAPPED = '[<104]0.0;[>=104]"104+"'
+CAPS = [
+    Sheet(
+        name=SHEET,
+        cells={
+            "A1": "Median",
+            "A2": Formatted(value=12.5, format=CAPPED),
+            "A3": Formatted(value=104, format=CAPPED),
+            "B3": Formatted(value=7, format="0.00E+00"),
+            "A4": Formatted(value=104, format=CAPPED),
+        },
+    )
+]
+
+
+# Each as its cell is named, and the cap it reads as
+CAPS_SHOWN = [("A3", "104+"), ("A4", "104+")]
+
+
+def _shown(*, data: bytes) -> list[tuple[str, str]]:
+    found = unread_cells(data=data, sheet=SHEET).shown
+    return [(each.cell.reference(), each.text) for each in found]
+
+
+def test_a_number_its_format_shows_as_a_cap_is_read_as_the_cap() -> None:
+    # Each in the sheet's order, and no other number, as 12.5 under the same
+    # format or 7 under one with a + of an exponent's
+    found = unread_cells(data=xlsx(sheets=CAPS), sheet=SHEET)
+
+    assert found.unread == ()
+    assert _shown(data=xlsx(sheets=CAPS)) == CAPS_SHOWN
+
+
+def test_a_number_its_format_shows_as_a_cap_not_its_own_fails_the_build() -> None:
+    sheets = [Sheet(name=SHEET, cells={"A2": Formatted(value=110, format=CAPPED)})]
+
+    found = unread_cells(data=xlsx(sheets=sheets), sheet=SHEET)
+
+    assert [each.reference for each in found.unread] == ["A2"]
+    assert "which shows it as 104+, a cap that is not its own" in found.unread[0].holds
+    assert found.shown == ()
+
+
+def test_a_capped_number_in_a_cell_of_no_reference_fails_the_build() -> None:
+    # Which calamine places by its order, so it is not read as another cell's
+    data = changed(
+        data=xlsx(sheets=CAPS),
+        member="xl/worksheets/sheet1.xml",
+        old='<c r="A4"',
+        new="<c",
+    )
+
+    found = unread_cells(data=data, sheet=SHEET)
+
+    assert [each.reference for each in found.unread] == [NO_REFERENCE]
+    assert found.unread[0].holds == (
+        "the number 104 under a format that shows it as 104+, in a cell whose place"
+        " is not said, so it is read as neither"
+    )
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        pytest.param(f"{RELATIONS}/styles", f"{STRICT_RELATIONS}/styles", id="strict"),
+        pytest.param('Target="styles.xml"', 'Target="/xl/styles.xml"', id="from root"),
+    ],
+)
+def test_the_styles_are_found_as_the_workbook_relates_them(old: str, new: str) -> None:
+    data = changed(
+        data=xlsx(sheets=CAPS), member="xl/_rels/workbook.xml.rels", old=old, new=new
+    )
+
+    assert _shown(data=data) == CAPS_SHOWN
+
+
+@pytest.mark.parametrize(
+    ("member", "old", "new"),
+    [
+        pytest.param(
+            "xl/_rels/workbook.xml.rels",
+            f'<Relationship Id="rIdStyles" Type="{RELATIONS}/styles"'
+            ' Target="styles.xml"/>',
+            "",
+            id="no styles",
+        ),
+        pytest.param(
+            "xl/styles.xml",
+            '<xf numFmtId="164" applyNumberFormat="1"/>',
+            '<xf applyNumberFormat="1"/>',
+            id="a style of the general format",
+        ),
+    ],
+)
+def test_a_number_of_no_format_that_shows_a_cap_is_read_as_the_number(
+    member: str, old: str, new: str
+) -> None:
+    data = changed(data=xlsx(sheets=CAPS), member=member, old=old, new=new)
+
+    assert unread_cells(data=data, sheet=SHEET).shown == ()
+
+
+def test_a_text_under_a_format_that_shows_a_cap_is_read_as_the_text() -> None:
+    # As NHS England styles the - of a wait too few to give, which no number
+    # section of a format shows
+    cell = Crafted(attributes=f's="{FORMATTED_STYLE}" t="s"', xml="<v>0</v>")
+    data = xlsx(sheets=[Sheet(name=SHEET, cells={**CAPS[0].cells, "C1": cell})])
+
+    assert _shown(data=data) == CAPS_SHOWN

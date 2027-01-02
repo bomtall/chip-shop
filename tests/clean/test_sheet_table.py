@@ -26,6 +26,7 @@ from tests.core.workbooks import (
     Crafted,
     Duration,
     Error,
+    Formatted,
     Formula,
     Sheet,
     Value,
@@ -676,6 +677,51 @@ def test_a_cell_fastexcel_reads_otherwise_than_its_file_means_fails_the_build(
     assert (
         f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
         f" D8, holds {holds}"
+    ) in message
+
+
+# How NHS England's referral to treatment gives a median or a percentile wait
+# past its last band in its XLSX files: the number 104 under a format that
+# shows it as 104+, which its XLS files write as text
+CAPPED = '[<104]0.0;[>=104]"104+"'
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+def test_a_number_its_format_shows_as_a_cap_reads_as_the_cap(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As an XLS file writing the cap as text reads, and a number under the
+    # same format but under the cap as the number
+    cells = {
+        **CELLS,
+        "D5": Formatted(value=104, format=CAPPED),
+        "D7": Formatted(value=0.5, format=CAPPED),
+    }
+    written = {**CELLS, "D5": "104+", "D7": 0.5}
+
+    read = _read(tmp_path=tmp_path, form=form, cells=cells, header=HEADER, merged=())
+
+    assert read["Share of total"] == ["104+", "..", "0.5"]
+    assert read == _read(
+        tmp_path=tmp_path, form=form, cells=written, header=HEADER, merged=()
+    )
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+def test_a_number_its_format_shows_as_another_cap_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Whose figure the file and its format give otherwise, even below the table
+    cells = {**CELLS, "D9": Formatted(value=110, format=CAPPED)}
+
+    message = _refused(
+        tmp_path=tmp_path, form=form, cells=cells, header=HEADER, merged=NO_MERGES
+    )
+
+    assert (
+        f"1 cells of sheet {SHEET} are not read as the file means them: the first,"
+        f" D9, holds the number 110 under the format {CAPPED}, which shows it as"
+        " 104+, a cap that is not its own, so it is read as neither"
     ) in message
 
 

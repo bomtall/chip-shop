@@ -1,6 +1,6 @@
 import math
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Literal, assert_type
@@ -12,7 +12,7 @@ from fryer.core.sheet_layout import Cell
 from fryer.core.workbook import WorkbookFormat, panicked
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
 
     import polars as pl
 
@@ -74,6 +74,18 @@ class SheetCells:
     def text(self, *, cell: Cell) -> str | None:
         column = self.column(number=cell.column)
         return column[cell.row - 1] if cell.row <= self.height else None
+
+    def with_texts(self, *, texts: Mapping[Cell, str]) -> SheetCells:
+        # The sheet with these cells read as these texts, as a number whose
+        # format shows a cap in its place reads as the cap. Each is a cell
+        # read, as fastexcel read a number there, so inside the columns held
+        columns = list(self.columns)
+        for cell, text in texts.items():
+            place = cell.column - self.first_column
+            column = list(columns[place])
+            column[cell.row - 1] = text
+            columns[place] = tuple(column)
+        return replace(self, columns=tuple(columns))
 
 
 def sheet_cells(*, workbook: Workbook, sheet: str) -> SheetCells:

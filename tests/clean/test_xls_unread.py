@@ -12,6 +12,7 @@ from tests.core.workbooks import (
     ERROR_CODES,
     GENERAL_XF,
     Error,
+    Formatted,
     Formula,
     Sheet,
     days_since_epoch,
@@ -41,12 +42,12 @@ DAY = date(2024, 1, 31)
 
 
 def _found(*, data: bytes) -> list[str]:
-    return [each.reference for each in xls_unread(data=data, sheet=SHEET)]
+    return [each.reference for each in xls_unread(data=data, sheet=SHEET).unread]
 
 
 def test_an_error_or_a_formula_kept_as_no_text_is_found() -> None:
     # In the sheet read alone, not the cover's, row by row
-    found = xls_unread(data=xls(sheets=SHEETS), sheet=SHEET)
+    found = xls_unread(data=xls(sheets=SHEETS), sheet=SHEET).unread
 
     assert [each.reference for each in found] == ["A2", "C3", "B4"]
     assert {each.holds for each in found} == {UNKEPT}
@@ -83,7 +84,7 @@ def test_a_date_or_a_number_of_nan_is_found(kept: date | float, written: float) 
 
     found = xls_unread(
         data=data.replace(number, struct.pack("<d", math.nan)), sheet=SHEET
-    )
+    ).unread
 
     assert [each.reference for each in found] == ["B3"]
     assert found[0].holds == NAN
@@ -94,3 +95,56 @@ def test_a_sheet_the_file_does_not_have_fails_the_build() -> None:
         xls_unread(data=xls(sheets=SHEETS), sheet="Table 2")
 
     assert "the cells of XLS sheet Table 2 do not read" in str(raised.value)
+
+
+# How NHS England's referral to treatment gives a median or a percentile wait
+# past its last band in its XLSX files, the number 104 under a format that
+# shows it as 104+, in an XLS file, as a crafted one may
+CAPPED = '[<104]0.0;[>=104]"104+"'
+
+
+def test_a_number_its_format_shows_as_a_cap_is_read_as_the_cap() -> None:
+    # Row by row, and no other number, as 12.5 under the same format, 7 under
+    # one with a + of an exponent's, or a text
+    cells = {
+        "A1": "Median",
+        "A2": Formatted(value=12.5, format=CAPPED),
+        "B3": Formatted(value=104, format=CAPPED),
+        "A3": Formatted(value=7, format="0.00E+00"),
+        "A4": Formatted(value=104, format=CAPPED),
+    }
+
+    found = xls_unread(data=xls(sheets=[Sheet(name=SHEET, cells=cells)]), sheet=SHEET)
+
+    assert found.unread == ()
+    assert [(each.cell.reference(), each.text) for each in found.shown] == [
+        ("B3", "104+"),
+        ("A4", "104+"),
+    ]
+
+
+def test_a_number_its_format_shows_as_a_cap_not_its_own_fails_the_build() -> None:
+    # Among the other cells found, row by row
+    cells = {"A1": Error(text="#N/A"), "B2": Formatted(value=110, format=CAPPED)}
+
+    found = xls_unread(data=xls(sheets=[Sheet(name=SHEET, cells=cells)]), sheet=SHEET)
+
+    assert [each.reference for each in found.unread] == ["A1", "B2"]
+    assert "which shows it as 104+, a cap that is not its own" in found.unread[1].holds
+    assert found.shown == ()
+
+
+def test_a_number_of_nan_under_a_format_that_shows_a_cap_is_found_once() -> None:
+    # As NaN, which no cap reads
+    data = xls(
+        sheets=[Sheet(name=SHEET, cells={"A2": Formatted(value=5.5, format=CAPPED)})]
+    )
+    number = struct.pack("<d", 5.5)
+    assert data.count(number) == 1
+
+    found = xls_unread(
+        data=data.replace(number, struct.pack("<d", math.nan)), sheet=SHEET
+    )
+
+    assert [(each.reference, each.holds) for each in found.unread] == [("A2", NAN)]
+    assert found.shown == ()
