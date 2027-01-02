@@ -1,0 +1,68 @@
+name = "derived.vte_risk_assessment_before_2012_latest"
+description = "The admissions of patients aged 16 and over to each NHS acute provider, PCT provider and independent sector provider in England, those risk assessed for venous thromboembolism (VTE), and their share, or what a provider's month is marked as in their place, by month, with each provider's strategic health authority, of 2011-12's second quarter as NHS England published it last: its latest revision, or its first file where it has none, as it has none yet; from its quarterly VTE risk assessment statistics, in one key holding every quarter."
+licence = "OGL-3.0"
+attribution = "Source: NHS England, Venous Thromboembolism (VTE) Risk Assessment Data Collection. Contains public sector information licensed under the Open Government Licence v3.0."
+build = "fryer.derive.revisions:vte_risk_assessment_before_2012_latest"
+
+# Every file of every quarter, so the one key is built again whenever a
+# quarter's file is listed anew
+[reads]
+"nhs_england.vte_risk_assessment_before_2012" = "all"
+
+# Every row of each quarter's file revised last of those read, and none of
+# another, so a provider a revision leaves out is left out here
+[table]
+primary_key = ["org_code", "month"]
+
+[table.columns.org_type]
+dtype = "str"
+
+[table.columns.sha_code]
+dtype = "str"
+
+[table.columns.sha_ons_code]
+dtype = "str"
+
+[table.columns.org_code]
+dtype = "str"
+
+[table.columns.org_name]
+dtype = "str"
+
+[table.columns.month]
+dtype = "date"
+
+# Bounded as nhs_england.vte_risk_assessment_before_2012 bounds them, which
+# its file of July to September 2011 is held to; the assessed with the
+# fraction the source gives some
+[table.columns.assessed_admissions]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.total_admissions]
+dtype = "i64"
+bounds = { minimum = [0, 100], maximum = [5_000, 100_000] }
+
+[table.columns.assessed_share]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 0.9], maximum = [0.5, 1] }
+
+# What the provider's month is marked as in place of its figures, as its file
+# writes it, or null where it gives them
+[table.columns.marked_as]
+dtype = "str"
+
+# The quarter, by its first day, and the day its heading says its file was
+# revised, null where the quarter's first file is the last
+[table.columns.quarter]
+dtype = "date"
+
+[table.columns.revised_on]
+dtype = "date"
+
+# A row of one file a provider and month, so no more rows than every file has
+[[table.validators]]
+name = "rows_not_multiplied"
+params = { driving = "nhs_england.vte_risk_assessment_before_2012" }

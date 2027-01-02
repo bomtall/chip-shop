@@ -1,0 +1,42 @@
+July to September 2011 (Q2 2011-12) VTE risk assessments
+
+NHS acute providers(1)
+,,,,July 2011,,,August 2011,,,September 2011,,,Q2 2011-12
+SHA Code,ONS Area ID(2),Org Code,Org Name,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE
+Q38,E18000009,0A1,FIXTURE NORTH HOSPITALS NHS TRUST,9243,11133,83.02344381568311,7629,9586,79.58481118297517,9823,11902,82.53234750462107,26695,32621,81.83378805064223
+Q37,E18000008,0A2,FIXTURE SOUTH HOSPITALS NHS FOUNDATION TRUST,2580,3058,84.36886854153042,2978,3433,86.74628604718905,2385,2824,84.45467422096317,7943,9315,85.27106816961889,,,,,,,,,,,Q30,E18000001
+Q31,E18000002,0A3,FIXTURE EAST HOSPITALS NHS TRUST,3850,6241,61.68883191796186,3507,5545,63.24616771866547,4002,6477,61.78786475220009,11359,18263,62.196791326726164,,,,,,,,,,,Q31,E18000002
+Q39,E18000010,0A4,FIXTURE WEST HOSPITALS NHS FOUNDATION TRUST,2804,4014,69.8555057299452,3561,4963,71.75095708240983,4066,5834,69.69489201234144,10431,14811,70.4273850516508,,,,,,,,,,,Q32,E18000003
+Q33,E18000004,0A5,FIXTURE VALLEY HOSPITALS NHS TRUST,4583,6196,73.96707553260168,3646,5143,70.89247520902198,3074,4180,73.54066985645933,11303,15519,72.83330111476255,,,,,,,,,,,Q33,E18000004
+Q31,E18000002,0A6,FIXTURE COAST HOSPITALS NHS FOUNDATION TRUST,3815,4335,88.00461361014995,4362,4801,90.85607165173923,3117,3492,89.26116838487972,11294,12628,89.43617358251504,,,,,,,,,,,Q34,E18000005
+Q32,E18000003,0A7,FIXTURE MOOR HOSPITALS NHS TRUST,4126,4683,88.1059150117446,3743,4124,90.76139670223084,2910,3407,85.41238626357499,10779,12214,88.2511871622728,,,,,,,,,,,Q35,E18000006
+Q34,E18000005,0A8,FIXTURE RIVER HOSPITALS NHS FOUNDATION TRUST,1522,1799,84.60255697609783,1732,2092,82.79158699808795,1992,2319,85.89909443725745,5246,6210,84.47665056360708,,,,,,,,,,,Q36,E18000007
+Q30,E18000001,0A9,FIXTURE HILL HOSPITALS NHS TRUST,6174,10084,61.22570408568029,5566,8694,64.02116402116403,4422,7047,62.75010642826735,16162,25825,62.582768635043564,,,,,,,,,,,Q37,E18000008
+Q36,E18000007,0A10,FIXTURE LAKE HOSPITALS NHS FOUNDATION TRUST,7706,10909,70.63892199101659,5604,8292,67.58321273516643,7589,10938,69.38197110989212,20899,30139,69.34204850857692,,,,,,,,,,,Q38,E18000009
+Q35,E18000006,0A11,FIXTURE FOREST HOSPITALS NHS TRUST,9568,10868,88.03827751196172,11314,13150,86.03802281368822,12798,15267,83.82786402043624,33680,39285,85.73246786305205,,,,,,,,,,,Q39,E18000010
+Total ,,,,55971,73320,76.3379705400982,53642,69823,76.82568781060682,56178,73687,76.23868524977269,165791,216830,76.46128303279066
+
+PCT Providers(1)
+,,,,July 2011,,,August 2011,,,September 2011,,,Q2 2011-12
+SHA Code,ONS Area ID(2),Org Code,Org Name,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE
+Q38,E18000009,0P1,FIXTURE ISLAND PCT,1322,1435,92.10000000000001,1535,1736,88.4,1467,1576,93.10000000000001,4324,4747,91.0891089108911
+
+IS Providers(1)
+,,,,July 2011,,,August 2011,,,September 2011,,,Q1 2011-12
+SHA Code,ONS Area ID(2),Org Code,Org Name,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE,Number of VTE-assessed Admissions,Total Admissions,Percentage of admitted patients risk-assessed for VTE
+Q33,E18000004,0N1,FIXTURE PARK HOSPITAL,355,387,91.7312661498708,274,287,95.47038327526133,417,443,94.13092550790067,1046,1117,93.64368845120859
+Q35,E18000006,0N2,FIXTURE - MEADOW CLINIC,***provider submitted data for later months,,,***provider submitted data for later months,,,116.45,137,85.0,116.45,137,85.0
+Q37,E18000008,0N3,FIXTURE TREATMENT CENTRE,86,88,97.72727272727273,**provider did not submit data return,,,99,105,94.28571428571428,185,193,95.85492227979275
+Q32,E18000003,0N4,"FIXTURE HEALTH, RIDGE HOSPITAL",*nil return,,,225,235,95.74468085106383,260,276,94.20289855072464,485,511,94.9119373776908
+Q30,E18000001,0N5F6,FIXTURE ORCHARD NHS TREATMENT CENTRE,1251,1251,100.0,1757,1757,100.0,1206,1206,100.0,4214,4214,100.0
+Total ,,,,1692,1726,0.9803012746234068,2256,2279,0.9899078543220711,2098.45,2167,0.9683664051684355,6046.45,6172,0.9796581335061568
+
+All providers of NHS funded acute care,,,,858155,1013814,0.8464619742871967,852097,995460,0.8559831635625741,845253,999916,0.8453240072166062,2555505,3009190,0.8492335146667376
+
+"*Entries have been marked as ""Nil return"" where the Provider submitted a data return, but was unable to provide figures based on a census of all patients, or where there were no admissions during the quarter"
+"**Entries have been marked as ""Provider did not submit data return"" where the Provider did not submit a data return in that month"
+*** Entries have been marked as 'Provider submitted data for later months' where the Provider had not previously submitted a data report for all months in the quarter
+(1)All providers of NHS funded care delivering relevant acute services are required to submit a VTE data return
+(2) ONS AREA ID is the unique code used to identify the Strategic Health Authority by the Office for National Statistics
+
+"ERRATUM - due to an error in the formula in the FIXTURE's cells, the incorrect subtotals appeared - these have now been corrected."

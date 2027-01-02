@@ -697,15 +697,23 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.group_rows",
         "fryer.clean.keyless_rows",
         "fryer.clean.month_periods",
-        "fryer.clean.ods_unread",
         "fryer.clean.period_cells",
         "fryer.clean.rolling_periods",
         "fryer.clean.rows_elsewhere",
+        "fryer.core.days",
+    }
+)
+# The modules the build of a spreadsheet shares with that of publications,
+# whose file in sections may be on a workbook's sheet: how a workbook is
+# opened and its sheet's cells read, and the cells fastexcel reads otherwise
+# than the file means found
+SHEET_READERS = frozenset(
+    {
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.unread_cells",
+        "fryer.clean.ods_unread",
         "fryer.clean.xls_unread",
-        "fryer.core.days",
         "fryer.core.workbook",
         "fryer.core.xls_records",
     }
@@ -746,7 +754,7 @@ def test_a_spreadsheet_is_hashed_by_the_file_fetch_and_its_own_reader(
     )
     reader = reached_code(root=SRC, entries=(build_spreadsheet.__module__,))
     assert hashes.tables[visits].code_hash == reader.code_hash
-    assert SPREADSHEET_READERS | FIGURE_READERS | {
+    assert SPREADSHEET_READERS | SHEET_READERS | FIGURE_READERS | {
         "fryer.clean.configured_spreadsheet",
         "fryer.clean.table",
         "fryer.clean.cast",
@@ -812,11 +820,13 @@ def test_the_spreadsheet_reader_is_reached_by_no_other_build() -> None:
 def test_the_reading_of_figures_is_reached_by_spreadsheets_and_publications_alone() -> (
     None
 ):
-    # So the sections a file of publications holds read their figures as a
-    # spreadsheet's are read, and no other dataset has a new data id
+    # So the sections a file of publications holds read their figures, and a
+    # workbook's sheet, as a spreadsheet's are read, and no other dataset has a
+    # new data id
+    shared = FIGURE_READERS | SHEET_READERS
     for build in (build_spreadsheet, build_publications):
         reached = reached_code(root=SRC, entries=(build.__module__,))
-        assert set(reached.modules) >= FIGURE_READERS, build.__module__
+        assert set(reached.modules) >= shared, build.__module__
     for build in (
         build_configured,
         build_zipped,
@@ -829,7 +839,7 @@ def test_the_reading_of_figures_is_reached_by_spreadsheets_and_publications_alon
         build_unquoted_header,
     ):
         reached = reached_code(root=SRC, entries=(build.__module__,))
-        assert not FIGURE_READERS & set(reached.modules), build.__module__
+        assert not shared & set(reached.modules), build.__module__
 
 
 def test_the_reading_of_sections_is_reached_by_no_other_build() -> None:

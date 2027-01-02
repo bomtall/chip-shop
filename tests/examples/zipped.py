@@ -2,6 +2,8 @@ import shutil
 import zipfile
 from typing import TYPE_CHECKING
 
+from tests.examples.xls_folder import is_xls_folder, xls_folder
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -21,9 +23,12 @@ def zip_folder(*, folder: Path, to: Path) -> Path:
 
 def served(*, raw: Path, into: Path) -> Path:
     # A fixture as its source serves it: a file as it is, and a folder, which
-    # can be read and reviewed where a zip cannot, as a zip of what it holds
+    # can be read and reviewed where a zip cannot, as a zip of what it holds,
+    # or as the XLS workbook of the sheets it holds
     if raw.is_file():
         return raw
+    if is_xls_folder(folder=raw):
+        return xls_folder(folder=raw, to=into / f"{raw.name}.xls")
     return zip_folder(folder=raw, to=into / f"{raw.name}.zip")
 
 
