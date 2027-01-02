@@ -1,3 +1,5 @@
+from xml.sax.saxutils import quoteattr
+
 import pytest
 
 from fryer.clean.error import CleanError
@@ -7,6 +9,7 @@ from tests.core.workbooks import (
     DATE_STYLE,
     FORMATTED_STYLE,
     MAIN,
+    OWN_FORMAT,
     RELATIONS,
     Crafted,
     Error,
@@ -269,6 +272,21 @@ def test_a_number_of_no_format_that_shows_a_cap_is_read_as_the_number(
     member: str, old: str, new: str
 ) -> None:
     data = changed(data=xlsx(sheets=CAPS), member=member, old=old, new=new)
+
+    assert unread_cells(data=data, sheet=SHEET).shown == ()
+
+
+def test_a_conditional_formats_number_format_is_not_a_cells() -> None:
+    # Though it gives a cell's own format's id a format that shows a cap, as
+    # the differences a conditional format makes are listed apart
+    sheets = [Sheet(name=SHEET, cells={"A2": Formatted(value=104, format="0.0")})]
+    capped = f'<numFmt numFmtId="{OWN_FORMAT}" formatCode={quoteattr(CAPPED)}/>'
+    data = changed(
+        data=xlsx(sheets=sheets),
+        member="xl/styles.xml",
+        old="</styleSheet>",
+        new=f'<dxfs count="1"><dxf>{capped}</dxf></dxfs></styleSheet>',
+    )
 
     assert unread_cells(data=data, sheet=SHEET).shown == ()
 

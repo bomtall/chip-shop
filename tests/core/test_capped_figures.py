@@ -15,11 +15,12 @@ from tests.core.declarations import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+VISITS = "example.visits"
 PARAM = 'capped_figures = "visits; share"\n'
 SHARE_FLAG = '[table.columns.share_capped]\ndtype = "bool"\n'
 
 
-def _problems(*, tmp_path: Path, text: str, name: str = "example.visits") -> str:
+def _problems(*, tmp_path: Path, text: str, name: str) -> str:
     path = write_declaration(directory=tmp_path, name=name, text=text)
     with pytest.raises(DeclarationError) as raised:
         load_declaration(path=path)
@@ -73,7 +74,9 @@ def test_capped_figures_not_written_as_columns_are_refused(
 ) -> None:
     text = CAPPED_SPREADSHEET.replace(PARAM, f"{given}\n", 1)
 
-    assert f"source.params: {says}" in _problems(tmp_path=tmp_path, text=text)
+    assert f"source.params: {says}" in _problems(
+        tmp_path=tmp_path, text=text, name=VISITS
+    )
 
 
 @pytest.mark.parametrize(
@@ -102,7 +105,7 @@ def test_capped_figures_are_refused_where_no_config_driven_build_reads_them(
     assert (
         "source.params: params.capped_figures is read by the config-driven build of"
         " a workbook's table alone"
-    ) in _problems(tmp_path=tmp_path, text=text)
+    ) in _problems(tmp_path=tmp_path, text=text, name=VISITS)
 
 
 @pytest.mark.parametrize("pattern", ["govuk_spreadsheet", "ons_dataset"])
@@ -118,7 +121,7 @@ def test_capped_figures_are_refused_where_a_fetch_reads_the_layout(
         "source.params: params.capped_figures is read by the build of"
         f" http_spreadsheet alone, as {pattern} reads the params of its layout in"
         " its fetch, so a source of it gives none"
-    ) in _problems(tmp_path=tmp_path, text=text)
+    ) in _problems(tmp_path=tmp_path, text=text, name=VISITS)
 
 
 def test_capped_figures_of_period_columns_are_refused(tmp_path: Path) -> None:
@@ -153,7 +156,7 @@ def test_capped_figures_name_each_figure_once(
     assert (
         f"source.params: params.capped_figures names {named}, where each it names"
         " is a column the table declares a number outside its key, once"
-    ) in _problems(tmp_path=tmp_path, text=text)
+    ) in _problems(tmp_path=tmp_path, text=text, name=VISITS)
 
 
 @pytest.mark.parametrize(
@@ -175,4 +178,4 @@ def test_capped_figures_need_their_flags_declared_beside_them(
         "table: params.capped_figures adds share_capped beside the column it names,"
         " true where a figure stands past its cap, so the table declares it, a bool"
         " read by its own name alone"
-    ) in _problems(tmp_path=tmp_path, text=text)
+    ) in _problems(tmp_path=tmp_path, text=text, name=VISITS)

@@ -26,10 +26,13 @@ ROOT = "/"
 # both the transitional and the strict namespaces name them so
 SHEET, RELATIONSHIP, ROW, CELL = "sheet", "Relationship", "row", "c"
 FORMULA, VALUE = "f", "v"
-# A number format by its id, and the styles cells are given, each by its place
-# among them, with the id of its number format, the general one where it gives
-# none, as a cell of no style has the first
-NUMBER_FORMAT, CELL_STYLES, STYLE = "numFmt", "cellXfs", "xf"
+# The number formats cells' styles give, each by its id, and the styles cells
+# are given, each by its place among them, with the id of its number format,
+# the general one where it gives none, as a cell of no style has the first.
+# Each list a child of the style sheet, so a conditional format's number
+# format, among the differences it makes, is not taken for a cell's
+NUMBER_FORMATS, NUMBER_FORMAT = "numFmts", "numFmt"
+CELL_STYLES, STYLE = "cellXfs", "xf"
 FORMAT_ID, GENERAL, FIRST_STYLE = "numFmtId", "0", "0"
 # A cell whose type is e holds an error, one of s the index of its text among
 # the shared strings, and one of n, or of no type, a number, which a style
@@ -156,22 +159,30 @@ def _capped_styles(*, archive: zipfile.ZipFile, related: ET.Element) -> dict[str
         return {}
     styles = _parsed(data=archive.read(_path(target=targets[0])))
     formats: dict[str, str] = {}
-    for element in styles.iter():
+    for element in _listed(styles=styles, listing=NUMBER_FORMATS, item=NUMBER_FORMAT):
         code = element.get("formatCode", "")
-        if _local(name=element.tag) == NUMBER_FORMAT and shows_cap(code=code):
+        if shows_cap(code=code):
             formats[element.get(FORMAT_ID, GENERAL)] = code
     given = [
         element.get(FORMAT_ID, GENERAL)
-        for listed in styles
-        if _local(name=listed.tag) == CELL_STYLES
-        for element in listed
-        if _local(name=element.tag) == STYLE
+        for element in _listed(styles=styles, listing=CELL_STYLES, item=STYLE)
     ]
     return {
         str(place): formats[number_format]
         for place, number_format in enumerate(given)
         if number_format in formats
     }
+
+
+def _listed(*, styles: ET.Element, listing: str, item: str) -> list[ET.Element]:
+    # The items of a list the style sheet holds as a child of its own
+    return [
+        element
+        for listed in styles
+        if _local(name=listed.tag) == listing
+        for element in listed
+        if _local(name=element.tag) == item
+    ]
 
 
 def _id(*, element: ET.Element) -> str | None:

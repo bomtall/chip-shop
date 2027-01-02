@@ -1,5 +1,6 @@
 import operator
 from dataclasses import dataclass
+from enum import StrEnum, auto
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -20,15 +21,35 @@ SECTIONS_PARTED_BY = ";"
 QUOTE = '"'
 ESCAPE = "\\"
 OPENS, CLOSES = "[", "]"
-# A condition's comparisons, as a format writes each, those of two characters
-# first, so <= is not read as <, then a number starting with =
-COMPARISONS: Mapping[str, Callable[[float, float], bool]] = {
-    "<=": operator.le,
-    ">=": operator.ge,
-    "<>": operator.ne,
-    "<": operator.lt,
-    ">": operator.gt,
-    "=": operator.eq,
+
+
+class Comparison(StrEnum):
+    # How a condition compares a number with its own
+    AT_MOST = auto()
+    AT_LEAST = auto()
+    OTHER_THAN = auto()
+    UNDER = auto()
+    OVER = auto()
+    EQUAL = auto()
+
+
+# Each as a format writes it, those of two characters first, so <= is not
+# read as <, then a number starting with =, and what it asks of two numbers
+WRITTEN: Mapping[str, Comparison] = {
+    "<=": Comparison.AT_MOST,
+    ">=": Comparison.AT_LEAST,
+    "<>": Comparison.OTHER_THAN,
+    "<": Comparison.UNDER,
+    ">": Comparison.OVER,
+    "=": Comparison.EQUAL,
+}
+COMPARED: Mapping[Comparison, Callable[[float, float], bool]] = {
+    Comparison.AT_MOST: operator.le,
+    Comparison.AT_LEAST: operator.ge,
+    Comparison.OTHER_THAN: operator.ne,
+    Comparison.UNDER: operator.lt,
+    Comparison.OVER: operator.gt,
+    Comparison.EQUAL: operator.eq,
 }
 # A format that may show a cap holds the mark then a quote, so any other is
 # passed over unparsed, as nearly every one is
@@ -38,11 +59,11 @@ CAP_ENDS = f"{CAP_MARK}{QUOTE}"
 @dataclass(frozen=True, kw_only=True)
 class Condition:
     # The numbers a section shows: those that compare so with its number
-    comparison: str
+    comparison: Comparison
     bound: float
 
     def holds(self, *, value: float) -> bool:
-        return COMPARISONS[self.comparison](value, self.bound)
+        return COMPARED[self.comparison](value, self.bound)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,7 +174,7 @@ def _section(*, text: str) -> Section:
         msg = f"whose section {text} opens a {OPENS} it does not close, so is not read"
         raise _FormatError(msg)
     groups, rest = parts
-    conditions = [group for group in groups if group.startswith(tuple(COMPARISONS))]
+    conditions = [group for group in groups if group.startswith(tuple(WRITTEN))]
     if len(conditions) > 1:
         msg = f"whose section {text} gives two conditions, so is not read"
         raise _FormatError(msg)
@@ -162,13 +183,13 @@ def _section(*, text: str) -> Section:
 
 
 def _condition(*, written: str) -> Condition:
-    comparison = next(each for each in COMPARISONS if written.startswith(each))
+    comparison = next(each for each in WRITTEN if written.startswith(each))
     try:
         bound = float(written.removeprefix(comparison))
     except ValueError as error:
         msg = f"whose condition [{written}] compares with no number, so is not read"
         raise _FormatError(msg) from error
-    return Condition(comparison=comparison, bound=bound)
+    return Condition(comparison=WRITTEN[comparison], bound=bound)
 
 
 def _groups(*, text: str) -> tuple[tuple[str, ...], str] | None:
