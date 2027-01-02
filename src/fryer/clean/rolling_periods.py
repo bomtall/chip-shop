@@ -88,9 +88,9 @@ def _period(*, text: str, header: str) -> RollingPeriod:
         to
         and space
         and _running(first=first, last=last)
-        and _digits(text=year)
+        and ascii_digits(text=year)
         and len(year) == YEAR_DIGITS
-        and (not note or _digits(text=note))
+        and (not note or ascii_digits(text=note))
     ):
         msg = (
             f"params.{ROLLING_PERIODS} reads column {header} as periods of three"
@@ -128,6 +128,6 @@ def _running(*, first: str, last: str) -> bool:
     )
 
 
-def _digits(*, text: str) -> bool:
+def ascii_digits(*, text: str) -> bool:
     # ASCII alone, as isdigit() takes digits of other scripts too
     return text.isascii() and text.isdigit()

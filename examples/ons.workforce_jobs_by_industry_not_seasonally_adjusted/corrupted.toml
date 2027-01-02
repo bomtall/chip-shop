@@ -1,0 +1,15 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_quarter_dropped_at_the_centurys_end"
+key = "all"
+# March 2000 left out, each quarter below it moved up a row, as a
+# release that drops a quarter would give them
+build_error = "and Jun 00 (p) follows Dec 99 (r)"

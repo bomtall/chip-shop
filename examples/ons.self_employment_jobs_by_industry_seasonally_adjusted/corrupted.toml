@@ -1,0 +1,27 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_first_quarter_a_year_later"
+key = "all"
+# The quarters of 1978 left out, so the column starts in March 1979, as
+# a release that starts its column later would give it, whose two digits
+# would be read in 1978's century only by the order
+build_error = "says the first quarter of column SIC 2007 sections is of 1978, and its first cell, Mar 79 (r) 2, gives another year"
+
+# The built key
+
+[[variants]]
+name = "every_figure_in_jobs"
+key = "all"
+# Each figure in jobs, not thousands
+caught_by = [
+    { validator = "minimum", column_name = "all_jobs_thousands" },
+    { validator = "maximum", column_name = "all_jobs_thousands" },
+]

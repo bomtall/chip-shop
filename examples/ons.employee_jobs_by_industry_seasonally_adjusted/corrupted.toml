@@ -1,0 +1,15 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_mark_in_square_brackets"
+key = "all"
+# March 1979's mark written in square brackets, as other ONS tables write
+# it and the sheet does not
+build_error = "and Mar 79 [r] is none"

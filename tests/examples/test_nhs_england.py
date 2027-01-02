@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from fryer.clean.error import CleanError
-from fryer.clean.sheet_table import read_sheet, read_sheet_table
+from fryer.clean.sheet_table import read_sheet
 from fryer.core.capped_figures import CAP_MARK, capped_figures_of, capped_flag
 from fryer.core.clock import FrozenClock
 from fryer.core.declaration import (
@@ -30,6 +30,7 @@ from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import media_types_of
 from fryer.fetch.wordpress_pages import children_asked, pages_asked
 from fryer.run.code import derived_build
+from tests.clean.sheet_tables import read_sheet_table
 from tests.core.workbooks import Sheet, xls
 from tests.examples.derived_checks import derived_checks, derived_subject
 from tests.examples.golden import (

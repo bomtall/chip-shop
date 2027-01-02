@@ -493,6 +493,28 @@ ROLLING_SPREADSHEET = (
     .replace('primary_key = ["month"]', 'primary_key = ["period"]', 1)
     .replace("a month a row", "three months running a row", 1)
 )
+# The same of a row a quarter, as the ONS's workforce jobs write each, by its
+# last month and its year's last two digits, as Dec 98 (r), from the year
+# given, in a column no cell heads, read as quarter, a column blank throughout
+# between it and the prices, each quarter's marks kept
+QUARTERS = 'quarter_cells = "quarter"\nquarters_from = 1998'
+HEADER_BLANKS = 'unheaded_columns = "A: quarter"\nblank_columns = "B"'
+QUARTER_COLUMN = """\
+[table.columns.quarter]
+dtype = "date"
+time_format = "%b %Y"
+"""
+QUARTER_SPREADSHEET = (
+    PERIOD_SPREADSHEET.replace(
+        'period_cells = "month"', f"{HEADER_BLANKS}\n{QUARTERS}", 1
+    )
+    .replace(DAY_COLUMN, "", 1)
+    .replace(PERIOD_MONTH, QUARTER_COLUMN, 1)
+    .replace('primary_key = ["month"]', 'primary_key = ["quarter"]', 1)
+    .replace("a month a row", "a quarter a row", 1)
+    + MARKED_FLAG
+    + PROVISIONAL_FLAG
+)
 # The same table on a sheet of a workbook a GOV.UK page attaches, found by how
 # its filename starts and ends
 GOVUK_SPREADSHEET = SPREADSHEET.replace(

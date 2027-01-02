@@ -52,6 +52,7 @@ from tests.core.declarations import (
     PART_YEARS_SPREADSHEET,
     PERIOD_SPREADSHEET,
     PROVISIONAL_FLAG,
+    QUARTER_SPREADSHEET,
     ROLLING_SPREADSHEET,
     SPREADSHEET,
     SUBTOTALS,
@@ -1098,6 +1099,67 @@ def test_a_period_that_is_not_three_months_running_fails_the_build(
         _built(tmp_path=tmp_path, data=data, declared=declared)
 
     assert "and Dec-Mar 2011 is none" in str(raised.value)
+
+
+def _quarters(*, cells: tuple[Value, ...]) -> dict[str, Value]:
+    # Under a header whose cell over them is blank, beside a column blank
+    # throughout, then the prices, above the enquiries line the ONS's
+    # workforce jobs write in their last column right below their quarters
+    rows: dict[str, Value] = {"C3": "Fixtureland"}
+    for row, (quarter, price) in enumerate(zip(cells, PRICES, strict=True), start=4):
+        rows[f"A{row}"] = quarter
+        rows[f"C{row}"] = price
+    return {**TITLED, **rows, f"C{4 + len(cells)}": "Synthetic enquiries"}
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_quarters_are_built_as_the_dates_that_start_their_last_months(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # Over a century's end, each mark kept where the table declares it and
+    # each note's number left out, so a release that marks or notes a quarter
+    # otherwise builds as the one before it; the enquiries line ends the rows
+    cells = _quarters(cells=("Sep 98", "Dec 98 (r) 3", "Mar 99 (r)", "Jun 99 (p)"))
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+    text = QUARTER_SPREADSHEET.replace(
+        'header = "A3"\n', 'header = "A3"\nfooter = "Synthetic enquiries"\n', 1
+    )
+
+    built = _built(
+        tmp_path=tmp_path,
+        data=data,
+        declared=Declaration.model_validate(tomllib.loads(text)),
+    )
+
+    quarters = [date(1998, 9, 1), date(1998, 12, 1), date(1999, 3, 1), date(1999, 6, 1)]
+    assert_frame_equal(
+        built,
+        _prices(period=pl.Series("quarter", quarters)).with_columns(
+            pl.Series("marked_revised", [False, True, True, False]),
+            pl.Series("marked_provisional", [False, False, False, True]),
+        ),
+    )
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_quarter_that_does_not_follow_the_one_above_it_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As a release that drops one would give it
+    cells = _quarters(cells=("Sep 98", "Dec 98", "Jun 99", "Sep 99"))
+    data = workbook(form=form, sheets=[Sheet(name=NUMBERED, cells=cells)])
+    text = QUARTER_SPREADSHEET.replace(
+        'header = "A3"\n', 'header = "A3"\nfooter = "Synthetic enquiries"\n', 1
+    )
+
+    with pytest.raises(CleanError) as raised:
+        _built(
+            tmp_path=tmp_path,
+            data=data,
+            declared=Declaration.model_validate(tomllib.loads(text)),
+        )
+
+    assert "and Jun 99 follows Dec 98" in str(raised.value)
 
 
 @pytest.mark.parametrize("form", FORMATS)

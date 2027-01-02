@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c></row>
+<row r="3"><c r="A3" t="s"><v>1</v></c><c r="G3" t="s"><v>2</v></c></row>
+<row r="4"><c r="C4" t="s"><v>3</v></c><c r="D4" t="s"><v>4</v></c><c r="E4" t="s"><v>5</v></c><c r="F4" t="s"><v>6</v></c><c r="G4" t="s"><v>7</v></c></row>
+<row r="5"><c r="C5" t="s"><v>8</v></c><c r="D5" t="s"><v>9</v></c><c r="E5" t="s"><v>10</v></c><c r="F5" t="s"><v>11</v></c><c r="G5" t="s"><v>12</v></c></row>
+<row r="6"><c r="C6" t="s"><v>13</v></c><c r="D6" t="s"><v>14</v></c><c r="E6" t="s"><v>15</v></c><c r="F6" t="s"><v>16</v></c><c r="G6" t="s"><v>17</v></c></row>
+<row r="7"><c r="A7" t="s"><v>18</v></c><c r="C7"><v>29196</v></c><c r="D7"><v>26276</v></c><c r="E7"><v>2500</v></c><c r="F7"><v>410</v></c><c r="G7"><v>10</v></c></row>
+<row r="8"><c r="A8" t="s"><v>19</v></c><c r="B8"><v>118</v></c><c r="C8"><v>28678</v></c><c r="D8"><v>25871</v></c><c r="E8"><v>2395</v></c><c r="F8"><v>399</v></c><c r="G8"><v>13</v></c></row>
+<row r="9"><c r="A9" t="s"><v>20</v></c><c r="C9"><v>28878</v></c><c r="D9"><v>26044</v></c><c r="E9"><v>2415</v></c><c r="F9"><v>408</v></c><c r="G9"><v>11</v></c></row>
+<row r="10"><c r="A10" t="s"><v>21</v></c><c r="C10"><v>28600</v></c><c r="D10"><v>25695</v></c><c r="E10"><v>2472</v></c><c r="F10"><v>421</v></c><c r="G10"><v>12</v></c></row>
+<row r="11"><c r="A11" t="s"><v>22</v></c><c r="C11"><v>29013</v></c><c r="D11"><v>26210</v></c><c r="E11"><v>2377</v></c><c r="F11"><v>413</v></c><c r="G11"><v>13</v></c></row>
+<row r="12"><c r="A12" t="s"><v>23</v></c><c r="C12"><v>28453</v></c><c r="D12"><v>25635</v></c><c r="E12"><v>2401</v></c><c r="F12"><v>404</v></c><c r="G12"><v>13</v></c></row>
+<row r="13"><c r="A13" t="s"><v>24</v></c><c r="C13"><v>29740</v></c><c r="D13"><v>26827</v></c><c r="E13"><v>2482</v></c><c r="F13"><v>417</v></c><c r="G13"><v>14</v></c></row>
+<row r="14"><c r="A14" t="s"><v>25</v></c><c r="C14"><v>29629</v></c><c r="D14"><v>26823</v></c><c r="E14"><v>2389</v></c><c r="F14"><v>403</v></c><c r="G14"><v>14</v></c></row>
+<row r="15"><c r="A15" t="s"><v>26</v></c><c r="C15"><v>30046</v></c><c r="D15"><v>27109</v></c><c r="E15"><v>2501</v></c><c r="F15"><v>426</v></c><c r="G15"><v>10</v></c></row>
+<row r="16"><c r="G16" t="s"><v>27</v></c></row>
+<row r="17"><c r="G17" t="s"><v>28</v></c></row>
+<row r="19"><c r="A19" t="s"><v>29</v></c></row>
+<row r="20"><c r="A20" t="s"><v>30</v></c></row>
+</sheetData>
+</worksheet>
