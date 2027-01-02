@@ -1,0 +1,165 @@
+name = "defra.household_egg_purchases"
+description = "The average number of eggs bought for UK households each year since 1974, per person per week, by Defra's food code, from each category of foods down to each minor food code, from the Department for Environment, Food & Rural Affairs's family food datasets, UK household purchases, its years as the workbook heads them, calendar years to 2000 and from 2006 to 2015 and financial years from 2001-02 to 2005-06 and since 2015-16, and each code with the reliability of its latest figure, the significance of its change, its trend and the relative standard error of its last three years, as the newest edition gives them; one key holding the whole series as the newest edition revised it, the percentage changes left out. The foods bought by weight and by volume are defra.household_purchases_by_weight and defra.household_purchases_by_volume."
+licence = "OGL-3.0"
+attribution = "Contains Department for Environment, Food & Rural Affairs data © Crown copyright. This data is licensed under the Open Government Licence v3.0. Its figures are from the Living Costs and Food Survey and, before it, the Expenditure and Food Survey from 2001-02 and the National Food Survey, adjusted, to 2000."
+
+[source]
+fetch = "govuk_spreadsheet"
+# The page's content item, from GOV.UK's Content API, which lists the files the
+# page attaches. Each edition is uploaded under a name of the day it was
+# published, as UKHHcons_17Sep26.ods, at a url of its own, beside every edition
+# before it, which the page's body no longer links, as UKHHcons_6Nov25.ods, so
+# the file is found by its name's start and end and the newest by that day,
+# written as %d%b%y; a file so named whose name gives no such day fails the
+# fetch, as does a newest older than the one the key was last fetched from
+url = "https://www.gov.uk/api/content/government/statistical-data-sets/family-food-datasets"
+hosts = ["www.gov.uk", "assets.publishing.service.gov.uk"]
+terms = "https://www.gov.uk/government/statistical-data-sets/family-food-datasets"
+
+# The workbook's sheet Household_quantity holds the table under its title and
+# three lines of notes, a row a food code and a column a year, which each
+# September's edition adds one to, so an edition that adds a line moves the
+# header and fails the build, to be declared again
+[source.params]
+media_type = "application/vnd.oasis.opendocument.spreadsheet"
+filename_prefix = "UKHHcons_"
+filename_suffix = ".ods"
+filename_date = "%d%b%y"
+sheet = "Household_quantity"
+header = "A5"
+period_columns = true
+# The last year is followed, with no blank column between, by the reliability
+# of its figure, two percentage changes, the significance of a change, a trend
+# and the relative standard error of the last three years. The percentage
+# changes are the latest year's over the year before and over three years
+# before, as Percentage change since 202324, each worked out again from the
+# years kept and renamed each edition, so each is left out; the others are read
+# as the code's own, as no year gives them. A column after them that starts
+# otherwise fails the build
+after_periods = "Percentage change since"
+# Its figures are in grams on most rows, millilitres or millilitres of liquid
+# milk equivalent on the milks and milk products but cheese, the soft drinks
+# and the alcoholic drinks, and a number on the eggs' row, each row's unit in
+# its Units, so, as the owners decided on 2026-12-31 that a table's figures be
+# in one unit, the other rows are passed over here, by their unit as the sheet
+# writes it, and read by defra.household_purchases_by_weight and
+# defra.household_purchases_by_volume
+rows_elsewhere_by = "units"
+rows_elsewhere = "g; ml; eq ml"
+
+# One key, all, as the sheet holds the whole series and each edition replaces
+# it, revising the years before: the probe finds the newest edition by its url,
+# and the key is fetched and built again whole. Each edition the key takes is
+# kept among its versions. The eating out purchases are
+# defra.eating_out_purchases_by_weight and defra.eating_out_purchases_by_volume,
+# and the spending defra.food_and_drink_expenditure; the purchases by region,
+# income, household composition, age and urban or rural area, a sheet each
+# breakdown, and the nutrient intakes are not read
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+# Read by the names in its header, as a row for each food code and year. A code
+# of a category is given at one level alone, as cat730, but the expenditure's
+# workbook gives 380389 at two, so each table is keyed by its level too
+header_row = true
+primary_key = ["code", "code_level", "period"]
+
+# Defra's code, of the Ministry of Agriculture, Fisheries and Food's coding, as
+# the cover says, kept as written as text: a category's as cat730 or t4, a food
+# group's as 22023, a major food code's as 22 and a minor's as 2201
+[table.columns.code]
+dtype = "str"
+source_name = "Code"
+
+# Its level, as note 5 says: 1 a category, 2 a food group, 3 a major food code
+# and 4 a minor food code, so a reader sums a level's codes and not the rows
+# that sum them; a category overlaps others, as Fresh and processed fruit and
+# vegetables, including potatoes, holds Fresh and processed potatoes
+[table.columns.code_level]
+dtype = "i64"
+source_name = "Code Level"
+
+# The name of the code, each at its level's column alone, the others empty, as
+# written, a name's notes among it, as School milk  [note 6], so a code renamed
+# is a change of its rows and no check fails
+[table.columns.food_category]
+dtype = "str"
+source_name = "Food Category"
+
+[table.columns.food_group]
+dtype = "str"
+source_name = "Food Group"
+
+[table.columns.major_food]
+dtype = "str"
+source_name = "Major Food Code"
+
+[table.columns.minor_food]
+dtype = "str"
+source_name = "Minor Food Code"
+
+# A number, no., as the row writes it, the eggs' food group's alone, so a unit
+# added is read, here, and fails the build
+[table.columns.units]
+dtype = "str"
+source_name = "Units"
+map = { "no." = "no." }
+
+# The code's own, as the newest edition gives them, once after its years, so
+# each is on every year's row of the code. How reliable the latest year's figure
+# is, by its relative standard error, as note 2 bands it: Very Low, below 2.5
+# per cent, Low, Medium, High, and Very High, above 20 per cent, empty where
+# none is given, as for a code no longer bought
+[table.columns.rse_indicator]
+dtype = "str"
+source_name = "RSE indicator [note 2]"
+map = { "Very Low" = "Very Low", "Low" = "Low", "Medium" = "Medium", "High" = "High", "Very High" = "Very High" }
+
+# yes where the change is greater than twice its standard error, as note 3
+# says, empty where it is not
+[table.columns.significant_change]
+dtype = "str"
+source_name = "Sig [note 3]"
+map = { "yes" = "yes" }
+
+# UP or DOWN where the linear trend over the latest three years is
+# statistically significant, as note 4 says, empty where it is not. Its header
+# names the first of the three years, so each edition renames it, which fails
+# the build, as the column is then after the percentage changes and starts as
+# none of them, to be declared again
+[table.columns.trend]
+dtype = "str"
+source_name = "Trend since 202223 [note 4]"
+map = { "UP" = "UP", "DOWN" = "DOWN" }
+
+# The percent relative standard error of the latest three years, unrounded, as
+# 1.17711280665651, hashed to 15 significant digits, every digit a double holds
+# for certain, so it is kept as written. It has been 0.9 to 65.2 per cent in
+# the three workbooks, so a fraction is caught
+[table.columns.three_year_relative_standard_error]
+dtype = "f64"
+digits = 15
+source_name = "Reliability of 3 year percent relative SE"
+bounds = { minimum = [0, 10], maximum = [1, 1_000] }
+
+# The year, as each column is headed: a calendar year of the National Food
+# Survey to 2000, as 1974, then the financial years of the Expenditure and Food
+# Survey, as note 1 says, 2001-02 to 2005-06, then calendar years again, 2006 to
+# 2015, and since then financial years written with no hyphen, as 201516. Kept
+# as text, as written, as no dtype reads all three and 2015 and 201516 are each
+# a year of their own, so no cast checks a header: a column after the years that
+# does not start as a percentage change does fails the build, but one before
+# them is read as a year, caught by the value's minimum where a figure falls
+[table.columns.period]
+dtype = "str"
+
+# Eggs per person per week, unrounded, as 2.184386537, each hashed to 15
+# significant digits. A cell is empty where the code was not collected that
+# year, so has no row. They have been 1.54 to 3.79 eggs, in 1999 and 1975, so
+# a column of changes with a fall among them, or dozens, are caught
+[table.columns.value]
+dtype = "f64"
+digits = 15
+bounds = { minimum = [0, 2], maximum = [2, 20] }

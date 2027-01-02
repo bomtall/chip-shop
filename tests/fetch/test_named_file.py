@@ -6,7 +6,7 @@ from pydantic import Field
 
 from fryer.core.declaration import Source
 from fryer.fetch.errors import FetchError
-from fryer.fetch.named_file import Wanted, WantedTable, chosen, wanted_of
+from fryer.fetch.named_file import Wanted, WantedOffered, WantedTable, chosen, wanted_of
 from tests.core.declarations import (
     AFTER,
     ELSEWHERE,
@@ -26,7 +26,7 @@ PARAMS = {
     "filename_prefix": PREFIX,
     "filename_suffix": SUFFIX,
 }
-WANTED = Wanted.model_validate(PARAMS)
+WANTED = WantedOffered.model_validate(PARAMS)
 PAGE = "https://www.example.org/synthetic-use"
 
 
@@ -55,7 +55,12 @@ def test_the_one_file_so_named_is_chosen_whatever_else_is_offered() -> None:
     one = _file(name=f"{PREFIX}2026.csv")
     offered = [_file(name="synthetic_other_2026.csv"), one]
 
-    assert chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="attaches") == one
+    assert (
+        chosen(
+            offered=offered, wanted=WANTED, holder=PAGE, verb="attaches", fetched=None
+        )
+        == one
+    )
 
 
 @pytest.mark.parametrize(
@@ -69,7 +74,7 @@ def test_none_so_named_is_refused_naming_what_is_offered(
     offered: list[File], named: str
 ) -> None:
     with pytest.raises(FetchError) as raised:
-        chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="holds")
+        chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="holds", fetched=None)
 
     assert (
         f"{PAGE} holds no file named {PREFIX}...{SUFFIX}; the files it holds: {named}"
@@ -80,12 +85,155 @@ def test_more_than_one_so_named_is_refused_naming_them() -> None:
     offered = [_file(name=f"{PREFIX}2025.csv"), _file(name=f"{PREFIX}2026.csv")]
 
     with pytest.raises(FetchError) as raised:
-        chosen(offered=offered, wanted=WANTED, holder=PAGE, verb="attaches")
+        chosen(
+            offered=offered, wanted=WANTED, holder=PAGE, verb="attaches", fetched=None
+        )
 
     assert (
         f"{PAGE} attaches 2 files named {PREFIX}...{SUFFIX}, so which one a key reads"
         f" is not known: {PREFIX}2025.csv, {PREFIX}2026.csv"
     ) in str(raised.value)
+
+
+# A page that attaches each edition beside those before it, each named by the
+# day it was published, as Defra's family food datasets are
+DATED = WantedOffered.model_validate({**PARAMS, "filename_date": "%d%b%y"})
+EDITIONS = [f"{PREFIX}6Nov25{SUFFIX}", f"{PREFIX}17Sep26{SUFFIX}"]
+
+
+def _newest(
+    *, names: list[str], fetched: str | None = None, wanted: WantedOffered = DATED
+) -> File:
+    return chosen(
+        offered=[_file(name=name) for name in names],
+        wanted=wanted,
+        holder=PAGE,
+        verb="attaches",
+        fetched=fetched,
+    )
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        EDITIONS,
+        list(reversed(EDITIONS)),
+        # Another file, and an older edition of the same year, beside them
+        ["synthetic_other_18Dec26.csv", f"{PREFIX}17Mar26{SUFFIX}", *EDITIONS],
+    ],
+)
+def test_the_edition_of_the_newest_day_is_chosen(names: list[str]) -> None:
+    assert _newest(names=names).filename == f"{PREFIX}17Sep26{SUFFIX}"
+
+
+def test_one_edition_alone_is_chosen() -> None:
+    assert _newest(names=EDITIONS[:1]).filename == EDITIONS[0]
+
+
+@pytest.mark.parametrize(
+    "undated",
+    [
+        # Marked as revised after its day, or named by no day
+        f"{PREFIX}17Sep26_revised{SUFFIX}",
+        f"{PREFIX}latest{SUFFIX}",
+        f"{PREFIX}{SUFFIX}",
+    ],
+)
+def test_an_edition_whose_name_gives_no_day_so_written_is_refused(
+    undated: str,
+) -> None:
+    # Which edition it is, and so which is newest, is not known
+    with pytest.raises(FetchError) as raised:
+        _newest(names=[*EDITIONS, undated])
+
+    assert (
+        f"{PAGE} attaches {undated}, named {PREFIX}...{SUFFIX} but with no day"
+        " written as %d%b%y between, so which edition each is, and which is"
+        " newest, is not known"
+    ) in str(raised.value)
+
+
+def test_two_editions_of_the_newest_day_are_refused() -> None:
+    # As a file uploaded twice would be
+    twice = [*EDITIONS, f"{PREFIX}17sep26{SUFFIX}"]
+
+    with pytest.raises(FetchError) as raised:
+        _newest(names=twice)
+
+    assert (
+        f"{PAGE} attaches 2 files named {PREFIX}...{SUFFIX}, so which one a key reads"
+        f" is not known: {PREFIX}17Sep26{SUFFIX}, {PREFIX}17sep26{SUFFIX}"
+    ) in str(raised.value)
+
+
+def test_no_edition_so_named_is_refused_as_before() -> None:
+    with pytest.raises(FetchError) as raised:
+        _newest(names=["synthetic_other_17Sep26.csv"])
+
+    assert f"{PAGE} attaches no file named {PREFIX}...{SUFFIX}" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "fetched",
+    [
+        # Never fetched
+        None,
+        # Last fetched from the edition before, or the newest itself
+        _file(name=EDITIONS[0]).url,
+        _file(name=EDITIONS[1]).url,
+        # Or from a file not so named, as before its declaration moved it, or
+        # so named but of no day
+        _file(name="synthetic_other_18Dec26.csv").url,
+        _file(name=f"{PREFIX}latest{SUFFIX}").url,
+    ],
+)
+def test_the_newest_is_chosen_whatever_the_key_was_fetched_from_before(
+    fetched: str | None,
+) -> None:
+    chosen = _newest(names=EDITIONS, fetched=fetched)
+
+    assert chosen.filename == EDITIONS[1]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "fetched"),
+    [
+        (PREFIX, f"https://files.example.org/{PREFIX}17Sep26{SUFFIX}"),
+        # Its name written in the url as the host quotes it
+        ("synthetic use ", "https://files.example.org/synthetic%20use%2017Sep26.csv"),
+    ],
+)
+def test_an_edition_older_than_the_key_was_last_fetched_from_is_refused(
+    prefix: str, fetched: str
+) -> None:
+    # As a page would offer once the newest were withdrawn, which would put
+    # readers back on the edition before without a word
+    wanted = WantedOffered.model_validate(
+        {**PARAMS, "filename_prefix": prefix, "filename_date": "%d%b%y"}
+    )
+
+    with pytest.raises(FetchError) as raised:
+        _newest(names=[f"{prefix}6Nov25{SUFFIX}"], fetched=fetched, wanted=wanted)
+
+    assert (
+        f"{PAGE} attaches no file named {prefix}...{SUFFIX} of 2026-09-17 or later,"
+        f" the day of {fetched}, which the key was last fetched from, its newest"
+        " being of 2025-11-06: no older file is taken for the newest"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("written", [5, ""])
+def test_a_day_written_as_no_text_is_refused(written: str | int) -> None:
+    params = {**PARAMS, "filename_date": written}
+
+    with pytest.raises(FetchError) as raised:
+        wanted_of(
+            source=_source(fetch="govuk_attachment", params=params),
+            model=WantedOffered,
+        )
+
+    assert "filename_date" in str(raised.value)
+    assert WantedOffered.SAYS in str(raised.value)
 
 
 def test_a_source_is_read_by_the_model_its_pattern_names() -> None:
@@ -139,7 +287,8 @@ def test_period_columns_that_are_no_flag_are_refused() -> None:
 
     message = str(raised.value)
     assert (
-        "and no others but params.units_row, params.period_columns,"
+        "and no others but params.filename_date, params.units_row,"
+        " params.period_columns,"
         " params.period_unit, params.title, params.footer, params.period_cells,"
         " params.keyless_rows, params.keyless_subtotals,"
         " params.figure_commas, params.revision_marks, params.after_periods,"
@@ -272,10 +421,18 @@ def test_a_param_a_source_may_give_alone_is_named_alone() -> None:
             id="a file",
         ),
         pytest.param(
+            WantedOffered,
+            "params.media_type, params.filename_prefix and params.filename_suffix,"
+            " each text, and no others but params.filename_date, which may be left"
+            " out: ",
+            id="a file among those offered",
+        ),
+        pytest.param(
             WantedTable,
             "params.media_type, params.filename_prefix, params.filename_suffix,"
             " params.sheet and params.header, each text, and no others but"
-            " params.units_row, params.period_columns, params.period_unit,"
+            " params.filename_date, params.units_row, params.period_columns,"
+            " params.period_unit,"
             " params.title,"
             " params.footer, params.period_cells, params.keyless_rows,"
             " params.keyless_subtotals,"

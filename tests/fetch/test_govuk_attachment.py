@@ -7,6 +7,7 @@ from fryer.core.declaration import Source
 from fryer.fetch import govuk_attachment
 from fryer.fetch.client import HttpClient
 from fryer.fetch.errors import FetchError
+from fryer.fetch.located import locate
 from fryer.fetch.policy import POLITE
 from tests.fetch.govuk_pages import attachment, content_item, json_reply
 from tests.fetch.local import CSV, Reply, Routes, at, mock_transport, sleeper
@@ -239,6 +240,39 @@ def test_a_page_that_attaches_two_files_so_named_is_refused() -> None:
         f"{PAGE} attaches 2 files named {PREFIX}...{SUFFIX}, so which one a key"
         f" reads is not known: {PREFIX}2005-2025.csv, {PREFIX}2005-2024.csv"
     ) in str(raised.value)
+
+
+def test_an_edition_older_than_the_key_was_last_fetched_from_is_never_taken(
+    tmp_path: Path,
+) -> None:
+    # As the page would attach once this year's edition, each named by the day
+    # it was published, were withdrawn, leaving last year's
+    params = {**PARAMS, "filename_prefix": "synthetic_use_", "filename_date": "%d%b%y"}
+    source = _source(params=params)
+    older = attachment(
+        filename="synthetic_use_6Nov25.csv",
+        url=f"https://{ASSETS}/media/0a0b/synthetic_use_6Nov25.csv",
+        size=len(DATA),
+    )
+    last = f"https://{ASSETS}/media/0a0c/synthetic_use_17Sep26.csv"
+    located = locate(source=source, keys=None, key="all", listed=None, fetched=last)
+    page = content_item(attachments=[older], updated=UPDATED)
+    routes = Routes(replies={PAGE: [page, page]})
+
+    with _client(routes=routes) as client, pytest.raises(FetchError) as probed:
+        govuk_attachment.probe(client=client, source=source, located=located)
+    with _client(routes=routes) as client, pytest.raises(FetchError) as fetched:
+        govuk_attachment.fetch(
+            client=client, source=source, located=located, into=tmp_path
+        )
+
+    for raised in (probed, fetched):
+        assert (
+            f"{PAGE} attaches no file named synthetic_use_...{SUFFIX} of 2026-09-17"
+            f" or later, the day of {last}, which the key was last fetched from"
+        ) in str(raised.value)
+    assert routes.downloads() == [PAGE, PAGE]
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize(

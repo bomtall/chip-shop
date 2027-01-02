@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING, ClassVar, Protocol
+from urllib.parse import unquote
 
 from pydantic import Field, ValidationError
 
@@ -27,9 +28,11 @@ from fryer.core.sheet_layout import (
 )
 from fryer.fetch.errors import FetchError
 from fryer.fetch.http_file import MEDIA_TYPE
+from fryer.fetch.released import released_on
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from datetime import date
 
     from fryer.core.declaration import Source
 
@@ -39,6 +42,11 @@ if TYPE_CHECKING:
 # elec_region_stacked_2005-2025.csv
 FILENAME_PREFIX = "filename_prefix"
 FILENAME_SUFFIX = "filename_suffix"
+# And, where a page offers each edition of the file beside those before it,
+# each under a name of the day it was published, as UKHHcons_6Nov25.ods and
+# UKHHcons_17Sep26.ods, how that day is written between them, in strftime
+# codes, as %d%b%y, so the newest is read
+FILENAME_DATE = "filename_date"
 
 
 class Wanted(FrozenModel):
@@ -62,25 +70,42 @@ class Wanted(FrozenModel):
         )
 
 
-class WantedTable(Wanted):
-    # As Wanted, and how the build reads the file's table, which the fetch does
-    # not: where it is, which a source of a workbook's table may not leave out;
-    # whether the row below its header gives its columns' units and whether its
-    # periods are columns, each false when left out, as the build reads it; and
-    # the unit its periods' header cells give, how its sheet's title reads, how
-    # the line below its rows starts, which column's cells are periods, how
-    # many rows name no key and carry nothing, how many name no key and are
-    # subtotals, how each column after its periods starts, which rows another
-    # declaration reads, by the labels a column gives, how a period of a second
-    # kind is headed, and which rows lead a group of the rows below them, by
-    # the labels a column gives, which column names each group and which rows
-    # each leads, where the source says; and whether a comma parts its
-    # figures' thousands and a revision's mark may follow a figure, false when
-    # left out. Said once, for every pattern that finds its workbook by its
-    # name
+class WantedOffered(Wanted):
+    # As Wanted, of a file chosen among those a page offers, and how the day
+    # between its name's start and end is written, where the page offers each
+    # edition beside those before it, so the newest is chosen; None where the
+    # page offers one file so named
     SAYS: ClassVar[str] = (
-        "the type its file is served as, how the file's name starts and ends, the"
-        " sheet and first header cell of its table, whether the row below its"
+        "the type its file is served as, how the file's name starts and ends, and"
+        " how the day between them is written, in strftime codes, if the page"
+        " offers each edition beside those before it"
+    )
+    date: str | None = Field(
+        default=None, alias=FILENAME_DATE, min_length=1, strict=True
+    )
+
+
+class WantedTable(WantedOffered):
+    # As WantedOffered, and how the build reads the file's table, which the
+    # fetch does not: where it is, which a source of a workbook's table may not
+    # leave out; whether the row below its header gives its columns' units and
+    # whether its periods are columns, each false when left out, as the build
+    # reads it; and the unit its periods' header cells give, how its sheet's
+    # title reads, how the line below its rows starts, which column's cells are
+    # periods, how many rows name no key and carry nothing, how many name no
+    # key and are subtotals, how each column after its periods starts, which
+    # rows another declaration reads, by the labels a column gives, how a
+    # period of a second kind is headed, and which rows lead a group of the
+    # rows below them, by the labels a column gives, which column names each
+    # group and which rows each leads, where the source says; and whether a
+    # comma parts its figures' thousands and a revision's mark may follow a
+    # figure, false when left out. Said once, for every pattern that finds its
+    # workbook by its name
+    SAYS: ClassVar[str] = (
+        "the type its file is served as, how the file's name starts and ends, how"
+        " the day between them is written, in strftime codes, if the page offers"
+        " each edition beside those before it, the sheet and first header cell"
+        " of its table, whether the row below its"
         " header gives its columns' units and whether its periods are columns,"
         " each true or false, and the unit its periods' header cells give,"
         " how its sheet's title reads, how the line below its rows starts, its"
@@ -176,7 +201,12 @@ class Named(Protocol):
 
 
 def chosen[File: Named](
-    *, offered: Sequence[File], wanted: Wanted, holder: str, verb: str
+    *,
+    offered: Sequence[File],
+    wanted: WantedOffered,
+    holder: str,
+    verb: str,
+    fetched: str | None,
 ) -> File:
     """Choose the one file offered whose name is as wanted.
 
@@ -184,9 +214,21 @@ def chosen[File: Named](
     as attaches, so a refusal reads as the page does. None so named is
     refused, naming the files offered, so a release that names its file anew
     can be declared again without asking the page by hand, and more than one,
-    naming those, as which one a key reads is not for a run to guess.
+    naming those, as which one a key reads is not for a run to guess. Where
+    the source says how the day between the name's start and end is written,
+    as a page that offers each edition beside those before it names them, the
+    one of the newest day is chosen, as _newest chooses it, where fetched is
+    the url the key was last fetched from.
     """
     fitting = [each for each in offered if wanted.fits(filename=each.filename)]
+    if wanted.date is not None and fitting:
+        fitting = _newest(
+            fitting=fitting,
+            wanted=wanted,
+            written=wanted.date,
+            offers=f"{holder} {verb}",
+            fetched=fetched,
+        )
     match fitting:
         case [one]:
             return one
@@ -202,6 +244,70 @@ def chosen[File: Named](
                 f" not known: {_names(of=fitting)}"
             )
     raise FetchError(msg)
+
+
+def _newest[File: Named](
+    *,
+    fitting: Sequence[File],
+    wanted: Wanted,
+    written: str,
+    offers: str,
+    fetched: str | None,
+) -> list[File]:
+    # The files so named of the newest day their names give, written so, as
+    # UKHHcons_17Sep26.ods gives 17 September 2026 by %d%b%y. A file so named
+    # whose name gives no day so written is refused, naming it, as which
+    # edition it is, and so which is newest, is not known. So is a newest older
+    # than the file the key was last fetched from, where that file is so
+    # named, so an edition withdrawn, or removed by mistake, never puts readers
+    # back on the one before it without a word, as newest_month_file refuses
+    # an older month. Each refusal starts with offers, what offers the files
+    # and how, as <url> attaches
+    dated = [
+        (each, _day(filename=each.filename, wanted=wanted, written=written))
+        for each in fitting
+    ]
+    undated = [each for each, day in dated if day is None]
+    if undated:
+        msg = (
+            f"{offers} {_names(of=undated)}, named"
+            f" {wanted.prefix}...{wanted.suffix} but with no day written as"
+            f" {written} between, so which edition each is, and which is newest,"
+            " is not known"
+        )
+        raise FetchError(msg)
+    days = [day for _, day in dated if day is not None]
+    latest = max(days)
+    last = _fetched_day(fetched=fetched, wanted=wanted, written=written)
+    if last is not None and latest < last:
+        msg = (
+            f"{offers} no file named {wanted.prefix}...{wanted.suffix} of"
+            f" {last} or later, the day of {fetched}, which the key was last"
+            f" fetched from, its newest being of {latest}: no older file is taken"
+            " for the newest"
+        )
+        raise FetchError(msg)
+    return [each for each, day in dated if day == latest]
+
+
+def _day(*, filename: str, wanted: Wanted, written: str) -> date | None:
+    # The day between a name's start and end, read whole, so a name that
+    # gives more after it, as a file marked revised would, gives none
+    between = filename.removeprefix(wanted.prefix).removesuffix(wanted.suffix)
+    return released_on(name=between, names=(written,))
+
+
+def _fetched_day(*, fetched: str | None, wanted: Wanted, written: str) -> date | None:
+    # The day of the file the key was last fetched from, by its name, the
+    # last part of its url; None for a key never fetched, or last fetched from
+    # a file not so named, as before its declaration moved it, or so named but
+    # of no day so written
+    if fetched is None:
+        return None
+    filename = unquote(fetched.rpartition("/")[2])
+    if not wanted.fits(filename=filename):
+        return None
+    return _day(filename=filename, wanted=wanted, written=written)
 
 
 def _names(*, of: Sequence[Named]) -> str:

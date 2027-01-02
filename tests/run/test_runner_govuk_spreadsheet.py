@@ -8,7 +8,7 @@ from fryer.core.workbook import WorkbookFormat
 from fryer.fetch.client import HttpClient
 from fryer.fetch.policy import POLITE
 from fryer.run.key_filter import EVERY_KEY
-from fryer.run.output import Built
+from fryer.run.output import Built, Failed
 from fryer.run.runner import run
 from fryer.store.disk import DiskStore
 from fryer.store.ledger_export import RunOutcome
@@ -229,3 +229,91 @@ def test_a_table_of_a_column_a_year_is_found_through_its_page_and_read_long(
         ("E99000003", 2016, None),
         ("E99000003", 2017, None),
     ]
+
+
+# Defra's eating out drinks, each of whose editions the page attaches beside
+# those before it, each named by the day it was published
+DRINKS = "defra.eating_out_purchases_by_volume"
+FAMILY_FOOD = (
+    "https://www.gov.uk/api/content/government/statistical-data-sets/"
+    "family-food-datasets"
+)
+ODS = MEDIA_TYPES["ods"]
+EDITIONS = {day: f"{MEDIA}/0e{day}/UKEOCons_{day}.ods" for day in ("6Nov25", "17Sep26")}
+OLDER, NEWER = EDITIONS.values()
+
+
+def _editions(*, days: tuple[str, ...], into: Path) -> Routes:
+    # Each edition served as the fixture is
+    data = zip_folder(
+        folder=fixtures(asset=DRINKS)[KEY], to=into / "drinks.ods"
+    ).read_bytes()
+    page = content_item(
+        attachments=[
+            {
+                **workbook(filename=f"UKEOCons_{day}.ods", url=EDITIONS[day], size=1),
+                "content_type": ODS,
+            }
+            for day in days
+        ],
+        updated="2026-11-16T13:30:39+00:00",
+    )
+    served = Reply(status=200, headers={"content-type": ODS}, body=data)
+    return Routes(
+        replies={FAMILY_FOOD: [page, page], **{EDITIONS[day]: [served] for day in days}}
+    )
+
+
+def _drinks(*, tmp_path: Path) -> Graph:
+    text = (DATASETS / f"{DRINKS}.toml").read_text(encoding="utf-8")
+    return _graph(tmp_path=tmp_path, name=DRINKS, text=text)
+
+
+def test_a_run_fetches_the_newest_edition_the_page_attaches(tmp_path: Path) -> None:
+    routes = _editions(days=("17Sep26", "6Nov25"), into=tmp_path)
+
+    output = _run(
+        tmp_path=tmp_path,
+        graph=_drinks(tmp_path=tmp_path),
+        routes=routes,
+        sleep=sleeper(),
+    )
+
+    assert output.run.outcome == RunOutcome.SUCCEEDED
+    assert _built(output=output) == {(f"raw.{DRINKS}", KEY), (DRINKS, KEY)}
+    # The older edition never asked for
+    assert routes.downloads() == [FAMILY_FOOD, NEWER]
+    store = DiskStore(location=tmp_path / "space")
+    assert store.resolve(asset=DRINKS)[KEY] == read_golden(asset=DRINKS).content[KEY]
+
+
+def test_an_edition_withdrawn_fails_the_run_and_readers_keep_it(tmp_path: Path) -> None:
+    # This year's edition, then the page attaching last year's alone, as it
+    # would were this year's withdrawn: last year's is not taken for the
+    # newest, so readers are not put back on it
+    sleep = sleeper()
+    graph = _drinks(tmp_path=tmp_path)
+    _run(
+        tmp_path=tmp_path,
+        graph=graph,
+        routes=_editions(days=("6Nov25", "17Sep26"), into=tmp_path),
+        sleep=sleep,
+    )
+    store = DiskStore(location=tmp_path / "space")
+    seen = store.resolve(asset=DRINKS)[KEY]
+    sleep.clock.advance(by=timedelta(days=1))
+    routes = _editions(days=("6Nov25",), into=tmp_path)
+
+    again = _run(tmp_path=tmp_path, graph=graph, routes=routes, sleep=sleep)
+
+    assert again.run.outcome == RunOutcome.FAILED
+    (failed,) = [result for result in again.results if isinstance(result, Failed)]
+    assert (failed.asset, failed.key) == (f"raw.{DRINKS}", KEY)
+    assert (
+        f"of 2026-09-17 or later, the day of {NEWER}, which the key was last"
+        " fetched from, its newest being of 2025-11-06"
+    ) in failed.error
+    # The page asked by the probe and by the fetch it sends for; last year's
+    # edition never fetched
+    assert routes.downloads() == [FAMILY_FOOD, FAMILY_FOOD]
+    assert store.resolve(asset=DRINKS)[KEY] == seen
