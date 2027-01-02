@@ -1,0 +1,25 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_period_of_two_months"
+key = "all"
+# Its first period written as August to September, two months
+build_error = "and Aug-Sep 2018 is none"
+
+# The built key
+
+[[variants]]
+name = "every_total_in_millions"
+key = "all"
+# The hours worked in all in millions, as the sheet's cells show them
+caught_by = [
+    { validator = "minimum", column_name = "total_weekly_hours" },
+    { validator = "maximum", column_name = "total_weekly_hours" },
+]

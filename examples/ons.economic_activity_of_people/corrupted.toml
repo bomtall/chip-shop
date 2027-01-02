@@ -1,0 +1,50 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_period_of_four_months"
+key = "all"
+# Its first period written as March to June, four months, as no rolling
+# period of three months runs
+build_error = "and Mar-Jun 2011 is none"
+
+[[variants]]
+name = "a_series_of_another_identifier"
+key = "all"
+# Those aged 16 and over headed as the series of men, MGSM, as a sheet
+# given another sheet's table would head them
+build_error = "MGSL not in the table, so cannot be renamed"
+
+# The built key
+
+[[variants]]
+name = "a_period_given_twice"
+key = "all"
+# Its second period given the first's, as a release that repeats a row
+# would give it
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "every_level_in_thousands"
+key = "all"
+# Each level in thousands, as the sheet's cells show them, 24,123 for
+# 24,123,456
+caught_by = [
+    { validator = "minimum", column_name = "aged_16_and_over_in_employment_level" },
+    { validator = "maximum", column_name = "aged_16_and_over_in_employment_level" },
+]
+
+[[variants]]
+name = "every_rate_a_share_of_one"
+key = "all"
+# Each rate a share of one, 0.645 for 64.5 per cent
+caught_by = [
+    { validator = "minimum", column_name = "aged_16_to_64_employment_rate" },
+    { validator = "maximum", column_name = "aged_16_to_64_employment_rate" },
+]

@@ -1,0 +1,159 @@
+name = "ons.economic_activity_of_men"
+description = "Employment, unemployment and economic inactivity of men in the UK aged 16 and over and aged 16 to 64, each a level and a rate, over three months running, seasonally adjusted, a period each month since January to March 1971, each overlapping the last, from the ONS's A02 SA table of the Labour Force Survey, its sheet Men; one key holding the whole series as last revised."
+licence = "OGL-3.0"
+attribution = "Source: Office for National Statistics licensed under the Open Government Licence v.3.0."
+
+[source]
+fetch = "ons_dataset"
+# The dataset's page, which links to its one edition's file, current, and to
+# each version before it, each release renaming the file for its month, as
+# a02sadec2026.xls, so the file is found by how its name starts and ends,
+# the versions passed over
+url = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/employmentunemploymentandeconomicinactivityforpeopleaged16andoverandagedfrom16to64seasonallyadjusteda02sa"
+hosts = ["www.ons.gov.uk"]
+terms = "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/employmentandemployeetypes/datasets/employmentunemploymentandeconomicinactivityforpeopleaged16andoverandagedfrom16to64seasonallyadjusteda02sa"
+
+[source.params]
+# Published as XLS alone, which the ONS serves as application/vnd.ms-excel
+media_type = "application/vnd.ms-excel"
+filename_prefix = "a02sa"
+filename_suffix = ".xls"
+# Its sheet Men, of the levels and rates of men; its sheets of people and women
+# are read by ons.economic_activity_of_people and
+# ons.economic_activity_of_women. Headed by its row of series identifiers, in
+# row 8 below the rows that name each column's group, measure and unit, then a
+# blank row, and its periods from row 10
+sheet = "Men"
+header = "A8"
+first_row = 10
+# Each period three months running, as Jan-Mar 1971, kept as the sheet
+# writes it, less the number of a note run on after its year, as
+# Jun-Aug 20111 gives note 1, that the periods from then to Dec-Feb 2019
+# were modelled to agree with the populations of 2019
+rolling_periods = "period"
+
+# One key, all, as the file holds the whole series, and each month's release
+# replaces it with one a period longer, revised, under a new name: the probe
+# finds the new file by its url, and the key is fetched and built again whole
+[keys]
+kind = "static"
+values = ["all"]
+
+[table]
+header_row = true
+primary_key = ["period"]
+
+# The three months, as the sheet writes them, in the column headed by the
+# words that name the row of series identifiers
+[table.columns.period]
+dtype = "str"
+source_name = "Dataset identifier code"
+
+# Each column by its series identifier, its CDID, as the ONS's time series name
+# it, so a column moved or given another series fails the build; each figure
+# hashed to 15 significant digits, every digit a double holds for certain, so
+# each is kept as the file keeps it. Each level a count of people, as the file
+# keeps it, though the sheet's title says thousands, as its cells show each,
+# and each rate per cent
+
+# Those aged 16 and over: all of them, those economically active, in work
+# and unemployed, and those economically inactive, each a level, then the
+# rates of activity, employment, unemployment and inactivity
+[table.columns.aged_16_and_over_level]
+dtype = "f64"
+source_name = "MGSM"
+digits = 15
+
+[table.columns.aged_16_and_over_economically_active_level]
+dtype = "f64"
+source_name = "MGSG"
+digits = 15
+
+# Bounded from every period of the real file, which ran from 13.80 million, in
+# February to April 1993, to 17.82 million, in July to September 2026, so a
+# file in thousands, as its cells show them, is caught
+[table.columns.aged_16_and_over_in_employment_level]
+dtype = "f64"
+source_name = "MGSA"
+digits = 15
+bounds = { minimum = [5_000_000, 15_000_000], maximum = [10_000_000, 25_000_000] }
+
+[table.columns.aged_16_and_over_unemployed_level]
+dtype = "f64"
+source_name = "MGSD"
+digits = 15
+
+[table.columns.aged_16_and_over_economically_inactive_level]
+dtype = "f64"
+source_name = "MGSJ"
+digits = 15
+
+[table.columns.aged_16_and_over_economic_activity_rate]
+dtype = "f64"
+source_name = "MGWH"
+digits = 15
+
+[table.columns.aged_16_and_over_employment_rate]
+dtype = "f64"
+source_name = "MGSS"
+digits = 15
+
+[table.columns.aged_16_and_over_unemployment_rate]
+dtype = "f64"
+source_name = "MGSY"
+digits = 15
+
+[table.columns.aged_16_and_over_economic_inactivity_rate]
+dtype = "f64"
+source_name = "YBTD"
+digits = 15
+
+# Those aged 16 to 64, alike
+[table.columns.aged_16_to_64_level]
+dtype = "f64"
+source_name = "YBTG"
+digits = 15
+
+[table.columns.aged_16_to_64_economically_active_level]
+dtype = "f64"
+source_name = "YBSL"
+digits = 15
+
+[table.columns.aged_16_to_64_in_employment_level]
+dtype = "f64"
+source_name = "YBSF"
+digits = 15
+
+[table.columns.aged_16_to_64_unemployed_level]
+dtype = "f64"
+source_name = "YBSI"
+digits = 15
+
+[table.columns.aged_16_to_64_economically_inactive_level]
+dtype = "f64"
+source_name = "YBSO"
+digits = 15
+
+[table.columns.aged_16_to_64_economic_activity_rate]
+dtype = "f64"
+source_name = "MGSP"
+digits = 15
+
+# Bounded from every period of the real file, which ran from 74.9 per cent, in
+# January to March 2010, to 92.1, in January to March 1971, so a file of shares
+# of one is caught
+[table.columns.aged_16_to_64_employment_rate]
+dtype = "f64"
+source_name = "MGSV"
+digits = 15
+bounds = { minimum = [20, 80], maximum = [40, 100] }
+
+[table.columns.aged_16_to_64_unemployment_rate]
+dtype = "f64"
+source_name = "YBTJ"
+digits = 15
+
+[table.columns.aged_16_to_64_economic_inactivity_rate]
+dtype = "f64"
+source_name = "YBTM"
+digits = 15
