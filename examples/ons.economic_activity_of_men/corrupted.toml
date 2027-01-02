@@ -1,0 +1,26 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_period_in_capitals"
+key = "all"
+# Its second period written in capitals, as the ONS's time series write
+# their months, which the sheet does not
+build_error = "and APR-JUN 2011 is none"
+
+# The built key
+
+[[variants]]
+name = "every_level_in_thousands"
+key = "all"
+# Each level of men in thousands, as the sheet's cells show them
+caught_by = [
+    { validator = "minimum", column_name = "aged_16_and_over_in_employment_level" },
+    { validator = "maximum", column_name = "aged_16_and_over_in_employment_level" },
+]

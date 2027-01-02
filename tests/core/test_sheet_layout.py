@@ -33,6 +33,7 @@ from fryer.core.sheet_layout import (
     period_unit_of,
     reads_as,
     revision_marks_of,
+    rolling_periods_of,
     rows_elsewhere_of,
 )
 from tests.core.declarations import (
@@ -474,6 +475,30 @@ def test_a_column_of_periods_named_by_no_text_is_refused(
 
     assert (
         "params.period_cells is text: the name of the column the table declares"
+        in str(raised.value)
+    )
+
+
+def test_a_source_names_the_column_whose_cells_are_three_months_running() -> None:
+    params = {"sheet": "1", "header": "A8"}
+    named = _source(params={**params, "rolling_periods": "period"})
+
+    assert rolling_periods_of(source=named) == "period"
+    # Every cell read as it is written, as before, when the source names none
+    assert rolling_periods_of(source=_source(params=params)) is None
+
+
+@pytest.mark.parametrize("column", ["", 1, False])
+def test_a_column_of_three_months_running_named_by_no_text_is_refused(
+    *, column: str | int | bool
+) -> None:
+    source = _source(params={"sheet": "1", "header": "A8", "rolling_periods": column})
+
+    with pytest.raises(LayoutError) as raised:
+        rolling_periods_of(source=source)
+
+    assert (
+        "params.rolling_periods is text: the name of the column the table declares"
         in str(raised.value)
     )
 

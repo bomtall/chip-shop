@@ -46,7 +46,7 @@ build_error = "Occupancy % (see note 5) not in the table"
 name = "an_error_in_an_occupancy"
 key = "2026-11"
 # #DIV/0! for a provider of no beds, where the source leaves the cell blank
-build_error = "1 cells of sheet Virtual Ward Data - Provider, the first H20, hold an error"
+build_error = "1 cells of sheet Virtual Ward Data - Provider are not read as the file means them: the first, H20, holds an error"
 
 # The table
 

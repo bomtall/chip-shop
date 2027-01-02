@@ -1,6 +1,6 @@
 import math
 import struct
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import NoReturn
 
 import fastexcel
@@ -14,9 +14,12 @@ from fryer.core.sheet_layout import cell_at
 from fryer.core.workbook import WorkbookFormat, open_workbook
 from tests.core.workbooks import (
     DATE_STYLE,
+    DATEMODE,
     DATETIME_STYLE,
+    EPOCH,
     FORMATS,
     RECORD_LIMIT,
+    TIME_STYLE,
     Crafted,
     Duration,
     Error,
@@ -24,6 +27,7 @@ from tests.core.workbooks import (
     Markup,
     Sheet,
     Value,
+    changed,
     days_since_epoch,
     workbook,
     xls,
@@ -234,14 +238,171 @@ def test_an_error_reads_as_empty_here_for_the_table_reader_to_find(
     assert _text(cells=cells, reference="A1") is None
 
 
-def test_an_ods_time_fails_the_build() -> None:
-    # fastexcel gives it no text to read
+@pytest.mark.parametrize(
+    "cell",
+    [Duration(text="PT08H34M00S"), Duration(text="PT1H"), time(12, 30, 5)],
+    ids=["in full", "in part", "a time of day"],
+)
+def test_an_ods_time_reads_as_empty_here_for_the_table_reader_to_refuse(
+    cell: Value,
+) -> None:
+    # fastexcel gives it no text; fryer.clean.ods_unread finds every one
+    cells = _cells(form=WorkbookFormat.ODS, cells={"A1": "Time", "B3": cell})
+
+    assert _text(cells=cells, reference="B3") is None
+
+
+# A time of day alone, as written, and the text it reads as in XLSX and XLS
+TIMES_OF_DAY = [
+    (time(12, 30, 5), "12:30:05"),
+    (time(0, 0), "00:00:00"),
+    (time(23, 59, 59), "23:59:59"),
+    (time(12, 30, 5, 500_000), "12:30:05.500"),
+]
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize(("when", "text"), TIMES_OF_DAY, ids=str)
+def test_a_time_of_day_reads_as_its_time(
+    form: WorkbookFormat, when: time, text: str
+) -> None:
+    # Not as a date on 1899-12-31, day 0, which is no date
+    cells = _cells(form=form, cells={"A1": "Time", "B2": when})
+
+    assert _text(cells=cells, reference="B2") == text
+
+
+@pytest.mark.parametrize(
+    ("style", "days", "text"),
+    [
+        (DATETIME_STYLE, "0.5", "12:00:00"),
+        (DATE_STYLE, "0", "00:00:00"),
+        (DATE_STYLE, "0.25", "06:00:00"),
+        (TIME_STYLE, "1.5", "1900-01-01T12:00:00"),
+        (DATE_STYLE, "1", "1900-01-01"),
+    ],
+    ids=["a date and time", "a date", "a date with a time", "past a day", "day 1"],
+)
+def test_a_number_styled_as_a_date_under_a_day_reads_as_a_time_of_day(
+    style: int, days: str, text: str
+) -> None:
+    # Whatever it is styled as, as openpyxl and xlrd read one, and a day or
+    # more, whatever its style, as the date it is
+    cell = Crafted(attributes=f's="{style}"', xml=f"<v>{days}</v>")
+
+    cells = _cells(form=WorkbookFormat.XLSX, cells={"A1": "Time", "B2": cell})
+
+    assert _text(cells=cells, reference="B2") == text
+
+
+def _counting_from_1904(*, form: WorkbookFormat, cells: dict[str, Value]) -> SheetCells:
+    # The sheet's workbook made one that counts its days from 1904, as a
+    # file's own flag says
+    data = workbook(form=form, sheets=[Sheet(name=SHEET, cells=cells)])
+    match form:
+        case WorkbookFormat.XLSX:
+            data = changed(
+                data=data,
+                member="xl/workbook.xml",
+                old="<sheets>",
+                new='<workbookPr date1904="1"/><sheets>',
+            )
+        case _:
+            mode = struct.pack("<3H", DATEMODE, 2, 0)
+            assert data.count(mode) == 1
+            data = data.replace(mode, struct.pack("<3H", DATEMODE, 2, 1))
+    return sheet_cells(workbook=open_workbook(data=data), sheet=SHEET)
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+@pytest.mark.parametrize(
+    "cell",
+    [
+        EPOCH.date(),
+        datetime(1899, 12, 30, 12),  # noqa: DTZ001 - a sheet's time has no zone
+        time(12, 30, 5),
+    ],
+    ids=["day 0", "half a day", "a time of day"],
+)
+def test_a_number_under_a_day_in_a_file_counting_from_1904_fails_the_build(
+    form: WorkbookFormat, cell: Value
+) -> None:
+    # Day 0 of such a file is 1904-01-01, which Excel shows as a date, so a
+    # time of day and a date that day are told apart only by the cell's style
     with pytest.raises(CleanError) as raised:
-        _cells(form=WorkbookFormat.ODS, cells={"B3": Duration(text="PT08H34M00S")})
+        _counting_from_1904(form=form, cells={"A1": "Time", "B2": cell})
 
     assert (
-        f"B3 of sheet {SHEET} holds a time of day or a duration, which is not read"
+        f"B2 of sheet {SHEET} holds a time of day or a date on 1904-01-01, day 0 of"
+        " a file that counts from 1904, which are told apart only by its style"
     ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.XLS])
+def test_a_day_or_more_in_a_file_counting_from_1904_reads_as_its_date(
+    form: WorkbookFormat,
+) -> None:
+    # A day and a half on from 1904-01-01, as the file counts
+    when = datetime(1899, 12, 31, 12)  # noqa: DTZ001 - a sheet's time has no zone
+
+    cells = _counting_from_1904(form=form, cells={"A1": "Time", "B2": when})
+
+    assert _text(cells=cells, reference="B2") == "1904-01-02T12:00:00"
+
+
+def _not_finite(*, shown: str) -> str:
+    return f"B2 of sheet {SHEET} holds the value {shown}, which is no finite number"
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("nan", "NaN"),
+        ("NaN", "NaN"),
+        ("-nan", "NaN"),
+        ("inf", "Infinity"),
+        ("-INF", "-Infinity"),
+        ("infinity", "Infinity"),
+        ("1e999", "Infinity"),
+    ],
+)
+@pytest.mark.parametrize("form", [WorkbookFormat.XLSX, WorkbookFormat.ODS])
+def test_a_number_that_is_not_finite_fails_the_build(
+    form: WorkbookFormat, written: str, shown: str
+) -> None:
+    # As a crafted file may hold it, which fastexcel reads as NaN or infinity
+    cell = (
+        Crafted(attributes="", xml=f"<v>{written}</v>")
+        if form == WorkbookFormat.XLSX
+        else Crafted(
+            attributes=f'office:value-type="float" office:value="{written}"',
+            xml="<text:p>1</text:p>",
+        )
+    )
+
+    with pytest.raises(CleanError) as raised:
+        _cells(form=form, cells={"A1": "Rate", "B2": cell})
+
+    assert _not_finite(shown=shown) in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [(math.nan, "NaN"), (math.inf, "Infinity"), (-math.inf, "-Infinity")],
+    ids=str,
+)
+def test_an_xls_number_that_is_not_finite_fails_the_build(
+    value: float, shown: str
+) -> None:
+    data = xls(sheets=[Sheet(name=SHEET, cells={"A1": "Rate", "B2": 7.25})])
+    written = struct.pack("<d", 7.25)
+    assert data.count(written) == 1
+
+    changed_number = data.replace(written, struct.pack("<d", value))
+    with pytest.raises(CleanError) as raised:
+        sheet_cells(workbook=open_workbook(data=changed_number), sheet=SHEET)
+
+    assert _not_finite(shown=shown) in str(raised.value)
 
 
 @pytest.mark.parametrize("style", [DATE_STYLE, DATETIME_STYLE], ids=["date", "time"])
