@@ -9,6 +9,7 @@ from fryer.core.golden import GOLDEN
 from fryer.core.graph import load_graph
 from fryer.core.keys import expected_keys
 from fryer.core.period_marks import declared_marks
+from fryer.core.quarter_cells import quarter_cells_of
 from fryer.core.sheet_layout import (
     MONTH_NAMED,
     PERIOD,
@@ -136,7 +137,14 @@ MARKED = [
 HEADED = [
     asset for asset in MARKED if period_columns_of(source=declared_source(asset=asset))
 ]
-CELLED = [asset for asset in MARKED if asset not in HEADED]
+# And those whose cells of quarters give the marks in round brackets, as the
+# ONS's workforce jobs write (r), which a test of their own holds
+QUARTERED = [
+    asset
+    for asset in MARKED
+    if quarter_cells_of(source=declared_source(asset=asset)) is not None
+]
+CELLED = [asset for asset in MARKED if asset not in HEADED and asset not in QUARTERED]
 # The tables whose sheet's shorthand defines the revision's mark, but whose
 # periods give it nowhere now, each keeping the mark a release may write, so
 # its fixture heads no period with it, as its real sheet heads none
@@ -192,6 +200,15 @@ def test_the_examples_that_keep_their_periods_marks() -> None:
         "ons.house_prices_cash_and_mortgage",
         "ons.house_prices_first_time_and_former_owner",
         "ons.house_prices_new_and_pre_owned",
+    ]
+    assert QUARTERED == [
+        "ons.employee_jobs_by_industry_not_seasonally_adjusted",
+        "ons.employee_jobs_by_industry_seasonally_adjusted",
+        "ons.self_employment_jobs_by_industry_not_seasonally_adjusted",
+        "ons.self_employment_jobs_by_industry_seasonally_adjusted",
+        "ons.workforce_jobs",
+        "ons.workforce_jobs_by_industry_not_seasonally_adjusted",
+        "ons.workforce_jobs_by_industry_seasonally_adjusted",
     ]
 
 

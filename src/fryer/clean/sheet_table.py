@@ -8,6 +8,8 @@ from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import NOTE_OPENS
 from fryer.clean.unread_cells import unread_cells
 from fryer.clean.xls_unread import xls_unread
+from fryer.core.frozen import FrozenModel
+from fryer.core.header_blanks import NO_BLANKS
 from fryer.core.sheet_layout import (
     TITLE_CELL,
     Cell,
@@ -22,46 +24,80 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from fryer.clean.sheet_cells import SheetCells
+    from fryer.core.header_blanks import HeaderBlanks
     from fryer.core.sheet_layout import SheetLayout
+
+
+class HeaderColumn(FrozenModel):
+    # A column the table's header names, by the name it is read by and its
+    # number, the first column being 1
+    name: str
+    column: int
+
+
+class Header(FrozenModel):
+    # The table's header as read: each column it names, in order, the columns
+    # blank throughout it runs over, and the number of the column right after
+    # its last cell
+    named: tuple[HeaderColumn, ...]
+    blank: tuple[int, ...]
+    stop: int
 
 
 def read_sheet_table(*, path: Path, layout: SheetLayout) -> pl.LazyFrame:
     """Read the table on a workbook's sheet as text, a column per header cell.
 
+    As read_table_past_blanks reads it, where the source says no header cell
+    is blank.
+    """
+    return read_table_past_blanks(path=path, layout=layout, blanks=NO_BLANKS)
+
+
+def read_table_past_blanks(
+    *, path: Path, layout: SheetLayout, blanks: HeaderBlanks
+) -> pl.LazyFrame:
+    """Read the table on a workbook's sheet as text, a column per header cell.
+
     The header starts at the cell the layout gives and runs right to the
     first blank cell; each of its cells names a column, its spaces and line
-    breaks each made one space. Where the layout gives a row of units, each
-    column is named by its header cell and the cell below it, on a line of
-    its own, as Entry rate and (%) name Entry rate (%), before any notes the
-    header cell gives in square brackets, as 2025 [p] and (number) name 2025
-    (number) [p], as a period's header cell that gives both writes them, or
-    by its header cell alone where the cell below is blank, so a release that
-    gives a column in another unit names it otherwise. The rows run down from
-    the layout's first row to the first row blank across the table, or to the
-    sheet's last row, so notes or another table may follow below a blank row,
-    or beside a blank column. The first row is right below the header, and
-    its units, unless the table's totals and a blank row part its rows from
-    it; then each row passed over but the last must hold something, as a
-    total does, and the last be blank, so a release that adds or drops a row
-    above the rows fails rather than read a total as a row or pass a row
-    over. Read by the names in its header, so a sheet renamed, or a table
-    moved or headed otherwise, fails the build rather than being read as
-    another. A cell that holds an error, as #N/A, fails it too, as does one
-    that fastexcel reads otherwise than its file means, as an ODS boolean
-    written 1, even outside the table.
+    breaks each made one space. It runs on past a cell the source says is
+    blank over a column the table reads, which it names by the name the
+    source gives, or over a column blank throughout, which it passes over;
+    each such cell that holds text, each such column that holds a value below
+    its header cell, in the table's rows or above them, and a header that
+    ends before any of them, fail the build, so a release that heads or fills
+    one is not read otherwise than the source says. Where the layout gives a
+    row of units, each column is named by its header cell and the cell below
+    it, on a line of its own, as Entry rate and (%) name Entry rate (%),
+    before any notes the header cell gives in square brackets, as 2025 [p]
+    and (number) name 2025 (number) [p], as a period's header cell that gives
+    both writes them, or by its header cell alone where the cell below is
+    blank, so a release that gives a column in another unit names it
+    otherwise. The rows run down from the layout's first row to the first row
+    blank across the table, or to the sheet's last row, so notes or another
+    table may follow below a blank row, or beside a blank column. The first
+    row is right below the header, and its units, unless the table's totals
+    and a blank row part its rows from it; then each row passed over but the
+    last must hold something, as a total does, and the last be blank, so a
+    release that adds or drops a row above the rows fails rather than read a
+    total as a row or pass a row over. Read by the names in its header, so a
+    sheet renamed, or a table moved or headed otherwise, fails the build
+    rather than being read as another. A cell that holds an error, as #N/A,
+    fails it too, as does one that fastexcel reads otherwise than its file
+    means, as an ODS boolean written 1, even outside the table.
 
     Where the layout gives a title, the sheet's must read so: start with the
     text before its first gap, then hold the text after each gap in order,
     so a sheet named by its number that a release gives another table of the
     same header fails too, though the years its title names move on. Where
-    it gives a footer, the rows end at the first row whose cell in the
-    table's first column starts with it and whose other cells are blank, as
-    a source line right below them, with no blank row between, is.
+    it gives a footer, the rows end at the first row that holds one cell
+    alone, in any of the table's columns, starting with it, as a source line
+    right below them, with no blank row between, does.
     """
     cells = read_sheet(path=path, sheet=layout.sheet)
     if layout.title is not None:
         _refuse_retitled(cells=cells, sheet=layout.sheet, title=layout.title)
-    return _table(cells=cells, layout=layout)
+    return _table(cells=cells, layout=layout, blanks=blanks)
 
 
 def read_sheet(*, path: Path, sheet: str) -> SheetCells:
@@ -122,11 +158,13 @@ def _refuse_unread(*, form: WorkbookFormat, data: bytes, sheet: str) -> None:
         raise CleanError(msg)
 
 
-def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
+def _table(
+    *, cells: SheetCells, layout: SheetLayout, blanks: HeaderBlanks
+) -> pl.LazyFrame:
     header, first = layout.header, layout.first_row
-    names = _names(cells=cells, layout=layout)
-    numbers = range(header.column, header.column + len(names))
-    columns = [cells.column(number=number) for number in numbers]
+    read = _header(cells=cells, layout=layout, blanks=blanks)
+    names = [each.name for each in read.named]
+    columns = [cells.column(number=each.column) for each in read.named]
     _refuse_moved(columns=columns, layout=layout)
     # The first row blank across the table ends it, as does the sheet's end,
     # or a footer
@@ -146,7 +184,7 @@ def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
     # The column after the header's last cell is blank there, so one holding
     # values in the table's rows has lost its name, as a header cell merged
     # across two columns names only the first
-    beside = Cell(row=header.row, column=numbers.stop)
+    beside = Cell(row=header.row, column=read.stop)
     if any(text is not None for text in cells.column(number=beside.column)[rows]):
         msg = (
             f"column {column_letters(column=beside.column)} holds values in the"
@@ -154,6 +192,7 @@ def _table(*, cells: SheetCells, layout: SheetLayout) -> pl.LazyFrame:
             " a column with no name, or a header cell merged across columns"
         )
         raise CleanError(msg)
+    _refuse_filled(cells=cells, layout=layout, blank=read.blank, end=end)
     return pl.LazyFrame(
         {name: column[rows] for name, column in zip(names, columns, strict=True)},
         schema=dict.fromkeys(names, pl.String),
@@ -192,22 +231,24 @@ def _refuse_moved(
 def _footed(
     *, columns: Sequence[tuple[str | None, ...]], row: int, footer: str | None
 ) -> bool:
-    # Whether the row's cell in the table's first column starts with the
-    # footer and the rest of it is blank, as a source line is, so a row of
-    # values whose first cell starts so is read as a row
-    first, *others = columns
-    text = first[row - 1]
-    return (
-        footer is not None
-        and text is not None
-        and text.startswith(footer)
-        and _blank(columns=others, row=row)
-    )
+    # Whether the row holds one cell alone, in whichever of the table's
+    # columns, and it starts with the footer, as a source line does, in the
+    # first column or, as the ONS's workforce jobs write it, in the last, so a
+    # row of values one of whose cells starts so is read as a row
+    held = [
+        text for column in columns if (text := _at(column=column, row=row)) is not None
+    ]
+    return footer is not None and len(held) == 1 and held[0].startswith(footer)
+
+
+def _at(*, column: tuple[str | None, ...], row: int) -> str | None:
+    # A row past the column's last cell holds nothing
+    return column[row - 1] if row <= len(column) else None
 
 
 def _blank(*, columns: Sequence[tuple[str | None, ...]], row: int) -> bool:
-    # Across the table's columns; a row past the sheet's last holds nothing
-    return all(row > len(column) or column[row - 1] is None for column in columns)
+    # Across the table's columns
+    return all(_at(column=column, row=row) is None for column in columns)
 
 
 def _with_unit(
@@ -227,22 +268,88 @@ def _with_unit(
     return f"{before}\n{unit} {opens}{notes}"
 
 
-def _names(*, cells: SheetCells, layout: SheetLayout) -> list[str]:
-    header = layout.header
-    names: list[str] = []
-    column = header.column
-    while (text := cells.text(cell=Cell(row=header.row, column=column))) is not None:
-        names.append(
-            one_line(
-                text=_with_unit(cells=cells, layout=layout, header=text, column=column)
-            )
-        )
+def _header(*, cells: SheetCells, layout: SheetLayout, blanks: HeaderBlanks) -> Header:
+    # Each header cell from the first rightwards, to the first blank one but
+    # those of the columns the source reads by the names it gives, and of the
+    # columns blank throughout, each of which must be blank
+    start = layout.header
+    unheaded = {each.column: each.name for each in blanks.unheaded}
+    named: list[HeaderColumn] = []
+    blank: list[int] = []
+    column = start.column
+    while True:
+        cell = Cell(row=start.row, column=column)
+        text = cells.text(cell=cell)
+        if column in unheaded or column in blanks.blank_columns:
+            _refuse_headed(cell=cell, text=text)
+            if column in unheaded:
+                named.append(HeaderColumn(name=unheaded[column], column=column))
+            else:
+                blank.append(column)
+        elif text is None:
+            break
+        else:
+            name = _with_unit(cells=cells, layout=layout, header=text, column=column)
+            named.append(HeaderColumn(name=one_line(text=name), column=column))
         column += 1
+    _refuse_unreached(blanks=blanks, stop=column)
+    names = [each.name for each in named]
     if not names:
-        msg = f"the table's header starts at {header.reference()}, which is blank"
+        msg = f"the table's header starts at {start.reference()}, which is blank"
         raise CleanError(msg)
     repeated = sorted({name for name in names if names.count(name) > 1})
     if repeated:
         msg = f"the table's header names more than one column {', '.join(repeated)}"
         raise CleanError(msg)
-    return names
+    return Header(named=tuple(named), blank=tuple(blank), stop=column)
+
+
+def _refuse_headed(*, cell: Cell, text: str | None) -> None:
+    # A cell the source says is blank that a release heads, whose column would
+    # otherwise be read by a name the sheet does not give, or passed over
+    if text is not None:
+        msg = (
+            f"{cell.reference()} is headed {text}, where the source says the"
+            " table's header cell there is blank: a column a release heads"
+        )
+        raise CleanError(msg)
+
+
+def _refuse_unreached(*, blanks: HeaderBlanks, stop: int) -> None:
+    # Each column whose header cell the source says is blank is one the header
+    # runs over, so a header that ends before it, as one a release cuts short,
+    # fails rather than leave it unread
+    unreached = sorted(column for column in blanks.columns() if column >= stop)
+    if unreached:
+        msg = (
+            f"the table's header ends before column"
+            f" {column_letters(column=unreached[0])}, whose header cell the source"
+            " says is blank: a header a release cuts short"
+        )
+        raise CleanError(msg)
+
+
+def _refuse_filled(
+    *, cells: SheetCells, layout: SheetLayout, blank: Sequence[int], end: int
+) -> None:
+    # Each column the source says is blank throughout is blank below its
+    # header cell to the table's last row, so a release that fills one fails
+    # rather than having it passed over unseen
+    for number in blank:
+        column = cells.column(number=number)
+        filled = next(
+            (
+                row
+                for row in range(layout.header.row + 1, end)
+                if _at(column=column, row=row) is not None
+            ),
+            None,
+        )
+        if filled is not None:
+            cell = Cell(row=filled, column=number)
+            msg = (
+                f"{cell.reference()} holds {_at(column=column, row=filled)}, where"
+                f" the source says column {column_letters(column=number)} is blank"
+                " throughout: a column a release fills"
+            )
+            raise CleanError(msg)

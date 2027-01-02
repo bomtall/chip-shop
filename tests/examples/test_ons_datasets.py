@@ -1,3 +1,4 @@
+import itertools
 import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -9,11 +10,15 @@ import pytest
 from fryer.clean.rolling_periods import YEAR_DIGITS
 from fryer.clean.sheet_cells import sheet_cells
 from fryer.clean.sheet_periods import UNIT_CLOSES, UNIT_OPENS
-from fryer.clean.sheet_table import read_sheet_table
+from fryer.clean.sheet_table import read_sheet_table, read_table_past_blanks
 from fryer.core.fetch_pattern import FetchPattern
+from fryer.core.header_blanks import header_blanks_of
+from fryer.core.quarter_cells import QUARTERS_FROM, quarter_cells_of
 from fryer.core.sheet_layout import (
     PERIOD,
     PERIOD_UNIT,
+    SHEET,
+    TITLE,
     VALUE,
     Cell,
     cell_at,
@@ -113,6 +118,20 @@ def _by_sex(*, read: str) -> Sheets:
     return Sheets(first=("Note", *SEXES[:before]), after=len(SEXES) - before - 1)
 
 
+# The workforce jobs tables, JOBS01 a workbook of its one sheet and JOBS02 of
+# six, of workforce, employee and self-employment jobs, each not seasonally
+# adjusted and adjusted, each read by a declaration of its own, with no cover
+# or note before them, as the real ones are laid out
+INDUSTRY_SHEETS = ("WFJ NSA", "WFJ SA", "EJ NSA", "EJ SA", "SEJ NSA", "SEJ SA")
+
+
+def _by_industry(*, read: str) -> Sheets:
+    before = INDUSTRY_SHEETS.index(read)
+    return Sheets(
+        first=INDUSTRY_SHEETS[:before], after=len(INDUSTRY_SHEETS) - before - 1
+    )
+
+
 # Each of the others by every sheet before the table read
 LAYOUTS = {
     "ons.actual_weekly_hours_worked_by_men": _by_sex(read="Men"),
@@ -135,6 +154,10 @@ LAYOUTS = {
     "ons.economic_activity_of_men": _by_sex(read="Men"),
     "ons.economic_activity_of_people": _by_sex(read="People"),
     "ons.economic_activity_of_women": _by_sex(read="Women"),
+    "ons.employee_jobs_by_industry_not_seasonally_adjusted": _by_industry(
+        read="EJ NSA"
+    ),
+    "ons.employee_jobs_by_industry_seasonally_adjusted": _by_industry(read="EJ SA"),
     "ons.employees_by_firm_labour_productivity_constant_prices": UNITS,
     "ons.employees_by_firm_labour_productivity_current_prices": UNITS,
     "ons.energy_performance_certificates_for_existing_homes": REAL_TIME,
@@ -253,6 +276,12 @@ LAYOUTS = {
     "ons.retail_footfall_by_region": REAL_TIME,
     "ons.revolut_card_spending_by_sector": REAL_TIME,
     "ons.rightmove_new_listings": REAL_TIME,
+    "ons.self_employment_jobs_by_industry_not_seasonally_adjusted": _by_industry(
+        read="SEJ NSA"
+    ),
+    "ons.self_employment_jobs_by_industry_seasonally_adjusted": _by_industry(
+        read="SEJ SA"
+    ),
     "ons.ship_visits_to_major_ports": REAL_TIME,
     "ons.student_migration_dependant_visa_by_age_and_sex": _numbered(
         cover="Cover Sheet", numbers=STUDENTS, read="20"
@@ -284,6 +313,11 @@ LAYOUTS = {
     ),
     "ons.textkernel_new_online_job_adverts_by_region": REAL_TIME,
     "ons.uk_flights": REAL_TIME,
+    "ons.workforce_jobs": Sheets(first=(), after=0),
+    "ons.workforce_jobs_by_industry_not_seasonally_adjusted": _by_industry(
+        read="WFJ NSA"
+    ),
+    "ons.workforce_jobs_by_industry_seasonally_adjusted": _by_industry(read="WFJ SA"),
 }
 # The labour market tables published as XLS alone, each workbook by how its
 # file's name starts, each of its tables read from a sheet of its own, with
@@ -302,8 +336,26 @@ WORKBOOKS = {
     )
     for asset in LABOUR_MARKET
 }
+# Those of the Labour Force Survey, a column of periods of three months
+# running, and those of workforce jobs, a column of quarters
+SURVEYED = [
+    asset
+    for asset in LABOUR_MARKET
+    if rolling_periods_of(source=declared_source(asset=asset)) is not None
+]
+WORKFORCE_JOBS = [
+    asset
+    for asset in LABOUR_MARKET
+    if quarter_cells_of(source=declared_source(asset=asset)) is not None
+]
 # How the column of each one's periods is named
 PERIOD_COLUMN = "period"
+QUARTER_COLUMN = "quarter"
+# How long a quarter is as its cell writes it, less any note or mark, Mar 19
+QUARTER_WRITTEN = len("Mar 19")
+# What each sheet of a workbook may say apart from its others: its name, how
+# its title reads, and the year of its first quarter
+OWN_PARAMS = dict.fromkeys((SHEET, TITLE, QUARTERS_FROM))
 # A cell of a workbook's parts, its value, and the type of one holding text
 CELL, HELD, TEXT = f"{{{MAIN}}}c", f"{{{MAIN}}}v", "s"
 GAS = "ons.gas_system_average_price"
@@ -423,6 +475,8 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.economic_activity_of_men",
         "ons.economic_activity_of_people",
         "ons.economic_activity_of_women",
+        "ons.employee_jobs_by_industry_not_seasonally_adjusted",
+        "ons.employee_jobs_by_industry_seasonally_adjusted",
         "ons.employees_by_firm_labour_productivity_constant_prices",
         "ons.employees_by_firm_labour_productivity_current_prices",
         "ons.energy_performance_certificates_for_existing_homes",
@@ -493,6 +547,8 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.retail_footfall_by_region",
         "ons.revolut_card_spending_by_sector",
         "ons.rightmove_new_listings",
+        "ons.self_employment_jobs_by_industry_not_seasonally_adjusted",
+        "ons.self_employment_jobs_by_industry_seasonally_adjusted",
         "ons.ship_visits_to_major_ports",
         "ons.student_migration_dependant_visa_by_age_and_sex",
         "ons.student_migration_dependant_visa_by_nationality",
@@ -505,6 +561,9 @@ def test_the_datasets_an_ons_page_links_to() -> None:
         "ons.subnational_trade",
         "ons.textkernel_new_online_job_adverts_by_region",
         "ons.uk_flights",
+        "ons.workforce_jobs",
+        "ons.workforce_jobs_by_industry_not_seasonally_adjusted",
+        "ons.workforce_jobs_by_industry_seasonally_adjusted",
     ]
     assert list(LAYOUTS) == DATASETS
 
@@ -562,21 +621,35 @@ def test_the_labour_market_tables_read_an_xls_file() -> None:
             "ons.actual_weekly_hours_worked_by_people",
             "ons.actual_weekly_hours_worked_by_women",
         ),
+        "jobs01": ("ons.workforce_jobs",),
+        "jobs02": (
+            "ons.employee_jobs_by_industry_not_seasonally_adjusted",
+            "ons.employee_jobs_by_industry_seasonally_adjusted",
+            "ons.self_employment_jobs_by_industry_not_seasonally_adjusted",
+            "ons.self_employment_jobs_by_industry_seasonally_adjusted",
+            "ons.workforce_jobs_by_industry_not_seasonally_adjusted",
+            "ons.workforce_jobs_by_industry_seasonally_adjusted",
+        ),
     }
+    assert sorted(SURVEYED + WORKFORCE_JOBS) == LABOUR_MARKET
     for asset in LABOUR_MARKET:
         assert declared_source(asset=asset).params["media_type"] == XLS, asset
 
 
 @pytest.mark.parametrize("asset", DATASETS)
 def test_no_fixture_is_of_a_real_workbook(asset: str, tmp_path: Path) -> None:
-    cover = sheet_cells(
-        workbook=_workbook(asset=asset, tmp_path=tmp_path),
-        sheet=LAYOUTS[asset].first[0],
-    )
+    # Said by its first sheet, its cover or its contents; or, in a workbook
+    # of no cover, as the workforce jobs' are, by its first table's sheet,
+    # whose title says so after the table's number, so the title its
+    # declarations read still starts so
+    workbook = _workbook(asset=asset, tmp_path=tmp_path)
+    cover = sheet_cells(workbook=workbook, sheet=workbook.reader.sheet_names[0])
 
     title = cover.text(cell=Cell(row=1, column=1))
     source = cover.text(cell=Cell(row=3, column=1))
     assert title is not None
+    if asset in WORKFORCE_JOBS:
+        title = title.partition(" ")[2].lstrip()
     assert title.startswith(FAKE)
     assert source is not None
     assert source.startswith(FAKE_SOURCE)
@@ -987,32 +1060,57 @@ def test_the_tables_of_a_labour_market_workbook_are_declared_alike_but_their_she
 ) -> None:
     # A copy in each declaration, as a declaration cannot leave its columns to
     # another; so a change to one is made to the others: each reads its own
-    # sheet, its own series by their identifiers, in bounds of its own
+    # sheet, its own series by their identifiers, in bounds of its own, and
+    # JOBS02's each its own title and first quarter
     sources = [declared_source(asset=asset) for asset in tables]
     columns = [declared_table(asset=asset).columns for asset in tables]
     first = sources[0].model_dump(exclude={"params"})
-    params = {**sources[0].params, "sheet": None}
+    params = {**sources[0].params, **OWN_PARAMS}
 
     for source, declared in zip(sources, columns, strict=True):
         assert source.model_dump(exclude={"params"}) == first
-        assert {**source.params, "sheet": None} == params
+        assert {**source.params, **OWN_PARAMS} == params
         assert list(declared) == list(columns[0])
         for name, column in declared.items():
             assert column.model_dump(exclude={"source_name", "bounds"}) == columns[0][
                 name
             ].model_dump(exclude={"source_name", "bounds"}), name
             assert bool(column.bounds) == bool(columns[0][name].bounds), name
-    # Every series but the column of periods its own sheet's
+
+
+@pytest.mark.parametrize(
+    "tables",
+    [tables for tables in WORKBOOKS.values() if set(tables) <= set(SURVEYED)],
+)
+def test_each_sheet_of_a_labour_force_survey_workbook_reads_series_of_its_own(
+    tables: tuple[str, ...],
+) -> None:
+    # Every series but the column of periods its own sheet's, by its CDID, as
+    # each sheet is of people, men or women
     named = [
         column.source_name
-        for declared in columns
-        for name, column in declared.items()
+        for asset in tables
+        for name, column in declared_table(asset=asset).columns.items()
         if name != PERIOD_COLUMN
     ]
     assert len(set(named)) == len(named)
 
 
-@pytest.mark.parametrize("asset", LABOUR_MARKET)
+def test_each_sheet_of_workforce_jobs_by_industry_reads_its_sections_alike() -> None:
+    # By the code of each section, as each sheet heads them, and each sheet
+    # its own jobs, told by its title, whether seasonally adjusted or not
+    tables = WORKBOOKS["jobs02"]
+    columns = [declared_table(asset=asset).columns for asset in tables]
+    titles = [declared_source(asset=asset).params[TITLE] for asset in tables]
+
+    for declared in columns:
+        assert {name: column.source_name for name, column in declared.items()} == {
+            name: column.source_name for name, column in columns[0].items()
+        }
+    assert len(set(titles)) == len(titles)
+
+
+@pytest.mark.parametrize("asset", SURVEYED)
 def test_a_notes_number_after_a_periods_year_is_built_without_it(
     asset: str, tmp_path: Path
 ) -> None:
@@ -1037,3 +1135,65 @@ def test_a_notes_number_after_a_periods_year_is_built_without_it(
         for text in read
     ]
     assert built.to_list() != read.to_list()
+
+
+def _quarter_cells(*, asset: str, tmp_path: Path) -> list[str]:
+    # A fixture's column of quarters as its sheet writes each
+    source = declared_source(asset=asset)
+    quarters = quarter_cells_of(source=source)
+    assert quarters is not None
+    assert quarters.column == QUARTER_COLUMN
+    header = declared_table(asset=asset).read_names()[QUARTER_COLUMN][0]
+    layout = layout_of(source=source)
+    read = read_table_past_blanks(
+        path=served(raw=fixtures(asset=asset)[KEY], into=tmp_path),
+        layout=layout,
+        blanks=header_blanks_of(source=source, header=layout.header),
+    ).collect()
+    return read[header].to_list()
+
+
+@pytest.mark.parametrize("asset", WORKFORCE_JOBS)
+def test_a_quarter_is_built_as_its_last_month_less_its_notes_number(
+    asset: str, tmp_path: Path
+) -> None:
+    # Each fixture gives a note's number after one quarter or two, run on
+    # after its year or after its mark, as the real sheets do, each built as
+    # that quarter, its year in full from the first the source gives, a
+    # quarter on from the one above it
+    cells = _quarter_cells(asset=asset, tmp_path=tmp_path)
+    built = collected(asset=asset, key=KEY, raw=fixtures(asset=asset)[KEY])
+    first = quarter_cells_of(source=declared_source(asset=asset))
+    assert first is not None
+
+    quarters = built[QUARTER_COLUMN].to_list()
+    assert [f"{each:%b %y}" for each in quarters] == [
+        cell[:QUARTER_WRITTEN] for cell in cells
+    ]
+    assert quarters[0].year == first.first_year
+    assert [
+        (later.year - earlier.year) * 12 + later.month - earlier.month
+        for earlier, later in itertools.pairwise(quarters)
+    ] == [3] * (len(quarters) - 1)
+    noted = [
+        cell
+        for cell in cells
+        if cell.partition(" (")[0][QUARTER_WRITTEN:] or cell.partition(") ")[2]
+    ]
+    assert noted
+
+
+@pytest.mark.parametrize("asset", WORKFORCE_JOBS)
+def test_a_quarter_marked_revised_or_provisional_keeps_its_mark(
+    asset: str, tmp_path: Path
+) -> None:
+    # True in the mark's column for every quarter whose cell gives it in round
+    # brackets, and false for every other, each fixture giving both, as the
+    # real sheets do, the newest quarter provisional
+    cells = _quarter_cells(asset=asset, tmp_path=tmp_path)
+    built = collected(asset=asset, key=KEY, raw=fixtures(asset=asset)[KEY])
+
+    for mark, column in (("(r)", "marked_revised"), ("(p)", "marked_provisional")):
+        assert built[column].to_list() == [mark in cell for cell in cells], mark
+    assert built["marked_revised"].any()
+    assert built["marked_provisional"].to_list()[-1]

@@ -1,0 +1,40 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the parts of the workbook it changes, laid over the key's fixture
+# and zipped; a file is the download as it is. It is caught by exactly the
+# checks it lists, or refused by the build with the text given
+
+# The build
+
+[[variants]]
+name = "a_quarter_with_its_year_in_full"
+key = "all"
+# December 1959 written with its year in full, whose last two digits
+# would be read as a note's number after 19
+build_error = "and Dec 1959 follows Sep 59"
+
+[[variants]]
+name = "the_quarters_headed"
+key = "all"
+# The column of quarters headed, as a release that names it would head
+# it, where the source says its header cell is blank
+build_error = "A6 is headed Quarter, where the source says the table's header cell there is blank"
+
+[[variants]]
+name = "a_figure_in_the_blank_column"
+key = "all"
+# A figure in the column between the quarters and the figures, which the
+# source says is blank throughout
+build_error = "B8 holds 118, where the source says column B is blank throughout"
+
+# The built key
+
+[[variants]]
+name = "every_figure_in_jobs"
+key = "all"
+# Each figure in jobs, not thousands, 29,196,000 for 29,196
+caught_by = [
+    { validator = "minimum", column_name = "workforce_jobs_thousands" },
+    { validator = "maximum", column_name = "workforce_jobs_thousands" },
+]

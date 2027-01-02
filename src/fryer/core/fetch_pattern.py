@@ -2,6 +2,7 @@ from enum import StrEnum, auto
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import DiscoveredKeys, DType, PageListing
+from fryer.core.header_blanks import UNHEADED_COLUMNS, header_blanks_of
 from fryer.core.key_marks import KEY_MARKS, key_marks_of
 from fryer.core.part_years import LAST_QUARTER, PART_YEAR, PART_YEAR_COLUMNS
 from fryer.core.passed_revisions import (
@@ -11,6 +12,7 @@ from fryer.core.passed_revisions import (
 )
 from fryer.core.period_marks import MARK_COLUMNS, declared_marks
 from fryer.core.publications import KEY_MARKED, KEY_REVISED_ON
+from fryer.core.quarter_cells import QUARTER_CELLS, QUARTER_FORMAT, quarter_cells_of
 from fryer.core.revision_dating import (
     REVISIONS_DATED_BY,
     RevisionDating,
@@ -509,6 +511,8 @@ def _spreadsheet_problems(*, source: Source, table: Table) -> list[str]:
         _paired_param_problems(source=source, periods=periods)
         or _period_cell_problems(source=source, table=table)
         or _rolling_period_problems(source=source, table=table)
+        or _quarter_cell_problems(source=source, table=table)
+        or _unheaded_problems(source=source, table=table)
         or _mark_problems(source=source, table=table)
         or _period_mark_problems(source=source, table=table)
         or _part_year_problems(source=source, table=table)
@@ -598,6 +602,66 @@ def _rolling_period_problems(*, source: Source, table: Table) -> list[str]:
             f"table: params.{ROLLING_PERIODS} keeps each cell of {column} as the"
             " sheet writes it, a period of three months running, which no"
             ' time_format reads, so the table declares it as dtype = "str"'
+        )
+        return [msg]
+    return []
+
+
+def _quarter_cell_problems(*, source: Source, table: Table) -> list[str]:
+    # A column of quarters is one the table declares and the sheet holds, as a
+    # column of periods written as people write them is, and not one whose
+    # cells are read as periods of another kind too, which would read each two
+    # ways; and dates read as the reader writes each quarter, so each is cast
+    # to the date that starts its last month
+    quarters = quarter_cells_of(source=source)
+    if quarters is None:
+        return []
+    column = quarters.column
+    problems = _sheet_column_problems(
+        source=source,
+        table=table,
+        param=QUARTER_CELLS,
+        column=column,
+        why="so none of its cells would be read as a quarter",
+    )
+    if problems:
+        return problems
+    if column in (period_cells_of(source=source), rolling_periods_of(source=source)):
+        msg = (
+            f"source.params: params.{QUARTER_CELLS} names {column}, which"
+            f" params.{PERIOD_CELLS} or params.{ROLLING_PERIODS} names too, whose"
+            " cells would be read as periods of two kinds, so a source names a"
+            " column in one of them"
+        )
+        return [msg]
+    declared = table.columns[column]
+    if (
+        declared.dtype != DType.DATE
+        or declared.time_format != QUARTER_FORMAT
+        or declared.time_format_in
+    ):
+        msg = (
+            f"table: params.{QUARTER_CELLS} writes each cell of {column} as its"
+            f" quarter's last month and its year in full, as {QUARTER_FORMAT}"
+            ' writes them, so the table declares it as dtype = "date" and'
+            f' time_format = "{QUARTER_FORMAT}" in every key'
+        )
+        return [msg]
+    return []
+
+
+def _unheaded_problems(*, source: Source, table: Table) -> list[str]:
+    # A column whose header cell is blank is read by the name the source gives
+    # it, so the name is one the table reads a column by, and the column is
+    # not passed over unseen
+    names = {name for read in table.read_names().values() for name in read}
+    blanks = header_blanks_of(source=source, header=layout_of(source=source).header)
+    unread = [each.name for each in blanks.unheaded if each.name not in names]
+    if unread:
+        msg = (
+            f"source.params: params.{UNHEADED_COLUMNS} reads a column by the name"
+            f" {unread[0]}, which the table reads no column by, so it would be"
+            " passed over unseen"
         )
         return [msg]
     return []
@@ -709,6 +773,8 @@ def _periods_param(*, source: Source) -> str | None:
         return PERIOD_COLUMNS
     if period_cells_of(source=source) is not None:
         return PERIOD_CELLS
+    if quarter_cells_of(source=source) is not None:
+        return QUARTER_CELLS
     return None
 
 
@@ -906,11 +972,12 @@ def _unquoted_header_problems(*, source: Source, table: Table) -> list[str]:
 
 def _layout_problems(*, source: Source) -> list[str]:
     try:
-        layout_of(source=source)
+        header_blanks_of(source=source, header=layout_of(source=source).header)
         period_columns_of(source=source)
         period_unit_of(source=source)
         period_cells_of(source=source)
         rolling_periods_of(source=source)
+        quarter_cells_of(source=source)
         keyless_rows_of(source=source)
         keyless_subtotals_of(source=source)
         after_periods_of(source=source)
