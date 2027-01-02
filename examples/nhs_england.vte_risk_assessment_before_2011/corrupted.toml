@@ -1,0 +1,157 @@
+# Each variant is a fixture key with one defect, judged as a run judges a new
+# download of the key: by the raw validators against the fixture readers see
+# now, then built, then by the validators the declaration attaches. A folder
+# holds only the files of the workbook's sheets it changes, laid over the
+# key's fixture and written as an XLS workbook, as the fixture is, with its
+# own sheets.toml where it renames a sheet or moves a row or cell the fixture
+# merges cells of; a file is the download as it is. It is caught by exactly
+# the checks it lists, or refused by the build with the text given
+
+# The raw file
+
+[[variants]]
+name = "an_html_error_page"
+key = "2010-Q3"
+# A server's error page, sent under the type asked for
+caught_by = [
+    { validator = "raw_not_html" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "an_empty_download"
+key = "2010-Q3"
+caught_by = [
+    { validator = "raw_not_empty" },
+    { validator = "raw_workbook" },
+    { validator = "raw_size_change" },
+]
+
+[[variants]]
+name = "a_csv_in_place_of_the_workbook"
+key = "2010-Q3"
+# The sheet's figures as a file of text, as later quarters are published,
+# which is neither a zip nor a compound file, and smaller
+caught_by = [{ validator = "raw_workbook" }, { validator = "raw_size_change" }]
+
+[[variants]]
+name = "a_sheet_renamed"
+key = "2010-Q3"
+# Q2 2010-11 VTE Risk Assessments, as 2011-12's workbooks write it
+caught_by = [{ validator = "raw_workbook" }]
+
+[[variants]]
+name = "a_sheet_of_another_quarter"
+key = "2010-Q3"
+# Q3 2010-11 VTE risk assessments, the next quarter's, in the file of
+# July to September 2010
+caught_by = [{ validator = "raw_workbook" }]
+
+# The build
+
+[[variants]]
+name = "a_section_renamed"
+key = "2010-Q3"
+# Independent Sector Providers(1) for IS Providers(1)
+build_error = "the file has no section led by IS Providers(1)"
+
+[[variants]]
+name = "the_ids_named_below_the_periods"
+key = "2010-Q3"
+# The acute providers' Org Code and Org Name on the row below their periods,
+# as 2011-12's workbooks name their id columns
+build_error = "section NHS acute providers(1) does not name its id columns on the row of its periods, row 5 of the file, before them, each above a blank field"
+
+[[variants]]
+name = "a_month_of_another_quarter"
+key = "2010-Q3"
+# October for July, over the acute providers' first month
+build_error = "section NHS acute providers(1) heads a group of its columns October, not a month of its key's period named alone, July, August, September"
+
+[[variants]]
+name = "a_month_named_with_its_year"
+key = "2010-Q3"
+# July 2010 for July, as 2011-12's workbooks head their months
+build_error = "section NHS acute providers(1) heads a group of its columns July 2010, not a month of its key's period named alone"
+
+[[variants]]
+name = "a_blank_row_among_the_acute_providers"
+key = "2010-Q3"
+build_error = "row 9 of the file is blank, among the rows of section NHS acute providers(1) before its total, Total"
+
+[[variants]]
+name = "the_pct_providers_total_left_out"
+key = "2010-Q3"
+# As 2011-12's workbooks give the PCT providers none
+build_error = "row 23 of the file is blank, among the rows of section PCT Providers(1) before its total, Total"
+
+[[variants]]
+name = "englands_row_renamed"
+key = "2010-Q3"
+# All providers of NHS funded acute care, as 2011-12's workbooks write it
+build_error = "the row after the last section is not led by All English Providers, as params.after_sections says, but row 34 is next"
+
+[[variants]]
+name = "a_table_among_the_notes"
+key = "2010-Q3"
+# A provider's code and name, as the sheet of providers that made no return
+# lists them
+build_error = "row 37 of the file is after the row of All English Providers, below the last section, and is no note"
+
+[[variants]]
+name = "a_mark_beside_a_figure"
+key = "2010-Q3"
+build_error = "row 9 of the file gives Nil return*, 235, a blank field under July 2010, neither its figures nor one of params.marks"
+
+[[variants]]
+name = "a_mark_no_param_names"
+key = "2010-Q3"
+# *nil return, as 2011-12's workbooks write it
+build_error = "row 9 of the file gives *nil return, a blank field, a blank field under July 2010, neither its figures nor one of params.marks"
+
+[[variants]]
+name = "a_month_left_blank"
+key = "2010-Q3"
+build_error = "row 28 of the file gives a blank field, a blank field, a blank field under August 2010, neither its figures nor one of params.marks"
+
+# The table
+
+[[variants]]
+name = "a_provider_given_twice"
+key = "2010-Q3"
+caught_by = [{ validator = "primary_key_unique" }]
+
+[[variants]]
+name = "a_provider_without_its_code"
+key = "2010-Q3"
+caught_by = [{ validator = "primary_key_not_null" }]
+
+[[variants]]
+name = "a_count_below_nought"
+key = "2010-Q3"
+caught_by = [{ validator = "minimum", column_name = "assessed_admissions" }]
+
+[[variants]]
+name = "every_share_a_percentage"
+key = "2010-Q3"
+# A share of nought stays nought, so the lowest is still a share's
+caught_by = [{ validator = "maximum", column_name = "assessed_share" }]
+
+[[variants]]
+name = "every_trusts_count_in_thousands"
+key = "2010-Q3"
+# Each acute provider's counts in whole thousands, so the largest is too small
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]
+
+[[variants]]
+name = "a_row_of_englands_total"
+key = "2010-Q3"
+# England's figures as a provider's row, among the acute providers
+caught_by = [
+    { validator = "maximum", column_name = "assessed_admissions" },
+    { validator = "maximum", column_name = "total_admissions" },
+]

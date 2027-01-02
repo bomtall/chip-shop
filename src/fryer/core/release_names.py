@@ -1,18 +1,11 @@
 from typing import TYPE_CHECKING
 
 from fryer.core.declaration import ItemListing, ListedKeys, WordPressListing
+from fryer.core.financial_years import FINANCIAL_QUARTER, FINANCIAL_YEAR
 
 if TYPE_CHECKING:
     from fryer.core.declaration import Keys, Source
 
-# Codes of fryer's own beside strftime's, for a name of a release that gives a
-# period of a financial year, April to March, which no strftime code reads:
-# the year, as its first year and the last two digits of the next joined by a
-# hyphen, as 2025-26, and a quarter of it, its one digit, 1 for April to June.
-# Braced, as fryer's own codes in a url are, so no strftime code can clash.
-# Read by fryer.fetch.released, and checked here as a declaration loads
-FINANCIAL_YEAR = "{financial_year}"
-FINANCIAL_QUARTER = "{financial_quarter}"
 # The codes by which strftime reads a month, the only ones a name of a
 # financial year may hold: strptime checks a day against the year it reads,
 # the first, where January to March are of the second, and any other year's

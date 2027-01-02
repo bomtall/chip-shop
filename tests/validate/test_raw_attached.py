@@ -273,6 +273,24 @@ def test_a_publication_in_sections_on_a_sheet_is_judged_as_holding_the_sheet() -
     )
 
 
+@pytest.mark.parametrize(
+    ("key", "sheet"),
+    [
+        ("2010-Q3", "Q2 2010-11 VTE risk assessments"),
+        ("2011-Q1-revised-2011-07-01", "Q4 2010-11 VTE risk assessments"),
+    ],
+    ids=["a quarter's first file", "a revision in the next calendar year"],
+)
+def test_a_publication_on_a_sheet_named_by_its_quarter_is_judged_by_its_keys(
+    key: str, sheet: str
+) -> None:
+    # As each of 2010-11's workbooks names its sheet by its quarter
+    assert raw_validators(
+        declaration=declaration(asset="nhs_england.vte_risk_assessment_before_2011"),
+        key=key,
+    ) == (*EVERY, RawNotHtml(), RawWorkbook(sheet=sheet))
+
+
 def test_a_publication_no_table_is_read_from_is_judged_by_size_alone() -> None:
     source = {**FETCH, "fetch": "http_publications"}
     declared = Declaration.model_validate({**SOURCE, "source": source})

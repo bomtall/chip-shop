@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import Field
 
+from fryer.core.financial_years import financial_written
 from fryer.core.frozen import FrozenModel
 from fryer.core.sheet_layout import (
     PERIOD,
@@ -15,6 +16,8 @@ from fryer.core.sheet_layout import (
 )
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from fryer.core.declaration import Source
 
 # The params of a source of publications whose file holds its table in
@@ -50,12 +53,29 @@ MARKS = "marks"
 # as a spreadsheet's source names its sheet, whose cells are read as a file's
 # fields, each row of the sheet a row of the file; a file of text where not
 # given. A mark merged over a group's cells reads in its first cell alone, so
-# a sheet's group may give its mark there, the others blank
+# a sheet's group may give its mark there, the others blank. Where each
+# quarter's workbook names the sheet by its quarter, as Q2 2010-11 VTE risk
+# assessments, its name gives fryer's codes of a financial year in place of
+# the quarter's, as Q{financial_quarter} {financial_year} VTE risk
+# assessments, each written for the quarter the key's period starts in
 
 # And whether each section's periods are on a row of their own, right below
 # the row of its label alone, rather than on that row after it, the row
 # naming its columns below them; false where not given
 PERIODS_BELOW = "periods_below"
+# And, where they are, whether the id columns are named on the row of the
+# periods, before them, each name merged over that row and the one below, so
+# read in its first, as NHS England's VTE risk assessment of 2010-11 names
+# Org Code and Org Name, rather than on the row below, which then names the
+# groups' columns alone, its id fields blank; false where not given
+IDS_BESIDE_PERIODS = "ids_beside_periods"
+# And whether each group's period names its month alone, as July, rather than
+# with its year, as 2010-11's workbooks head their months: each is read as
+# that month of the key's period, with the year it is of there, as July 2010,
+# as a period that names its year is written, so a column declared by %B %Y
+# reads either, and one that names no month of the key's period fails; false
+# where not given. A group passed over by params.period_totals is not read
+MONTHS_WITHOUT_YEAR = "months_without_year"
 # And the labels of the sections that give no total, parted by a semicolon,
 # as a section of a single provider may give none: its rows end at the first
 # blank row, or the next section or the file's end, and a total among them
@@ -92,6 +112,8 @@ PARAMS = (
     PERCENTAGES,
     MARKS,
     PERIODS_BELOW,
+    IDS_BESIDE_PERIODS,
+    MONTHS_WITHOUT_YEAR,
     UNTOTALLED_SECTIONS,
     AFTER_SECTIONS,
     BESIDE_SECTIONS,
@@ -113,8 +135,9 @@ class Sections(FrozenModel):
     # of columns of totals starts, the columns written as percentages, the
     # texts written in place of a period's figures, the sheet of a workbook
     # the sections are on, whether each section's periods are on a row below
-    # its label, the sections that give no total, the labels of the row after
-    # the last section, and a block of cells beside the sections
+    # its label, and its id columns named beside them, whether each period
+    # names its month alone, the sections that give no total, the labels of
+    # the row after the last section, and a block of cells beside the sections
     labels: tuple[str, ...] = Field(min_length=1)
     totals: tuple[str, ...] = Field(min_length=1)
     period_totals: tuple[str, ...]
@@ -122,6 +145,8 @@ class Sections(FrozenModel):
     marks: tuple[str, ...]
     sheet: str | None = Field(min_length=1)
     periods_below: bool
+    ids_beside_periods: bool
+    months_without_year: bool
     untotalled: tuple[str, ...]
     after: tuple[str, ...]
     beside: Block | None
@@ -164,6 +189,12 @@ def sections_of(*, source: Source) -> Sections | None:
         msg = f"params.{SECTION_TOTAL} is {says}, which a file in sections gives"
         raise LayoutError(msg)
     after = _after_of(source=source, labels=labels, totals=totals)
+    periods_below = flag_of(
+        source=source,
+        name=PERIODS_BELOW,
+        says="whether each section's periods are on a row of their own, below its"
+        " label",
+    )
     return Sections(
         labels=labels,
         totals=totals,
@@ -193,16 +224,43 @@ def sections_of(*, source: Source) -> Sections | None:
             name=SHEET,
             says="the name of the sheet of a workbook the sections are on",
         ),
-        periods_below=flag_of(
+        periods_below=periods_below,
+        ids_beside_periods=_ids_beside_of(source=source, periods_below=periods_below),
+        months_without_year=flag_of(
             source=source,
-            name=PERIODS_BELOW,
-            says="whether each section's periods are on a row of their own, below"
-            " its label",
+            name=MONTHS_WITHOUT_YEAR,
+            says="whether each group's period names its month alone, as July",
         ),
         untotalled=_untotalled_of(source=source, labels=labels),
         after=after,
         beside=_beside_of(source=source),
     )
+
+
+def sheet_of(*, sections: Sections, first_day: date) -> str | None:
+    # The sheet a key's workbook holds its sections on, its name's codes of a
+    # financial year written for the quarter the key's period starts in
+    if sections.sheet is None:
+        return None
+    return financial_written(text=sections.sheet, day=first_day)
+
+
+def _ids_beside_of(*, source: Source, periods_below: bool) -> bool:
+    # Only where the periods are on a row of their own, the label's row
+    # holding nothing else for them to be beside
+    beside = flag_of(
+        source=source,
+        name=IDS_BESIDE_PERIODS,
+        says="whether the id columns are named on the row of the periods",
+    )
+    if beside and not periods_below:
+        msg = (
+            f"params.{IDS_BESIDE_PERIODS} says the id columns are named on the row"
+            f" of the periods, below a section's label, so is true only beside"
+            f" params.{PERIODS_BELOW}"
+        )
+        raise LayoutError(msg)
+    return beside
 
 
 def _untotalled_of(*, source: Source, labels: tuple[str, ...]) -> tuple[str, ...]:

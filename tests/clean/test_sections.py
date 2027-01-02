@@ -8,6 +8,8 @@ from fryer.clean.error import CleanError
 from fryer.clean.sections import scan_sections
 from fryer.clean.table import clean_table
 from fryer.core.declaration import Column, DType, Table
+from fryer.core.months import MONTH_NAMES
+from fryer.core.publications import publication_of
 from fryer.core.sections import Block, Sections
 from fryer.core.sheet_layout import Cell
 from fryer.core.workbook import WorkbookFormat
@@ -26,6 +28,8 @@ SECTIONS = Sections(
     marks=(),
     sheet=None,
     periods_below=False,
+    ids_beside_periods=False,
+    months_without_year=False,
     untotalled=(),
     after=(),
     beside=None,
@@ -94,6 +98,8 @@ LINES = [
     BLANK,
 ]
 APRIL, MAY = date(2026, 4, 1), date(2026, 5, 1)
+# The key's quarter, whose months the files name
+PUBLICATION = publication_of(key="2026-Q2")
 
 
 def _written(*, lines: list[str], tmp_path: Path) -> Path:
@@ -104,7 +110,10 @@ def _written(*, lines: list[str], tmp_path: Path) -> Path:
 
 def _read(*, lines: list[str], tmp_path: Path, sections: Sections) -> pl.LazyFrame:
     return scan_sections(
-        path=_written(lines=lines, tmp_path=tmp_path), sections=sections, table=TABLE
+        path=_written(lines=lines, tmp_path=tmp_path),
+        sections=sections,
+        table=TABLE,
+        publication=PUBLICATION,
     )
 
 
@@ -170,6 +179,8 @@ def test_every_group_is_read_where_no_period_totals_others(tmp_path: Path) -> No
         marks=(),
         sheet=None,
         periods_below=False,
+        ids_beside_periods=False,
+        months_without_year=False,
         untotalled=(),
         after=(),
         beside=None,
@@ -214,6 +225,8 @@ def test_a_sections_total_is_found_in_whichever_id_field_holds_it(
         marks=(),
         sheet=None,
         periods_below=False,
+        ids_beside_periods=False,
+        months_without_year=False,
         untotalled=(),
         after=(),
         beside=None,
@@ -248,6 +261,8 @@ MARKED = Sections(
     marks=("-", "Nil return", "No Data"),
     sheet=None,
     periods_below=False,
+    ids_beside_periods=False,
+    months_without_year=False,
     untotalled=(),
     after=(),
     beside=None,
@@ -276,7 +291,9 @@ MARKED_VALLEY = (
 
 def _marked(*, lines: list[str], tmp_path: Path) -> pl.DataFrame:
     path = _written(lines=lines, tmp_path=tmp_path)
-    read = scan_sections(path=path, sections=MARKED, table=MARKED_TABLE)
+    read = scan_sections(
+        path=path, sections=MARKED, table=MARKED_TABLE, publication=PUBLICATION
+    )
     return clean_table(table=MARKED_TABLE, raw=read, key="all").collect()
 
 
@@ -573,6 +590,8 @@ ON_A_SHEET = Sections(
     marks=(),
     sheet="Figures",
     periods_below=False,
+    ids_beside_periods=False,
+    months_without_year=False,
     untotalled=(),
     after=(),
     beside=None,
@@ -588,7 +607,9 @@ def test_a_sheets_sections_are_read_as_a_files_are(
     ]
     path = _on_a_sheet(rows=rows, merged=(), form=form, tmp_path=tmp_path)
 
-    read = scan_sections(path=path, sections=ON_A_SHEET, table=TABLE)
+    read = scan_sections(
+        path=path, sections=ON_A_SHEET, table=TABLE, publication=PUBLICATION
+    )
 
     built = clean_table(table=TABLE, raw=read, key="all").collect()
     assert built.equals(_built(lines=LINES, tmp_path=tmp_path))
@@ -603,7 +624,9 @@ def test_a_workbook_without_the_sheet_of_its_sections_is_refused(
     )
 
     with pytest.raises(CleanError) as raised:
-        scan_sections(path=path, sections=ON_A_SHEET, table=TABLE)
+        scan_sections(
+            path=path, sections=ON_A_SHEET, table=TABLE, publication=PUBLICATION
+        )
 
     assert "the workbook has no sheet Figures, only Notes" in str(raised.value)
 
@@ -638,6 +661,8 @@ IN_A_WORKBOOK = Sections(
     marks=("*nil return",),
     sheet="Figures",
     periods_below=True,
+    ids_beside_periods=False,
+    months_without_year=False,
     untotalled=("Others",),
     after=("England",),
     beside=Block(first=Cell(row=6, column=20), last=Cell(row=7, column=21)),
@@ -747,7 +772,9 @@ def _from_workbook(
     tmp_path: Path,
 ) -> pl.DataFrame:
     path = _on_a_sheet(rows=rows, merged=WORKBOOK_MERGED, form=form, tmp_path=tmp_path)
-    read = scan_sections(path=path, sections=sections, table=WORKBOOK_TABLE)
+    read = scan_sections(
+        path=path, sections=sections, table=WORKBOOK_TABLE, publication=PUBLICATION
+    )
     return clean_table(table=WORKBOOK_TABLE, raw=read, key="all").collect()
 
 
@@ -811,6 +838,8 @@ def test_a_section_of_no_total_may_run_to_the_files_end(tmp_path: Path) -> None:
         marks=IN_A_WORKBOOK.marks,
         sheet="Figures",
         periods_below=True,
+        ids_beside_periods=False,
+        months_without_year=False,
         untotalled=("Others",),
         after=(),
         beside=IN_A_WORKBOOK.beside,
@@ -940,3 +969,210 @@ def test_a_mark_in_a_groups_first_field_alone_is_refused_in_a_file_of_text(
         _marked(lines=lines, tmp_path=tmp_path)
 
     assert "in each field in place of them" in str(raised.value)
+
+
+# Laid out as NHS England's workbooks of VTE risk assessment of 2010-11 are:
+# a title, then each section led by its label alone, then a row naming its
+# id columns, each merged over that row and the next, and its periods, each
+# naming its month alone, then a row naming each group's columns alone, its
+# rows and its total
+BESIDE_TABLE = Table(
+    primary_key=("code", "month"),
+    header_row=True,
+    columns={
+        "kind": Column(dtype=DType.STR, source_name="section"),
+        "code": Column(dtype=DType.STR, source_name="Code"),
+        "name": Column(dtype=DType.STR, source_name="Name"),
+        "month": Column(dtype=DType.DATE, source_name="period", time_format="%B %Y"),
+        "assessed": Column(dtype=DType.I64, source_name="Assessed"),
+        "admitted": Column(dtype=DType.I64, source_name="Admitted"),
+        "share": Column(dtype=DType.F64, source_name="Share", digits=15),
+    },
+)
+BESIDE_PERIODS = Sections(
+    labels=("Trusts", "Others"),
+    totals=("Total",),
+    period_totals=("Quarter",),
+    percentages=(),
+    marks=(),
+    sheet="Figures",
+    periods_below=True,
+    ids_beside_periods=True,
+    months_without_year=True,
+    untotalled=(),
+    after=(),
+    beside=None,
+)
+BESIDE_NAMES: list[str | float | None] = [
+    None,
+    None,
+    *["Assessed", "Admitted", "Share"] * 3,
+]
+
+
+def _beside_rows(*, first: str, second: str) -> list[list[str | float | None]]:
+    # The workbook's rows, its sections' months named as given
+    periods: list[str | float | None] = [
+        "Code",
+        "Name",
+        first,
+        None,
+        None,
+        second,
+        None,
+        None,
+        "Quarter 1",
+    ]
+    return [
+        ["FIXTURE risk assessments"],
+        [],
+        ["Trusts"],
+        periods,
+        BESIDE_NAMES,
+        [
+            "0A1",
+            "FIXTURE NORTH",
+            1200,
+            1250,
+            0.96,
+            1210,
+            1260,
+            0.9603,
+            2410,
+            2510,
+            0.96,
+        ],
+        ["Total", None, 1200, 1250, 0.96, 1210, 1260, 0.9603, 2410, 2510, 0.96],
+        [],
+        ["Others"],
+        periods,
+        BESIDE_NAMES,
+        ["0D4", "FIXTURE SOUTH", 100, 100, 1, 10, 10, 1, 110, 110, 1],
+        ["Total", None, 100, 100, 1, 10, 10, 1, 110, 110, 1],
+    ]
+
+
+# Each id column's name merged over its row and the next, and each period
+# over its group, as the real workbooks merge them
+BESIDE_MERGED = tuple(
+    merge
+    for row in (4, 10)
+    for merge in (
+        f"A{row}:A{row + 1}",
+        f"B{row}:B{row + 1}",
+        f"C{row}:E{row}",
+        f"F{row}:H{row}",
+        f"I{row}:K{row}",
+    )
+)
+
+
+def _beside(
+    *,
+    rows: list[list[str | float | None]],
+    key: str,
+    form: WorkbookFormat,
+    tmp_path: Path,
+) -> pl.DataFrame:
+    path = _on_a_sheet(rows=rows, merged=BESIDE_MERGED, form=form, tmp_path=tmp_path)
+    read = scan_sections(
+        path=path,
+        sections=BESIDE_PERIODS,
+        table=BESIDE_TABLE,
+        publication=publication_of(key=key),
+    )
+    return clean_table(table=BESIDE_TABLE, raw=read, key=key).collect()
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    ("key", "months"),
+    [
+        ("2026-Q2", (APRIL, MAY)),
+        ("2027-Q1", (date(2027, 1, 1), date(2027, 2, 1))),
+    ],
+    ids=["a quarter of one year", "the next year's first quarter"],
+)
+def test_months_named_alone_beside_the_id_columns_are_of_the_keys_quarter(
+    tmp_path: Path, form: WorkbookFormat, key: str, months: tuple[date, date]
+) -> None:
+    # Each id column read by its name on the row of the periods, and each
+    # month, named alone, in the year it is of in the key's quarter
+    earlier, later = months
+    rows = _beside_rows(
+        first=MONTH_NAMES[earlier.month - 1], second=MONTH_NAMES[later.month - 1]
+    )
+
+    built = _beside(rows=rows, key=key, form=form, tmp_path=tmp_path)
+
+    assert built.rows() == [
+        ("Trusts", "0A1", "FIXTURE NORTH", earlier, 1200, 1250, 0.96),
+        ("Trusts", "0A1", "FIXTURE NORTH", later, 1210, 1260, 0.9603),
+        ("Others", "0D4", "FIXTURE SOUTH", earlier, 100, 100, 1.0),
+        ("Others", "0D4", "FIXTURE SOUTH", later, 10, 10, 1.0),
+    ]
+
+
+def _beside_with(
+    *, rows: list[list[str | float | None]], at: int, row: list[str | float | None]
+) -> list[list[str | float | None]]:
+    # The rows with the row of this number, from 1, replaced
+    return [row if number == at else each for number, each in enumerate(rows, 1)]
+
+
+BESIDE_ROWS = _beside_rows(first="April", second="May")
+NOT_BESIDE = (
+    "section Trusts does not name its id columns on the row of its periods, row 4"
+    " of the file, before them, each above a blank field, as"
+    " params.ids_beside_periods says"
+)
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        (
+            _beside_rows(first="July", second="May"),
+            (
+                "section Trusts heads a group of its columns July, not a month of its"
+                " key's period named alone, April, May, June, as"
+                " params.months_without_year says each is"
+            ),
+        ),
+        (
+            _beside_rows(first="April 2026", second="May"),
+            "section Trusts heads a group of its columns April 2026, not a month",
+        ),
+        (
+            _beside_with(
+                rows=_beside_with(
+                    rows=BESIDE_ROWS, at=4, row=[None, None, *BESIDE_ROWS[3][2:]]
+                ),
+                at=5,
+                row=["Code", "Name", *BESIDE_NAMES[2:]],
+            ),
+            NOT_BESIDE,
+        ),
+        (
+            _beside_with(
+                rows=BESIDE_ROWS, at=4, row=["Code", None, *BESIDE_ROWS[3][2:]]
+            ),
+            NOT_BESIDE,
+        ),
+        (_beside_with(rows=BESIDE_ROWS, at=5, row=[]), NOT_BESIDE),
+    ],
+    ids=[
+        "a month of another quarter",
+        "a month named with its year",
+        "the id columns named below the periods",
+        "an id column unnamed beside the periods",
+        "no column named below the periods",
+    ],
+)
+def test_a_workbook_not_laid_out_as_2010_11s_are_is_refused(
+    tmp_path: Path, rows: list[list[str | float | None]], expected: str
+) -> None:
+    with pytest.raises(CleanError) as raised:
+        _beside(rows=rows, key="2026-Q2", form=WorkbookFormat.XLS, tmp_path=tmp_path)
+
+    assert expected in str(raised.value)

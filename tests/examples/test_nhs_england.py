@@ -107,6 +107,12 @@ WAITING_LISTS = "nhs_england.community_health_services_waiting_lists"
 VTE = "nhs_england.vte_risk_assessment"
 # Each of its quarters as NHS England published it last
 VTE_LATEST = "derived.vte_risk_assessment_latest"
+# Its quarters published as XLS workbooks alone, linked from one page: those
+# of 2010-11, and 2011-12's second, each laid out otherwise
+BEFORE_2011 = "nhs_england.vte_risk_assessment_before_2011"
+BEFORE_2011_LATEST = "derived.vte_risk_assessment_before_2011_latest"
+BEFORE_2012 = "nhs_england.vte_risk_assessment_before_2012"
+BEFORE_2012_LATEST = "derived.vte_risk_assessment_before_2012_latest"
 # 2024-25's files, each in the layout of the day it was published: those of
 # January 2025 give no ICB, operator or standard, call an NHS trust an acute
 # trust and give the region before the provider's name; those of March to
@@ -726,8 +732,8 @@ FIRST_RTT, *OTHER_RTT = RTT
 # The RTT measures' listing, both virtual ward tables' listing and workbooks,
 # the ambulance work area's page, which both its series are read from,
 # mixed-sex accommodation's data page, which its files by site and its time
-# series are read from, and the specialist advice page, which both its files
-# are read from
+# series are read from, the specialist advice page, which both its files
+# are read from, and the page of VTE's workbooks, which both its tables list
 COPIES = [
     *(_Copy(asset=asset, of=FIRST_RTT, part=LISTING) for asset in OTHER_RTT),
     *(
@@ -737,6 +743,7 @@ COPIES = [
     _Copy(asset=OUTCOMES, of=SYSTEM, part=LISTING),
     _Copy(asset=TIME_SERIES, of=SITES, part=LISTING),
     _Copy(asset=ADVICE_BY_ICB, of=ADVICE_BY_PROVIDER, part=LISTING),
+    _Copy(asset=BEFORE_2011, of=BEFORE_2012, part=LISTING),
 ]
 
 
@@ -1233,14 +1240,13 @@ BEFORE_2017 = "nhs_england.vte_risk_assessment_before_2017"
 BEFORE_2017_LATEST = "derived.vte_risk_assessment_before_2017_latest"
 BEFORE_2015 = "nhs_england.vte_risk_assessment_before_2015"
 BEFORE_2015_LATEST = "derived.vte_risk_assessment_before_2015_latest"
-BEFORE_2012 = "nhs_england.vte_risk_assessment_before_2012"
-BEFORE_2012_LATEST = "derived.vte_risk_assessment_before_2012_latest"
 IN_SECTIONS = [BEFORE_2020, BEFORE_2017, BEFORE_2015]
 LATEST_IN_SECTIONS = {
     BEFORE_2020_LATEST: BEFORE_2020,
     BEFORE_2017_LATEST: BEFORE_2017,
     BEFORE_2015_LATEST: BEFORE_2015,
     BEFORE_2012_LATEST: BEFORE_2012,
+    BEFORE_2011_LATEST: BEFORE_2011,
 }
 ACUTE_TRUSTS = "Acute Trusts"
 SECTIONS = {
@@ -1620,24 +1626,30 @@ def test_a_file_linked_anew_under_the_vte_revision_passed_over_is_read() -> None
 
 
 # The workbook of 2011-12's second quarter, its sections as its sheet labels
-# them, and the file it is served as
+# them, as 2010-11's label theirs, and the file it is served as
 WORKBOOK_SECTIONS = {"NHS acute providers(1)", "PCT Providers(1)", "IS Providers(1)"}
 WORKBOOK_KEY = "2011-Q3"
+WORKBOOKS = [BEFORE_2011, BEFORE_2012]
 
 
-def test_the_vte_workbook_before_2012_holds_no_real_provider() -> None:
-    built = every_key(asset=BEFORE_2012)
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_the_vte_workbooks_hold_no_real_provider(asset: str) -> None:
+    built = every_key(asset=asset)
 
     assert all(code.startswith(FAKE_CODE) for code in built["org_code"])
     assert all(FAKE_NAME in name for name in built["org_name"])
 
 
-def test_the_vte_workbook_before_2012_is_served_as_an_xls_workbook(
-    tmp_path: Path,
+@pytest.mark.parametrize("asset", WORKBOOKS)
+def test_each_vte_workbook_is_served_as_an_xls_workbook(
+    tmp_path: Path, asset: str
 ) -> None:
-    raw = served(raw=fixtures(asset=BEFORE_2012)[WORKBOOK_KEY], into=tmp_path)
+    for key, raw in fixtures(asset=asset).items():
+        into = tmp_path / key
+        into.mkdir()
+        written = served(raw=raw, into=into)
 
-    assert open_workbook(data=raw.read_bytes()).format == WorkbookFormat.XLS
+        assert open_workbook(data=written.read_bytes()).format == WorkbookFormat.XLS
 
 
 def test_the_vte_workbook_before_2012_gives_a_row_for_each_provider_and_month() -> None:
@@ -1696,23 +1708,90 @@ def test_the_vte_listing_before_2012_offers_the_one_workbook_it_reads() -> None:
     }
 
 
-def test_a_vte_revision_before_2012_linked_later_fails_the_listing() -> None:
+@pytest.mark.parametrize(
+    ("asset", "quarter"), [(BEFORE_2012, "Q2 2011-12"), (BEFORE_2011, "Q3 2010-11")]
+)
+def test_a_vte_workbooks_revision_linked_later_fails_the_listing(
+    asset: str, quarter: str
+) -> None:
     # As the page heads its quarters in bold text, not in headings, a revision
     # says no day it was revised, rather than being dated by the page
-    text = _listing(asset=BEFORE_2012)
-    link = "VTE data Q2 2011-12</a>"
+    text = _listing(asset=asset)
+    link = f"VTE data {quarter}</a>"
+    uploaded = f"VTE-{quarter.replace(' ', '-')}-revised-fixture.xls"
     revised = (
-        f'{link}<br />\\n<a href=\\"{UPLOADS}/2014/04/VTE-Q2-2011-12-revised-fixture'
-        '.xls\\">VTE data Q2 2011-12 revised</a>'
+        f'{link}<br />\\n<a href=\\"{UPLOADS}/2014/04/{uploaded}\\">VTE data'
+        f" {quarter} revised</a>"
     )
 
     with pytest.raises(FetchError) as raised:
-        _offers(asset=BEFORE_2012, text=text.replace(link, revised))
+        _offers(asset=asset, text=text.replace(link, revised))
 
     assert (
-        "2011-12-revised-fixture.xls, under a heading that does not say once the"
-        " day it was revised, which dates it: ''"
+        f"{uploaded}, under a heading that does not say once the day it was"
+        " revised, which dates it: ''"
     ) in str(raised.value)
+
+
+def test_each_vte_workbook_before_2011_gives_a_row_a_provider_and_month() -> None:
+    # In each section as the sheet labels it, of the months of its key's
+    # quarter, each named alone and dated by it, so those of 2010-11's fourth
+    # quarter are of 2011
+    for key, raw in fixtures(asset=BEFORE_2011).items():
+        built = collected(asset=BEFORE_2011, key=key, raw=raw)
+        first = publication_of(key=key).first_day
+        months = {
+            date(first.year, first.month + each, 1)
+            for each in range(MONTHS // QUARTERS)
+        }
+
+        assert set(built["org_type"]) == WORKBOOK_SECTIONS, key
+        assert set(built["month"]) == months, key
+        assert built.height == built["org_code"].n_unique() * len(months), key
+        assert set(built["quarter"]) == {first}, key
+        assert set(built["revised_on"]) == {None}, key
+    assert set(fixtures(asset=BEFORE_2011)) == {"2010-Q3", "2010-Q4", "2011-Q1"}
+
+
+def test_a_vte_figure_before_2011_is_read_as_its_sheet_holds_it() -> None:
+    # A share of one as the cell holds it, a name with the note the sheet
+    # defines nowhere after it, a provider assessing none of its admissions,
+    # and a month marked in place of its figures, the mark merged over their
+    # cells, kept
+    key = "2010-Q3"
+    built = collected(asset=BEFORE_2011, key=key, raw=fixtures(asset=BEFORE_2011)[key])
+    columns = ["assessed_admissions", "total_admissions", "assessed_share", "marked_as"]
+
+    def month(*, code: str, number: int) -> tuple[object, ...]:
+        rows = built.filter(pl.col("org_code") == code).sort("month")
+        return rows.select(columns).row(number)
+
+    north = built.filter(pl.col("org_code") == "0A1")
+    assert set(north["org_name"]) == {"FIXTURE NORTH HOSPITALS NHS TRUST(10)"}
+    assert month(code="0A1", number=0) == (2_725, 5_230, 0.5210325047801148, None)
+    assert month(code="0A8", number=0) == (0, 6_718, 0.0, None)
+    nil, none_returned = "Nil return*", "Provider did not submit data return**"
+    assert {month(code="0A3", number=each) for each in range(3)} == {
+        (None, None, None, nil)
+    }
+    assert month(code="0A5", number=0) == (None, None, None, none_returned)
+    assert month(code="0A6", number=1)[3] == nil
+    marked = built.filter(pl.col("marked_as").is_not_null())
+    given = built.filter(pl.col("marked_as").is_null())
+    assert marked.select(columns[:3]).null_count().row(0) == (marked.height,) * 3
+    assert given.select(columns[:3]).null_count().row(0) == (0, 0, 0)
+
+
+def test_the_vte_listing_before_2011_offers_2010_11s_three_workbooks() -> None:
+    # 2011-12's quarters, linked alike but laid out otherwise, and the
+    # commentaries and the CSVs of 2011-12's third and fourth, are passed over
+    offers = _offers(asset=BEFORE_2011, text=_listing(asset=BEFORE_2011))
+
+    assert offers == {
+        "2010-Q3": f"{UPLOADS}/2014/04/dh_122318-VTE-Q2-2010-11-fixture.xls",
+        "2010-Q4": f"{UPLOADS}/2014/04/dh_124839-VTE-Q3-2010-11-fixture.xls",
+        "2011-Q1": f"{UPLOADS}/2014/04/dh_127306-VTE-Q4-2010-11-fixture.xls",
+    }
 
 
 def _invented(*, text: str) -> bool:
