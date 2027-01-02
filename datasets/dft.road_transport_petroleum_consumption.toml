@@ -34,8 +34,11 @@ period_unit = "Mt"
 # names without naming a year, so it is known by what follows the year; then
 # its share of the total and its changes from the year before, ten years
 # before and 1990, each headed by the years it is of, so renamed each release.
-# Each is worked out again from the years kept, so is left out, and a column
-# before them that reads otherwise fails the build
+# Each is worked out again from the years kept, so is left out. The first,
+# led by the gap, is held to be the latest year's figures again, to the
+# digits the value is kept to, so a release that gives that year there alone,
+# or other figures there, fails the build, as does a column before them that
+# reads otherwise
 before_periods = "... emphasised; Proportion of road transport petroleum consumption; Percentage change"
 
 # One key, all, as the sheet holds the whole series and each release replaces

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
+from fryer.clean.error import CleanError
 from fryer.clean.sheet_periods import id_headers, period_of
 from fryer.clean.sheet_table import read_sheet_table
 from fryer.core.declaration import REPEAT, DType
@@ -1020,11 +1021,43 @@ def _changed(*, asset: str, into: Path, last: bool) -> Path:
     return changed
 
 
+def _changed_with_its_copy(*, asset: str, into: Path) -> Path:
+    # A copy of the fixture with its first row's latest year one more, and
+    # that year's figure again before the years with it, as a release that
+    # revises the year gives both
+    changed = _changed(asset=asset, into=into, last=True)
+    found = {
+        last: _number_of_first_row(
+            raw=changed,
+            asset=asset,
+            form=_format_of(raw=fixtures(asset=asset)[KEY], into=into),
+            last=last,
+            skipped=_rows_read_elsewhere_first(
+                raw=fixtures(asset=asset)[KEY], asset=asset, into=into
+            ),
+        )
+        for last in (False, True)
+    }
+    first, latest = found[False], found[True]
+    text = first.part.read_text(encoding="utf-8")
+    first.part.write_text(
+        text[: first.start] + text[latest.start : latest.end] + text[first.end :],
+        encoding="utf-8",
+    )
+    return changed
+
+
 @pytest.mark.parametrize("asset", WORKBOOKS)
 def test_a_change_to_one_value_of_a_workbook_changes_the_hash(
     tmp_path: Path, asset: str
 ) -> None:
-    changed = _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
+    # A table whose latest year is given again before its years has both
+    # changed, as each release gives them alike
+    changed = (
+        _changed_with_its_copy(asset=asset, into=tmp_path)
+        if asset in BEGUN
+        else _changed(asset=asset, into=tmp_path, last=asset not in ENDED)
+    )
 
     content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
@@ -1407,16 +1440,21 @@ def test_each_fixture_gives_the_columns_before_its_periods_its_source_declares(
 
 
 @pytest.mark.parametrize("asset", BEGUN)
-def test_a_change_to_a_column_before_the_periods_leaves_the_hash_as_it_is(
+def test_a_change_to_the_latest_years_figure_again_fails_the_build(
     tmp_path: Path, asset: str
 ) -> None:
     # The first row's first number, the latest year's figure again, which is
-    # left out
+    # left out only as a copy of that year's, so one that is not fails
     changed = _changed(asset=asset, into=tmp_path, last=False)
 
-    content = build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
+    with pytest.raises(CleanError) as raised:
+        build(asset=asset, key=KEY, raw=changed, location=tmp_path / "store")
 
-    assert content == read_golden(asset=asset).content[KEY]
+    assert "emphasised (" in str(raised.value)
+    assert (
+        "a period's figures again as params.before_periods reads it, and a figure"
+        " of it is"
+    ) in str(raised.value)
 
 
 # The greenhouse gas tables of ENV0201, each of a sheet of its own, by

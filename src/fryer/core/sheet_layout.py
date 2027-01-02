@@ -88,12 +88,16 @@ AFTER_PERIODS = "after_periods"
 # figure again, its share of the total and its changes, which a release
 # renames as the year moves on, how each of those columns' header cells reads,
 # each parted from the next by a semicolon, as a sheet's title reads: how it
-# starts, then, after each gap, text that follows in order, so one headed by
-# the latest year, as 2023 emphasised (Mt), which no start names without
-# naming a year, reads ... emphasised. Every header cell but the id columns
-# that reads so is left out, and no other, so none is read as a period and,
-# as none fits a period, no period is passed over. Read only where its
-# periods are columns, as nothing else starts them
+# starts, then, after each gap, text that follows in order. Every header cell
+# but the id columns that reads so is left out, and no other. A part led by a
+# gap names a period's figures again, headed by the period, as 2023 emphasised
+# (Mt) is by ... emphasised, which no start names without naming a year, so
+# the build holds its gap to a period the table keeps and its figures to that
+# period's, and passes over no period's figures unseen; any other part must
+# name text no period's header holds, as a start of the columns after the
+# periods must, and each gives a letter, so none is of a year's figures and
+# brackets alone. Read only where its periods are columns, as nothing else
+# starts them
 BEFORE_PERIODS = "before_periods"
 # What parts each text of a param that gives several, as a start of a column
 # after the periods from the next
@@ -500,13 +504,20 @@ def before_periods_of(*, source: Source) -> tuple[str, ...] | None:
     )
     if parts is None:
         return None
-    # Which every header cell reads as too, each period among them
-    gaps = [part for part in parts if not part.replace(GAP, "").strip()]
-    if gaps:
+    # A part of gaps alone, which every header cell reads as, or one of no
+    # letter, as ...15 or ...(, which a year's figures and brackets fit, each
+    # period among them
+    unlettered = [
+        part
+        for part in parts
+        if not any(each.isalpha() for each in part.replace(GAP, ""))
+    ]
+    if unlettered:
         msg = (
-            f"params.{BEFORE_PERIODS} says how each column before the periods"
-            f" reads, and none of them {GAP} alone, which every header cell reads"
-            f" as, each period among them: {gaps[0]}"
+            f"params.{BEFORE_PERIODS} gives a part with no letter outside its"
+            f" {GAP}, which a year's header cell may read as by its figures and"
+            " brackets, or every header cell by a gap alone, so would pass"
+            f" periods over: {unlettered[0]}"
         )
         raise LayoutError(msg)
     _refuse_without_period_columns(
@@ -536,16 +547,29 @@ def reads_as(*, text: str, pattern: str) -> bool:
     says its figures cover, or the year that heads a column before the
     periods.
     """
+    return gaps_read(text=text, pattern=pattern) is not None
+
+
+def gaps_read(*, text: str, pattern: str) -> tuple[str, ...] | None:
+    """Read what each gap of a param that may give gaps stands for in text.
+
+    Read as reads_as reads it: each gap the text up to where the part after
+    it is first found, and a gap last the rest of the text; None where the
+    text does not read as the param says.
+    """
     start, *parts = pattern.split(GAP)
     if not text.startswith(start):
-        return False
+        return None
     at = len(start)
-    for part in parts:
-        found = text.find(part, at)
+    gaps: list[str] = []
+    for place, part in enumerate(parts):
+        last = place == len(parts) - 1
+        found = len(text) if last and not part else text.find(part, at)
         if found < 0:
-            return False
+            return None
+        gaps.append(text[at:found])
         at = found + len(part)
-    return True
+    return tuple(gaps)
 
 
 def month_periods_of(*, source: Source) -> MonthPeriods | None:

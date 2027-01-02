@@ -20,6 +20,19 @@ key = "all"
 build_error = "the table's header has 2023 highlighted (Mt) before Percentage change 1990 to 2023, the last column before its periods, and it reads as none of params.before_periods says a column before them does"
 
 [[variants]]
+name = "the_latest_year_given_only_before_the_years"
+key = "all"
+# 2024 emphasised (Mt) before years that end at 2023, as a release that gives
+# its latest year there alone would, so that year's figures are not lost
+build_error = "the table's header has 2024 emphasised (Mt) before its periods, a period's figures again as params.before_periods reads it, and its period, 2024, is none the table keeps"
+
+[[variants]]
+name = "the_emphasised_figures_not_the_latest_years"
+key = "all"
+# 2022's figures under 2023 emphasised (Mt), so not left out as 2023's copy
+build_error = "the table's header has 2023 emphasised (Mt) before its periods, a period's figures again as params.before_periods reads it, and a figure of it is"
+
+[[variants]]
 name = "a_column_added_before_the_years"
 key = "all"
 # Rank in 2023, after the changes and before the first year, so read as a

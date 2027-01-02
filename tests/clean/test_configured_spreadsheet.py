@@ -682,6 +682,51 @@ def test_the_columns_before_and_after_the_periods_are_left_out_together(
     )
 
 
+# The homes' table, its source saying the percentage change both follows its
+# years and comes before them, so a start and a part fit one header
+BOTH_FIT = Declaration.model_validate(
+    tomllib.loads(
+        BEFORE_SPREADSHEET.replace(
+            f'before_periods = "{BEFORE}"\n',
+            f'before_periods = "{BEFORE}"\nafter_periods = "Percentage change"\n',
+            1,
+        )
+    )
+)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_before_the_periods_that_a_start_fits_too_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # The columns after the periods are left out first, so the percentage
+    # change before the years is taken for the first of them, and the years
+    # after it fail, neither side read unseen
+    data = homes(form=form, columns=(CODES, NAMES, *BEFORE_YEARS, *YEARS, NOTES))
+
+    with pytest.raises(CleanError) as raised:
+        _built(tmp_path=tmp_path, data=data, declared=BOTH_FIT)
+
+    assert (
+        f"the table's header has 2015 after {BEFORE_YEARS[-1].header}, the first"
+        " column after its periods"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_header_after_the_periods_that_a_part_fits_too_is_left_out(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As the columns after the periods are left out first, so the columns
+    # before them never see it, and the table builds as it would with neither
+    data = homes(
+        form=form,
+        columns=(CODES, NAMES, *BEFORE_YEARS[:2], *YEARS, AFTER_YEARS[-1], NOTES),
+    )
+
+    assert_frame_equal(_built(tmp_path=tmp_path, data=data, declared=BOTH_FIT), HOMES)
+
+
 @pytest.mark.parametrize("form", FORMATS)
 def test_periods_of_a_second_kind_are_read_where_its_source_says_how(
     tmp_path: Path, form: WorkbookFormat

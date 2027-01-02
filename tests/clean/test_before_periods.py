@@ -1,4 +1,5 @@
 import tomllib
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -31,6 +32,17 @@ if TYPE_CHECKING:
     from fryer.core.workbook import WorkbookFormat
 
 DECLARED = Declaration.model_validate(tomllib.loads(BEFORE_SPREADSHEET))
+# The same table, its figures floats kept to 15 significant digits, as the
+# real sheets' are
+FLOATS = Declaration.model_validate(
+    tomllib.loads(
+        BEFORE_SPREADSHEET.replace(
+            '[table.columns.value]\ndtype = "i64"\n',
+            '[table.columns.value]\ndtype = "f64"\ndigits = 15\n',
+            1,
+        )
+    )
+)
 # A year a release adds, and the columns before the years renamed for it
 ADDED = Column(header=2018, cells=(1350, 660, 95))
 MOVED_ON = (
@@ -55,8 +67,9 @@ def _rows(
     form: WorkbookFormat,
     columns: Sequence[Column],
     parts: Sequence[str],
+    declared: Declaration = DECLARED,
 ) -> list[dict[str, str | None]]:
-    table = DECLARED.table
+    table = declared.table
     assert table is not None
     read = read_homes(tmp_path=tmp_path, form=form, columns=columns)
     return long_rows(
@@ -212,3 +225,118 @@ def test_a_header_cell_before_the_last_column_before_the_periods_fails_the_build
         " a period before them, or a column a release added, which would be read"
         " as a period"
     ) in str(raised.value)
+
+
+# The latest year given before the years alone, as a release could give it,
+# its years ending a year before
+ONLY_BEFORE = Column(header="2018 emphasised (dwellings)", cells=ADDED.cells)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Unkept:
+    # A sheet whose column of a period's figures again names a period it does
+    # not keep: its columns, the parts its source declares, and the header and
+    # period a refusal names
+    columns: tuple[Column, ...]
+    parts: tuple[str, ...]
+    header: str
+    period: str
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    "unkept",
+    [
+        pytest.param(
+            Unkept(
+                columns=(CODES, NAMES, ONLY_BEFORE, SHARE, SINCE, *YEARS, NOTES),
+                parts=tuple(BEFORE.split("; ")),
+                header=str(ONLY_BEFORE.header),
+                period="2018",
+            ),
+            id="the latest year before the years alone",
+        ),
+        pytest.param(
+            Unkept(
+                columns=(CODES, NAMES, EMPHASISED, SHARE, *YEARS, NOTES),
+                parts=("... emphasised", "Share of all homes", "...15"),
+                header="2015",
+                period="20",
+            ),
+            id="a part that reads as the first year",
+        ),
+    ],
+)
+def test_a_period_again_whose_period_is_not_kept_fails_the_build(
+    tmp_path: Path, form: WorkbookFormat, unkept: Unkept
+) -> None:
+    # Led by a gap, so its header names a period's figures again, and the
+    # period the gap stands for is none the table keeps, so its figures would
+    # be lost unseen; so a part that reads as a year's header, as the loader
+    # refuses ...15 for, fails here too
+    with pytest.raises(CleanError) as raised:
+        _rows(tmp_path=tmp_path, form=form, columns=unkept.columns, parts=unkept.parts)
+
+    assert (
+        f"the table's header has {unkept.header} before its periods, a period's"
+        " figures again as params.before_periods reads it, and its period,"
+        f" {unkept.period}, is none the table keeps: a release that gives that"
+        " period there alone, whose figures would be lost"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+@pytest.mark.parametrize(
+    ("cells", "again", "held"),
+    [
+        pytest.param((1300, 656, "[z]"), "656", "655", id="another figure"),
+        pytest.param((1300, "[x]", "[z]"), "[x]", "655", id="a marker for a figure"),
+        pytest.param((1300, 655, None), "nothing", "[z]", id="a cell left empty"),
+        pytest.param(
+            (1300.0000000000002, 655, "[z]"),
+            "1300.0000000000002",
+            "1300",
+            id="a figure that differs in its last digits",
+        ),
+    ],
+)
+def test_a_period_again_whose_figures_are_not_the_periods_fails_the_build(
+    tmp_path: Path,
+    form: WorkbookFormat,
+    cells: tuple[int | float | str | None, ...],
+    again: str,
+    held: str,
+) -> None:
+    # Each compared with the same row's cell of the period it names, so a
+    # column of other figures under its heading fails rather than be passed
+    # over as a copy; exactly, as the table keeps whole numbers
+    emphasised = Column(header=EMPHASISED.header, cells=cells)
+    columns = (CODES, NAMES, emphasised, SHARE, SINCE, *YEARS, NOTES)
+
+    with pytest.raises(CleanError) as raised:
+        _rows(tmp_path=tmp_path, form=form, columns=columns, parts=_parts())
+
+    assert (
+        f"the table's header has {EMPHASISED.header} before its periods, a"
+        " period's figures again as params.before_periods reads it, and a figure"
+        f" of it is {again} where 2017 gives {held}: figures that are not the"
+        " period's, which would be lost"
+    ) in str(raised.value)
+
+
+@pytest.mark.parametrize("form", FORMATS)
+def test_a_period_again_agrees_to_the_digits_the_table_keeps_its_figures_to(
+    tmp_path: Path, form: WorkbookFormat
+) -> None:
+    # As Excel works out each copy on its own, so the two may differ in their
+    # last bits, within one unit of the fifteenth significant digit
+    emphasised = Column(
+        header=EMPHASISED.header, cells=(1300.0000000000002, 655, "[z]")
+    )
+    columns = (CODES, NAMES, emphasised, SHARE, SINCE, *YEARS, NOTES)
+
+    rows = _rows(
+        tmp_path=tmp_path, form=form, columns=columns, parts=_parts(), declared=FLOATS
+    )
+
+    assert rows == ROWS

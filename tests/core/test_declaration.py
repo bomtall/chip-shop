@@ -2354,8 +2354,8 @@ def test_a_table_that_says_how_the_columns_before_its_periods_read_loads(
         pytest.param(
             f'before_periods = "{BEFORE}"\n',
             'before_periods = "... ; Share of all homes"\n',
-            "source.params: params.before_periods says how each column before the"
-            " periods reads, and none of them ... alone",
+            "source.params: params.before_periods gives a part with no letter"
+            " outside its ...",
             id="a gap alone",
         ),
     ],

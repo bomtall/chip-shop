@@ -22,6 +22,7 @@ from fryer.core.sheet_layout import (
     cell_at,
     column_letters,
     figure_commas_of,
+    gaps_read,
     group_rows_of,
     keyless_rows_of,
     keyless_subtotals_of,
@@ -690,24 +691,30 @@ def test_an_empty_part_is_refused(parts: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("parts", "gaps"),
+    ("parts", "refused"),
     [
         pytest.param("...; Share of all homes", "...", id="a gap"),
         pytest.param("Share of all homes; ... ...", "... ...", id="two gaps"),
         pytest.param("......", "......", id="two gaps with nothing between"),
+        pytest.param("...15; Share of all homes", "...15", id="a year's figures"),
+        pytest.param("... emphasised; ...(", "...(", id="a bracket"),
+        pytest.param("2015", "2015", id="a year"),
+        pytest.param("... (%)", "... (%)", id="a unit of no letter"),
     ],
 )
-def test_a_part_of_gaps_alone_is_refused(parts: str, gaps: str) -> None:
-    # Which every header cell reads as, every period among them
+def test_a_part_of_no_letter_is_refused(parts: str, refused: str) -> None:
+    # Which a year's header cell may read as by its figures and brackets, and
+    # every header cell by a gap alone, so the years before the last such
+    # cell would be passed over
     source = _source(params={**WIDE, "before_periods": parts})
 
     with pytest.raises(LayoutError) as raised:
         before_periods_of(source=source)
 
     assert (
-        "params.before_periods says how each column before the periods reads,"
-        " and none of them ... alone, which every header cell reads as, each"
-        f" period among them: {gaps}"
+        "params.before_periods gives a part with no letter outside its ..., which"
+        " a year's header cell may read as by its figures and brackets, or every"
+        f" header cell by a gap alone, so would pass periods over: {refused}"
     ) in str(raised.value)
 
 
@@ -753,6 +760,24 @@ def test_a_text_reads_as_its_start_then_each_part_after_a_gap_in_order(
     *, pattern: str, reads: bool
 ) -> None:
     assert reads_as(text="2023 emphasised (Mt)", pattern=pattern) == reads
+
+
+@pytest.mark.parametrize(
+    ("pattern", "gaps"),
+    [
+        pytest.param("2023 emphasised (Mt)", (), id="no gap"),
+        pytest.param("... emphasised", ("2023",), id="a gap first"),
+        pytest.param("... emphasised ...", ("2023", "(Mt)"), id="a gap last too"),
+        pytest.param("2023 ... (Mt)", ("emphasised",), id="a gap between"),
+        pytest.param("......(Mt)", ("", "2023 emphasised "), id="two gaps together"),
+        pytest.param("... highlighted", None, id="a part it does not hold"),
+    ],
+)
+def test_each_gap_stands_for_the_text_up_to_the_part_after_it(
+    pattern: str, gaps: tuple[str, ...] | None
+) -> None:
+    # And a gap last for the rest, as reads_as reads it
+    assert gaps_read(text="2023 emphasised (Mt)", pattern=pattern) == gaps
 
 
 # A table some of whose rows another declaration reads, each told by its
