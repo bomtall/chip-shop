@@ -697,7 +697,6 @@ SPREADSHEET_READERS = frozenset(
         "fryer.clean.group_rows",
         "fryer.clean.keyless_rows",
         "fryer.clean.month_periods",
-        "fryer.clean.ods_unread",
         "fryer.clean.period_cells",
         "fryer.clean.rolling_periods",
         "fryer.clean.rows_elsewhere",
@@ -706,12 +705,14 @@ SPREADSHEET_READERS = frozenset(
 )
 # The modules the build of a spreadsheet shares with that of publications,
 # whose file in sections may be on a workbook's sheet: how a workbook is
-# opened and its sheet's cells read, and what fastexcel reads as empty found
+# opened and its sheet's cells read, and the cells fastexcel reads otherwise
+# than the file means found
 SHEET_READERS = frozenset(
     {
         "fryer.clean.sheet_table",
         "fryer.clean.sheet_cells",
         "fryer.clean.unread_cells",
+        "fryer.clean.ods_unread",
         "fryer.clean.xls_unread",
         "fryer.core.workbook",
         "fryer.core.xls_records",
